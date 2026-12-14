@@ -1,0 +1,4221 @@
+=== =1 ===
+Expr {
+    kind: Number(
+        1.0,
+    ),
+    span: Span {
+        start: 1,
+        end: 2,
+    },
+}
+=== =1.5 ===
+Expr {
+    kind: Number(
+        1.5,
+    ),
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =.5 ===
+Expr {
+    kind: Number(
+        0.5,
+    ),
+    span: Span {
+        start: 1,
+        end: 3,
+    },
+}
+=== =1. ===
+Expr {
+    kind: Number(
+        1.0,
+    ),
+    span: Span {
+        start: 1,
+        end: 3,
+    },
+}
+=== =2e-3 ===
+Expr {
+    kind: Number(
+        0.002,
+    ),
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =1.25E+10 ===
+Expr {
+    kind: Number(
+        12500000000.0,
+    ),
+    span: Span {
+        start: 1,
+        end: 9,
+    },
+}
+=== =1e300 ===
+Expr {
+    kind: Number(
+        1e300,
+    ),
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== ="hello" ===
+Expr {
+    kind: Text(
+        "hello",
+    ),
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== ="a""b" ===
+Expr {
+    kind: Text(
+        "a\"b",
+    ),
+    span: Span {
+        start: 1,
+        end: 7,
+    },
+}
+=== =TRUE ===
+Expr {
+    kind: Boolean(
+        true,
+    ),
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =FALSE ===
+Expr {
+    kind: Boolean(
+        false,
+    ),
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== =TRUE() ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "TRUE",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 5,
+            },
+        },
+        args: [],
+    },
+    span: Span {
+        start: 1,
+        end: 7,
+    },
+}
+=== =#DIV/0! ===
+Expr {
+    kind: Error(
+        Div0,
+    ),
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =#N/A ===
+Expr {
+    kind: Error(
+        NA,
+    ),
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =#VALUE! ===
+Expr {
+    kind: Error(
+        Value,
+    ),
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =#REF! ===
+Expr {
+    kind: Error(
+        Ref,
+    ),
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== =#NAME? ===
+Expr {
+    kind: Error(
+        Name,
+    ),
+    span: Span {
+        start: 1,
+        end: 7,
+    },
+}
+=== =#NUM! ===
+Expr {
+    kind: Error(
+        Num,
+    ),
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== =#NULL! ===
+Expr {
+    kind: Error(
+        Null,
+    ),
+    span: Span {
+        start: 1,
+        end: 7,
+    },
+}
+=== =#SPILL! ===
+Expr {
+    kind: Error(
+        Spill,
+    ),
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =#CALC! ===
+Expr {
+    kind: Error(
+        Calc,
+    ),
+    span: Span {
+        start: 1,
+        end: 7,
+    },
+}
+=== =#CONNECT! ===
+Expr {
+    kind: Error(
+        Connect,
+    ),
+    span: Span {
+        start: 1,
+        end: 10,
+    },
+}
+=== =#BLOCKED! ===
+Expr {
+    kind: Error(
+        Blocked,
+    ),
+    span: Span {
+        start: 1,
+        end: 10,
+    },
+}
+=== =#FIELD! ===
+Expr {
+    kind: Error(
+        Field,
+    ),
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =#UNKNOWN! ===
+Expr {
+    kind: Error(
+        Unknown,
+    ),
+    span: Span {
+        start: 1,
+        end: 10,
+    },
+}
+=== =#BUSY! ===
+Expr {
+    kind: Error(
+        Busy,
+    ),
+    span: Span {
+        start: 1,
+        end: 7,
+    },
+}
+=== =#GETTING_DATA ===
+Expr {
+    kind: Error(
+        GettingData,
+    ),
+    span: Span {
+        start: 1,
+        end: 14,
+    },
+}
+=== =1+2*3 ===
+Expr {
+    kind: Binary {
+        op: Add,
+        left: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Binary {
+                op: Mul,
+                left: Expr {
+                    kind: Number(
+                        2.0,
+                    ),
+                    span: Span {
+                        start: 3,
+                        end: 4,
+                    },
+                },
+                right: Expr {
+                    kind: Number(
+                        3.0,
+                    ),
+                    span: Span {
+                        start: 5,
+                        end: 6,
+                    },
+                },
+            },
+            span: Span {
+                start: 3,
+                end: 6,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== =(1+2)*3 ===
+Expr {
+    kind: Binary {
+        op: Mul,
+        left: Expr {
+            kind: Binary {
+                op: Add,
+                left: Expr {
+                    kind: Number(
+                        1.0,
+                    ),
+                    span: Span {
+                        start: 2,
+                        end: 3,
+                    },
+                },
+                right: Expr {
+                    kind: Number(
+                        2.0,
+                    ),
+                    span: Span {
+                        start: 4,
+                        end: 5,
+                    },
+                },
+            },
+            span: Span {
+                start: 1,
+                end: 6,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                3.0,
+            ),
+            span: Span {
+                start: 7,
+                end: 8,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =1-2-3 ===
+Expr {
+    kind: Binary {
+        op: Sub,
+        left: Expr {
+            kind: Binary {
+                op: Sub,
+                left: Expr {
+                    kind: Number(
+                        1.0,
+                    ),
+                    span: Span {
+                        start: 1,
+                        end: 2,
+                    },
+                },
+                right: Expr {
+                    kind: Number(
+                        2.0,
+                    ),
+                    span: Span {
+                        start: 3,
+                        end: 4,
+                    },
+                },
+            },
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                3.0,
+            ),
+            span: Span {
+                start: 5,
+                end: 6,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== =1-(2-3) ===
+Expr {
+    kind: Binary {
+        op: Sub,
+        left: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Binary {
+                op: Sub,
+                left: Expr {
+                    kind: Number(
+                        2.0,
+                    ),
+                    span: Span {
+                        start: 4,
+                        end: 5,
+                    },
+                },
+                right: Expr {
+                    kind: Number(
+                        3.0,
+                    ),
+                    span: Span {
+                        start: 6,
+                        end: 7,
+                    },
+                },
+            },
+            span: Span {
+                start: 3,
+                end: 8,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =-1^2 ===
+Expr {
+    kind: Binary {
+        op: Pow,
+        left: Expr {
+            kind: Unary {
+                op: Minus,
+                operand: Expr {
+                    kind: Number(
+                        1.0,
+                    ),
+                    span: Span {
+                        start: 2,
+                        end: 3,
+                    },
+                },
+            },
+            span: Span {
+                start: 1,
+                end: 3,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 4,
+                end: 5,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =(-1)^2 ===
+Expr {
+    kind: Binary {
+        op: Pow,
+        left: Expr {
+            kind: Unary {
+                op: Minus,
+                operand: Expr {
+                    kind: Number(
+                        1.0,
+                    ),
+                    span: Span {
+                        start: 3,
+                        end: 4,
+                    },
+                },
+            },
+            span: Span {
+                start: 1,
+                end: 5,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 6,
+                end: 7,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 7,
+    },
+}
+=== =2^3^2 ===
+Expr {
+    kind: Binary {
+        op: Pow,
+        left: Expr {
+            kind: Binary {
+                op: Pow,
+                left: Expr {
+                    kind: Number(
+                        2.0,
+                    ),
+                    span: Span {
+                        start: 1,
+                        end: 2,
+                    },
+                },
+                right: Expr {
+                    kind: Number(
+                        3.0,
+                    ),
+                    span: Span {
+                        start: 3,
+                        end: 4,
+                    },
+                },
+            },
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 5,
+                end: 6,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== =2^-3 ===
+Expr {
+    kind: Binary {
+        op: Pow,
+        left: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Unary {
+                op: Minus,
+                operand: Expr {
+                    kind: Number(
+                        3.0,
+                    ),
+                    span: Span {
+                        start: 4,
+                        end: 5,
+                    },
+                },
+            },
+            span: Span {
+                start: 3,
+                end: 5,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =2^3% ===
+Expr {
+    kind: Binary {
+        op: Pow,
+        left: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Percent(
+                Expr {
+                    kind: Number(
+                        3.0,
+                    ),
+                    span: Span {
+                        start: 3,
+                        end: 4,
+                    },
+                },
+            ),
+            span: Span {
+                start: 3,
+                end: 5,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =-(1%) ===
+Expr {
+    kind: Unary {
+        op: Minus,
+        operand: Expr {
+            kind: Percent(
+                Expr {
+                    kind: Number(
+                        1.0,
+                    ),
+                    span: Span {
+                        start: 3,
+                        end: 4,
+                    },
+                },
+            ),
+            span: Span {
+                start: 2,
+                end: 6,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== =-2% ===
+Expr {
+    kind: Percent(
+        Expr {
+            kind: Unary {
+                op: Minus,
+                operand: Expr {
+                    kind: Number(
+                        2.0,
+                    ),
+                    span: Span {
+                        start: 2,
+                        end: 3,
+                    },
+                },
+            },
+            span: Span {
+                start: 1,
+                end: 3,
+            },
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =1&2&3 ===
+Expr {
+    kind: Binary {
+        op: Concat,
+        left: Expr {
+            kind: Binary {
+                op: Concat,
+                left: Expr {
+                    kind: Number(
+                        1.0,
+                    ),
+                    span: Span {
+                        start: 1,
+                        end: 2,
+                    },
+                },
+                right: Expr {
+                    kind: Number(
+                        2.0,
+                    ),
+                    span: Span {
+                        start: 3,
+                        end: 4,
+                    },
+                },
+            },
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                3.0,
+            ),
+            span: Span {
+                start: 5,
+                end: 6,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== =1=2 ===
+Expr {
+    kind: Binary {
+        op: Eq,
+        left: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 3,
+                end: 4,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =1<>2 ===
+Expr {
+    kind: Binary {
+        op: Ne,
+        left: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 4,
+                end: 5,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =1<=2 ===
+Expr {
+    kind: Binary {
+        op: Le,
+        left: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 4,
+                end: 5,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =1>=2 ===
+Expr {
+    kind: Binary {
+        op: Ge,
+        left: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 4,
+                end: 5,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =1<2 ===
+Expr {
+    kind: Binary {
+        op: Lt,
+        left: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 3,
+                end: 4,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =1>2 ===
+Expr {
+    kind: Binary {
+        op: Gt,
+        left: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                2.0,
+            ),
+            span: Span {
+                start: 3,
+                end: 4,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =A1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: None,
+            col: 1,
+            row: 1,
+            col_abs: false,
+            row_abs: false,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 3,
+    },
+}
+=== =$A$1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: None,
+            col: 1,
+            row: 1,
+            col_abs: true,
+            row_abs: true,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =A$1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: None,
+            col: 1,
+            row: 1,
+            col_abs: false,
+            row_abs: true,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =$A1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: None,
+            col: 1,
+            row: 1,
+            col_abs: true,
+            row_abs: false,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =Sheet1!A1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: Some(
+                ReferenceQualifier {
+                    workbook: None,
+                    sheets: Single(
+                        "Sheet1",
+                    ),
+                },
+            ),
+            col: 1,
+            row: 1,
+            col_abs: false,
+            row_abs: false,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 10,
+    },
+}
+=== ='Sheet 1'!A1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: Some(
+                ReferenceQualifier {
+                    workbook: None,
+                    sheets: Single(
+                        "Sheet 1",
+                    ),
+                },
+            ),
+            col: 1,
+            row: 1,
+            col_abs: false,
+            row_abs: false,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 13,
+    },
+}
+=== ='O''Brien'!$B$2 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: Some(
+                ReferenceQualifier {
+                    workbook: None,
+                    sheets: Single(
+                        "O'Brien",
+                    ),
+                },
+            ),
+            col: 2,
+            row: 2,
+            col_abs: true,
+            row_abs: true,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 16,
+    },
+}
+=== ='Sheet 1:Sheet 3'!A1:B2 ===
+Expr {
+    kind: Binary {
+        op: Range,
+        left: Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: Some(
+                        ReferenceQualifier {
+                            workbook: None,
+                            sheets: Range {
+                                first: "Sheet 1",
+                                last: "Sheet 3",
+                            },
+                        },
+                    ),
+                    col: 1,
+                    row: 1,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 21,
+            },
+        },
+        right: Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 2,
+                    row: 2,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 22,
+                end: 24,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 24,
+    },
+}
+=== =Sheet1:Sheet3!A1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: Some(
+                ReferenceQualifier {
+                    workbook: None,
+                    sheets: Range {
+                        first: "Sheet1",
+                        last: "Sheet3",
+                    },
+                },
+            ),
+            col: 1,
+            row: 1,
+            col_abs: false,
+            row_abs: false,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 17,
+    },
+}
+=== ='[Book.xlsx]Sheet 1'!A1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: Some(
+                ReferenceQualifier {
+                    workbook: Some(
+                        "Book.xlsx",
+                    ),
+                    sheets: Single(
+                        "Sheet 1",
+                    ),
+                },
+            ),
+            col: 1,
+            row: 1,
+            col_abs: false,
+            row_abs: false,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 24,
+    },
+}
+=== ='[My Book.xlsx]Sheet1'!$A$1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: Some(
+                ReferenceQualifier {
+                    workbook: Some(
+                        "My Book.xlsx",
+                    ),
+                    sheets: Single(
+                        "Sheet1",
+                    ),
+                },
+            ),
+            col: 1,
+            row: 1,
+            col_abs: true,
+            row_abs: true,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 28,
+    },
+}
+=== =[Book.xlsx]Sheet1!A1 ===
+Expr {
+    kind: CellRef(
+        CellRef {
+            qualifier: Some(
+                ReferenceQualifier {
+                    workbook: Some(
+                        "Book.xlsx",
+                    ),
+                    sheets: Single(
+                        "Sheet1",
+                    ),
+                },
+            ),
+            col: 1,
+            row: 1,
+            col_abs: false,
+            row_abs: false,
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 21,
+    },
+}
+=== =SUM(A1:A3) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Range,
+                    left: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 1,
+                                row: 1,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 5,
+                            end: 7,
+                        },
+                    },
+                    right: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 1,
+                                row: 3,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 8,
+                            end: 10,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 5,
+                    end: 10,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 11,
+    },
+}
+=== =SUM($A:$A) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Range,
+                    left: Expr {
+                        kind: ColumnRef(
+                            ColumnRef {
+                                qualifier: None,
+                                col: 1,
+                                abs: true,
+                            },
+                        ),
+                        span: Span {
+                            start: 5,
+                            end: 7,
+                        },
+                    },
+                    right: Expr {
+                        kind: ColumnRef(
+                            ColumnRef {
+                                qualifier: None,
+                                col: 1,
+                                abs: true,
+                            },
+                        ),
+                        span: Span {
+                            start: 8,
+                            end: 10,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 5,
+                    end: 10,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 11,
+    },
+}
+=== =SUM(A:C) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Range,
+                    left: Expr {
+                        kind: ColumnRef(
+                            ColumnRef {
+                                qualifier: None,
+                                col: 1,
+                                abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 5,
+                            end: 6,
+                        },
+                    },
+                    right: Expr {
+                        kind: ColumnRef(
+                            ColumnRef {
+                                qualifier: None,
+                                col: 3,
+                                abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 7,
+                            end: 8,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 5,
+                    end: 8,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 9,
+    },
+}
+=== =SUM(1:1) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Range,
+                    left: Expr {
+                        kind: RowRef(
+                            RowRef {
+                                qualifier: None,
+                                row: 1,
+                                abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 5,
+                            end: 6,
+                        },
+                    },
+                    right: Expr {
+                        kind: RowRef(
+                            RowRef {
+                                qualifier: None,
+                                row: 1,
+                                abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 7,
+                            end: 8,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 5,
+                    end: 8,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 9,
+    },
+}
+=== =SUM($1:$3) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Range,
+                    left: Expr {
+                        kind: RowRef(
+                            RowRef {
+                                qualifier: None,
+                                row: 1,
+                                abs: true,
+                            },
+                        ),
+                        span: Span {
+                            start: 5,
+                            end: 7,
+                        },
+                    },
+                    right: Expr {
+                        kind: RowRef(
+                            RowRef {
+                                qualifier: None,
+                                row: 3,
+                                abs: true,
+                            },
+                        ),
+                        span: Span {
+                            start: 8,
+                            end: 10,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 5,
+                    end: 10,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 11,
+    },
+}
+=== =Sheet1!A:A ===
+Expr {
+    kind: Binary {
+        op: Range,
+        left: Expr {
+            kind: ColumnRef(
+                ColumnRef {
+                    qualifier: Some(
+                        ReferenceQualifier {
+                            workbook: None,
+                            sheets: Single(
+                                "Sheet1",
+                            ),
+                        },
+                    ),
+                    col: 1,
+                    abs: false,
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 9,
+            },
+        },
+        right: Expr {
+            kind: ColumnRef(
+                ColumnRef {
+                    qualifier: None,
+                    col: 1,
+                    abs: false,
+                },
+            ),
+            span: Span {
+                start: 10,
+                end: 11,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 11,
+    },
+}
+=== =SUM(A1:B2 B2:C3) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Intersect,
+                    left: Expr {
+                        kind: Binary {
+                            op: Range,
+                            left: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 1,
+                                        row: 1,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 5,
+                                    end: 7,
+                                },
+                            },
+                            right: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 2,
+                                        row: 2,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 8,
+                                    end: 10,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 5,
+                            end: 10,
+                        },
+                    },
+                    right: Expr {
+                        kind: Binary {
+                            op: Range,
+                            left: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 2,
+                                        row: 2,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 11,
+                                    end: 13,
+                                },
+                            },
+                            right: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 3,
+                                        row: 3,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 14,
+                                    end: 16,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 11,
+                            end: 16,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 5,
+                    end: 16,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 17,
+    },
+}
+=== =SUM((A1:A2,C1:C2)) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Union,
+                    left: Expr {
+                        kind: Binary {
+                            op: Range,
+                            left: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 1,
+                                        row: 1,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 6,
+                                    end: 8,
+                                },
+                            },
+                            right: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 1,
+                                        row: 2,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 9,
+                                    end: 11,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 6,
+                            end: 11,
+                        },
+                    },
+                    right: Expr {
+                        kind: Binary {
+                            op: Range,
+                            left: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 3,
+                                        row: 1,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 12,
+                                    end: 14,
+                                },
+                            },
+                            right: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 3,
+                                        row: 2,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 15,
+                                    end: 17,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 12,
+                            end: 17,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 5,
+                    end: 18,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 19,
+    },
+}
+=== =(A1,B2) ===
+Expr {
+    kind: Binary {
+        op: Union,
+        left: Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 1,
+                    row: 1,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 2,
+                end: 4,
+            },
+        },
+        right: Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 2,
+                    row: 2,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 5,
+                end: 7,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =A1# ===
+Expr {
+    kind: Spill(
+        Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 1,
+                    row: 1,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 3,
+            },
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =SUM(A:A)# ===
+Expr {
+    kind: Spill(
+        Expr {
+            kind: Call {
+                callee: Expr {
+                    kind: Name(
+                        Name {
+                            qualifier: None,
+                            text: "SUM",
+                        },
+                    ),
+                    span: Span {
+                        start: 1,
+                        end: 4,
+                    },
+                },
+                args: [
+                    Expr {
+                        kind: Binary {
+                            op: Range,
+                            left: Expr {
+                                kind: ColumnRef(
+                                    ColumnRef {
+                                        qualifier: None,
+                                        col: 1,
+                                        abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 5,
+                                    end: 6,
+                                },
+                            },
+                            right: Expr {
+                                kind: ColumnRef(
+                                    ColumnRef {
+                                        qualifier: None,
+                                        col: 1,
+                                        abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 7,
+                                    end: 8,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 5,
+                            end: 8,
+                        },
+                    },
+                ],
+            },
+            span: Span {
+                start: 1,
+                end: 9,
+            },
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 10,
+    },
+}
+=== =@A1 ===
+Expr {
+    kind: ImplicitIntersection(
+        Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 1,
+                    row: 1,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 2,
+                end: 4,
+            },
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =@A1:A10 ===
+Expr {
+    kind: ImplicitIntersection(
+        Expr {
+            kind: Binary {
+                op: Range,
+                left: Expr {
+                    kind: CellRef(
+                        CellRef {
+                            qualifier: None,
+                            col: 1,
+                            row: 1,
+                            col_abs: false,
+                            row_abs: false,
+                        },
+                    ),
+                    span: Span {
+                        start: 2,
+                        end: 4,
+                    },
+                },
+                right: Expr {
+                    kind: CellRef(
+                        CellRef {
+                            qualifier: None,
+                            col: 1,
+                            row: 10,
+                            col_abs: false,
+                            row_abs: false,
+                        },
+                    ),
+                    span: Span {
+                        start: 5,
+                        end: 8,
+                    },
+                },
+            },
+            span: Span {
+                start: 2,
+                end: 8,
+            },
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =@A1# ===
+Expr {
+    kind: ImplicitIntersection(
+        Expr {
+            kind: Spill(
+                Expr {
+                    kind: CellRef(
+                        CellRef {
+                            qualifier: None,
+                            col: 1,
+                            row: 1,
+                            col_abs: false,
+                            row_abs: false,
+                        },
+                    ),
+                    span: Span {
+                        start: 2,
+                        end: 4,
+                    },
+                },
+            ),
+            span: Span {
+                start: 2,
+                end: 5,
+            },
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== =A1# ===
+Expr {
+    kind: Spill(
+        Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 1,
+                    row: 1,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 3,
+            },
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== ={1,2,3} ===
+Expr {
+    kind: Array(
+        ArrayConstant {
+            rows: [
+                [
+                    Expr {
+                        kind: Number(
+                            1.0,
+                        ),
+                        span: Span {
+                            start: 2,
+                            end: 3,
+                        },
+                    },
+                    Expr {
+                        kind: Number(
+                            2.0,
+                        ),
+                        span: Span {
+                            start: 4,
+                            end: 5,
+                        },
+                    },
+                    Expr {
+                        kind: Number(
+                            3.0,
+                        ),
+                        span: Span {
+                            start: 6,
+                            end: 7,
+                        },
+                    },
+                ],
+            ],
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== ={1,2;3,4} ===
+Expr {
+    kind: Array(
+        ArrayConstant {
+            rows: [
+                [
+                    Expr {
+                        kind: Number(
+                            1.0,
+                        ),
+                        span: Span {
+                            start: 2,
+                            end: 3,
+                        },
+                    },
+                    Expr {
+                        kind: Number(
+                            2.0,
+                        ),
+                        span: Span {
+                            start: 4,
+                            end: 5,
+                        },
+                    },
+                ],
+                [
+                    Expr {
+                        kind: Number(
+                            3.0,
+                        ),
+                        span: Span {
+                            start: 6,
+                            end: 7,
+                        },
+                    },
+                    Expr {
+                        kind: Number(
+                            4.0,
+                        ),
+                        span: Span {
+                            start: 8,
+                            end: 9,
+                        },
+                    },
+                ],
+            ],
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 10,
+    },
+}
+=== ={-1,+2;3.5,TRUE} ===
+Expr {
+    kind: Array(
+        ArrayConstant {
+            rows: [
+                [
+                    Expr {
+                        kind: Unary {
+                            op: Minus,
+                            operand: Expr {
+                                kind: Number(
+                                    1.0,
+                                ),
+                                span: Span {
+                                    start: 3,
+                                    end: 4,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 2,
+                            end: 4,
+                        },
+                    },
+                    Expr {
+                        kind: Unary {
+                            op: Plus,
+                            operand: Expr {
+                                kind: Number(
+                                    2.0,
+                                ),
+                                span: Span {
+                                    start: 6,
+                                    end: 7,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 5,
+                            end: 7,
+                        },
+                    },
+                ],
+                [
+                    Expr {
+                        kind: Number(
+                            3.5,
+                        ),
+                        span: Span {
+                            start: 8,
+                            end: 11,
+                        },
+                    },
+                    Expr {
+                        kind: Boolean(
+                            true,
+                        ),
+                        span: Span {
+                            start: 12,
+                            end: 16,
+                        },
+                    },
+                ],
+            ],
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 17,
+    },
+}
+=== ={"a","b";#N/A,FALSE} ===
+Expr {
+    kind: Array(
+        ArrayConstant {
+            rows: [
+                [
+                    Expr {
+                        kind: Text(
+                            "a",
+                        ),
+                        span: Span {
+                            start: 2,
+                            end: 5,
+                        },
+                    },
+                    Expr {
+                        kind: Text(
+                            "b",
+                        ),
+                        span: Span {
+                            start: 6,
+                            end: 9,
+                        },
+                    },
+                ],
+                [
+                    Expr {
+                        kind: Error(
+                            NA,
+                        ),
+                        span: Span {
+                            start: 10,
+                            end: 14,
+                        },
+                    },
+                    Expr {
+                        kind: Boolean(
+                            false,
+                        ),
+                        span: Span {
+                            start: 15,
+                            end: 20,
+                        },
+                    },
+                ],
+            ],
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 21,
+    },
+}
+=== =SUM(1,,3) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Number(
+                    1.0,
+                ),
+                span: Span {
+                    start: 5,
+                    end: 6,
+                },
+            },
+            Expr {
+                kind: Missing,
+                span: Span {
+                    start: 7,
+                    end: 7,
+                },
+            },
+            Expr {
+                kind: Number(
+                    3.0,
+                ),
+                span: Span {
+                    start: 8,
+                    end: 9,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 10,
+    },
+}
+=== =SUM(,1) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Missing,
+                span: Span {
+                    start: 5,
+                    end: 5,
+                },
+            },
+            Expr {
+                kind: Number(
+                    1.0,
+                ),
+                span: Span {
+                    start: 6,
+                    end: 7,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =SUM(1,) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Number(
+                    1.0,
+                ),
+                span: Span {
+                    start: 5,
+                    end: 6,
+                },
+            },
+            Expr {
+                kind: Missing,
+                span: Span {
+                    start: 7,
+                    end: 7,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =SUM(1;2) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Number(
+                    1.0,
+                ),
+                span: Span {
+                    start: 5,
+                    end: 6,
+                },
+            },
+            Expr {
+                kind: Number(
+                    2.0,
+                ),
+                span: Span {
+                    start: 7,
+                    end: 8,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 9,
+    },
+}
+=== =IF(A1=1,"yes","no") ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "IF",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 3,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Eq,
+                    left: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 1,
+                                row: 1,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 4,
+                            end: 6,
+                        },
+                    },
+                    right: Expr {
+                        kind: Number(
+                            1.0,
+                        ),
+                        span: Span {
+                            start: 7,
+                            end: 8,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 4,
+                    end: 8,
+                },
+            },
+            Expr {
+                kind: Text(
+                    "yes",
+                ),
+                span: Span {
+                    start: 9,
+                    end: 14,
+                },
+            },
+            Expr {
+                kind: Text(
+                    "no",
+                ),
+                span: Span {
+                    start: 15,
+                    end: 19,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 20,
+    },
+}
+=== =LOG10(100) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "LOG10",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 6,
+            },
+        },
+        args: [
+            Expr {
+                kind: Number(
+                    100.0,
+                ),
+                span: Span {
+                    start: 7,
+                    end: 10,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 11,
+    },
+}
+=== =SUM(1,2) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Number(
+                    1.0,
+                ),
+                span: Span {
+                    start: 5,
+                    end: 6,
+                },
+            },
+            Expr {
+                kind: Number(
+                    2.0,
+                ),
+                span: Span {
+                    start: 7,
+                    end: 8,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 9,
+    },
+}
+=== =_xlfn.XLOOKUP(A1,$B$1:$B$10,C1:C10) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "_xlfn.XLOOKUP",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 14,
+            },
+        },
+        args: [
+            Expr {
+                kind: CellRef(
+                    CellRef {
+                        qualifier: None,
+                        col: 1,
+                        row: 1,
+                        col_abs: false,
+                        row_abs: false,
+                    },
+                ),
+                span: Span {
+                    start: 15,
+                    end: 17,
+                },
+            },
+            Expr {
+                kind: Binary {
+                    op: Range,
+                    left: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 2,
+                                row: 1,
+                                col_abs: true,
+                                row_abs: true,
+                            },
+                        ),
+                        span: Span {
+                            start: 18,
+                            end: 22,
+                        },
+                    },
+                    right: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 2,
+                                row: 10,
+                                col_abs: true,
+                                row_abs: true,
+                            },
+                        ),
+                        span: Span {
+                            start: 23,
+                            end: 28,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 18,
+                    end: 28,
+                },
+            },
+            Expr {
+                kind: Binary {
+                    op: Range,
+                    left: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 3,
+                                row: 1,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 29,
+                            end: 31,
+                        },
+                    },
+                    right: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 3,
+                                row: 10,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 32,
+                            end: 35,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 29,
+                    end: 35,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 36,
+    },
+}
+=== =_xlfn._xlws.FILTER(A1:C10,A1:A10>0) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "_xlfn._xlws.FILTER",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 19,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Range,
+                    left: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 1,
+                                row: 1,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 20,
+                            end: 22,
+                        },
+                    },
+                    right: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 3,
+                                row: 10,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 23,
+                            end: 26,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 20,
+                    end: 26,
+                },
+            },
+            Expr {
+                kind: Binary {
+                    op: Gt,
+                    left: Expr {
+                        kind: Binary {
+                            op: Range,
+                            left: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 1,
+                                        row: 1,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 27,
+                                    end: 29,
+                                },
+                            },
+                            right: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 1,
+                                        row: 10,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 30,
+                                    end: 33,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 27,
+                            end: 33,
+                        },
+                    },
+                    right: Expr {
+                        kind: Number(
+                            0.0,
+                        ),
+                        span: Span {
+                            start: 34,
+                            end: 35,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 27,
+                    end: 35,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 36,
+    },
+}
+=== =SUM(_xlpm.x,_xlpm.y) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Name(
+                    Name {
+                        qualifier: None,
+                        text: "_xlpm.x",
+                    },
+                ),
+                span: Span {
+                    start: 5,
+                    end: 12,
+                },
+            },
+            Expr {
+                kind: Name(
+                    Name {
+                        qualifier: None,
+                        text: "_xlpm.y",
+                    },
+                ),
+                span: Span {
+                    start: 13,
+                    end: 20,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 21,
+    },
+}
+=== =_xlfn.LAMBDA(_xlpm.x,_xlpm.x+1)(2) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Call {
+                callee: Expr {
+                    kind: Name(
+                        Name {
+                            qualifier: None,
+                            text: "_xlfn.LAMBDA",
+                        },
+                    ),
+                    span: Span {
+                        start: 1,
+                        end: 13,
+                    },
+                },
+                args: [
+                    Expr {
+                        kind: Name(
+                            Name {
+                                qualifier: None,
+                                text: "_xlpm.x",
+                            },
+                        ),
+                        span: Span {
+                            start: 14,
+                            end: 21,
+                        },
+                    },
+                    Expr {
+                        kind: Binary {
+                            op: Add,
+                            left: Expr {
+                                kind: Name(
+                                    Name {
+                                        qualifier: None,
+                                        text: "_xlpm.x",
+                                    },
+                                ),
+                                span: Span {
+                                    start: 22,
+                                    end: 29,
+                                },
+                            },
+                            right: Expr {
+                                kind: Number(
+                                    1.0,
+                                ),
+                                span: Span {
+                                    start: 30,
+                                    end: 31,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 22,
+                            end: 31,
+                        },
+                    },
+                ],
+            },
+            span: Span {
+                start: 1,
+                end: 32,
+            },
+        },
+        args: [
+            Expr {
+                kind: Number(
+                    2.0,
+                ),
+                span: Span {
+                    start: 33,
+                    end: 34,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 35,
+    },
+}
+=== =_xlfn.LET(_xlpm.area,_xlfn.LAMBDA(_xlpm.x,_xlpm.y,_xlpm.x*_xlpm.y),_xlpm.area(D1,E1)) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "_xlfn.LET",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 10,
+            },
+        },
+        args: [
+            Expr {
+                kind: Name(
+                    Name {
+                        qualifier: None,
+                        text: "_xlpm.area",
+                    },
+                ),
+                span: Span {
+                    start: 11,
+                    end: 21,
+                },
+            },
+            Expr {
+                kind: Call {
+                    callee: Expr {
+                        kind: Name(
+                            Name {
+                                qualifier: None,
+                                text: "_xlfn.LAMBDA",
+                            },
+                        ),
+                        span: Span {
+                            start: 22,
+                            end: 34,
+                        },
+                    },
+                    args: [
+                        Expr {
+                            kind: Name(
+                                Name {
+                                    qualifier: None,
+                                    text: "_xlpm.x",
+                                },
+                            ),
+                            span: Span {
+                                start: 35,
+                                end: 42,
+                            },
+                        },
+                        Expr {
+                            kind: Name(
+                                Name {
+                                    qualifier: None,
+                                    text: "_xlpm.y",
+                                },
+                            ),
+                            span: Span {
+                                start: 43,
+                                end: 50,
+                            },
+                        },
+                        Expr {
+                            kind: Binary {
+                                op: Mul,
+                                left: Expr {
+                                    kind: Name(
+                                        Name {
+                                            qualifier: None,
+                                            text: "_xlpm.x",
+                                        },
+                                    ),
+                                    span: Span {
+                                        start: 51,
+                                        end: 58,
+                                    },
+                                },
+                                right: Expr {
+                                    kind: Name(
+                                        Name {
+                                            qualifier: None,
+                                            text: "_xlpm.y",
+                                        },
+                                    ),
+                                    span: Span {
+                                        start: 59,
+                                        end: 66,
+                                    },
+                                },
+                            },
+                            span: Span {
+                                start: 51,
+                                end: 66,
+                            },
+                        },
+                    ],
+                },
+                span: Span {
+                    start: 22,
+                    end: 67,
+                },
+            },
+            Expr {
+                kind: Call {
+                    callee: Expr {
+                        kind: Name(
+                            Name {
+                                qualifier: None,
+                                text: "_xlpm.area",
+                            },
+                        ),
+                        span: Span {
+                            start: 68,
+                            end: 78,
+                        },
+                    },
+                    args: [
+                        Expr {
+                            kind: CellRef(
+                                CellRef {
+                                    qualifier: None,
+                                    col: 4,
+                                    row: 1,
+                                    col_abs: false,
+                                    row_abs: false,
+                                },
+                            ),
+                            span: Span {
+                                start: 79,
+                                end: 81,
+                            },
+                        },
+                        Expr {
+                            kind: CellRef(
+                                CellRef {
+                                    qualifier: None,
+                                    col: 5,
+                                    row: 1,
+                                    col_abs: false,
+                                    row_abs: false,
+                                },
+                            ),
+                            span: Span {
+                                start: 82,
+                                end: 84,
+                            },
+                        },
+                    ],
+                },
+                span: Span {
+                    start: 68,
+                    end: 85,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 86,
+    },
+}
+=== =Table1[Col] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Column(
+                StructuredColumn {
+                    name: "Col",
+                },
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 12,
+    },
+}
+=== =Table1[[#Headers],[Col]] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Compound(
+                [
+                    Keyword(
+                        Headers,
+                    ),
+                    Column(
+                        StructuredColumn {
+                            name: "Col",
+                        },
+                    ),
+                ],
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 25,
+    },
+}
+=== =Table1[[#This Row],[Col]] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Compound(
+                [
+                    Keyword(
+                        ThisRow,
+                    ),
+                    Column(
+                        StructuredColumn {
+                            name: "Col",
+                        },
+                    ),
+                ],
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 26,
+    },
+}
+=== =Table1[[#Data],[Col1]:[Col2]] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Compound(
+                [
+                    Keyword(
+                        Data,
+                    ),
+                    ColumnRange {
+                        start: StructuredColumn {
+                            name: "Col1",
+                        },
+                        end: StructuredColumn {
+                            name: "Col2",
+                        },
+                    },
+                ],
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 30,
+    },
+}
+=== =Table1[[#Totals],[Col]] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Compound(
+                [
+                    Keyword(
+                        Totals,
+                    ),
+                    Column(
+                        StructuredColumn {
+                            name: "Col",
+                        },
+                    ),
+                ],
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 24,
+    },
+}
+=== =Table1[[#All],[Col]] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Compound(
+                [
+                    Keyword(
+                        All,
+                    ),
+                    Column(
+                        StructuredColumn {
+                            name: "Col",
+                        },
+                    ),
+                ],
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 21,
+    },
+}
+=== =Table1[#All] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Keyword(
+                All,
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 13,
+    },
+}
+=== =Table1[#Headers] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Keyword(
+                Headers,
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 17,
+    },
+}
+=== =Table1[#This Row] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Keyword(
+                ThisRow,
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 18,
+    },
+}
+=== =Table1[@] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: ThisRow(
+                None,
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 10,
+    },
+}
+=== =[@Col] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: None,
+            specifier: ThisRow(
+                Some(
+                    StructuredColumn {
+                        name: "Col",
+                    },
+                ),
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 7,
+    },
+}
+=== =[@Col Name] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: None,
+            specifier: ThisRow(
+                Some(
+                    StructuredColumn {
+                        name: "Col Name",
+                    },
+                ),
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 12,
+    },
+}
+=== =[@[Col Name]] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: None,
+            specifier: ThisRow(
+                Some(
+                    StructuredColumn {
+                        name: "Col Name",
+                    },
+                ),
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 14,
+    },
+}
+=== =Table1['#Headers] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Column(
+                StructuredColumn {
+                    name: "#Headers",
+                },
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 18,
+    },
+}
+=== =Table1[Total '] Amount] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Column(
+                StructuredColumn {
+                    name: "Total ] Amount",
+                },
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 24,
+    },
+}
+=== =Table1[Col 1] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Column(
+                StructuredColumn {
+                    name: "Col 1",
+                },
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 14,
+    },
+}
+=== =Table1[[#Headers],[Col '] Name]] ===
+Expr {
+    kind: StructuredRef(
+        StructuredReference {
+            table: Some(
+                "Table1",
+            ),
+            specifier: Compound(
+                [
+                    Keyword(
+                        Headers,
+                    ),
+                    Column(
+                        StructuredColumn {
+                            name: "Col ] Name",
+                        },
+                    ),
+                ],
+            ),
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 33,
+    },
+}
+=== =SUM(Table1[Col]) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: StructuredRef(
+                    StructuredReference {
+                        table: Some(
+                            "Table1",
+                        ),
+                        specifier: Column(
+                            StructuredColumn {
+                                name: "Col",
+                            },
+                        ),
+                    },
+                ),
+                span: Span {
+                    start: 5,
+                    end: 16,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 17,
+    },
+}
+=== =SUM(Table1[[#Headers],[Col1]:[Col2]]) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: StructuredRef(
+                    StructuredReference {
+                        table: Some(
+                            "Table1",
+                        ),
+                        specifier: Compound(
+                            [
+                                Keyword(
+                                    Headers,
+                                ),
+                                ColumnRange {
+                                    start: StructuredColumn {
+                                        name: "Col1",
+                                    },
+                                    end: StructuredColumn {
+                                        name: "Col2",
+                                    },
+                                },
+                            ],
+                        ),
+                    },
+                ),
+                span: Span {
+                    start: 5,
+                    end: 37,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 38,
+    },
+}
+=== =MyName ===
+Expr {
+    kind: Name(
+        Name {
+            qualifier: None,
+            text: "MyName",
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 7,
+    },
+}
+=== =MyName1+Other_Name ===
+Expr {
+    kind: Binary {
+        op: Add,
+        left: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "MyName1",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 8,
+            },
+        },
+        right: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "Other_Name",
+                },
+            ),
+            span: Span {
+                start: 9,
+                end: 19,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 19,
+    },
+}
+=== =Sheet1!MyName ===
+Expr {
+    kind: Name(
+        Name {
+            qualifier: Some(
+                ReferenceQualifier {
+                    workbook: None,
+                    sheets: Single(
+                        "Sheet1",
+                    ),
+                },
+            ),
+            text: "MyName",
+        },
+    ),
+    span: Span {
+        start: 1,
+        end: 14,
+    },
+}
+=== =Συνάρτηση(A1) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "Συνάρτηση",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 19,
+            },
+        },
+        args: [
+            Expr {
+                kind: CellRef(
+                    CellRef {
+                        qualifier: None,
+                        col: 1,
+                        row: 1,
+                        col_abs: false,
+                        row_abs: false,
+                    },
+                ),
+                span: Span {
+                    start: 20,
+                    end: 22,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 23,
+    },
+}
+=== =名前+1 ===
+Expr {
+    kind: Binary {
+        op: Add,
+        left: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "名前",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 7,
+            },
+        },
+        right: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 8,
+                end: 9,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 9,
+    },
+}
+=== =SUM (A1:A2) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "SUM",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 4,
+            },
+        },
+        args: [
+            Expr {
+                kind: Binary {
+                    op: Range,
+                    left: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 1,
+                                row: 1,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 6,
+                            end: 8,
+                        },
+                    },
+                    right: Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 1,
+                                row: 2,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 9,
+                            end: 11,
+                        },
+                    },
+                },
+                span: Span {
+                    start: 6,
+                    end: 11,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 12,
+    },
+}
+=== =foo.bar(1) ===
+Expr {
+    kind: Call {
+        callee: Expr {
+            kind: Name(
+                Name {
+                    qualifier: None,
+                    text: "FOO.BAR",
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 8,
+            },
+        },
+        args: [
+            Expr {
+                kind: Number(
+                    1.0,
+                ),
+                span: Span {
+                    start: 9,
+                    end: 10,
+                },
+            },
+        ],
+    },
+    span: Span {
+        start: 1,
+        end: 11,
+    },
+}
+=== =OFFSET(A1,0,0):B2 ===
+Expr {
+    kind: Binary {
+        op: Range,
+        left: Expr {
+            kind: Call {
+                callee: Expr {
+                    kind: Name(
+                        Name {
+                            qualifier: None,
+                            text: "OFFSET",
+                        },
+                    ),
+                    span: Span {
+                        start: 1,
+                        end: 7,
+                    },
+                },
+                args: [
+                    Expr {
+                        kind: CellRef(
+                            CellRef {
+                                qualifier: None,
+                                col: 1,
+                                row: 1,
+                                col_abs: false,
+                                row_abs: false,
+                            },
+                        ),
+                        span: Span {
+                            start: 8,
+                            end: 10,
+                        },
+                    },
+                    Expr {
+                        kind: Number(
+                            0.0,
+                        ),
+                        span: Span {
+                            start: 11,
+                            end: 12,
+                        },
+                    },
+                    Expr {
+                        kind: Number(
+                            0.0,
+                        ),
+                        span: Span {
+                            start: 13,
+                            end: 14,
+                        },
+                    },
+                ],
+            },
+            span: Span {
+                start: 1,
+                end: 15,
+            },
+        },
+        right: Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 2,
+                    row: 2,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 16,
+                end: 18,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 18,
+    },
+}
+=== =INDEX(A1:C3,1,1):C3 ===
+Expr {
+    kind: Binary {
+        op: Range,
+        left: Expr {
+            kind: Call {
+                callee: Expr {
+                    kind: Name(
+                        Name {
+                            qualifier: None,
+                            text: "INDEX",
+                        },
+                    ),
+                    span: Span {
+                        start: 1,
+                        end: 6,
+                    },
+                },
+                args: [
+                    Expr {
+                        kind: Binary {
+                            op: Range,
+                            left: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 1,
+                                        row: 1,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 7,
+                                    end: 9,
+                                },
+                            },
+                            right: Expr {
+                                kind: CellRef(
+                                    CellRef {
+                                        qualifier: None,
+                                        col: 3,
+                                        row: 3,
+                                        col_abs: false,
+                                        row_abs: false,
+                                    },
+                                ),
+                                span: Span {
+                                    start: 10,
+                                    end: 12,
+                                },
+                            },
+                        },
+                        span: Span {
+                            start: 7,
+                            end: 12,
+                        },
+                    },
+                    Expr {
+                        kind: Number(
+                            1.0,
+                        ),
+                        span: Span {
+                            start: 13,
+                            end: 14,
+                        },
+                    },
+                    Expr {
+                        kind: Number(
+                            1.0,
+                        ),
+                        span: Span {
+                            start: 15,
+                            end: 16,
+                        },
+                    },
+                ],
+            },
+            span: Span {
+                start: 1,
+                end: 17,
+            },
+        },
+        right: Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 3,
+                    row: 3,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 18,
+                end: 20,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 20,
+    },
+}
+=== =A1 (B1) ===
+Expr {
+    kind: Binary {
+        op: Intersect,
+        left: Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 1,
+                    row: 1,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 1,
+                end: 3,
+            },
+        },
+        right: Expr {
+            kind: CellRef(
+                CellRef {
+                    qualifier: None,
+                    col: 2,
+                    row: 1,
+                    col_abs: false,
+                    row_abs: false,
+                },
+            ),
+            span: Span {
+                start: 4,
+                end: 8,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 8,
+    },
+}
+=== =(A1:B2) (B2:C3) ===
+Expr {
+    kind: Binary {
+        op: Intersect,
+        left: Expr {
+            kind: Binary {
+                op: Range,
+                left: Expr {
+                    kind: CellRef(
+                        CellRef {
+                            qualifier: None,
+                            col: 1,
+                            row: 1,
+                            col_abs: false,
+                            row_abs: false,
+                        },
+                    ),
+                    span: Span {
+                        start: 2,
+                        end: 4,
+                    },
+                },
+                right: Expr {
+                    kind: CellRef(
+                        CellRef {
+                            qualifier: None,
+                            col: 2,
+                            row: 2,
+                            col_abs: false,
+                            row_abs: false,
+                        },
+                    ),
+                    span: Span {
+                        start: 5,
+                        end: 7,
+                    },
+                },
+            },
+            span: Span {
+                start: 1,
+                end: 8,
+            },
+        },
+        right: Expr {
+            kind: Binary {
+                op: Range,
+                left: Expr {
+                    kind: CellRef(
+                        CellRef {
+                            qualifier: None,
+                            col: 2,
+                            row: 2,
+                            col_abs: false,
+                            row_abs: false,
+                        },
+                    ),
+                    span: Span {
+                        start: 10,
+                        end: 12,
+                    },
+                },
+                right: Expr {
+                    kind: CellRef(
+                        CellRef {
+                            qualifier: None,
+                            col: 3,
+                            row: 3,
+                            col_abs: false,
+                            row_abs: false,
+                        },
+                    ),
+                    span: Span {
+                        start: 13,
+                        end: 15,
+                    },
+                },
+            },
+            span: Span {
+                start: 9,
+                end: 16,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 16,
+    },
+}
+=== =((1)) ===
+Expr {
+    kind: Number(
+        1.0,
+    ),
+    span: Span {
+        start: 1,
+        end: 6,
+    },
+}
+=== =+1 ===
+Expr {
+    kind: Unary {
+        op: Plus,
+        operand: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 2,
+                end: 3,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 3,
+    },
+}
+=== =--1 ===
+Expr {
+    kind: Unary {
+        op: Minus,
+        operand: Expr {
+            kind: Unary {
+                op: Minus,
+                operand: Expr {
+                    kind: Number(
+                        1.0,
+                    ),
+                    span: Span {
+                        start: 3,
+                        end: 4,
+                    },
+                },
+            },
+            span: Span {
+                start: 2,
+                end: 4,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 4,
+    },
+}
+=== =1+-2 ===
+Expr {
+    kind: Binary {
+        op: Add,
+        left: Expr {
+            kind: Number(
+                1.0,
+            ),
+            span: Span {
+                start: 1,
+                end: 2,
+            },
+        },
+        right: Expr {
+            kind: Unary {
+                op: Minus,
+                operand: Expr {
+                    kind: Number(
+                        2.0,
+                    ),
+                    span: Span {
+                        start: 4,
+                        end: 5,
+                    },
+                },
+            },
+            span: Span {
+                start: 3,
+                end: 5,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 5,
+    },
+}
+=== ="a"&1&TRUE ===
+Expr {
+    kind: Binary {
+        op: Concat,
+        left: Expr {
+            kind: Binary {
+                op: Concat,
+                left: Expr {
+                    kind: Text(
+                        "a",
+                    ),
+                    span: Span {
+                        start: 1,
+                        end: 4,
+                    },
+                },
+                right: Expr {
+                    kind: Number(
+                        1.0,
+                    ),
+                    span: Span {
+                        start: 5,
+                        end: 6,
+                    },
+                },
+            },
+            span: Span {
+                start: 1,
+                end: 6,
+            },
+        },
+        right: Expr {
+            kind: Boolean(
+                true,
+            ),
+            span: Span {
+                start: 7,
+                end: 11,
+            },
+        },
+    },
+    span: Span {
+        start: 1,
+        end: 11,
+    },
+}
