@@ -114,12 +114,12 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### M2.2 Property graph
 
-- [ ] **M2-10** Write the normative graph schema (`docs/schema/graph-v1.md`): node kinds, edge kinds, direction/multiplicity, required/optional properties, reference-occurrence metadata, versioning rules.
-- [ ] **M2-11** Define deterministic interning and ID rules for `Range`, edge ordinals, and all node kinds; prove stability across repeated imports and across edits/revisions; document re-import vs supplied-ID behavior.
-- [ ] **M2-12** Build the graph projection from a `WorkbookDocument`: workbook/sheet/cell/table/name/external/range nodes, `contains`/`references`/`defines`/table edges, static formula references (cell, range, 3D, structured, names, external), and unresolved `dynamic` markers.
-- [ ] **M2-13** Implement graph indexes/views: lookup by ID/kind/sheet/address, outgoing/incoming adjacency, range-key index; zero-copy views where practical; memory and lookup tests.
-- [ ] **M2-14** Implement traversal APIs: direct/transitive precedents and dependents, reachability/impact set, SCC/cycle detection, deterministic topological order, neighborhood/subgraph extraction; document complexity and add tests.
-- [ ] **M2-15** Add graph invariants validator and golden graph snapshot tests on synthetic workbooks (static refs, shared ranges, names, tables, external refs, dynamic markers).
+- [x] **M2-10** Write the normative graph schema (`docs/schema/graph-v1.md`): node kinds, edge kinds, direction/multiplicity, required/optional properties, reference-occurrence metadata, versioning rules.
+- [x] **M2-11** Define deterministic interning and ID rules for `Range`, edge ordinals, and all node kinds; prove stability across repeated imports and across edits/revisions; document re-import vs supplied-ID behavior.
+- [x] **M2-12** Build the graph projection from a `WorkbookDocument`: workbook/sheet/cell/table/name/external/range nodes, `contains`/`references`/`defines`/table edges, static formula references (cell, range, 3D, structured, names, external), and unresolved `dynamic` markers.
+- [x] **M2-13** Implement graph indexes/views: lookup by ID/kind/sheet/address, outgoing/incoming adjacency, range-key index; zero-copy views where practical; memory and lookup tests.
+- [x] **M2-14** Implement traversal APIs: direct/transitive precedents and dependents, reachability/impact set, SCC/cycle detection, deterministic topological order, neighborhood/subgraph extraction; document complexity and add tests.
+- [x] **M2-15** Add graph invariants validator and golden graph snapshot tests on synthetic workbooks (static refs, shared ranges, names, tables, external refs, dynamic markers).
 
 ### M2.3 Bundle schema, wire codecs, and store contract
 
