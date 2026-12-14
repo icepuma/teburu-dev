@@ -1,0 +1,24 @@
+# Teburu
+
+> Planning stage + first wild-corpus dataset — no implementation yet. License: **AGPL-3.0-or-later**.
+
+A Rust library/runtime (native in-app embedding via Rust API and browser TypeScript/WASM) that turns OOXML Excel workbooks into a portable property graph, binds every workbook/macro input as typed API inputs/outputs with validation and error detection, evaluates Excel formulas, runs all layers of a sandboxed VBA runtime (including sandboxed file/network capabilities), losslessly exports/imports the graph/workbook bundle, and emits workbooks back without losing information. **Performance (“wicked fast”) is a release-gating requirement. Complete from-scratch implementation — no wrapping or copying existing engines.**
+
+## Planning documents
+
+- [Architecture & delivery plan](docs/plan/README.md) — scope, license/webservice compliance, fidelity/verification contract, runtime bindings + input/capability API, all-layer VBA + sandboxed capabilities, lossless export/import, performance engineering, milestones, risks.
+- [Detailed delivery checklist](docs/plan/CHECKLIST.md) — 335 phased tasks and 45 exit gates across M0–M12.
+- [Prior art](docs/plan/PRIOR-ART.md) — Formualizer, IronCalc, OpenCalc, HyperFormula, Elixcee, WolfXL, calamine/umya, Flat OPC, and lessons used as reference/benchmark/fixtures only.
+- [Wild corpus notes](docs/plan/WILD-CORPUS.md) and **[first fetched dataset](fixtures/wild/demo-set-1/README.md)** — 93 pinned files (2.07 MB, 9 sources) with manifest hashes, licenses/notices, and reproducible fetch script.
+
+## Current scope snapshot
+
+- **Name / repo / license:** `teburu` · https://github.com/icepuma/teburu-dev · `AGPL-3.0-or-later` (AGPL-compatible dependencies; §13 source offer via git URL; reference webservice is example-only).
+- **Targets:** native Rust in-process runtime (no native FFI) + browser TypeScript/WASM; optional CLI and example webservice wrapper.
+- **Formats:** OOXML `.xlsx/.xlsm/.xltx/.xltm` (strict + transitional) for now.
+- **App runtime:** declared cell/workflow inputs and outputs, typed values/forms/messages as API inputs, `InputRequired`/`provide_inputs`/resume, batch/what-if recalculation, static validation and runtime error attribution (broken refs, bad bindings, cycles, spills, error cells).
+- **VBA (all layers V1–V3 in 1.0):** everything fitting the WASM model is supported — full language/runtime-library inventory, Excel object model/events, formatting/shapes/charts/sort/filter, UserForms as structured API inputs, password-protected execution with host-supplied password. OS-specific Win32/COM/ActiveX/shell/registry/UI automation stays unsupported; **files, network, environment, clipboard, and UI interactions are sandboxed/emulated via host capabilities** (virtual filesystem, host-mediated HTTP(S) transport, input/capability requests, allowlisted object factories). No auto-run, `vbaProject.bin` never rewritten.
+- **From scratch:** formula engine, functions, VBA runtime, lossless OOXML patching, graph/runtime, and export/import are implemented in-house; prior-art projects are reference/benchmarks/fixture sources only.
+- **Export/import only — no DB access:** lossless `WorkbookBundle` export/import as self-contained canonical JSON and streaming NDJSON/container bytes (graph + raw package parts/blobs + manifest); graph-only projection is read-only. No DB clients, storage adapters, or DDL.
+- **Performance:** speed-first incremental engine, compact indexed structures, streaming I/O, compiled VBA, minimal-copy WASM, benchmark gates from M0 through M12.
+- **Validation:** own validators first; synthetic fixtures for spec/docs-derived expected values; curated wild dataset (`fixtures/wild/demo-set-1/`, 63 demo / 14 VBA / 15 adversarial / 1 raw) for robustness/round-trips — not a semantic oracle; wild macros never auto-executed. Real Excel/VBA acceptance deferred and tracked.
