@@ -146,14 +146,14 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### M3.1 OPC/ZIP and package handling
 
-- [ ] **M3-01** Implement input format detection with typed errors: non-ZIP, synthetic OLE/CFB-encrypted wrapper, non-SpreadsheetML OOXML, transitional vs strict namespaces, macro-enabled/template content types, and extension hints.
-- [ ] **M3-02** Select the ZIP backend from the M0 spike (or implement a raw-record layer) behind an internal interface that supports raw-copying untouched entries and is testable against adversarial archives.
-- [ ] **M3-03** Implement the hardened OPC reader: central directory parsing, ZIP64, data descriptors, CRC verification, duplicate/case-conflicting names, backslash normalization, entry/total-size/compression-ratio limits, no filesystem extraction; adversarial tests.
+- [x] **M3-01** Implement input format detection with typed errors: non-ZIP, synthetic OLE/CFB-encrypted wrapper, non-SpreadsheetML OOXML, transitional vs strict namespaces, macro-enabled/template content types, and extension hints.
+- [x] **M3-02** Select the ZIP backend from the M0 spike (or implement a raw-record layer) behind an internal interface that supports raw-copying untouched entries and is testable against adversarial archives.
+- [x] **M3-03** Implement the hardened OPC reader: central directory parsing, ZIP64, data descriptors, CRC verification, duplicate/case-conflicting names, backslash normalization, entry/total-size/compression-ratio limits, no filesystem extraction; adversarial tests.
 - [ ] **M3-04** Implement the lazy part store: raw entries + metadata + original archive, on-demand decompression, streaming/borrowed access, memory accounting; test on sparse synthetic archives with huge declared dimensions.
-- [ ] **M3-05** Implement the OPC graph resolver: `[Content_Types].xml` defaults/overrides, root/workbook/sheet/table relationships, relative/absolute/external targets and target modes, duplicate/missing relationship errors; unit tests.
-- [ ] **M3-06** Implement workbook capability detection and `CapabilitiesReport`: workbook flavor, VBA/ActiveX, signatures, IRM/protection, external links, pivots, charts/drawings, connections/query tables, threaded comments, web extensions, unknown parts, VBA project protection state.
-- [ ] **M3-07** Implement F0 emission: when a document has no committed mutations/overlays, return the original archive bytes exactly (never a re-zipped equivalent).
-- [ ] **M3-08** Implement the package-level writer: preserve entry order, payloads, metadata, comments, and compression where raw copy is possible; define deterministic modified-output policy; verify payload hashes and metadata across re-emits.
+- [x] **M3-05** Implement the OPC graph resolver: `[Content_Types].xml` defaults/overrides, root/workbook/sheet/table relationships, relative/absolute/external targets and target modes, duplicate/missing relationship errors; unit tests.
+- [x] **M3-06** Implement workbook capability detection and `CapabilitiesReport`: workbook flavor, VBA/ActiveX, signatures, IRM/protection, external links, pivots, charts/drawings, connections/query tables, threaded comments, web extensions, unknown parts, VBA project protection state.
+- [x] **M3-07** Implement F0 emission: when a document has no committed mutations/overlays, return the original archive bytes exactly (never a re-zipped equivalent).
+- [x] **M3-08** Implement the package-level writer: preserve entry order, payloads, metadata, comments, and compression where raw copy is possible; define deterministic modified-output policy; verify payload hashes and metadata across re-emits.
 
 ### M3.2 Lossless XML foundation and patching primitives
 
@@ -166,16 +166,16 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 - [ ] **M3-15** Implement shared-formula mapping on import (master, `si`, members, `ref`) and expansion via the M4 translator; define safe mutation of a member (convert/normalize or fail closed) with synthetic fixtures.
 - [ ] **M3-16** Handle array, data-table, and dynamic-array formulas: detect forms, preserve attributes, classify arbitrary edits as read-only vs safely editable, and identify related metadata parts (`metadata.xml`, `cm`/`vm`).
 - [ ] **M3-17** Implement spec-justified calculation-metadata updates: remove/update `calcChain.xml` safely, set `fullCalcOnLoad`/`forceFullCalc` only when needed, preserve calculation mode and iterative settings; validate structurally and document deferred Excel checks.
-- [ ] **M3-18** Implement the streaming worksheet parser: dimension, `sheetData` rows/cells, merged cells, columns, table relationships, opaque extensions; reject duplicate/out-of-order definitions per policy and populate sparse model cells.
+- [x] **M3-18** Implement the streaming worksheet parser: dimension, `sheetData` rows/cells, merged cells, columns, table relationships, opaque extensions; reject duplicate/out-of-order definitions per policy and populate sparse model cells.
 
 ### M3.3 Semantic import
 
-- [ ] **M3-19** Implement workbook-part parsing: sheets/metadata/visibility/relationship IDs, defined names (workbook/sheet scope, hidden, built-ins such as `_xlnm.*`), `calcPr`, `date1904`, external references, function groups; preserve unknown elements.
-- [ ] **M3-20** Implement table parsing: columns, header/totals rows, calculated-column formulas, structured-reference metadata, relationships, and preservation of unmodeled table XML.
-- [ ] **M3-21** Implement cached-value decoding for all cell types (number, string, bool, error, ISO date, formula string) including empty cache vs zero; preserve original caches while uncalculated.
+- [x] **M3-19** Implement workbook-part parsing: sheets/metadata/visibility/relationship IDs, defined names (workbook/sheet scope, hidden, built-ins such as `_xlnm.*`), `calcPr`, `date1904`, external references, function groups; preserve unknown elements.
+- [x] **M3-20** Implement table parsing: columns, header/totals rows, calculated-column formulas, structured-reference metadata, relationships, and preservation of unmodeled table XML.
+- [x] **M3-21** Implement cached-value decoding for all cell types (number, string, bool, error, ISO date, formula string) including empty cache vs zero; preserve original caches while uncalculated.
 - [ ] **M3-22** Implement formula text normalization: strip leading `=`, map `_xlfn`/`_xlws`/`_xlpm` prefixes for parsing, preserve raw formula text for round-trip, and normalize array-constant separators only in canonical output.
-- [ ] **M3-23** Handle all sheet kinds (worksheet, chart sheet, dialog sheet, macro sheet, very-hidden sheets) without misparsing; preserve and report unsupported sheet kinds.
-- [ ] **M3-24** Implement the opaque-feature registry/report so callers can see which detected features are modeled, preserved-only, or block edits (drawings, charts, pivot tables, slicers, comments/threaded comments, CF/DV, hyperlinks, connections, query tables, custom XML, web extensions, etc.).
+- [x] **M3-23** Handle all sheet kinds (worksheet, chart sheet, dialog sheet, macro sheet, very-hidden sheets) without misparsing; preserve and report unsupported sheet kinds.
+- [x] **M3-24** Implement the opaque-feature registry/report so callers can see which detected features are modeled, preserved-only, or block edits (drawings, charts, pivot tables, slicers, comments/threaded comments, CF/DV, hyperlinks, connections, query tables, custom XML, web extensions, etc.).
 - [ ] **M3-25** Expose the raw `vbaProject.bin` part read-only to `teburu-vba` with size/hash/protection metadata; guarantee the OOXML layer never rewrites it and emission copies it byte-for-byte.
 
 ### M3.4 Synthetic corpus, validation, and deferred acceptance
