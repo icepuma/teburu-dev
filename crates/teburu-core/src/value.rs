@@ -64,11 +64,13 @@ pub enum ExcelError {
     Busy,
     /// `#GETTING_DATA` — transient placeholder while data is being fetched.
     GettingData,
+    /// `#PYTHON!` — error raised by Python in Excel cells/scripts.
+    Python,
 }
 
 impl ExcelError {
     /// All error variants in declaration order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Null,
         Self::Div0,
         Self::Value,
@@ -84,6 +86,7 @@ impl ExcelError {
         Self::Unknown,
         Self::Busy,
         Self::GettingData,
+        Self::Python,
     ];
 
     /// Returns the canonical Excel display string for this error.
@@ -105,6 +108,7 @@ impl ExcelError {
             Self::Unknown => "#UNKNOWN!",
             Self::Busy => "#BUSY!",
             Self::GettingData => "#GETTING_DATA",
+            Self::Python => "#PYTHON!",
         }
     }
 
@@ -382,6 +386,7 @@ mod tests {
             (ExcelError::Unknown, "#UNKNOWN!"),
             (ExcelError::Busy, "#BUSY!"),
             (ExcelError::GettingData, "#GETTING_DATA"),
+            (ExcelError::Python, "#PYTHON!"),
         ];
         assert_eq!(ExcelError::ALL.len(), expected.len());
         for (error, text) in expected {
