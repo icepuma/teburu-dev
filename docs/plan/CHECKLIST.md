@@ -210,14 +210,14 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### M4.2 Binding, references, dependencies, translation
 
-- [ ] **M4-09** Implement symbol/scope resolution: workbook and sheet defined names, hidden/built-in names, tables/columns, LET/LAMBDA locals, `_xlpm` names, shadowing/precedence; table-driven tests.
-- [ ] **M4-10** Implement reference binding: sheet-qualified/unqualified refs using the formula’s sheet context, whole-row/column semantics and sheet clipping rules, 3D sheet ranges, external refs, defined names evaluating to refs or values.
-- [ ] **M4-11** Implement structured-reference binding: tables to header/data/total/this-row ranges, calculated columns, totals-row presence, special items; synthetic fixtures.
-- [ ] **M4-12** Define the resolved/bound IR: explicit function symbols, resolved refs/ranges/names/external targets, scoped locals, missing args, and preserved spans; separate from runtime values and function implementations.
-- [ ] **M4-13** Implement deterministic dependency extraction from bound formulas: cell/range/3D/name/table/external refs, dynamic markers (`INDIRECT`, `OFFSET`, volatile/capability/host functions), exclusion of scoped locals, dedupe/order rules, and fixture tests.
-- [ ] **M4-14** Implement shared-formula translation (relative/absolute offset on refs, ranges, names, 3D/external/structured refs) and validate against synthetic fixtures derived from the specification, including edge cases.
-- [ ] **M4-15** Implement binding contexts: dynamic-array vs legacy formula behavior, implicit intersection `@`, spill `#` references, array formula anchors, and table calculated columns; tests.
-- [ ] **M4-16** Define unsupported/opaque formula handling: preserve raw text, classify bind failure vs runtime error, expose diagnostics, decide which cases evaluate to `#NAME?`/`#REF!` vs block recalculation; include host/VBA UDF name resolution hooks.
+- [x] **M4-09** Implement symbol/scope resolution: workbook and sheet defined names, hidden/built-in names, tables/columns, LET/LAMBDA locals, `_xlpm` names, shadowing/precedence; table-driven tests.
+- [x] **M4-10** Implement reference binding: sheet-qualified/unqualified refs using the formula’s sheet context, whole-row/column semantics and sheet clipping rules, 3D sheet ranges, external refs, defined names evaluating to refs or values.
+- [x] **M4-11** Implement structured-reference binding: tables to header/data/total/this-row ranges, calculated columns, totals-row presence, special items; synthetic fixtures.
+- [x] **M4-12** Define the resolved/bound IR: explicit function symbols, resolved refs/ranges/names/external targets, scoped locals, missing args, and preserved spans; separate from runtime values and function implementations.
+- [x] **M4-13** Implement deterministic dependency extraction from bound formulas: cell/range/3D/name/table/external refs, dynamic markers (`INDIRECT`, `OFFSET`, volatile/capability/host functions), exclusion of scoped locals, dedupe/order rules, and fixture tests.
+- [x] **M4-14** Implement shared-formula translation (relative/absolute offset on refs, ranges, names, 3D/external/structured refs) and validate against synthetic fixtures derived from the specification, including edge cases.
+- [x] **M4-15** Implement binding contexts: dynamic-array vs legacy formula behavior, implicit intersection `@`, spill `#` references, array formula anchors, and table calculated columns; tests.
+- [x] **M4-16** Define unsupported/opaque formula handling: preserve raw text, classify bind failure vs runtime error, expose diagnostics, decide which cases evaluate to `#NAME?`/`#REF!` vs block recalculation; include host/VBA UDF name resolution hooks.
 - [ ] **M4-17** Add binder snapshot/unit tests for names, scopes, tables, externals, 3D refs, LET/LAMBDA, and ambiguity; fuzz binder with arbitrary symbol tables and formulas under limits.
 - [ ] **M4-18** Add IR size/memory/interning benchmarks and ensure parsed/bound formulas stay within memory budgets for dense formula sheets.
 
