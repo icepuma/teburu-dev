@@ -11,5 +11,11 @@ categories.workspace = true
 publish.workspace = true
 description = "Lossless OOXML/OPC package reading, surgical patching, and emission for Teburu."
 
+[dependencies]
+crc32fast = { workspace = true }
+quick-xml = { workspace = true }
+teburu-core = { workspace = true }
+zip = { workspace = true, features = ["deflate", "unreserved"] }
+
 [lints]
 workspace = true

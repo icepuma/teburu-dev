@@ -11,7 +11,7 @@ Thanks for your interest in Teburu. Please read the [architecture and delivery p
 Teburu is a Rust workspace (Rust 2024 edition, resolver 3).
 
 - **Pinned toolchain:** Rust **1.100.1** with `rustfmt`, `clippy`, and the `wasm32-unknown-unknown` target, defined in `rust-toolchain.toml` (installed automatically by `rustup` when you run Cargo inside the repository).
-- **MSRV:** Rust **1.88** (`rust-version` in `Cargo.toml`), tested separately in CI. Do not use language or library features newer than the MSRV in shipped crates.
+- **MSRV:** Rust **1.89** (`rust-version` in `Cargo.toml`), tested separately in CI. Do not use language or library features newer than the MSRV in shipped crates. (Raised from 1.88 because latest `zip 9.9.0` requires Rust 1.89 — see ADR-0015.)
 - **Additional tools:** [`cargo-nextest`](https://nexte.st/) for tests (doctests still run through `cargo test --doc`), and optionally `cargo-deny`, `cargo-llvm-cov`, and `cargo-hack` for the CI checks.
 - **Update cadence:** Dependabot checks Cargo and GitHub Actions weekly, and pin SHAs in workflows are refreshed to the latest release tags. The Rust toolchain pin is reviewed when a new stable release lands; MSRV bumps are deliberate and recorded in the changelog. `cargo-vet` is not adopted for now; `cargo-deny` is the required supply-chain gate.
 
