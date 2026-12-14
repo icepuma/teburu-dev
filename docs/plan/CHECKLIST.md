@@ -123,14 +123,14 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### M2.3 Bundle schema, wire codecs, and store contract
 
-- [ ] **M2-16** Write the normative bundle/export-import spec (`docs/schema/bundle-v1.md`): manifest, `package_entries`, `nodes`, `edges`, `blobs`, revision rules, authored vs computed provenance, unknown fields, canonical ordering, lossless round-trip invariants, and optional consumer-side query notes (no storage/DB schema).
-- [ ] **M2-17** Define wire DTOs in `teburu-wire`, separate from domain types, with explicit conversions; schema version constant, forward/unknown-field policy, and rejection of unsupported newer revisions.
-- [ ] **M2-18** Implement canonical JSON/NDJSON encoding and decoding: deterministic key order, canonical number/string/error/empty encodings, no `NaN`/`Infinity`, UTF-8, line format, self-contained single-file JSON (embedded blobs), and streaming NDJSON tables + blob files/container export-import.
-- [ ] **M2-19** Implement blob handling: SHA-256 content addressing, dedupe, streaming reads/writes, size limits, and precise missing/corrupt blob errors.
-- [ ] **M2-20** Implement the schema migration framework: ordered migrations, newer-version refusal, downgrade policy, and golden v1 fixtures with migration tests.
-- [ ] **M2-21** Define the pure export/import API contract (`encode_bundle`/`decode_bundle`, bytes or caller-provided reader/writer, format selection, atomic decode, revision metadata) — **no `BundleStore`, DB, or storage adapter traits**. Implement an in-memory reference helper for tests only.
-- [ ] **M2-22** Write the reusable lossless export/import conformance suite in `teburu-testkit`: export→import→export canonical equality, graph/blob/property equality, deterministic ordering, corrupted/truncated input rejection, large blobs. No adapter conformance.
-- [ ] **M2-23** Expose public bundle export/import APIs on the facade with rustdoc examples and an NDJSON/JSON schema example checked into docs; include graph-only projection export with read-only warning.
+- [x] **M2-16** Write the normative bundle/export-import spec (`docs/schema/bundle-v1.md`): manifest, `package_entries`, `nodes`, `edges`, `blobs`, revision rules, authored vs computed provenance, unknown fields, canonical ordering, lossless round-trip invariants, and optional consumer-side query notes (no storage/DB schema).
+- [x] **M2-17** Define wire DTOs in `teburu-wire`, separate from domain types, with explicit conversions; schema version constant, forward/unknown-field policy, and rejection of unsupported newer revisions.
+- [x] **M2-18** Implement canonical JSON/NDJSON encoding and decoding: deterministic key order, canonical number/string/error/empty encodings, no `NaN`/`Infinity`, UTF-8, line format, self-contained single-file JSON (embedded blobs), and streaming NDJSON tables + blob files/container export-import.
+- [x] **M2-19** Implement blob handling: SHA-256 content addressing, dedupe, streaming reads/writes, size limits, and precise missing/corrupt blob errors.
+- [x] **M2-20** Implement the schema migration framework: ordered migrations, newer-version refusal, downgrade policy, and golden v1 fixtures with migration tests.
+- [x] **M2-21** Define the pure export/import API contract (`encode_bundle`/`decode_bundle`, bytes or caller-provided reader/writer, format selection, atomic decode, revision metadata) — **no `BundleStore`, DB, or storage adapter traits**. Implement an in-memory reference helper for tests only.
+- [x] **M2-22** Write the reusable lossless export/import conformance suite in `teburu-testkit`: export→import→export canonical equality, graph/blob/property equality, deterministic ordering, corrupted/truncated input rejection, large blobs. No adapter conformance.
+- [x] **M2-23** Expose public bundle export/import APIs on the facade with rustdoc examples and an NDJSON/JSON schema example checked into docs; include graph-only projection export with read-only warning.
 - [ ] **M2-24** Add property/fuzz tests for canonical codecs: arbitrary bytes never panic, decode→encode is canonical, encode→decode preserves values, blob hashes validate; add size/throughput microbenchmarks (speed is a requirement).
 - [ ] **M2-25** Add source-of-truth tests: synthetic and wild-corpus workbook import → export bundle → import bundle → emit F0 bytes unchanged; graph-only import is flagged read-only; missing required blobs fail closed on emit.
 
