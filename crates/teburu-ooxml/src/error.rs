@@ -259,6 +259,68 @@ pub enum OoxmlError {
         /// Specific metadata problem.
         detail: String,
     },
+    /// The workbook main part is semantically invalid or references a missing
+    /// relationship/part.
+    InvalidWorkbook {
+        /// Workbook main part name.
+        part: String,
+        /// Specific semantic failure.
+        detail: String,
+    },
+    /// A worksheet part contains malformed cell data, formulas, values, or
+    /// unsupported cell types.
+    InvalidWorksheet {
+        /// Worksheet part name.
+        part: String,
+        /// Specific semantic failure.
+        detail: String,
+    },
+    /// The shared-strings part is structurally or semantically invalid.
+    InvalidSharedStrings {
+        /// Shared-strings part name.
+        part: String,
+        /// Specific semantic failure.
+        detail: String,
+    },
+    /// A table part is malformed or missing required attributes/elements.
+    InvalidTable {
+        /// Table part name.
+        part: String,
+        /// Specific semantic failure.
+        detail: String,
+    },
+    /// An external-link part is malformed or references an unknown
+    /// relationship.
+    InvalidExternalLink {
+        /// External-link part name.
+        part: String,
+        /// Specific semantic failure.
+        detail: String,
+    },
+    /// A cell referenced a shared-string index outside the shared-strings table.
+    SharedStringOutOfRange {
+        /// Worksheet part containing the referencing cell.
+        part: String,
+        /// Requested zero-based shared-string index.
+        index: u64,
+        /// Number of shared strings available.
+        count: usize,
+    },
+    /// Importing the workbook would exceed [`teburu_core::Limits::max_cells`].
+    CellLimitExceeded {
+        /// Configured cell limit.
+        limit: u64,
+    },
+    /// Core semantic workbook validation rejected the imported workbook.
+    Workbook {
+        /// Underlying core validation error.
+        error: teburu_core::WorkbookError,
+    },
+    /// Core document construction/validation rejected the imported workbook.
+    Document {
+        /// Underlying core document error.
+        error: teburu_core::DocumentError,
+    },
     /// The emitted archive would exceed the configured export size limit.
     ExportTooLarge {
         /// Emitted size in bytes.
@@ -439,6 +501,30 @@ impl fmt::Display for OoxmlError {
                     "invalid ZIP metadata for part '{part}': {detail}"
                 )
             }
+            Self::InvalidWorkbook { part, detail } => {
+                write!(formatter, "invalid workbook part '{part}': {detail}")
+            }
+            Self::InvalidWorksheet { part, detail } => {
+                write!(formatter, "invalid worksheet part '{part}': {detail}")
+            }
+            Self::InvalidSharedStrings { part, detail } => {
+                write!(formatter, "invalid shared-strings part '{part}': {detail}")
+            }
+            Self::InvalidTable { part, detail } => {
+                write!(formatter, "invalid table part '{part}': {detail}")
+            }
+            Self::InvalidExternalLink { part, detail } => {
+                write!(formatter, "invalid external-link part '{part}': {detail}")
+            }
+            Self::SharedStringOutOfRange { part, index, count } => write!(
+                formatter,
+                "shared-string index {index} in '{part}' is out of range ({count} entries)"
+            ),
+            Self::CellLimitExceeded { limit } => {
+                write!(formatter, "workbook cell count exceeds limit {limit}")
+            }
+            Self::Workbook { error } => write!(formatter, "invalid workbook model: {error}"),
+            Self::Document { error } => write!(formatter, "invalid workbook document: {error}"),
             Self::ExportTooLarge { size, limit } => {
                 write!(
                     formatter,
@@ -453,6 +539,18 @@ impl fmt::Display for OoxmlError {
 }
 
 impl std::error::Error for OoxmlError {}
+
+impl From<teburu_core::WorkbookError> for OoxmlError {
+    fn from(error: teburu_core::WorkbookError) -> Self {
+        Self::Workbook { error }
+    }
+}
+
+impl From<teburu_core::DocumentError> for OoxmlError {
+    fn from(error: teburu_core::DocumentError) -> Self {
+        Self::Document { error }
+    }
+}
 
 impl From<teburu_core::PackageError> for OoxmlError {
     fn from(error: teburu_core::PackageError) -> Self {

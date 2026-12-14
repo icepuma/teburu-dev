@@ -11,20 +11,23 @@ use teburu_core::Limits;
 
 use crate::error::{OoxmlError, OoxmlResult};
 
-/// Scans an XML document with bounded nesting depth and calls `on_node` for
-/// every start or empty element.
+/// Streams XML events with hardened configuration: DTDs rejected, depth
+/// bounded by [`Limits::max_xml_depth`], mismatched tags rejected, and a
+/// single complete root element required.
 ///
-/// `position` is the parser's byte offset at the start of the element. Only a
-/// single root element is accepted, and DTD (`DOCTYPE`) declarations are
-/// rejected.
-pub(crate) fn scan_xml<F>(
+/// `depth` passed to `on_event` is the element nesting depth: for `Start` and
+/// `Empty` it is the depth of the opened element, for `End` it is the depth of
+/// the element being closed (before it is popped), and for text/CDATA/entity
+/// events it is the depth of the enclosing element. `position` is the parser's
+/// byte offset at the event.
+pub(crate) fn read_xml_events<F>(
     part: &str,
     xml: &[u8],
     limits: &Limits,
-    mut on_node: F,
+    mut on_event: F,
 ) -> OoxmlResult<()>
 where
-    F: FnMut(&BytesStart<'_>, u32, u64) -> OoxmlResult<()>,
+    F: FnMut(&Event<'_>, u32, u64) -> OoxmlResult<()>,
 {
     let mut reader = Reader::from_reader(xml);
     {
@@ -58,7 +61,7 @@ where
                     part: part.to_owned(),
                 });
             }
-            Event::Start(start) => {
+            Event::Start(_) => {
                 if finished_root || (depth == 0 && saw_root) {
                     return Err(OoxmlError::Xml {
                         part: part.to_owned(),
@@ -76,9 +79,9 @@ where
                         limit: limits.max_xml_depth,
                     });
                 }
-                on_node(start, depth, position)?;
+                on_event(&event, depth, position)?;
             }
-            Event::Empty(empty) => {
+            Event::Empty(_) => {
                 if depth == 0 {
                     if saw_root {
                         return Err(OoxmlError::Xml {
@@ -97,7 +100,7 @@ where
                         limit: limits.max_xml_depth,
                     });
                 }
-                on_node(empty, node_depth, position)?;
+                on_event(&event, node_depth, position)?;
             }
             Event::End(_) => {
                 if depth == 0 {
@@ -107,6 +110,7 @@ where
                         detail: "unmatched end tag".to_owned(),
                     });
                 }
+                on_event(&event, depth, position)?;
                 depth -= 1;
                 if depth == 0 {
                     finished_root = true;
@@ -118,7 +122,9 @@ where
             | Event::PI(_)
             | Event::Text(_)
             | Event::CData(_)
-            | Event::GeneralRef(_) => {}
+            | Event::GeneralRef(_) => {
+                on_event(&event, depth, position)?;
+            }
         }
     }
 
@@ -130,6 +136,116 @@ where
         });
     }
     Ok(())
+}
+
+/// Scans an XML document with bounded nesting depth and calls `on_node` for
+/// every start or empty element.
+///
+/// `position` is the parser's byte offset at the start of the element. Only a
+/// single root element is accepted, and DTD (`DOCTYPE`) declarations are
+/// rejected.
+pub(crate) fn scan_xml<F>(
+    part: &str,
+    xml: &[u8],
+    limits: &Limits,
+    mut on_node: F,
+) -> OoxmlResult<()>
+where
+    F: FnMut(&BytesStart<'_>, u32, u64) -> OoxmlResult<()>,
+{
+    read_xml_events(part, xml, limits, |event, depth, position| {
+        if let Event::Start(element) | Event::Empty(element) = event {
+            on_node(element, depth, position)?;
+        }
+        Ok(())
+    })
+}
+
+/// Appends textual XML content from `Text`, `CData`, and entity-reference
+/// events to `out`. Entities outside the five predefined XML entities and
+/// numeric character references are rejected (DTDs are forbidden).
+pub(crate) fn append_xml_text(
+    part: &str,
+    event: &Event<'_>,
+    position: u64,
+    out: &mut String,
+) -> OoxmlResult<()> {
+    match event {
+        Event::Text(text) => {
+            out.push_str(&text.xml_content(XmlVersion::Implicit1_0));
+        }
+        Event::CData(data) => {
+            out.push_str(&data.xml_content(XmlVersion::Implicit1_0));
+        }
+        Event::GeneralRef(reference) => {
+            let resolved = reference
+                .resolve_char_ref()
+                .map_err(|error| OoxmlError::Xml {
+                    part: part.to_owned(),
+                    offset: position,
+                    detail: format!("invalid character reference: {error}"),
+                })?;
+            if let Some(ch) = resolved {
+                out.push(ch);
+            } else {
+                let name: &str = reference.as_ref();
+                match name {
+                    "amp" => out.push('&'),
+                    "lt" => out.push('<'),
+                    "gt" => out.push('>'),
+                    "quot" => out.push('"'),
+                    "apos" => out.push('\''),
+                    other => {
+                        return Err(OoxmlError::Xml {
+                            part: part.to_owned(),
+                            offset: position,
+                            detail: format!("unknown entity reference '&{other};'"),
+                        });
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Returns a normalized attribute value matched by local name (ignoring any
+/// namespace prefix), or `None` when the attribute is absent.
+pub(crate) fn attribute_local_value(
+    part: &str,
+    element: &BytesStart<'_>,
+    local_name: &str,
+    position: u64,
+) -> OoxmlResult<Option<String>> {
+    let mut found = None;
+    for attribute in element.attributes() {
+        let attribute = attribute.map_err(|error| OoxmlError::Xml {
+            part: part.to_owned(),
+            offset: position,
+            detail: format!("invalid attribute: {error}"),
+        })?;
+        let raw_key = attribute.key.as_ref();
+        let local = raw_key.rsplit_once(':').map_or(raw_key, |(_, local)| local);
+        if local == local_name {
+            if found.is_some() {
+                return Err(OoxmlError::Xml {
+                    part: part.to_owned(),
+                    offset: position,
+                    detail: format!("duplicate attribute with local name '{local_name}'"),
+                });
+            }
+            let value = attribute
+                .normalized_value(XmlVersion::Implicit1_0)
+                .map_err(|error| OoxmlError::Xml {
+                    part: part.to_owned(),
+                    offset: position,
+                    detail: format!("invalid attribute '{raw_key}': {error}"),
+                })?;
+            found = Some(value.into_owned());
+        }
+    }
+    Ok(found)
 }
 
 /// Returns a normalized attribute value from a start/empty element, or `None`

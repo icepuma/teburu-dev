@@ -1,7 +1,7 @@
 //! The validated OOXML package wrapper: raw core package + OPC metadata +
 //! workbook info/capabilities.
 
-use teburu_core::{Limits, Package, PackagePart, PartName, sha256_hex};
+use teburu_core::{Limits, Package, PackagePart, PartName, WorkbookDocument, sha256_hex};
 
 use crate::detect::{NamespaceFlavor, OoxmlFormat, OoxmlWorkbookKind};
 use crate::error::{OoxmlError, OoxmlResult};
@@ -130,6 +130,20 @@ impl OoxmlPackage {
     #[must_use]
     pub const fn opc(&self) -> &OoxmlMetadata {
         &self.metadata
+    }
+
+    /// Imports the semantic workbook and wraps it together with this package in
+    /// a [`WorkbookDocument`], consuming the package without cloning it.
+    ///
+    /// The package bytes are not mutated; a pristine package yields an
+    /// F0-eligible document.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed [`OoxmlError`] from semantic import or document
+    /// validation.
+    pub fn into_document(self, limits: &Limits) -> OoxmlResult<WorkbookDocument> {
+        crate::import::import_document_owned(self, limits)
     }
 
     /// Returns validated workbook info and capability flags.

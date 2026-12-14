@@ -25,9 +25,17 @@
 //! - **Read-only VBA payload access:** raw `vbaProject.bin` bytes are exposed
 //!   through [`OoxmlPackage::vba_project`] and the core package helper, and are
 //!   never rewritten.
+//! - **Semantic import:** [`import_workbook`] parses the workbook main part,
+//!   shared strings, worksheets (streaming cell/formula decoding), tables,
+//!   defined names, calculation settings, and external-link references into
+//!   the core [`teburu_core::Workbook`] model without mutating the package.
+//!   [`import_document`] / [`OoxmlPackage::into_document`] wrap the imported
+//!   model and untouched package in a [`teburu_core::WorkbookDocument`] with
+//!   capability and fidelity reports.
 //!
-//! This slice deliberately stops at the package boundary: semantic workbook
-//! parsing, XML patching, and cell/formula mutation are later milestones.
+//! Formula text and references are preserved verbatim without AST parsing in
+//! this crate; XML patching, cell/formula mutation, and emission of edits are
+//! later milestones.
 //!
 //! # Examples
 //!
@@ -65,6 +73,7 @@
 mod crc32;
 mod detect;
 mod error;
+mod import;
 mod info;
 mod opc;
 mod package;
@@ -79,6 +88,7 @@ pub use detect::{
     OLE_CFB_MAGIC, OoxmlFormat, OoxmlWorkbookKind, detect_format,
 };
 pub use error::{OoxmlError, OoxmlResult};
+pub use import::{import_document, import_workbook};
 pub use info::{OoxmlCapabilities, OoxmlInfo};
 pub use opc::{
     CONTENT_TYPES_STREAM, ContentTypes, OoxmlMetadata, OoxmlPartInfo, ROOT_RELATIONSHIPS_STREAM,
