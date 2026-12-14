@@ -1,25 +1,23 @@
-//! Integration tests for the canonical JSON parser, value model, and writer.
+//! Integration tests for the serde_json-backed JSON helpers and canonical writer.
 
-use std::collections::BTreeMap;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 
 use teburu_wire::json::{
-    self, JsonError, JsonErrorKind, JsonLimits, JsonNumber, JsonNumberError, JsonValue, parse,
-    parse_bytes, to_canonical_string, write_canonical,
+    JsonError, JsonLimits, JsonMap, JsonNumber, JsonValue, canonicalize_value, from_slice,
+    from_str, parse_bytes, parse_str, to_canonical_string, write_canonical,
 };
 use teburu_wire::limits;
 
 fn parse_default(input: &str) -> JsonValue {
-    match parse(input, &JsonLimits::DEFAULT) {
+    match parse_str(input, &JsonLimits::DEFAULT) {
         Ok(value) => value,
         Err(error) => panic!("expected valid JSON for {input:?}, got {error}"),
     }
 }
 
 fn parse_error(input: &str, limits: &JsonLimits) -> JsonError {
-    match parse(input, limits) {
+    match parse_str(input, limits) {
         Ok(value) => panic!("expected parse error for {input:?}, got {value:?}"),
         Err(error) => error,
     }
@@ -64,31 +62,21 @@ fn parses_scalars_and_empty_containers() {
         JsonValue::String("hello".to_owned())
     );
     assert_eq!(parse_default("[]"), JsonValue::Array(Vec::new()));
-    assert_eq!(parse_default("{}"), JsonValue::Object(BTreeMap::new()));
+    assert_eq!(parse_default("{}"), JsonValue::Object(JsonMap::new()));
     assert_eq!(parse_default("   \t\r\n 1 \n\t "), parse_default("1"));
 
     assert!(parse_default("null").is_null());
     assert_eq!(parse_default("true").as_bool(), Some(true));
     assert_eq!(parse_default("false").as_bool(), Some(false));
     assert_eq!(parse_default("1").as_bool(), None);
-    assert_eq!(
-        parse_default("1.5").as_f64().map(f64::to_bits),
-        Some(1.5_f64.to_bits())
-    );
+    assert_eq!(parse_default("1.5").as_f64(), Some(1.5));
+    assert_eq!(parse_default("7").as_i64(), Some(7));
     assert_eq!(parse_default(r#""x""#).as_str(), Some("x"));
-    assert_eq!(
-        parse_default("[1,2]").as_array().map(<[JsonValue]>::len),
-        Some(2)
-    );
+    assert_eq!(parse_default("[1,2]").as_array().map(Vec::len), Some(2));
     let object = parse_default(r#"{"a":1}"#);
-    assert_eq!(object.as_object().map(BTreeMap::len), Some(1));
-    assert_eq!(
-        object
-            .get("a")
-            .and_then(JsonValue::as_f64)
-            .map(f64::to_bits),
-        Some(1.0_f64.to_bits())
-    );
+    assert_eq!(object.as_object().map(JsonMap::len), Some(1));
+    assert_eq!(object.get("a").and_then(JsonValue::as_f64), Some(1.0));
+    assert_eq!(object.get("a").and_then(JsonValue::as_i64), Some(1));
     assert!(object.get("missing").is_none());
     assert!(parse_default("null").as_object().is_none());
     assert_eq!(JsonValue::default(), JsonValue::Null);
@@ -99,17 +87,71 @@ fn canonical_golden_objects_and_arrays() {
     let input = r#"{"b":1,"a":[true,null,"x",{"z":0,"y":-2.5}],"empty":{},"arr":[]}"#;
     let expected = r#"{"a":[true,null,"x",{"y":-2.5,"z":0}],"arr":[],"b":1,"empty":{}}"#;
     let value = parse_default(input);
-    assert_eq!(value.to_canonical_string(), expected);
-    assert_eq!(to_canonical_string(&value), expected);
+    assert_eq!(to_canonical_string(&value).expect("canonical"), expected);
+    assert_eq!(
+        serde_json_like_string(&canonicalize_value(&value)),
+        expected
+    );
 
     let reordered = r#" { "arr" : [ ] , "empty" : { } , "a" : [ true , null , "x" , { "y" : -2.5 , "z" : 0 } ] , "b" : 1.0 } "#;
-    assert_eq!(parse_default(reordered).to_canonical_string(), expected);
-    assert_eq!(parse_default(expected).to_canonical_string(), expected);
+    assert_eq!(
+        to_canonical_string(&parse_default(reordered)).expect("canonical"),
+        r#"{"a":[true,null,"x",{"y":-2.5,"z":0}],"arr":[],"b":1.0,"empty":{}}"#
+    );
+    assert_eq!(
+        to_canonical_string(&parse_default(expected)).expect("canonical"),
+        expected
+    );
 
     let map = parse_default(r#"{"é":1,"z":2,"a":3,"":4,"Z":5}"#);
     assert_eq!(
-        map.to_canonical_string(),
+        to_canonical_string(&map).expect("canonical"),
         "{\"\":4,\"Z\":5,\"a\":3,\"z\":2,\"é\":1}"
+    );
+}
+
+fn serde_json_like_string(value: &JsonValue) -> String {
+    let mut output = Vec::new();
+    write_canonical(value, &mut output).expect("write canonical value");
+    String::from_utf8(output).expect("canonical output is UTF-8")
+}
+
+#[test]
+fn canonical_generic_serialization_sorts_map_keys() {
+    let mut map = HashMap::new();
+    map.insert("b", 2);
+    map.insert("a", 1);
+    map.insert("c", 3);
+    assert_eq!(
+        to_canonical_string(&map).expect("canonical map"),
+        r#"{"a":1,"b":2,"c":3}"#
+    );
+
+    assert_eq!(
+        to_canonical_string(&(1, "x", true)).expect("tuple"),
+        r#"[1,"x",true]"#
+    );
+    assert_eq!(
+        to_canonical_string(&Option::<u32>::None).expect("none"),
+        "null"
+    );
+    assert_eq!(to_canonical_string(&Some(3u32)).expect("some"), "3");
+    assert_eq!(to_canonical_string(&Vec::<u8>::new()).expect("empty"), "[]");
+}
+
+#[test]
+fn duplicate_keys_follow_serde_json_last_value_wins() {
+    let value = parse_default(r#"{"a":1,"a":2,"b":3}"#);
+    assert_eq!(value.get("a").and_then(JsonValue::as_i64), Some(2));
+    assert_eq!(
+        to_canonical_string(&value).expect("canonical"),
+        r#"{"a":2,"b":3}"#
+    );
+
+    let nested = parse_default(r#"{"outer":{"x":1,"x":null}}"#);
+    assert_eq!(
+        to_canonical_string(&nested).expect("canonical"),
+        r#"{"outer":{"x":null}}"#
     );
 }
 
@@ -118,9 +160,9 @@ fn canonical_string_escaping_golden() {
     let input = r#""\"\\\/\b\f\n\r\t\u0000\u0001\u001f\u007f\u00e9\ud83d\ude00""#;
     let value = parse_default(input);
     let expected = "\"\\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u0001\\u001f\u{7f}é😀\"";
-    assert_eq!(value.to_canonical_string(), expected);
+    assert_eq!(to_canonical_string(&value).expect("canonical"), expected);
     assert_eq!(parse_default(expected), value);
-    assert!(!value.to_canonical_string().contains('\n'));
+    assert!(!expected.contains('\n'));
 
     let mut controls = String::new();
     for code in 0u32..=0x1F {
@@ -129,7 +171,7 @@ fn canonical_string_escaping_golden() {
     }
     controls.push_str("\"\\/é😀\u{7f}");
     let value = JsonValue::String(controls.clone());
-    let canonical = value.to_canonical_string();
+    let canonical = to_canonical_string(&value).expect("canonical");
     assert_eq!(
         canonical,
         "\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f\\\"\\\\/é😀\u{7f}\""
@@ -165,107 +207,56 @@ fn unicode_escapes_and_surrogates() {
         JsonValue::String("\0".to_owned())
     );
 
-    let high_without_low = parse_default_error(r#""\ud83d""#);
-    assert_eq!(high_without_low.kind(), JsonErrorKind::UnpairedSurrogate);
-    let high_with_plain = parse_default_error(r#""\ud83dA""#);
-    assert_eq!(high_with_plain.kind(), JsonErrorKind::UnpairedSurrogate);
-    let low_alone = parse_default_error(r#""\ude00""#);
-    assert_eq!(low_alone.kind(), JsonErrorKind::UnpairedSurrogate);
-    let high_then_high = parse_default_error(r#""\ud83d\ud83d""#);
-    assert_eq!(high_then_high.kind(), JsonErrorKind::UnpairedSurrogate);
-    let high_then_ascii_escape = parse_default_error(r#""\ud83d\u0041""#);
-    assert_eq!(
-        high_then_ascii_escape.kind(),
-        JsonErrorKind::UnpairedSurrogate
-    );
-}
-
-#[test]
-fn number_formatting_golden() {
-    let cases = [
-        ("0", "0"),
-        ("-0", "0"),
-        ("-0.0", "0"),
-        ("0e999", "0"),
-        ("1", "1"),
-        ("1.0", "1"),
-        ("-1.0", "-1"),
-        ("1.5", "1.5"),
-        ("-1.5", "-1.5"),
-        ("1e0", "1"),
-        ("1E+2", "100"),
-        ("1e2", "100"),
-        ("1.2300", "1.23"),
-        ("0.1", "0.1"),
-        ("0.000001", "0.000001"),
-        ("1e-6", "0.000001"),
-        ("1e-5", "0.00001"),
-        ("1e-7", "1e-7"),
-        ("-1e-7", "-1e-7"),
-        ("1e20", "100000000000000000000"),
-        ("1e21", "1e21"),
-        ("100.5", "100.5"),
-        ("1234567890123456", "1234567890123456"),
-        ("1.2345678901234567", "1.2345678901234567"),
-        ("1.7976931348623157e308", "1.7976931348623157e308"),
-        ("5e-324", "5e-324"),
-        ("-5e-324", "-5e-324"),
-        ("2.2250738585072014e-308", "2.2250738585072014e-308"),
-    ];
-    for (input, expected) in cases {
-        let value = parse_default(input);
-        assert_eq!(value.to_canonical_string(), expected, "input {input}");
-        let reparsed = parse_default(expected);
-        assert_eq!(reparsed, value, "input {input}");
+    for input in [
+        r#""\ud83d""#,
+        r#""\ud83dA""#,
+        r#""\ude00""#,
+        r#""\ud83d\ud83d""#,
+        r#""\ud83d\u0041""#,
+    ] {
+        assert!(parse_str(input, &JsonLimits::DEFAULT).is_err(), "{input}");
     }
 }
 
 #[test]
-fn json_number_construction_equality_and_ordering() {
-    let zero = JsonNumber::ZERO;
-    let negative_zero = JsonNumber::new(-0.0).expect("finite");
-    assert_eq!(zero, negative_zero);
-    assert_eq!(zero.as_f64().to_bits(), 0.0_f64.to_bits());
-    assert_eq!(negative_zero.as_f64().to_bits(), 0.0_f64.to_bits());
+fn number_formatting_and_finite_roundtrip() {
+    let cases = [
+        ("0", "0"),
+        ("-0", "0"),
+        ("-0.0", "0"),
+        ("0.0", "0"),
+        ("0e999", "0"),
+        ("1e-400", "0"),
+        ("1", "1"),
+        ("1.0", "1.0"),
+        ("-1.0", "-1.0"),
+        ("1.5", "1.5"),
+        ("-1.5", "-1.5"),
+        ("1e2", "100.0"),
+        ("1.2300", "1.23"),
+        ("0.1", "0.1"),
+        ("0.000001", "1e-6"),
+        ("1e-7", "1e-7"),
+        ("1e21", "1e+21"),
+        ("100.5", "100.5"),
+        ("1234567890123456", "1234567890123456"),
+        ("1.2345678901234567", "1.2345678901234567"),
+        ("1.7976931348623157e308", "1.7976931348623157e+308"),
+        ("5e-324", "5e-324"),
+        ("-5e-324", "-5e-324"),
+    ];
+    for (input, expected) in cases {
+        let value = parse_default(input);
+        let canonical = to_canonical_string(&value).expect("canonical");
+        assert_eq!(canonical, expected, "input {input}");
+        let reparsed = parse_default(&canonical);
+        assert_eq!(
+            to_canonical_string(&reparsed).expect("recanonical"),
+            expected,
+            "input {input}"
+        );
+    }
 
-    let mut first = DefaultHasher::new();
-    zero.hash(&mut first);
-    let mut second = DefaultHasher::new();
-    negative_zero.hash(&mut second);
-    assert_eq!(first.finish(), second.finish());
-
-    let one = JsonNumber::new(1.0).expect("finite");
-    let two = JsonNumber::new(2.0).expect("finite");
-    assert!(one < two);
-    assert!(one != two);
-    assert_eq!(JsonNumber::from(42i32).as_f64(), 42.0);
-    assert_eq!(JsonNumber::from(42u32).as_f64(), 42.0);
-    assert_eq!(f64::from(one), 1.0);
-    assert_eq!(JsonNumber::try_from(3.5).expect("finite").as_f64(), 3.5);
-    assert_eq!(negative_zero.to_string(), "0");
-    assert_eq!(one.to_canonical_string(), "1");
-
-    assert_eq!(
-        JsonNumber::new(f64::NAN).err(),
-        Some(JsonNumberError::NonFinite)
-    );
-    assert_eq!(
-        JsonNumber::new(f64::INFINITY).err(),
-        Some(JsonNumberError::NonFinite)
-    );
-    assert_eq!(
-        JsonNumber::new(f64::NEG_INFINITY).err(),
-        Some(JsonNumberError::NonFinite)
-    );
-    assert_eq!(
-        JsonValue::number(f64::NAN).err(),
-        Some(JsonNumberError::NonFinite)
-    );
-    assert!(JsonNumberError::NonFinite.to_string().contains("finite"));
-}
-
-#[test]
-fn float_roundtrip_bits_property() {
     let mut rng = Rng::new(0x9E37_79B9_7F4A_7C15);
     let mut checked = 0usize;
     while checked < 20_000 {
@@ -274,27 +265,50 @@ fn float_roundtrip_bits_property() {
             continue;
         }
         checked += 1;
-        let number = JsonNumber::new(raw).expect("finite");
-        let normalized = number.as_f64();
-        let canonical = number.to_string();
-        let token = canonical.as_str();
-        assert!(!token.contains('E'));
-        assert!(!token.contains('+'));
-        assert!(!token.contains(".0") || token.matches('.').count() == 1);
-        let parsed_token: f64 = token.parse().expect("canonical number parses");
+        let number = JsonNumber::from_f64(raw).expect("finite");
+        let value = JsonValue::Number(number);
+        let canonical = to_canonical_string(&value).expect("canonical f64");
+        let parsed = parse_default(&canonical)
+            .as_f64()
+            .expect("canonical number parses as f64");
+        let expected = if raw == 0.0 { 0.0 } else { raw };
+        assert_eq!(parsed.to_bits(), expected.to_bits(), "raw {raw:?}");
         assert_eq!(
-            parsed_token.to_bits(),
-            normalized.to_bits(),
-            "token {token} for {raw:?}"
+            to_canonical_string(&parse_default(&canonical)).expect("recanonical"),
+            canonical
         );
-        let value = parse_default(token);
-        let reparsed = value.as_number().expect("number");
-        assert_eq!(reparsed.as_f64().to_bits(), normalized.to_bits());
-        assert_eq!(value.to_canonical_string(), canonical);
-        // Idempotent canonical form.
-        let recanonical = parse_default(&canonical).to_canonical_string();
-        assert_eq!(recanonical, canonical);
     }
+
+    assert!(JsonNumber::from_f64(f64::NAN).is_none());
+    assert!(JsonNumber::from_f64(f64::INFINITY).is_none());
+    assert!(JsonNumber::from_f64(f64::NEG_INFINITY).is_none());
+    assert!(matches!(
+        to_canonical_string(&f64::NAN),
+        Err(JsonError::NonFiniteNumber)
+    ));
+    assert!(matches!(
+        to_canonical_string(&f64::INFINITY),
+        Err(JsonError::NonFiniteNumber)
+    ));
+    assert!(matches!(
+        to_canonical_string(&f64::NEG_INFINITY),
+        Err(JsonError::NonFiniteNumber)
+    ));
+    assert!(matches!(
+        to_canonical_string(&(1u8, f64::NAN)),
+        Err(JsonError::NonFiniteNumber)
+    ));
+}
+
+#[test]
+fn canonicalize_value_normalizes_zero_recursively() {
+    let value = parse_default(r#"{"b":[-0.0,0.0,{"x":-0}],"a":1}"#);
+    let canonical = canonicalize_value(&value);
+    assert_eq!(
+        to_canonical_string(&canonical).expect("canonical"),
+        r#"{"a":1,"b":[0,0,{"x":0}]}"#
+    );
+    assert_eq!(canonical, parse_default(r#"{"a":1,"b":[0,0,{"x":0}]}"#));
 }
 
 #[test]
@@ -317,159 +331,52 @@ fn number_rejections() {
         "NaN",
         "Infinity",
         "-Infinity",
+        "1e400",
+        "-1e400",
     ] {
-        assert_eq!(
-            parse_error(input, &JsonLimits::DEFAULT),
-            parse_default_error(input),
-            "input {input}"
-        );
-        assert!(parse(input, &JsonLimits::DEFAULT).is_err(), "input {input}");
+        let error = parse_default_error(input);
+        assert!(error.line().is_some(), "input {input}: {error}");
+        assert!(error.column().is_some(), "input {input}: {error}");
+        assert!(parse_bytes(input.as_bytes(), &JsonLimits::DEFAULT).is_err());
     }
-
-    let cases = [
-        ("01", JsonErrorKind::InvalidNumber),
-        ("-01", JsonErrorKind::InvalidNumber),
-        ("1.", JsonErrorKind::InvalidNumber),
-        ("1e", JsonErrorKind::InvalidNumber),
-        ("1e+", JsonErrorKind::InvalidNumber),
-        ("000", JsonErrorKind::InvalidNumber),
-        ("-", JsonErrorKind::UnexpectedEnd),
-        ("1e400", JsonErrorKind::NumberOutOfRange),
-        ("-1e400", JsonErrorKind::NumberOutOfRange),
-        ("1e-400", JsonErrorKind::NumberOutOfRange),
-    ];
-    for (input, expected) in cases {
-        assert_eq!(parse_default_error(input).kind(), expected, "input {input}");
-    }
+    assert!(matches!(parse_default_error("1e400"), JsonError::Serde(_)));
 }
 
 #[test]
-fn duplicate_keys_and_trailing_data_errors() {
-    let duplicate = parse_default_error(r#"{"a":1,"a":2}"#);
-    assert_eq!(duplicate.kind(), JsonErrorKind::DuplicateObjectKey);
-
-    let nested_duplicate = parse_default_error("{\n  \"a\": 1,\n  \"a\": 2\n}");
-    assert_eq!(nested_duplicate.kind(), JsonErrorKind::DuplicateObjectKey);
-    assert_eq!(nested_duplicate.line(), 3);
-    assert_eq!(nested_duplicate.column(), 3);
-    assert_eq!(nested_duplicate.offset(), 14);
-
-    let trailing = parse_default_error("{} x");
-    assert_eq!(trailing.kind(), JsonErrorKind::TrailingData);
-    assert_eq!(trailing.offset(), 3);
-    assert_eq!(trailing.line(), 1);
-    assert_eq!(trailing.column(), 4);
-
-    for input in ["{}[]", "1 2", "true false", "null null"] {
-        assert_eq!(
-            parse_default_error(input).kind(),
-            JsonErrorKind::TrailingData
-        );
+fn trailing_data_and_syntax_errors() {
+    for input in [
+        "{} x",
+        "{}[]",
+        "1 2",
+        "true false",
+        "null null",
+        "[1,]",
+        r#"{"a":1,}"#,
+        r#"{"a":}"#,
+        r#"{"a" 1}"#,
+        "\"a\nb\"",
+        r#""\x""#,
+        r#""\u12G4""#,
+        r#""abc"#,
+        "[1, 2",
+        "tru",
+        "trux",
+        "// comment\n1",
+        "[1, /* c */ 2]",
+    ] {
+        let error = parse_default_error(input);
+        assert!(error.to_string().len() > 3, "input {input:?}");
+        let _: &dyn std::error::Error = &error;
     }
-    assert_eq!(
-        parse_default("  {}\r\n\t "),
-        JsonValue::Object(BTreeMap::new())
-    );
-}
-
-#[test]
-fn parser_error_locations_and_kinds() {
-    let empty = parse_default_error("");
-    assert_eq!(empty.kind(), JsonErrorKind::UnexpectedEnd);
-    assert_eq!((empty.offset(), empty.line(), empty.column()), (0, 1, 1));
-
-    let whitespace = parse_default_error(" \n\t");
-    assert_eq!(whitespace.kind(), JsonErrorKind::UnexpectedEnd);
-    assert_eq!(
-        (whitespace.offset(), whitespace.line(), whitespace.column()),
-        (3, 2, 2)
-    );
-
-    let array_trailing_comma = parse_default_error("[1,]");
-    assert_eq!(
-        array_trailing_comma.kind(),
-        JsonErrorKind::UnexpectedCharacter(']')
-    );
-    assert_eq!(
-        (
-            array_trailing_comma.offset(),
-            array_trailing_comma.line(),
-            array_trailing_comma.column()
-        ),
-        (3, 1, 4)
-    );
-
-    let object_trailing_comma = parse_default_error(r#"{"a":1,}"#);
-    assert_eq!(
-        object_trailing_comma.kind(),
-        JsonErrorKind::UnexpectedCharacter('}')
-    );
-    assert_eq!(object_trailing_comma.offset(), 7);
-
-    let missing_value = parse_default_error(r#"{"a":}"#);
-    assert_eq!(
-        missing_value.kind(),
-        JsonErrorKind::UnexpectedCharacter('}')
-    );
-
-    let missing_colon = parse_default_error(r#"{"a" 1}"#);
-    assert_eq!(
-        missing_colon.kind(),
-        JsonErrorKind::UnexpectedCharacter('1')
-    );
-
-    let raw_control = parse_default_error("\"a\nb\"");
-    assert_eq!(raw_control.kind(), JsonErrorKind::UnescapedControlCharacter);
-    assert_eq!(
-        (
-            raw_control.offset(),
-            raw_control.line(),
-            raw_control.column()
-        ),
-        (2, 1, 3)
-    );
-
-    let invalid_escape = parse_default_error(r#""\x""#);
-    assert_eq!(invalid_escape.kind(), JsonErrorKind::InvalidEscape);
-    assert_eq!(invalid_escape.offset(), 1);
-
-    let invalid_unicode = parse_default_error(r#""\u12G4""#);
-    assert_eq!(invalid_unicode.kind(), JsonErrorKind::InvalidUnicodeEscape);
-    assert_eq!(invalid_unicode.offset(), 5);
-
-    let truncated_unicode = parse_default_error(r#""\u12"#);
-    assert_eq!(truncated_unicode.kind(), JsonErrorKind::UnexpectedEnd);
-    let short_unicode = parse_default_error(r#""\u12""#);
-    assert_eq!(short_unicode.kind(), JsonErrorKind::InvalidUnicodeEscape);
-
-    let unterminated_string = parse_default_error(r#""abc"#);
-    assert_eq!(unterminated_string.kind(), JsonErrorKind::UnexpectedEnd);
-
-    let unterminated_array = parse_default_error("[1, 2");
-    assert_eq!(unterminated_array.kind(), JsonErrorKind::UnexpectedEnd);
-
-    let bad_literal_end = parse_default_error("tru");
-    assert_eq!(bad_literal_end.kind(), JsonErrorKind::UnexpectedEnd);
-    let bad_literal_char = parse_default_error("trux");
-    assert_eq!(
-        bad_literal_char.kind(),
-        JsonErrorKind::UnexpectedCharacter('x')
-    );
-    assert_eq!(bad_literal_char.offset(), 3);
 
     let multiline = parse_default_error("[\n 1,\n ?]");
-    assert_eq!(multiline.kind(), JsonErrorKind::UnexpectedCharacter('?'));
-    assert_eq!((multiline.line(), multiline.column()), (3, 2));
+    assert_eq!(multiline.line(), Some(3));
+    assert!(multiline.column().is_some());
     assert!(multiline.to_string().contains("line 3"));
-    let _: &dyn std::error::Error = &multiline;
 
-    let invalid_utf8 = parse_bytes(b"\"\xff\"", &JsonLimits::DEFAULT);
-    let invalid_utf8 = match invalid_utf8 {
-        Ok(value) => panic!("expected invalid UTF-8 error, got {value:?}"),
-        Err(error) => error,
-    };
-    assert_eq!(invalid_utf8.kind(), JsonErrorKind::InvalidUtf8);
-    assert_eq!(invalid_utf8.offset(), 1);
+    let invalid_utf8 = parse_bytes(b"\"\xff\"", &JsonLimits::DEFAULT).expect_err("invalid utf8");
+    assert!(matches!(invalid_utf8, JsonError::Serde(_)));
+    assert!(invalid_utf8.line().is_some());
 }
 
 #[test]
@@ -478,12 +385,15 @@ fn limits_are_enforced() {
         max_input_bytes: 2,
         ..JsonLimits::DEFAULT
     };
-    assert_eq!(
-        parse_error("[1]", &tiny_input).kind(),
-        JsonErrorKind::InputTooLarge { limit: 2 }
-    );
+    assert!(matches!(
+        parse_str("[1]", &tiny_input),
+        Err(JsonError::InputTooLarge {
+            limit: 2,
+            actual: 3
+        })
+    ));
     assert!(
-        parse(
+        parse_str(
             "[1]",
             &JsonLimits {
                 max_input_bytes: 3,
@@ -492,163 +402,121 @@ fn limits_are_enforced() {
         )
         .is_ok()
     );
-    assert_eq!(
-        parse_bytes(b"[1]", &tiny_input).err().map(|e| e.kind()),
-        Some(JsonErrorKind::InputTooLarge { limit: 2 })
-    );
+    assert!(matches!(
+        parse_bytes(b"[1]", &tiny_input),
+        Err(JsonError::InputTooLarge {
+            limit: 2,
+            actual: 3
+        })
+    ));
 
     let depth_two = JsonLimits {
         max_depth: 2,
         ..JsonLimits::DEFAULT
     };
-    assert!(parse("[[[0]]]", &depth_two).is_err());
-    assert_eq!(
-        parse_error("[[[0]]]", &depth_two).kind(),
-        JsonErrorKind::DepthLimitExceeded { limit: 2 }
-    );
-    assert!(parse("[[0]]", &depth_two).is_ok());
-    assert!(parse(r#"{"a":{"b":1}}"#, &depth_two).is_ok());
-    assert!(parse(r#"{"a":{"b":{"c":1}}}"#, &depth_two).is_err());
+    assert!(matches!(
+        parse_str("[[[0]]]", &depth_two),
+        Err(JsonError::DepthLimitExceeded { limit: 2, depth: 3 })
+    ));
+    assert!(parse_str("[[0]]", &depth_two).is_ok());
+    assert!(parse_str(r#"{"a":{"b":1}}"#, &depth_two).is_ok());
+    assert!(matches!(
+        parse_str(r#"{"a":{"b":{"c":1}}}"#, &depth_two),
+        Err(JsonError::DepthLimitExceeded { limit: 2, depth: 3 })
+    ));
 
     let depth_zero = JsonLimits {
         max_depth: 0,
         ..JsonLimits::DEFAULT
     };
-    assert!(parse("1", &depth_zero).is_ok());
-    assert_eq!(
-        parse_error("[]", &depth_zero).kind(),
-        JsonErrorKind::DepthLimitExceeded { limit: 0 }
-    );
-    assert_eq!(
-        parse_error("{}", &depth_zero).kind(),
-        JsonErrorKind::DepthLimitExceeded { limit: 0 }
-    );
+    assert!(parse_str("1", &depth_zero).is_ok());
+    assert!(matches!(
+        parse_str("[]", &depth_zero),
+        Err(JsonError::DepthLimitExceeded { limit: 0, depth: 1 })
+    ));
+    assert!(matches!(
+        parse_str("{}", &depth_zero),
+        Err(JsonError::DepthLimitExceeded { limit: 0, depth: 1 })
+    ));
 
     let depth_one = JsonLimits {
         max_depth: 1,
         ..JsonLimits::DEFAULT
     };
-    assert!(parse("[1,2]", &depth_one).is_ok());
-    assert!(parse("[1,2,{}]", &depth_one).is_err());
-    assert!(parse(r#"[{"a":1}]"#, &depth_one).is_err());
+    assert!(parse_str("[1,2]", &depth_one).is_ok());
+    assert!(parse_str("[1,2,{}]", &depth_one).is_err());
+    assert!(parse_str(r#"[{"a":1}]"#, &depth_one).is_err());
 
-    let unlimited_depth = JsonLimits {
-        max_depth: usize::MAX,
-        ..JsonLimits::DEFAULT
-    };
-    let depth_ceiling = JsonLimits::MAX_DEPTH_CEILING;
-    let at_ceiling = format!(
-        "{}0{}",
-        "[".repeat(depth_ceiling),
-        "]".repeat(depth_ceiling)
-    );
-    assert!(parse(&at_ceiling, &unlimited_depth).is_ok());
-    let over_ceiling = format!(
-        "{}0{}",
-        "[".repeat(depth_ceiling + 1),
-        "]".repeat(depth_ceiling + 1)
-    );
-    assert_eq!(
-        parse_error(&over_ceiling, &unlimited_depth).kind(),
-        JsonErrorKind::DepthLimitExceeded {
-            limit: depth_ceiling
-        }
-    );
+    // serde_json's own recursion limit also fails closed for deeply nested input.
+    let deep = format!("{}0{}", "[".repeat(200), "]".repeat(200));
+    assert!(parse_str(&deep, &JsonLimits::DEFAULT).is_err());
 
-    let string_limit = JsonLimits {
-        max_string_bytes: 3,
-        ..JsonLimits::DEFAULT
-    };
-    assert_eq!(
-        parse_error(r#""abcd""#, &string_limit).kind(),
-        JsonErrorKind::StringTooLong { limit: 3 }
-    );
-    assert!(parse(r#""abc""#, &string_limit).is_ok());
-    assert!(parse(r#""\u0041\u0042\u0043""#, &string_limit).is_ok());
-    assert_eq!(
-        parse_error(
-            r#""é""#,
+    assert!(matches!(
+        parse_str(
+            r#""abc""#,
             &JsonLimits {
-                max_string_bytes: 1,
+                max_input_bytes: 4,
                 ..JsonLimits::DEFAULT
             }
-        )
-        .kind(),
-        JsonErrorKind::StringTooLong { limit: 1 }
-    );
-    assert!(
-        parse(
-            r#""é""#,
+        ),
+        Err(JsonError::InputTooLarge {
+            limit: 4,
+            actual: 5
+        })
+    ));
+    assert!(matches!(
+        parse_bytes(
+            b"[1]",
             &JsonLimits {
-                max_string_bytes: 2,
+                max_input_bytes: 2,
                 ..JsonLimits::DEFAULT
             }
-        )
-        .is_ok()
-    );
-    assert_eq!(
-        parse_error(r#"{"abcd":1}"#, &string_limit).kind(),
-        JsonErrorKind::StringTooLong { limit: 3 }
-    );
-
-    let array_limit = JsonLimits {
-        max_array_items: 1,
-        ..JsonLimits::DEFAULT
-    };
-    assert_eq!(
-        parse_error("[1,2]", &array_limit).kind(),
-        JsonErrorKind::ArrayTooLong { limit: 1 }
-    );
-    assert!(parse("[1]", &array_limit).is_ok());
-    assert!(parse("[]", &array_limit).is_ok());
-    let zero_arrays = JsonLimits {
-        max_array_items: 0,
-        ..JsonLimits::DEFAULT
-    };
-    assert!(parse("[]", &zero_arrays).is_ok());
-    assert_eq!(
-        parse_error("[1]", &zero_arrays).kind(),
-        JsonErrorKind::ArrayTooLong { limit: 0 }
-    );
-
-    let object_limit = JsonLimits {
-        max_object_members: 1,
-        ..JsonLimits::DEFAULT
-    };
-    assert_eq!(
-        parse_error(r#"{"a":1,"b":2}"#, &object_limit).kind(),
-        JsonErrorKind::ObjectTooManyMembers { limit: 1 }
-    );
-    assert!(parse(r#"{"a":1}"#, &object_limit).is_ok());
-    assert!(parse("{}", &object_limit).is_ok());
-    let zero_objects = JsonLimits {
-        max_object_members: 0,
-        ..JsonLimits::DEFAULT
-    };
-    assert!(parse("{}", &zero_objects).is_ok());
-    assert_eq!(
-        parse_error(r#"{"a":1}"#, &zero_objects).kind(),
-        JsonErrorKind::ObjectTooManyMembers { limit: 0 }
-    );
-
-    let number_limit = JsonLimits {
-        max_number_bytes: 4,
-        ..JsonLimits::DEFAULT
-    };
-    assert_eq!(
-        parse_error("12345", &number_limit).kind(),
-        JsonErrorKind::NumberTooLong { limit: 4 }
-    );
-    assert!(parse("1234", &number_limit).is_ok());
-    assert_eq!(
-        parse_error("1.234", &number_limit).kind(),
-        JsonErrorKind::NumberTooLong { limit: 4 }
-    );
+        ),
+        Err(JsonError::InputTooLarge { .. })
+    ));
 }
 
 #[test]
-fn writer_matches_string_and_buffers_large_output() {
-    let mut map = BTreeMap::new();
+fn typed_decode_helpers_and_limits() {
+    let mut expected = BTreeMap::new();
+    expected.insert("b".to_owned(), 2i64);
+    expected.insert("a".to_owned(), 1i64);
+    let decoded: BTreeMap<String, i64> =
+        from_str(r#"{"a":1,"b":2}"#, &JsonLimits::DEFAULT).expect("typed decode");
+    assert_eq!(decoded, expected);
+
+    let numbers: Vec<u32> = from_slice(b"[1,2,3]", &JsonLimits::DEFAULT).expect("typed slice");
+    assert_eq!(numbers, vec![1, 2, 3]);
+
+    let mismatch =
+        from_str::<u32>(r#""not a number""#, &JsonLimits::DEFAULT).expect_err("type mismatch");
+    assert!(matches!(mismatch, JsonError::Serde(_)));
+
+    let too_large = JsonLimits {
+        max_input_bytes: 3,
+        ..JsonLimits::DEFAULT
+    };
+    assert!(matches!(
+        from_str::<Vec<u32>>("[1,2]", &too_large),
+        Err(JsonError::InputTooLarge { .. })
+    ));
+    assert!(matches!(
+        from_slice::<Vec<u32>>(b"[1,2]", &too_large),
+        Err(JsonError::InputTooLarge { .. })
+    ));
+    let too_deep = JsonLimits {
+        max_depth: 1,
+        ..JsonLimits::DEFAULT
+    };
+    assert!(matches!(
+        from_str::<Vec<Vec<u32>>>("[[1]]", &too_deep),
+        Err(JsonError::DepthLimitExceeded { .. })
+    ));
+}
+
+#[test]
+fn writer_matches_string_and_handles_errors() {
+    let mut map = JsonMap::new();
     map.insert("long".to_owned(), JsonValue::String("a".repeat(5000)));
     map.insert(
         "escapes".to_owned(),
@@ -657,18 +525,19 @@ fn writer_matches_string_and_buffers_large_output() {
     map.insert(
         "numbers".to_owned(),
         JsonValue::Array(vec![
-            JsonValue::Number(JsonNumber::new(0.1).expect("finite")),
-            JsonValue::Number(JsonNumber::new(1e21).expect("finite")),
-            JsonValue::Number(JsonNumber::new(5e-324).expect("finite")),
+            JsonValue::Number(JsonNumber::from_f64(0.1).expect("finite")),
+            JsonValue::Number(JsonNumber::from_f64(1e21).expect("finite")),
+            JsonValue::Number(JsonNumber::from_f64(5e-324).expect("finite")),
         ]),
     );
     let value = JsonValue::Object(map);
+    let canonical = to_canonical_string(&value).expect("canonical string");
     let mut written = Vec::new();
     write_canonical(&value, &mut written).expect("write to vec");
-    assert_eq!(written, value.to_canonical_string().into_bytes());
+    assert_eq!(written, canonical.as_bytes());
     assert_eq!(
         parse_bytes(&written, &JsonLimits::DEFAULT).expect("reparse"),
-        value
+        parse_default(&canonical)
     );
 
     struct FailingWriter {
@@ -689,7 +558,7 @@ fn writer_matches_string_and_buffers_large_output() {
         }
     }
     let mut failing = FailingWriter { remaining: 10 };
-    assert!(value.write_canonical(&mut failing).is_err());
+    assert!(write_canonical(&value, &mut failing).is_err());
 }
 
 #[test]
@@ -697,7 +566,7 @@ fn conversions_and_limits_constants() {
     assert_eq!(JsonValue::from(true), JsonValue::Bool(true));
     assert_eq!(JsonValue::from("x"), JsonValue::String("x".to_owned()));
     assert_eq!(
-        JsonValue::from("x".to_owned()),
+        JsonValue::from(String::from("x")),
         JsonValue::String("x".to_owned())
     );
     assert_eq!(JsonValue::from(7i32), parse_default("7"));
@@ -706,18 +575,17 @@ fn conversions_and_limits_constants() {
         JsonValue::from(vec![JsonValue::Null]),
         parse_default("[null]")
     );
-    let mut map = BTreeMap::new();
+    let mut map = JsonMap::new();
     map.insert("k".to_owned(), JsonValue::Null);
     assert_eq!(JsonValue::from(map.clone()), JsonValue::Object(map));
     assert_eq!(
-        JsonValue::from(JsonNumber::new(1.5).expect("finite")),
+        JsonValue::from(JsonNumber::from_f64(1.5).expect("finite")),
         parse_default("1.5")
     );
-    assert_eq!(JsonValue::number(2.0).expect("finite"), parse_default("2"));
     assert_eq!(limits::JSON, JsonLimits::DEFAULT);
     assert_eq!(JsonLimits::default(), JsonLimits::DEFAULT);
     assert_eq!(
-        json::parse("1", &limits::JSON).expect("parse"),
+        parse_str("1", &limits::JSON).expect("parse"),
         parse_default("1")
     );
 }
@@ -745,7 +613,7 @@ fn random_value(rng: &mut Rng, depth: usize) -> JsonValue {
         1 => JsonValue::Bool(rng.below(2) == 0),
         2 => loop {
             let raw = f64::from_bits(rng.next_u64());
-            if let Ok(number) = JsonNumber::new(raw) {
+            if let Some(number) = JsonNumber::from_f64(raw) {
                 return JsonValue::Number(number);
             }
         },
@@ -760,7 +628,7 @@ fn random_value(rng: &mut Rng, depth: usize) -> JsonValue {
         }
         _ => {
             let len = rng.below(4);
-            let mut map = BTreeMap::new();
+            let mut map = JsonMap::new();
             for index in 0..len {
                 let key = format!("{index}_{}", random_string(rng));
                 map.insert(key, random_value(rng, depth + 1));
@@ -775,12 +643,15 @@ fn random_values_roundtrip_canonically() {
     let mut rng = Rng::new(0xD1B5_4A32_D192_ED03);
     for _ in 0..500 {
         let value = random_value(&mut rng, 0);
-        let canonical = value.to_canonical_string();
+        let canonical = to_canonical_string(&value).expect("canonical");
         assert!(!canonical.as_bytes().contains(&b'\n'));
         assert!(!canonical.as_bytes().contains(&b'\r'));
-        let parsed = parse(&canonical, &JsonLimits::DEFAULT).expect("canonical value parses");
-        assert_eq!(parsed, value);
-        assert_eq!(parsed.to_canonical_string(), canonical);
+        let parsed = parse_str(&canonical, &JsonLimits::DEFAULT).expect("canonical value parses");
+        assert_eq!(parsed, canonicalize_value(&value));
+        assert_eq!(
+            to_canonical_string(&parsed).expect("recanonical"),
+            canonical
+        );
     }
 }
 
@@ -822,10 +693,10 @@ fn fuzz_like_mutations_never_panic() {
             }
         }
         if let Ok(value) = parse_bytes(&bytes, &JsonLimits::DEFAULT) {
-            let canonical = value.to_canonical_string();
-            let reparsed = parse(&canonical, &JsonLimits::DEFAULT)
+            let canonical = to_canonical_string(&value).expect("canonical");
+            let reparsed = parse_str(&canonical, &JsonLimits::DEFAULT)
                 .expect("canonical serialization must parse");
-            assert_eq!(reparsed, value);
+            assert_eq!(reparsed, canonicalize_value(&value));
         }
     }
 
@@ -836,10 +707,10 @@ fn fuzz_like_mutations_never_panic() {
             bytes.push(rng.next_u64() as u8);
         }
         if let Ok(value) = parse_bytes(&bytes, &JsonLimits::DEFAULT) {
-            let canonical = value.to_canonical_string();
+            let canonical = to_canonical_string(&value).expect("canonical");
             assert_eq!(
-                parse(&canonical, &JsonLimits::DEFAULT).expect("reparse canonical"),
-                value
+                parse_str(&canonical, &JsonLimits::DEFAULT).expect("reparse canonical"),
+                canonicalize_value(&value)
             );
         }
     }

@@ -1,9 +1,9 @@
-//! Integration tests for strict standard Base64 encoding and decoding.
+//! Integration tests for the base64-crate-backed strict standard Base64 helpers.
 
 use std::io::{self, Write};
 
 use teburu_wire::base64::{
-    self, Base64Error, Base64ErrorKind, Base64Limits, Base64StreamError, decode, decode_bytes,
+    self, Base64Error, Base64Limits, Base64StreamError, decode, decode_bytes,
     decode_bytes_with_limits, decode_to_writer, decode_with_limits, encode, encode_to_writer,
 };
 use teburu_wire::limits;
@@ -73,67 +73,45 @@ fn binary_utf8_and_large_roundtrips() {
 }
 
 #[test]
-fn rejects_invalid_lengths() {
-    for input in ["A", "AA", "AAA", "AAAAA", "QQ="] {
-        let error = decode_bytes(input.as_bytes()).expect_err("invalid length");
-        assert!(
-            matches!(error.kind(), Base64ErrorKind::InvalidLength),
-            "input {input:?}: {error:?}"
-        );
-        assert_eq!(error.offset(), input.len() - input.len() % 4);
-    }
-    let error = expect_err("Zm9v\n");
-    assert_eq!(error.kind(), Base64ErrorKind::InvalidLength);
-    assert_eq!(error.offset(), 4);
-}
-
-#[test]
-fn rejects_invalid_characters_and_padding() {
-    assert_eq!(decode("QQ==").expect("valid padding"), b"A");
+fn rejects_invalid_lengths_characters_padding_and_trailing_bits() {
     assert_eq!(decode("QQ==").expect("valid padding"), b"A");
     assert_eq!(decode("QUI=").expect("valid padding"), b"AB");
     assert_eq!(decode("QUJD").expect("no padding"), b"ABC");
 
-    let cases = [
-        ("!!!!", Base64ErrorKind::InvalidCharacter, 0),
-        ("AAA!", Base64ErrorKind::InvalidCharacter, 3),
-        ("AA?=", Base64ErrorKind::InvalidCharacter, 2),
-        ("AA=A", Base64ErrorKind::InvalidPadding, 2),
-        ("A=AA", Base64ErrorKind::InvalidPadding, 1),
-        ("=AAA", Base64ErrorKind::InvalidPadding, 0),
-        ("====", Base64ErrorKind::InvalidPadding, 0),
-        ("A===", Base64ErrorKind::InvalidPadding, 1),
-        ("QQ==AAAA", Base64ErrorKind::InvalidPadding, 2),
-        ("AAAA====", Base64ErrorKind::InvalidPadding, 4),
-        ("Zm9v\n\n\n\n", Base64ErrorKind::InvalidCharacter, 4),
-        ("Zm9v Ym9", Base64ErrorKind::InvalidCharacter, 4),
+    let invalid = [
+        "A",
+        "AA",
+        "AAA",
+        "AAAAA",
+        "QQ=",
+        "Zm9v\n",
+        "!!!!",
+        "AAA!",
+        "AA?=",
+        "AA=A",
+        "A=AA",
+        "=AAA",
+        "====",
+        "A===",
+        "QQ==AAAA",
+        "AAAA====",
+        "Zm9v\n\n\n\n",
+        "Zm9v Ym9",
+        "éééé",
+        "QR==",
+        "QUJ=",
+        "Zh==",
+        "Zm9=",
     ];
-    for (input, expected_kind, expected_offset) in cases {
+    for input in invalid {
         let error = decode_bytes(input.as_bytes()).expect_err("invalid input");
-        assert_eq!(error.kind(), expected_kind, "input {input:?}");
-        assert_eq!(error.offset(), expected_offset, "input {input:?}");
-        assert!(error.to_string().contains("byte offset"));
+        assert!(
+            matches!(error, Base64Error::Decode(_)),
+            "input {input:?}: {error:?}"
+        );
+        assert!(!error.to_string().is_empty(), "input {input:?}");
         let _: &dyn std::error::Error = &error;
-    }
-
-    let non_ascii = "éééé";
-    let error = decode_bytes(non_ascii.as_bytes()).expect_err("non ascii");
-    assert_eq!(error.kind(), Base64ErrorKind::InvalidCharacter);
-    assert_eq!(error.offset(), 0);
-}
-
-#[test]
-fn rejects_nonzero_trailing_bits() {
-    let cases = [
-        ("QR==", Base64ErrorKind::TrailingBits, 1),
-        ("QUJ=", Base64ErrorKind::TrailingBits, 2),
-        ("Zh==", Base64ErrorKind::TrailingBits, 1), // 'h' = 33, low 4 bits nonzero
-        ("Zm9=", Base64ErrorKind::TrailingBits, 2), // '9' = 61, low 2 bits nonzero
-    ];
-    for (input, expected_kind, expected_offset) in cases {
-        let error = expect_err(input);
-        assert_eq!(error.kind(), expected_kind, "input {input}");
-        assert_eq!(error.offset(), expected_offset, "input {input}");
+        assert!(std::error::Error::source(&error).is_some());
     }
     assert_eq!(decode("Zg==").expect("valid"), b"f");
     assert_eq!(decode("Zm8=").expect("valid"), b"fo");
@@ -151,16 +129,26 @@ fn decode_limits_are_enforced() {
         b"foo"
     );
     let error = decode_with_limits("Zm9vYg==", &encoded_limit).expect_err("too large");
-    assert_eq!(error.kind(), Base64ErrorKind::InputTooLarge { limit: 4 });
-    assert_eq!(error.offset(), 4);
+    assert_eq!(
+        error,
+        Base64Error::InputTooLarge {
+            limit: 4,
+            actual: 8
+        }
+    );
 
     let output_limit = Base64Limits {
         max_encoded_bytes: 100,
         max_decoded_bytes: 2,
     };
     let error = decode_with_limits("Zm9v", &output_limit).expect_err("output too large");
-    assert_eq!(error.kind(), Base64ErrorKind::OutputTooLarge { limit: 2 });
-    assert_eq!(error.offset(), 0);
+    assert_eq!(
+        error,
+        Base64Error::OutputTooLarge {
+            limit: 2,
+            actual: 3
+        }
+    );
     assert_eq!(
         decode_with_limits("Zm8=", &output_limit).expect("fits"),
         b"fo"
@@ -175,15 +163,16 @@ fn decode_limits_are_enforced() {
             .expect("empty")
             .is_empty()
     );
-    assert!(matches!(
-        decode_with_limits("Zg==", &zero_output)
-            .expect_err("one byte")
-            .kind(),
-        Base64ErrorKind::OutputTooLarge { limit: 0 }
-    ));
+    assert_eq!(
+        decode_with_limits("Zg==", &zero_output).expect_err("one byte"),
+        Base64Error::OutputTooLarge {
+            limit: 0,
+            actual: 1
+        }
+    );
 
     let error = decode_bytes_with_limits(b"!!!!", &Base64Limits::DEFAULT).expect_err("bad char");
-    assert_eq!(error.kind(), Base64ErrorKind::InvalidCharacter);
+    assert!(matches!(error, Base64Error::Decode(_)));
     assert_eq!(limits::BASE64, Base64Limits::DEFAULT);
     assert_eq!(Base64Limits::default(), Base64Limits::DEFAULT);
     assert_eq!(limits::BASE64.max_decoded_bytes, 384 * 1024 * 1024);
@@ -246,7 +235,7 @@ fn streaming_decode_to_writer_and_errors() {
         .expect_err("invalid input");
     match &error {
         Base64StreamError::Base64(source) => {
-            assert_eq!(source.kind(), Base64ErrorKind::InvalidCharacter)
+            assert!(matches!(source, Base64Error::Decode(_)));
         }
         Base64StreamError::Io(_) => panic!("expected Base64 error"),
     }
@@ -254,7 +243,7 @@ fn streaming_decode_to_writer_and_errors() {
         untouched.is_empty(),
         "validation must happen before writing"
     );
-    assert!(error.to_string().contains("invalid Base64 character"));
+    assert!(error.to_string().contains("Invalid symbol"));
     assert!(std::error::Error::source(&error).is_some());
 
     let too_long = decode_to_writer(
@@ -266,7 +255,10 @@ fn streaming_decode_to_writer_and_errors() {
         },
     )
     .expect_err("input limit");
-    assert!(matches!(too_long, Base64StreamError::Base64(_)));
+    assert!(matches!(
+        too_long,
+        Base64StreamError::Base64(Base64Error::InputTooLarge { .. })
+    ));
 
     let mut failing = FailWriter { remaining: 0 };
     let error =
@@ -337,9 +329,7 @@ fn fuzz_like_mutations_never_panic_and_strictly_canonical() {
                 );
             }
             Err(error) => {
-                if let Base64ErrorKind::InvalidCharacter = error.kind() {
-                    assert!(bytes.len().is_multiple_of(4));
-                }
+                assert!(matches!(error, Base64Error::Decode(_)));
             }
         }
     }

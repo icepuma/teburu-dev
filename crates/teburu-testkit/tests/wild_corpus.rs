@@ -10,7 +10,7 @@ use teburu_testkit::{
     WILD_MANIFEST_SCHEMA, WildCategory, WildCorpus, WildCorpusError, WildFetchPolicy, WildManifest,
     WildRedistributionPolicy, automatic_macro_execution_allowed, demo_set_1_root, load_demo_set_1,
 };
-use teburu_wire::json::JsonValue;
+use teburu_wire::json::{JsonLimits, JsonValue, parse_str, to_canonical_string};
 
 const ONE_BYTES: &[u8] = b"hello";
 const ONE_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
@@ -823,11 +823,11 @@ fn rejects_summary_mismatches() {
 }
 
 fn remove_json_field(json: &str, field: &str) -> String {
-    let mut value = JsonValue::parse(json).expect("parse test JSON fragment");
+    let mut value = parse_str(json, &JsonLimits::DEFAULT).expect("parse test JSON fragment");
     if let JsonValue::Object(map) = &mut value {
         map.remove(field);
     }
-    value.to_canonical_string()
+    to_canonical_string(&value).expect("canonicalize test JSON fragment")
 }
 
 #[test]

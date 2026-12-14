@@ -6,8 +6,13 @@
 //! [`NdjsonLimits::max_line_bytes`], and malformed JSON are rejected with one-based line
 //! numbers. The canonical JSON writer never emits raw line breaks (control characters
 //! are escaped), so every encoded record occupies exactly one line.
+//!
+//! Each line is parsed with [`serde_json`] via [`crate::json::parse_bytes`], so
+//! duplicate object keys follow serde_json semantics (the last value wins).
 
 use std::io::{self, BufRead, Write};
+
+use serde::Serialize;
 
 use crate::json::{self, JsonError, JsonLimits, JsonValue};
 
@@ -296,19 +301,23 @@ impl<W: Write> NdjsonWriter<W> {
     ///
     /// # Errors
     ///
-    /// Returns any error produced by the underlying writer.
-    pub fn write_value(&mut self, value: &JsonValue) -> io::Result<()> {
-        encode_line(value, &mut self.writer)
+    /// Returns an I/O error if `value` cannot be serialized as canonical JSON or the
+    /// underlying writer fails.
+    pub fn write_value<T: Serialize + ?Sized>(&mut self, value: &T) -> io::Result<()> {
+        json::write_canonical(value, &mut self.writer).map_err(io::Error::from)?;
+        self.writer.write_all(b"\n")
     }
 
     /// Writes an iterator of values, one per line.
     ///
     /// # Errors
     ///
-    /// Returns any error produced by the underlying writer.
-    pub fn write_values<'a, I>(&mut self, values: I) -> io::Result<()>
+    /// Returns an I/O error if any value cannot be serialized as canonical JSON or the
+    /// underlying writer fails.
+    pub fn write_values<'a, I, T>(&mut self, values: I) -> io::Result<()>
     where
-        I: IntoIterator<Item = &'a JsonValue>,
+        I: IntoIterator<Item = &'a T>,
+        T: Serialize + 'a,
     {
         for value in values {
             self.write_value(value)?;
@@ -345,9 +354,13 @@ impl<W: Write> NdjsonWriter<W> {
 ///
 /// # Errors
 ///
-/// Returns any error produced by `writer`.
-pub fn encode_line<W: Write + ?Sized>(value: &JsonValue, writer: &mut W) -> io::Result<()> {
-    value.write_canonical(writer)?;
+/// Returns an I/O error if `value` cannot be serialized as canonical JSON or `writer`
+/// fails.
+pub fn encode_line<T: Serialize + ?Sized, W: Write + ?Sized>(
+    value: &T,
+    writer: &mut W,
+) -> io::Result<()> {
+    json::write_canonical(value, writer).map_err(io::Error::from)?;
     writer.write_all(b"\n")
 }
 

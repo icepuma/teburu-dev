@@ -25,9 +25,16 @@
 //!   parse-only under strict limits and must never be opened in desktop Excel. Use
 //!   [`WildFile::is_adversarial`] and [`wild::WildManifest::adversarial_files`] to
 //!   select them for fail-closed tests.
-//! - **Untrusted-input safety.** Manifest parsing uses the canonical strict JSON
-//!   parser from `teburu-wire` and returns typed [`WildCorpusError`] values with
-//!   context. No path in this crate panics on untrusted data.
+//! - **Untrusted-input safety.** Manifest parsing uses the JSON helpers from
+//!   `teburu-wire` (backed by `serde_json`) and returns typed [`WildCorpusError`]
+//!   values with context. No path in this crate panics on untrusted data.
+//!
+//! # Basic-crate policy
+//!
+//! General-purpose infrastructure is delegated to mature crates rather than
+//! hand-rolled implementations. `teburu-wire` owns JSON/NDJSON/Base64 serialization
+//! plumbing; this crate consumes its re-exports and helpers instead of duplicating
+//! JSON or Base64 code. Integrity hashing uses `teburu-core`'s hash primitive.
 //!
 //! # Example
 //!

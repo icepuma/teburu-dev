@@ -1,4 +1,7 @@
-//! Manifest data model, strict JSON parsing, and shared wild-corpus errors.
+//! Manifest data model, validated JSON parsing, and shared wild-corpus errors.
+//!
+//! JSON decoding is delegated to `teburu-wire` (which wraps `serde_json`), keeping
+//! serialization plumbing in one workspace crate.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -7,7 +10,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
 
-use teburu_wire::json::{JsonError, JsonValue};
+use teburu_wire::json::{JsonError, JsonLimits, JsonMap, JsonValue, parse_bytes};
 
 /// Schema identifier accepted for wild-corpus manifests.
 pub const WILD_MANIFEST_SCHEMA: &str = "teburu.wild-corpus.v1";
@@ -694,8 +697,10 @@ impl WildManifest {
         Self::parse_json_bytes(input.as_bytes(), Path::new("<memory>"))
     }
 
-    /// Parses and validates a manifest from raw bytes using the strict `teburu-wire`
-    /// JSON parser.
+    /// Parses and validates a manifest from raw bytes using the `teburu-wire`
+    /// serde_json-backed JSON parser. Duplicate JSON object keys follow serde_json
+    /// semantics (last value wins); duplicate fixture IDs and paths are still rejected
+    /// by manifest validation.
     ///
     /// # Errors
     ///
@@ -819,10 +824,11 @@ impl WildManifest {
     }
 
     fn parse_json_bytes(bytes: &[u8], path: &Path) -> Result<Self, WildCorpusError> {
-        let value = JsonValue::parse_bytes(bytes).map_err(|source| WildCorpusError::Json {
-            path: path.to_path_buf(),
-            source,
-        })?;
+        let value =
+            parse_bytes(bytes, &JsonLimits::DEFAULT).map_err(|source| WildCorpusError::Json {
+                path: path.to_path_buf(),
+                source,
+            })?;
         Self::from_json_value(&value)
     }
 
@@ -1375,7 +1381,7 @@ fn policy_token(value: &JsonValue, context: &str) -> Result<String, WildCorpusEr
 }
 
 fn required<'a>(
-    object: &'a BTreeMap<String, JsonValue>,
+    object: &'a JsonMap<String, JsonValue>,
     context: &str,
     field: &str,
 ) -> Result<&'a JsonValue, WildCorpusError> {
@@ -1390,7 +1396,7 @@ fn required<'a>(
 fn expect_object<'a>(
     value: &'a JsonValue,
     context: &str,
-) -> Result<&'a BTreeMap<String, JsonValue>, WildCorpusError> {
+) -> Result<&'a JsonMap<String, JsonValue>, WildCorpusError> {
     value
         .as_object()
         .ok_or_else(|| invalid_field(context, "value", "expected a JSON object"))
@@ -1402,11 +1408,12 @@ fn value_as_array<'a>(
 ) -> Result<&'a [JsonValue], WildCorpusError> {
     value
         .as_array()
+        .map(Vec::as_slice)
         .ok_or_else(|| invalid_field(context, "value", "expected a JSON array"))
 }
 
 fn required_string(
-    object: &BTreeMap<String, JsonValue>,
+    object: &JsonMap<String, JsonValue>,
     context: &str,
     field: &str,
 ) -> Result<String, WildCorpusError> {
@@ -1421,7 +1428,7 @@ fn required_string(
 }
 
 fn optional_string(
-    object: &BTreeMap<String, JsonValue>,
+    object: &JsonMap<String, JsonValue>,
     context: &str,
     field: &str,
 ) -> Result<Option<String>, WildCorpusError> {
@@ -1444,7 +1451,7 @@ fn optional_string(
 }
 
 fn optional_bool(
-    object: &BTreeMap<String, JsonValue>,
+    object: &JsonMap<String, JsonValue>,
     context: &str,
     field: &str,
 ) -> Result<Option<bool>, WildCorpusError> {
@@ -1458,7 +1465,7 @@ fn optional_bool(
 }
 
 fn required_u64(
-    object: &BTreeMap<String, JsonValue>,
+    object: &JsonMap<String, JsonValue>,
     context: &str,
     field: &str,
 ) -> Result<u64, WildCorpusError> {
@@ -1467,7 +1474,7 @@ fn required_u64(
 }
 
 fn optional_u64(
-    object: &BTreeMap<String, JsonValue>,
+    object: &JsonMap<String, JsonValue>,
     context: &str,
     field: &str,
 ) -> Result<Option<u64>, WildCorpusError> {
@@ -1478,6 +1485,7 @@ fn optional_u64(
 }
 
 fn json_u64(value: &JsonValue, context: &str, field: &str) -> Result<u64, WildCorpusError> {
+    const MAX_EXACT_INTEGER: u64 = 9_007_199_254_740_992;
     let Some(number) = value.as_number() else {
         return Err(invalid_field(
             context,
@@ -1485,9 +1493,37 @@ fn json_u64(value: &JsonValue, context: &str, field: &str) -> Result<u64, WildCo
             "expected a non-negative integer",
         ));
     };
-    let raw = number.as_f64();
-    const MAX_EXACT_INTEGER: f64 = 9_007_199_254_740_992.0;
-    if !raw.is_finite() || raw < 0.0 || raw.fract() != 0.0 || raw > MAX_EXACT_INTEGER {
+    if let Some(raw) = number.as_u64() {
+        if raw <= MAX_EXACT_INTEGER {
+            return Ok(raw);
+        }
+        return Err(invalid_field(
+            context,
+            field,
+            "expected a non-negative integer within exact JSON range",
+        ));
+    }
+    if let Some(raw) = number.as_i64() {
+        if let Ok(raw) = u64::try_from(raw)
+            && raw <= MAX_EXACT_INTEGER
+        {
+            return Ok(raw);
+        }
+        return Err(invalid_field(
+            context,
+            field,
+            "expected a non-negative integer within exact JSON range",
+        ));
+    }
+    let Some(raw) = number.as_f64() else {
+        return Err(invalid_field(
+            context,
+            field,
+            "expected a non-negative integer",
+        ));
+    };
+    const MAX_EXACT_INTEGER_F64: f64 = 9_007_199_254_740_992.0;
+    if !raw.is_finite() || raw < 0.0 || raw.fract() != 0.0 || raw > MAX_EXACT_INTEGER_F64 {
         return Err(invalid_field(
             context,
             field,

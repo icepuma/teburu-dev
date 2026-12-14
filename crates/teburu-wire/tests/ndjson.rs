@@ -2,7 +2,7 @@
 
 use std::io::{self, BufReader, Cursor, Read, Write};
 
-use teburu_wire::json::{JsonLimits, JsonValue, parse};
+use teburu_wire::json::{JsonLimits, JsonValue, parse_str};
 use teburu_wire::limits;
 use teburu_wire::ndjson::{
     NdjsonError, NdjsonLimits, NdjsonReader, NdjsonWriter, decode_all, decode_slice, encode_line,
@@ -10,7 +10,7 @@ use teburu_wire::ndjson::{
 };
 
 fn parse_json(input: &str) -> JsonValue {
-    parse(input, &JsonLimits::DEFAULT).expect("valid JSON")
+    parse_str(input, &JsonLimits::DEFAULT).expect("valid JSON")
 }
 
 fn sample_values() -> Vec<JsonValue> {
@@ -131,8 +131,8 @@ fn rejects_invalid_json_with_line_numbers() {
     match &error {
         NdjsonError::InvalidJson { line, source } => {
             assert_eq!(*line, 2);
-            assert_eq!(source.line(), 1);
-            assert_eq!(source.column(), 6);
+            assert_eq!(source.line(), Some(1));
+            assert!(source.column().is_some());
         }
         other => panic!("unexpected error: {other:?}"),
     }
@@ -145,7 +145,7 @@ fn rejects_invalid_json_with_line_numbers() {
     assert_eq!(error.line(), 2);
     match &error {
         NdjsonError::InvalidJson { source, .. } => {
-            assert_eq!(source.kind(), teburu_wire::JsonErrorKind::InvalidUtf8);
+            assert!(matches!(source, teburu_wire::JsonError::Serde(_)));
         }
         other => panic!("unexpected error: {other:?}"),
     }
@@ -337,6 +337,12 @@ fn limits_and_decode_all_helpers() {
     // Leading/trailing JSON whitespace is accepted and canonicalized.
     let decoded = decode_slice(b" 1 \t\r\n", &NdjsonLimits::DEFAULT).expect("whitespace");
     assert_eq!(decoded, vec![parse_json("1")]);
+}
+
+#[test]
+fn duplicate_keys_in_a_line_follow_serde_json_semantics() {
+    let decoded = decode_slice(b"{\"a\":1,\"a\":2}\n", &NdjsonLimits::DEFAULT).expect("decode");
+    assert_eq!(decoded, vec![parse_json("{\"a\":2}")]);
 }
 
 #[test]
