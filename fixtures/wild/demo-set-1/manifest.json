@@ -1,0 +1,2233 @@
+{
+  "schema": "teburu.wild-corpus.v1",
+  "dataset": "demo-set-1",
+  "created": "2026-12-14",
+  "description": "First wild-corpus demo dataset assembled from pinned OOXML fixtures of Formualizer, IronCalc, OpenCalc, Elixcee, WolfXL, umya-spreadsheet, calamine, Apache POI, and excelize. See docs/plan/PRIOR-ART.md and docs/plan/WILD-CORPUS.md.",
+  "usage_policy": [
+    "Own validators first; wild files are robustness/round-trip fixtures, not a semantic oracle.",
+    "Macro-enabled files are parse/preserve-only unless explicitly invoked in the sandbox; never auto-run macros.",
+    "Adversarial files are parse-only under strict limits; never open them in Excel/desktop apps.",
+    "Files remain under their upstream licenses; see LICENSES/ and the manifest source records."
+  ],
+  "sources": {
+    "formualizer": {
+      "repo": "https://github.com/psu3d0/formualizer",
+      "commit": "25c6c7714246e5d2ae406ba0725060ddf27c07b8",
+      "license": "Apache-2.0 OR MIT",
+      "license_files": [
+        "formualizer-LICENSE-APACHE.txt",
+        "formualizer-LICENSE-MIT.txt"
+      ]
+    },
+    "ironcalc": {
+      "repo": "https://github.com/ironcalc/ironcalc",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "license": "MIT OR Apache-2.0",
+      "license_files": [
+        "ironcalc-LICENSE-APACHE-2.0.txt",
+        "ironcalc-LICENSE-MIT.txt"
+      ]
+    },
+    "opencalc": {
+      "repo": "https://github.com/CasualOffice/opencalc",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "license": "Apache-2.0",
+      "license_files": [
+        "opencalc-LICENSE.txt"
+      ]
+    },
+    "elixcee": {
+      "repo": "https://github.com/kent-tokyo/elixcee",
+      "commit": "941802e97d34c32a60a590a857a6cb668e3b1e95",
+      "license": "MIT",
+      "license_files": [
+        "elixcee-LICENSE.txt",
+        "elixcee-THIRD_PARTY_NOTICES.md"
+      ]
+    },
+    "wolfxl": {
+      "repo": "https://github.com/SynthGL/wolfxl-oss",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "license": "MIT",
+      "license_files": [
+        "wolfxl-LICENSE.txt"
+      ]
+    },
+    "umya": {
+      "repo": "https://github.com/MathNya/umya-spreadsheet",
+      "commit": "bbf7beb71e8037881d23aa89aaa00e15581a4992",
+      "license": "MIT",
+      "license_files": [
+        "umya-LICENSE.txt"
+      ]
+    },
+    "calamine": {
+      "repo": "https://github.com/tafia/calamine",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "license": "MIT",
+      "license_files": [
+        "calamine-LICENSE.txt"
+      ]
+    },
+    "poi": {
+      "repo": "https://github.com/apache/poi",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "license": "Apache-2.0",
+      "license_files": [
+        "poi-APACHE-2.0.txt"
+      ]
+    },
+    "excelize": {
+      "repo": "https://github.com/qax-os/excelize",
+      "commit": "4c1b45a910bc5c40ea289846ea59401897813e61",
+      "license": "BSD-3-Clause",
+      "license_files": [
+        "excelize-LICENSE.txt"
+      ]
+    }
+  },
+  "excluded_sources": [
+    {
+      "name": "HyperFormula",
+      "reason": "No OOXML workbook fixtures found in repository at pinned commit; tests use inline data. License file also requires legal review before any reuse."
+    },
+    {
+      "name": "formulas (vinci1it2000/formulas)",
+      "reason": "Test fixtures exist but repository is EUPL-1.1; omitted from committed dataset pending license review."
+    },
+    {
+      "name": "xlcalculator (bradbase/xlcalculator)",
+      "reason": "Test fixtures exist but repository license was not detected by GitHub API (NOASSERTION); omitted pending license verification."
+    },
+    {
+      "name": "pycel",
+      "reason": "Repository URL used in research (dgilland/pycel) was not found on GitHub at access time."
+    }
+  ],
+  "files": [
+    {
+      "id": "ds1-001",
+      "source": "formualizer",
+      "category": "demo",
+      "local_path": "formualizer/date1904_x15.xlsx",
+      "repo_path": "crates/formualizer-workbook/tests/fixtures/excel_extensions/date1904_x15.xlsx",
+      "url": "https://raw.githubusercontent.com/psu3d0/formualizer/25c6c7714246e5d2ae406ba0725060ddf27c07b8/crates/formualizer-workbook/tests/fixtures/excel_extensions/date1904_x15.xlsx",
+      "bytes": 5435,
+      "sha256": "da7083354be5e46a719928720e6808f40e0b0fb384fe9fa070b8f2e344f0232e",
+      "license": "Apache-2.0 OR MIT",
+      "commit": "25c6c7714246e5d2ae406ba0725060ddf27c07b8",
+      "features": [
+        "1904-date-system",
+        "x15-extensions"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 9,
+        "zip_uncompressed_bytes": 18668,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-002",
+      "source": "formualizer",
+      "category": "demo",
+      "local_path": "formualizer/tables_xr.xlsx",
+      "repo_path": "crates/formualizer-workbook/tests/fixtures/excel_extensions/tables_xr.xlsx",
+      "url": "https://raw.githubusercontent.com/psu3d0/formualizer/25c6c7714246e5d2ae406ba0725060ddf27c07b8/crates/formualizer-workbook/tests/fixtures/excel_extensions/tables_xr.xlsx",
+      "bytes": 5823,
+      "sha256": "7d0c268201e07fc7f2fdd6a6358f79df249f6a22b58bc6cadf7c237b0a5ed8ba",
+      "license": "Apache-2.0 OR MIT",
+      "commit": "25c6c7714246e5d2ae406ba0725060ddf27c07b8",
+      "features": [
+        "tables",
+        "xr-extensions"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 11,
+        "zip_uncompressed_bytes": 18322,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-003",
+      "source": "formualizer",
+      "category": "demo",
+      "local_path": "formualizer/descriptor_unsigned.xlsx",
+      "repo_path": "crates/formualizer-workbook/tests/fixtures/zip_containers/descriptor_unsigned.xlsx",
+      "url": "https://raw.githubusercontent.com/psu3d0/formualizer/25c6c7714246e5d2ae406ba0725060ddf27c07b8/crates/formualizer-workbook/tests/fixtures/zip_containers/descriptor_unsigned.xlsx",
+      "bytes": 5944,
+      "sha256": "4d2cb83428842bb496e1aded26f21b6544b11c1bba2f450a9757159bc35555ce",
+      "license": "Apache-2.0 OR MIT",
+      "commit": "25c6c7714246e5d2ae406ba0725060ddf27c07b8",
+      "features": [
+        "zip-data-descriptor"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 17839,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-004",
+      "source": "formualizer",
+      "category": "demo",
+      "local_path": "formualizer/zip_libreoffice.xlsx",
+      "repo_path": "crates/formualizer-workbook/tests/fixtures/zip_containers/libreoffice.xlsx",
+      "url": "https://raw.githubusercontent.com/psu3d0/formualizer/25c6c7714246e5d2ae406ba0725060ddf27c07b8/crates/formualizer-workbook/tests/fixtures/zip_containers/libreoffice.xlsx",
+      "bytes": 7196,
+      "sha256": "3d3ffe2a8d87529464519f6b79ceffda3e6213f4fd86a013aed1bd21fe8d9f6a",
+      "license": "Apache-2.0 OR MIT",
+      "commit": "25c6c7714246e5d2ae406ba0725060ddf27c07b8",
+      "features": [
+        "zip-container",
+        "libreoffice-produced"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 18703,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-005",
+      "source": "formualizer",
+      "category": "demo",
+      "local_path": "formualizer/excel_text_comparison.xlsx",
+      "repo_path": "crates/formualizer-workbook/tests/fixtures/golden/excel_text_comparison.xlsx",
+      "url": "https://raw.githubusercontent.com/psu3d0/formualizer/25c6c7714246e5d2ae406ba0725060ddf27c07b8/crates/formualizer-workbook/tests/fixtures/golden/excel_text_comparison.xlsx",
+      "bytes": 15072,
+      "sha256": "056935eec1dfc8faccf5640731dd1866b013c9dd0ccd0904832f1f2fa0d09f63",
+      "license": "Apache-2.0 OR MIT",
+      "commit": "25c6c7714246e5d2ae406ba0725060ddf27c07b8",
+      "features": [
+        "formulas",
+        "text-comparison"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 81082,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-006",
+      "source": "formualizer",
+      "category": "demo",
+      "local_path": "formualizer/shared_formula_loading.xlsx",
+      "repo_path": "crates/formualizer-workbook/tests/fixtures/golden/shared_formula_loading.xlsx",
+      "url": "https://raw.githubusercontent.com/psu3d0/formualizer/25c6c7714246e5d2ae406ba0725060ddf27c07b8/crates/formualizer-workbook/tests/fixtures/golden/shared_formula_loading.xlsx",
+      "bytes": 103149,
+      "sha256": "ba6524cc9d3b220281042c44314ab5a169892e2a494e6eeeed7b592ca929bb5d",
+      "license": "Apache-2.0 OR MIT",
+      "commit": "25c6c7714246e5d2ae406ba0725060ddf27c07b8",
+      "features": [
+        "shared-formulas"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 843373,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-007",
+      "source": "ironcalc",
+      "category": "demo",
+      "local_path": "ironcalc/DynamicArrays.xlsx",
+      "repo_path": "xlsx/tests/DynamicArrays.xlsx",
+      "url": "https://raw.githubusercontent.com/ironcalc/ironcalc/26d173ac6440cf13190dddd8f6ee4efac3488088/xlsx/tests/DynamicArrays.xlsx",
+      "bytes": 11591,
+      "sha256": "e0b4fce7adc049f93884c1f56e0bcac633fdbe8e0153b1a64ec981cc86cb9b22",
+      "license": "MIT OR Apache-2.0",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "features": [
+        "dynamic-arrays",
+        "spills"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 13,
+        "zip_uncompressed_bytes": 25383,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-008",
+      "source": "ironcalc",
+      "category": "demo",
+      "local_path": "ironcalc/template_invoice.xlsx",
+      "repo_path": "xlsx/tests/templates/invoice.xlsx",
+      "url": "https://raw.githubusercontent.com/ironcalc/ironcalc/26d173ac6440cf13190dddd8f6ee4efac3488088/xlsx/tests/templates/invoice.xlsx",
+      "bytes": 16811,
+      "sha256": "1b98e69f3481a56534cbefd089a8bb7f933d1fd19e8aebd77a0f5c4376e8e0df",
+      "license": "MIT OR Apache-2.0",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "features": [
+        "template",
+        "formulas"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 16,
+        "zip_uncompressed_bytes": 50756,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-009",
+      "source": "ironcalc",
+      "category": "demo",
+      "local_path": "ironcalc/template_gantt_project_tracker.xlsx",
+      "repo_path": "xlsx/tests/templates/gantt_project_tracker.xlsx",
+      "url": "https://raw.githubusercontent.com/ironcalc/ironcalc/26d173ac6440cf13190dddd8f6ee4efac3488088/xlsx/tests/templates/gantt_project_tracker.xlsx",
+      "bytes": 36655,
+      "sha256": "7ef5929fe212ed4ce2140422703462626d3a2f709cad6ba399d7997ef877e1ab",
+      "license": "MIT OR Apache-2.0",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "features": [
+        "template",
+        "formatting"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 17,
+        "zip_uncompressed_bytes": 186561,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-010",
+      "source": "ironcalc",
+      "category": "demo",
+      "local_path": "ironcalc/calc_XLOOKUP.xlsx",
+      "repo_path": "xlsx/tests/calc_tests/LOOKUP_AND_REFERENCE/XLOOKUP.xlsx",
+      "url": "https://raw.githubusercontent.com/ironcalc/ironcalc/26d173ac6440cf13190dddd8f6ee4efac3488088/xlsx/tests/calc_tests/LOOKUP_AND_REFERENCE/XLOOKUP.xlsx",
+      "bytes": 27383,
+      "sha256": "10af43589194e722ad58a82223f45bb40029d207757cd1d169f8f2a9a629fdc8",
+      "license": "MIT OR Apache-2.0",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "features": [
+        "lookup",
+        "xlookup"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 20,
+        "zip_uncompressed_bytes": 99669,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-011",
+      "source": "ironcalc",
+      "category": "demo",
+      "local_path": "ironcalc/calc_IRR.xlsx",
+      "repo_path": "xlsx/tests/calc_tests/FINANCIAL/IRR.xlsx",
+      "url": "https://raw.githubusercontent.com/ironcalc/ironcalc/26d173ac6440cf13190dddd8f6ee4efac3488088/xlsx/tests/calc_tests/FINANCIAL/IRR.xlsx",
+      "bytes": 18335,
+      "sha256": "c6c19df3bd1cdca2b41b9d3a8ddab64baa04b5b9dd711d0ca53430ea6cee33af",
+      "license": "MIT OR Apache-2.0",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "features": [
+        "financial",
+        "irr"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 16,
+        "zip_uncompressed_bytes": 51623,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-012",
+      "source": "ironcalc",
+      "category": "demo",
+      "local_path": "ironcalc/calc_REGEX.xlsx",
+      "repo_path": "xlsx/tests/calc_tests/TEXT/REGEX.xlsx",
+      "url": "https://raw.githubusercontent.com/ironcalc/ironcalc/26d173ac6440cf13190dddd8f6ee4efac3488088/xlsx/tests/calc_tests/TEXT/REGEX.xlsx",
+      "bytes": 11438,
+      "sha256": "38b0677f28e0db01f36961576a42e1bd51d82ac7d80509be753564bd2aa710cc",
+      "license": "MIT OR Apache-2.0",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "features": [
+        "text",
+        "regex"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 14,
+        "zip_uncompressed_bytes": 23316,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-013",
+      "source": "ironcalc",
+      "category": "demo",
+      "local_path": "ironcalc/calc_LAMBDA.xlsx",
+      "repo_path": "xlsx/tests/calc_tests/LOGICAL/LAMBDA.xlsx",
+      "url": "https://raw.githubusercontent.com/ironcalc/ironcalc/26d173ac6440cf13190dddd8f6ee4efac3488088/xlsx/tests/calc_tests/LOGICAL/LAMBDA.xlsx",
+      "bytes": 10383,
+      "sha256": "6fda1c171601204eb5ce8d9b2a48706c5a60adbd6d60d59d13db5a24675f01bb",
+      "license": "MIT OR Apache-2.0",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "features": [
+        "lambda",
+        "logical"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 21768,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-014",
+      "source": "ironcalc",
+      "category": "demo",
+      "local_path": "ironcalc/calc_DATE_1904.xlsx",
+      "repo_path": "xlsx/tests/calc_tests/DATE_AND_TIME/DATE_excel_1904.xlsx",
+      "url": "https://raw.githubusercontent.com/ironcalc/ironcalc/26d173ac6440cf13190dddd8f6ee4efac3488088/xlsx/tests/calc_tests/DATE_AND_TIME/DATE_excel_1904.xlsx",
+      "bytes": 11197,
+      "sha256": "c56dda15952d3df8582b647ccb315f53c45b22b66b91643ebfd77ae0a3b411a2",
+      "license": "MIT OR Apache-2.0",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "features": [
+        "dates",
+        "1904-date-system"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 14,
+        "zip_uncompressed_bytes": 23734,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-015",
+      "source": "ironcalc",
+      "category": "demo",
+      "local_path": "ironcalc/calc_arithmetic.xlsx",
+      "repo_path": "xlsx/tests/calc_tests/arithmetic.xlsx",
+      "url": "https://raw.githubusercontent.com/ironcalc/ironcalc/26d173ac6440cf13190dddd8f6ee4efac3488088/xlsx/tests/calc_tests/arithmetic.xlsx",
+      "bytes": 11371,
+      "sha256": "09cc6ea145863f8209840e3ff75dc8df08fe72d7fa5688296c111a008fb941f2",
+      "license": "MIT OR Apache-2.0",
+      "commit": "26d173ac6440cf13190dddd8f6ee4efac3488088",
+      "features": [
+        "operators",
+        "arithmetic"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 13,
+        "zip_uncompressed_bytes": 24977,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-016",
+      "source": "opencalc",
+      "category": "demo",
+      "local_path": "opencalc/minimal.xlsx",
+      "repo_path": "fixtures/generated/minimal.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/generated/minimal.xlsx",
+      "bytes": 1486,
+      "sha256": "337fa1fb161fbaf5e28979270b59825e132e2f9f47e45c5eff45c7287c81a7ce",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "minimal",
+        "generated"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 1428,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-017",
+      "source": "opencalc",
+      "category": "demo",
+      "local_path": "opencalc/libreoffice-formulas.xlsx",
+      "repo_path": "fixtures/corpus/libreoffice-formulas.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/libreoffice-formulas.xlsx",
+      "bytes": 5914,
+      "sha256": "b7eeb17ada35c8b1d73467b6f0a06d774c29409e93e00a3a48e7fffdc4ffd003",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "formulas",
+        "libreoffice-produced"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 16269,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-018",
+      "source": "opencalc",
+      "category": "demo",
+      "local_path": "opencalc/openpyxl-formulas.xlsx",
+      "repo_path": "fixtures/corpus/openpyxl-formulas.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/openpyxl-formulas.xlsx",
+      "bytes": 5037,
+      "sha256": "32696d0779ffd750fbca0d90116139915440f3b3e507c1f8df43fa09a30e2153",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "formulas",
+        "openpyxl-produced"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 9,
+        "zip_uncompressed_bytes": 17379,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-019",
+      "source": "opencalc",
+      "category": "demo",
+      "local_path": "opencalc/xlsxwriter-array.xlsx",
+      "repo_path": "fixtures/corpus/xlsxwriter-array.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/xlsxwriter-array.xlsx",
+      "bytes": 5022,
+      "sha256": "9cefe3a05cc9a3605940692425546be8ef6ac948020fdc726d442a6b21f6526d",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "array-formulas"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 9,
+        "zip_uncompressed_bytes": 12715,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-020",
+      "source": "opencalc",
+      "category": "demo",
+      "local_path": "opencalc/xlsxwriter-1904.xlsx",
+      "repo_path": "fixtures/corpus/xlsxwriter-1904.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/xlsxwriter-1904.xlsx",
+      "bytes": 5324,
+      "sha256": "522da630a1ae1e1e3db6913dfa8d43bf2e047977091c38ea3f2b4a364200687b",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "1904-date-system"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 13150,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-021",
+      "source": "opencalc",
+      "category": "demo",
+      "local_path": "opencalc/xlsxwriter-formulas.xlsx",
+      "repo_path": "fixtures/corpus/xlsxwriter-formulas.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/xlsxwriter-formulas.xlsx",
+      "bytes": 5482,
+      "sha256": "230a0ea006455d70b4cc634ced45957d85791bb11716ab4e134874972a3872a4",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "formulas"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 13804,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-022",
+      "source": "opencalc",
+      "category": "demo",
+      "local_path": "opencalc/cjk-east-asian.xlsx",
+      "repo_path": "fixtures/generated/cjk-east-asian.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/generated/cjk-east-asian.xlsx",
+      "bytes": 2953,
+      "sha256": "6690d144aa829388638230c8db11b359fe12d887968178d0b5626971affbc1a7",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "unicode",
+        "cjk"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 7,
+        "zip_uncompressed_bytes": 6291,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-023",
+      "source": "opencalc",
+      "category": "vba",
+      "local_path": "opencalc/vba-hello.xlsm",
+      "repo_path": "tests/fixtures/vba-hello.xlsm",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/tests/fixtures/vba-hello.xlsm",
+      "bytes": 2695,
+      "sha256": "b6cc1e9c68d13e681cc5ce208a982d6c831b1eb265c1507f71564c1f9515273e",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "vba",
+        "macro"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 6,
+        "zip_uncompressed_bytes": 6940,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-024",
+      "source": "opencalc",
+      "category": "vba",
+      "local_path": "opencalc/vba-broken.xlsm",
+      "repo_path": "tests/fixtures/vba-broken.xlsm",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/tests/fixtures/vba-broken.xlsm",
+      "bytes": 1761,
+      "sha256": "1d058819b71dc1d91bea31cb927ac620fdc6719f9af8691066d64f60a9f7359f",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "vba",
+        "malformed-macro"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 6,
+        "zip_uncompressed_bytes": 1837,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-025",
+      "source": "opencalc",
+      "category": "adversarial",
+      "local_path": "opencalc/hostile-names.xlsx",
+      "repo_path": "fixtures/generated/hostile-names.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/generated/hostile-names.xlsx",
+      "bytes": 1621,
+      "sha256": "205cc304b9df6ffa371e82543d0947846b40baa96ceb353f78168dcdd611bbb6",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "hostile-names"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 1786,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-026",
+      "source": "opencalc",
+      "category": "adversarial",
+      "local_path": "opencalc/adversarial/content-type-wrong.xlsx",
+      "repo_path": "fixtures/corpus/malformed/content-type-wrong.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/malformed/content-type-wrong.xlsx",
+      "bytes": 1486,
+      "sha256": "337fa1fb161fbaf5e28979270b59825e132e2f9f47e45c5eff45c7287c81a7ce",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "malformed",
+        "content-types"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 1428,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-027",
+      "source": "opencalc",
+      "category": "adversarial",
+      "local_path": "opencalc/adversarial/content-types-missing.xlsx",
+      "repo_path": "fixtures/corpus/malformed/content-types-missing.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/malformed/content-types-missing.xlsx",
+      "bytes": 1142,
+      "sha256": "996ddd429f52c6005d164e09a619f35cf4622fc06ddb493df6c1eb400070031e",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "malformed",
+        "content-types"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 4,
+        "zip_uncompressed_bytes": 1023,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-028",
+      "source": "opencalc",
+      "category": "adversarial",
+      "local_path": "opencalc/adversarial/dimension-lies.xlsx",
+      "repo_path": "fixtures/corpus/malformed/dimension-lies.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/malformed/dimension-lies.xlsx",
+      "bytes": 1486,
+      "sha256": "337fa1fb161fbaf5e28979270b59825e132e2f9f47e45c5eff45c7287c81a7ce",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "malformed",
+        "dimension"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 1428,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-029",
+      "source": "opencalc",
+      "category": "adversarial",
+      "local_path": "opencalc/adversarial/part-truncated.xlsx",
+      "repo_path": "fixtures/corpus/malformed/part-truncated.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/malformed/part-truncated.xlsx",
+      "bytes": 1429,
+      "sha256": "60da2b51b80306ceb20c6542a59d97e31c93123b3347b46f110acd26e29aa264",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "malformed",
+        "truncated-part"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 1329,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-030",
+      "source": "opencalc",
+      "category": "adversarial",
+      "local_path": "opencalc/adversarial/path-traversal.xlsx",
+      "repo_path": "fixtures/corpus/malformed/path-traversal.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/malformed/path-traversal.xlsx",
+      "bytes": 1602,
+      "sha256": "6736ee108311f365cc18b86056c41d1108a360eb668a2356325cf3ef32692f4b",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "malformed",
+        "path-traversal"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 6,
+        "zip_uncompressed_bytes": 1432,
+        "suspicious_names": [
+          "../../escaped.xml"
+        ],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-031",
+      "source": "opencalc",
+      "category": "adversarial",
+      "local_path": "opencalc/adversarial/rel-target-missing.xlsx",
+      "repo_path": "fixtures/corpus/malformed/rel-target-missing.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/malformed/rel-target-missing.xlsx",
+      "bytes": 1488,
+      "sha256": "c205a9a6fd5ea731e5df1065282fdc6a26bc71ba974f5310a8a5f0b6aa5a2cc6",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "malformed",
+        "relationships"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 1429,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-032",
+      "source": "opencalc",
+      "category": "adversarial",
+      "local_path": "opencalc/adversarial/shared-string-out-of-range.xlsx",
+      "repo_path": "fixtures/corpus/malformed/shared-string-out-of-range.xlsx",
+      "url": "https://raw.githubusercontent.com/CasualOffice/opencalc/c6e2c05205ee50fe6abf2e3886ece1aa13157452/fixtures/corpus/malformed/shared-string-out-of-range.xlsx",
+      "bytes": 1496,
+      "sha256": "f112544f429d4c7aa70db089b12abfab0f73d56ef096f2193448118f0ba8f050",
+      "license": "Apache-2.0",
+      "commit": "c6e2c05205ee50fe6abf2e3886ece1aa13157452",
+      "features": [
+        "malformed",
+        "shared-strings"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 1459,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-033",
+      "source": "elixcee",
+      "category": "demo",
+      "local_path": "elixcee/mixed_types.xlsx",
+      "repo_path": "compat/corpus/workbooks/mixed_types.xlsx",
+      "url": "https://raw.githubusercontent.com/kent-tokyo/elixcee/941802e97d34c32a60a590a857a6cb668e3b1e95/compat/corpus/workbooks/mixed_types.xlsx",
+      "bytes": 16060,
+      "sha256": "162ef3aa7378c38bca2800462e93d5ecf14b2f7207764edb546b18807291d9d8",
+      "license": "MIT",
+      "commit": "941802e97d34c32a60a590a857a6cb668e3b1e95",
+      "features": [
+        "mixed-types"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 14928,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-034",
+      "source": "elixcee",
+      "category": "demo",
+      "local_path": "elixcee/numeric_grid.xlsx",
+      "repo_path": "compat/corpus/workbooks/numeric_grid.xlsx",
+      "url": "https://raw.githubusercontent.com/kent-tokyo/elixcee/941802e97d34c32a60a590a857a6cb668e3b1e95/compat/corpus/workbooks/numeric_grid.xlsx",
+      "bytes": 16213,
+      "sha256": "bcce7871c8f3a9cd572d2f583e4aca98af04d2dba5463df1fbddd952e626dfa3",
+      "license": "MIT",
+      "commit": "941802e97d34c32a60a590a857a6cb668e3b1e95",
+      "features": [
+        "numeric-grid"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 15081,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-035",
+      "source": "elixcee",
+      "category": "vba",
+      "local_path": "elixcee/fixture1_values_styles_merge_hidden.xlsm",
+      "repo_path": "compat/oracle-excel-com/fixtures/pristine/fixture1_values_styles_merge_hidden.xlsm",
+      "url": "https://raw.githubusercontent.com/kent-tokyo/elixcee/941802e97d34c32a60a590a857a6cb668e3b1e95/compat/oracle-excel-com/fixtures/pristine/fixture1_values_styles_merge_hidden.xlsm",
+      "bytes": 7087,
+      "sha256": "eb92345261ad09663b118b980282584d78a82dc1e56d62da60ebf0cca213c831",
+      "license": "MIT",
+      "commit": "941802e97d34c32a60a590a857a6cb668e3b1e95",
+      "features": [
+        "vba",
+        "styles",
+        "merged-cells",
+        "hidden-sheets"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 11,
+        "zip_uncompressed_bytes": 18766,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-036",
+      "source": "elixcee",
+      "category": "vba",
+      "local_path": "elixcee/fixture2_vba_macro.xlsm",
+      "repo_path": "compat/oracle-excel-com/fixtures/pristine/fixture2_vba_macro.xlsm",
+      "url": "https://raw.githubusercontent.com/kent-tokyo/elixcee/941802e97d34c32a60a590a857a6cb668e3b1e95/compat/oracle-excel-com/fixtures/pristine/fixture2_vba_macro.xlsm",
+      "bytes": 10906,
+      "sha256": "8f874a9523d988b764fa46a6d161ff2158c45875048dc4ce94676a97f7648acd",
+      "license": "MIT",
+      "commit": "941802e97d34c32a60a590a857a6cb668e3b1e95",
+      "features": [
+        "vba",
+        "macro"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 11,
+        "zip_uncompressed_bytes": 31440,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-037",
+      "source": "elixcee",
+      "category": "vba",
+      "local_path": "elixcee/fixture3_table_validation_conditional.xlsm",
+      "repo_path": "compat/oracle-excel-com/fixtures/pristine/fixture3_table_validation_conditional.xlsm",
+      "url": "https://raw.githubusercontent.com/kent-tokyo/elixcee/941802e97d34c32a60a590a857a6cb668e3b1e95/compat/oracle-excel-com/fixtures/pristine/fixture3_table_validation_conditional.xlsm",
+      "bytes": 12297,
+      "sha256": "0eab623a7434c0fed18e56edd8d4560ac59df79da550fab0e500a129e7df6997",
+      "license": "MIT",
+      "commit": "941802e97d34c32a60a590a857a6cb668e3b1e95",
+      "features": [
+        "vba",
+        "tables",
+        "data-validation",
+        "conditional-formatting"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 13,
+        "zip_uncompressed_bytes": 34429,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-038",
+      "source": "elixcee",
+      "category": "vba",
+      "local_path": "elixcee/fixture4_hyperlink_comment_name.xlsm",
+      "repo_path": "compat/oracle-excel-com/fixtures/pristine/fixture4_hyperlink_comment_name.xlsm",
+      "url": "https://raw.githubusercontent.com/kent-tokyo/elixcee/941802e97d34c32a60a590a857a6cb668e3b1e95/compat/oracle-excel-com/fixtures/pristine/fixture4_hyperlink_comment_name.xlsm",
+      "bytes": 14055,
+      "sha256": "97eb0c36df9e4ef77a328460fc1443d1d627682991e3ece5380bdadc077a94b5",
+      "license": "MIT",
+      "commit": "941802e97d34c32a60a590a857a6cb668e3b1e95",
+      "features": [
+        "vba",
+        "hyperlinks",
+        "comments",
+        "defined-names"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 16,
+        "zip_uncompressed_bytes": 37119,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-039",
+      "source": "elixcee",
+      "category": "vba",
+      "local_path": "elixcee/oracle-host.xlsm",
+      "repo_path": "compat/oracle-excel-mac/vba/oracle-host.xlsm",
+      "url": "https://raw.githubusercontent.com/kent-tokyo/elixcee/941802e97d34c32a60a590a857a6cb668e3b1e95/compat/oracle-excel-mac/vba/oracle-host.xlsm",
+      "bytes": 9910,
+      "sha256": "db72bfe35b3203f9f4eb7e250c61126b5e15af01864f51717d02ecb65b64bc35",
+      "license": "MIT",
+      "commit": "941802e97d34c32a60a590a857a6cb668e3b1e95",
+      "features": [
+        "vba",
+        "macro"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 24574,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-040",
+      "source": "elixcee",
+      "category": "demo",
+      "local_path": "elixcee/e2e_source.xlsx",
+      "repo_path": "tests/fixtures/e2e/source.xlsx",
+      "url": "https://raw.githubusercontent.com/kent-tokyo/elixcee/941802e97d34c32a60a590a857a6cb668e3b1e95/tests/fixtures/e2e/source.xlsx",
+      "bytes": 6048,
+      "sha256": "412a243672c9349fb861ea5f4f15f477ee78cad3f099059fc11b10e49628add6",
+      "license": "MIT",
+      "commit": "941802e97d34c32a60a590a857a6cb668e3b1e95",
+      "features": [
+        "e2e",
+        "formulas"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 16963,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-041",
+      "source": "wolfxl",
+      "category": "demo",
+      "local_path": "wolfxl/calc_sum_chain.xlsx",
+      "repo_path": "tests/fixtures/calc/sum_chain.xlsx",
+      "url": "https://raw.githubusercontent.com/SynthGL/wolfxl-oss/cd640cf7817f7f03d358acd3a0046865c6706a13/tests/fixtures/calc/sum_chain.xlsx",
+      "bytes": 5020,
+      "sha256": "9b0cf7aec3ce0013dfc159c076b56412b6e6f53bc74f6baa2ed775883cb1cbb0",
+      "license": "MIT",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "features": [
+        "formulas",
+        "sum-chain"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 9,
+        "zip_uncompressed_bytes": 12662,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-042",
+      "source": "wolfxl",
+      "category": "demo",
+      "local_path": "wolfxl/calc_cross_sheet.xlsx",
+      "repo_path": "tests/fixtures/calc/cross_sheet.xlsx",
+      "url": "https://raw.githubusercontent.com/SynthGL/wolfxl-oss/cd640cf7817f7f03d358acd3a0046865c6706a13/tests/fixtures/calc/cross_sheet.xlsx",
+      "bytes": 5521,
+      "sha256": "e102bc81e752058a46ae364f9ced9817f030194c8c48fe89f0a2550063687f29",
+      "license": "MIT",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "features": [
+        "formulas",
+        "cross-sheet"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 13679,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-043",
+      "source": "wolfxl",
+      "category": "demo",
+      "local_path": "wolfxl/chart_line_trendline.xlsx",
+      "repo_path": "tests/fixtures/charts/line_chart_with_trendline.xlsx",
+      "url": "https://raw.githubusercontent.com/SynthGL/wolfxl-oss/cd640cf7817f7f03d358acd3a0046865c6706a13/tests/fixtures/charts/line_chart_with_trendline.xlsx",
+      "bytes": 6603,
+      "sha256": "6c9458d1279178a4ed8768aa61382e5f64e4aa095cb026eb2b1494c3c8752c85",
+      "license": "MIT",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "features": [
+        "charts",
+        "trendline"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 13,
+        "zip_uncompressed_bytes": 20564,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-044",
+      "source": "wolfxl",
+      "category": "vba",
+      "local_path": "wolfxl/macro_basic.xlsm",
+      "repo_path": "tests/fixtures/macro_basic.xlsm",
+      "url": "https://raw.githubusercontent.com/SynthGL/wolfxl-oss/cd640cf7817f7f03d358acd3a0046865c6706a13/tests/fixtures/macro_basic.xlsm",
+      "bytes": 11463,
+      "sha256": "09c35d1580eb6d7e678ba8249cdd1cbc0bd245fbb0eed8794981728715944736",
+      "license": "MIT",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "features": [
+        "vba",
+        "macro"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 26068,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-045",
+      "source": "wolfxl",
+      "category": "demo",
+      "local_path": "wolfxl/external_links_basic.xlsx",
+      "repo_path": "tests/fixtures/external_links_basic.xlsx",
+      "url": "https://raw.githubusercontent.com/SynthGL/wolfxl-oss/cd640cf7817f7f03d358acd3a0046865c6706a13/tests/fixtures/external_links_basic.xlsx",
+      "bytes": 2735,
+      "sha256": "920c181d9710b6a3bb1b6c660292d40ae554bbb9d25a22860827a79742e8204f",
+      "license": "MIT",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "features": [
+        "external-links"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 8,
+        "zip_uncompressed_bytes": 3440,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-046",
+      "source": "wolfxl",
+      "category": "demo",
+      "local_path": "wolfxl/tier1_multiple_sheets.xlsx",
+      "repo_path": "tests/fixtures/tier1/09_multiple_sheets.xlsx",
+      "url": "https://raw.githubusercontent.com/SynthGL/wolfxl-oss/cd640cf7817f7f03d358acd3a0046865c6706a13/tests/fixtures/tier1/09_multiple_sheets.xlsx",
+      "bytes": 10620,
+      "sha256": "30671691d23d24623ec92606926478370823b54df517adcc20e6e42271ded6d6",
+      "license": "MIT",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "features": [
+        "multiple-sheets"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 22517,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-047",
+      "source": "wolfxl",
+      "category": "demo",
+      "local_path": "wolfxl/pivot_cf_table.xlsx",
+      "repo_path": "tests/fixtures/external_oracle/real-excel-normalized-pivot-cf-table.xlsx",
+      "url": "https://raw.githubusercontent.com/SynthGL/wolfxl-oss/cd640cf7817f7f03d358acd3a0046865c6706a13/tests/fixtures/external_oracle/real-excel-normalized-pivot-cf-table.xlsx",
+      "bytes": 13468,
+      "sha256": "4ee3f6436a75853e4121f1cf02dd1eaae99bb414e852c76e95a2a84443a49fab",
+      "license": "MIT",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "features": [
+        "pivot",
+        "conditional-formatting",
+        "tables"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 19,
+        "zip_uncompressed_bytes": 24932,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-048",
+      "source": "wolfxl",
+      "category": "demo",
+      "local_path": "wolfxl/table_slicers.xlsx",
+      "repo_path": "tests/fixtures/external_oracle/real-excel-table-slicers.xlsx",
+      "url": "https://raw.githubusercontent.com/SynthGL/wolfxl-oss/cd640cf7817f7f03d358acd3a0046865c6706a13/tests/fixtures/external_oracle/real-excel-table-slicers.xlsx",
+      "bytes": 38902,
+      "sha256": "08f7746560b731ad0a0d3ecd6065f2a8764887d61b8a99e598b6c2704681fb51",
+      "license": "MIT",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "features": [
+        "tables",
+        "slicers"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 20,
+        "zip_uncompressed_bytes": 79783,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-049",
+      "source": "wolfxl",
+      "category": "demo",
+      "local_path": "wolfxl/pivot_chart_slicers.xlsx",
+      "repo_path": "tests/fixtures/external_oracle/real-excel-pivot-chart-slicers.xlsx",
+      "url": "https://raw.githubusercontent.com/SynthGL/wolfxl-oss/cd640cf7817f7f03d358acd3a0046865c6706a13/tests/fixtures/external_oracle/real-excel-pivot-chart-slicers.xlsx",
+      "bytes": 53871,
+      "sha256": "61a2cce8968f4f0c7024fd4c10ad208a5fedffe5980dd27bbfba128e4be1d472",
+      "license": "MIT",
+      "commit": "cd640cf7817f7f03d358acd3a0046865c6706a13",
+      "features": [
+        "pivots",
+        "charts",
+        "slicers"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 28,
+        "zip_uncompressed_bytes": 123803,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-050",
+      "source": "umya",
+      "category": "demo",
+      "local_path": "umya/table.xlsx",
+      "repo_path": "tests/test_files/table.xlsx",
+      "url": "https://raw.githubusercontent.com/MathNya/umya-spreadsheet/bbf7beb71e8037881d23aa89aaa00e15581a4992/tests/test_files/table.xlsx",
+      "bytes": 9857,
+      "sha256": "1d452177b7283dae197920a015c63a8acec243018cffce35ae290ee4c187f880",
+      "license": "MIT",
+      "commit": "bbf7beb71e8037881d23aa89aaa00e15581a4992",
+      "features": [
+        "tables"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 19224,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-051",
+      "source": "umya",
+      "category": "demo",
+      "local_path": "umya/functions-excel-2010.xlsx",
+      "repo_path": "tests/test_files/functions-excel-2010.xlsx",
+      "url": "https://raw.githubusercontent.com/MathNya/umya-spreadsheet/bbf7beb71e8037881d23aa89aaa00e15581a4992/tests/test_files/functions-excel-2010.xlsx",
+      "bytes": 21127,
+      "sha256": "16a2f714110e538e505d566ff4fdf8267c49ac80b11f87b2b671bac894537b25",
+      "license": "MIT",
+      "commit": "bbf7beb71e8037881d23aa89aaa00e15581a4992",
+      "features": [
+        "formulas",
+        "functions"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 89441,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-052",
+      "source": "umya",
+      "category": "demo",
+      "local_path": "umya/openpyxl.xlsx",
+      "repo_path": "tests/test_files/openpyxl.xlsx",
+      "url": "https://raw.githubusercontent.com/MathNya/umya-spreadsheet/bbf7beb71e8037881d23aa89aaa00e15581a4992/tests/test_files/openpyxl.xlsx",
+      "bytes": 4832,
+      "sha256": "becffd7ef4ac065d0e334e4feb0034fa4603d527719846a0411d35a33cb7faec",
+      "license": "MIT",
+      "commit": "bbf7beb71e8037881d23aa89aaa00e15581a4992",
+      "features": [
+        "openpyxl-produced"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 9,
+        "zip_uncompressed_bytes": 16602,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-053",
+      "source": "umya",
+      "category": "demo",
+      "local_path": "umya/tdf121887.xlsx",
+      "repo_path": "tests/test_files/tdf121887.xlsx",
+      "url": "https://raw.githubusercontent.com/MathNya/umya-spreadsheet/bbf7beb71e8037881d23aa89aaa00e15581a4992/tests/test_files/tdf121887.xlsx",
+      "bytes": 2433,
+      "sha256": "8315635ac5d93316014d4732c764ee00f4e16aa1922f2ac373dc38c29a3f6386",
+      "license": "MIT",
+      "commit": "bbf7beb71e8037881d23aa89aaa00e15581a4992",
+      "features": [
+        "rendering",
+        "formatting"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 9,
+        "zip_uncompressed_bytes": 1696,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-054",
+      "source": "umya",
+      "category": "demo",
+      "local_path": "umya/59021.xlsx",
+      "repo_path": "tests/test_files/59021.xlsx",
+      "url": "https://raw.githubusercontent.com/MathNya/umya-spreadsheet/bbf7beb71e8037881d23aa89aaa00e15581a4992/tests/test_files/59021.xlsx",
+      "bytes": 1933,
+      "sha256": "997e89569a755137fe27ada119ab2850ed88b7ec1d2592e613567c3ad562de46",
+      "license": "MIT",
+      "commit": "bbf7beb71e8037881d23aa89aaa00e15581a4992",
+      "features": [
+        "regression"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 2501,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-055",
+      "source": "umya",
+      "category": "vba",
+      "local_path": "umya/libre.xlsm",
+      "repo_path": "tests/test_files/libre.xlsm",
+      "url": "https://raw.githubusercontent.com/MathNya/umya-spreadsheet/bbf7beb71e8037881d23aa89aaa00e15581a4992/tests/test_files/libre.xlsm",
+      "bytes": 260578,
+      "sha256": "29e5f319c97dd4ae230948d9fbb86963c3b8aad179b716882aa73534698d0b8b",
+      "license": "MIT",
+      "commit": "bbf7beb71e8037881d23aa89aaa00e15581a4992",
+      "features": [
+        "vba",
+        "macro"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 49,
+        "zip_uncompressed_bytes": 397460,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-056",
+      "source": "calamine",
+      "category": "vba",
+      "local_path": "calamine/vba.xlsm",
+      "repo_path": "tests/vba.xlsm",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/vba.xlsm",
+      "bytes": 12752,
+      "sha256": "2fe9f89f4a969658c1e3f9b0e8c70ccb155840aa6ee1bad6b15df603f41da1c0",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "vba",
+        "macro"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 29750,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-057",
+      "source": "calamine",
+      "category": "vba",
+      "local_path": "calamine/vba_shift_jis.xlsm",
+      "repo_path": "tests/vba_shift_jis.xlsm",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/vba_shift_jis.xlsm",
+      "bytes": 13080,
+      "sha256": "aeb28f7b9e0fcc51777621872dfe814e4cfd0d3265c395076b8cf5145e6ae9cd",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "vba",
+        "shift-jis"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 31344,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-058",
+      "source": "calamine",
+      "category": "vba",
+      "local_path": "calamine/macro_sheets.xlsm",
+      "repo_path": "tests/macro_sheets.xlsm",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/macro_sheets.xlsm",
+      "bytes": 10777,
+      "sha256": "e0556fd4cb86f7539e80052e8bcffef23e3c3a50bd6772b5bbae28c3ba9062dc",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "vba",
+        "macro-sheets"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 13,
+        "zip_uncompressed_bytes": 21998,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-059",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/pivots.xlsx",
+      "repo_path": "tests/pivots.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/pivots.xlsx",
+      "bytes": 34944,
+      "sha256": "632407ef8f5a5b45d93781b78b303c662aeea83c11d43e04ce5b07da96595235",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "pivots"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 40,
+        "zip_uncompressed_bytes": 80181,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-060",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/shared_formulas.xlsx",
+      "repo_path": "tests/shared_formulas.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/shared_formulas.xlsx",
+      "bytes": 26318,
+      "sha256": "4d5efa5b41d77dff5292bb767f629c244f418a6d3fdf35d819963602845f3280",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "shared-formulas"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 11,
+        "zip_uncompressed_bytes": 146888,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-061",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/non_ascii_shared_formula.xlsx",
+      "repo_path": "tests/non_ascii_shared_formula.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/non_ascii_shared_formula.xlsx",
+      "bytes": 39918,
+      "sha256": "e2d4b686c10ba04c8659acab50fdba198b298ea754cb4ff897ba2d8e63ab10fa",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "shared-formulas",
+        "unicode"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 290498,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-062",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/table-multiple.xlsx",
+      "repo_path": "tests/table-multiple.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/table-multiple.xlsx",
+      "bytes": 11520,
+      "sha256": "8d39e98b17bcd2937171dacbae296c2f3cd975bbf41809738c05c7ffdccc977f",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "tables"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 19,
+        "zip_uncompressed_bytes": 20170,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-063",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/date_1904.xlsx",
+      "repo_path": "tests/date_1904.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/date_1904.xlsx",
+      "bytes": 4922,
+      "sha256": "8b9f2b71a46833d7b9d2250d60b3c0948024f3d2b26f38ef990c0f2b2683fe08",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "1904-date-system"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 9,
+        "zip_uncompressed_bytes": 12843,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-064",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/rich_text_shared_strings.xlsx",
+      "repo_path": "tests/rich_text_shared_strings.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/rich_text_shared_strings.xlsx",
+      "bytes": 8498,
+      "sha256": "b8f7362e3c347442b2ed453eed3bad99b6cae19fbf819a06502aa0934a71a6d5",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "rich-text",
+        "shared-strings"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 16077,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-065",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/errors.xlsx",
+      "repo_path": "tests/errors.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/errors.xlsx",
+      "bytes": 9540,
+      "sha256": "8d2b17a3170a47647f18798dc3dbe7504aaeb256f9b73485c69d103b0e0021f8",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "errors"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 15,
+        "zip_uncompressed_bytes": 16690,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-066",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/new_error_values.xlsx",
+      "repo_path": "tests/new_error_values.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/new_error_values.xlsx",
+      "bytes": 9966,
+      "sha256": "4268040e1bb56bef6689a0e03032b8f0e8dc9e8d057a64e172fa6d08445bbe85",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "errors",
+        "modern-errors"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 16,
+        "zip_uncompressed_bytes": 25804,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-067",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/backward_slash_part_name.xlsx",
+      "repo_path": "tests/backward_slash_part_name.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/backward_slash_part_name.xlsx",
+      "bytes": 41148,
+      "sha256": "17270be2c9b871781527ef5d4f3356df25c6d9602312858ecd14c89019d9e524",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "opc-edge",
+        "part-names"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 43,
+        "zip_uncompressed_bytes": 157400,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-068",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/nonstandard-xml-ns-prefix.xlsx",
+      "repo_path": "tests/nonstandard-xml-ns-prefix.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/nonstandard-xml-ns-prefix.xlsx",
+      "bytes": 3081,
+      "sha256": "bb4c4bd4b90a742abf32dc57bec07c261e7671516a81339adf712fd32f0ba3c7",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "namespaces"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 9,
+        "zip_uncompressed_bytes": 4854,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-069",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/strict_iso_paths.xlsx",
+      "repo_path": "tests/strict_iso_paths.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/strict_iso_paths.xlsx",
+      "bytes": 21205,
+      "sha256": "45ddc3571627cd4fb37df8b1a7d97b56724fea3e2e7073896f2a0c24300fe201",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "strict-ooxml"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 86424,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-070",
+      "source": "calamine",
+      "category": "adversarial",
+      "local_path": "calamine/oversized_sparse_range.xlsx",
+      "repo_path": "tests/oversized_sparse_range.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/oversized_sparse_range.xlsx",
+      "bytes": 1607,
+      "sha256": "f28e561326dead83d34def7dcbc3bda59d3e9a6ebcb014878cc961f403e9b011",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "sparse-range",
+        "limits"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 1834,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-071",
+      "source": "calamine",
+      "category": "adversarial",
+      "local_path": "calamine/password_protected.xlsx",
+      "repo_path": "tests/password_protected.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/password_protected.xlsx",
+      "bytes": 14848,
+      "sha256": "caae96225a5fbe2f33b0224d638de88ba37700e1af5f14e3b95a7e92aa96453f",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "encrypted",
+        "password-protected"
+      ],
+      "inspection": {
+        "container": "not-zip"
+      }
+    },
+    {
+      "id": "ds1-072",
+      "source": "poi",
+      "category": "vba",
+      "local_path": "poi/SimpleMacro.xlsm",
+      "repo_path": "test-data/spreadsheet/SimpleMacro.xlsm",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/SimpleMacro.xlsm",
+      "bytes": 13796,
+      "sha256": "f76c986f4ebc25c2cc57c088b2511a1269f4bd61d6223a2ab58db351da348ba6",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "vba",
+        "macro"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 13,
+        "zip_uncompressed_bytes": 32365,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-073",
+      "source": "poi",
+      "category": "vba",
+      "local_path": "poi/mv-calculator-final-2-20-2013.xlsm",
+      "repo_path": "test-data/spreadsheet/mv-calculator-final-2-20-2013.xlsm",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/mv-calculator-final-2-20-2013.xlsm",
+      "bytes": 603138,
+      "sha256": "7e7121abc05437469fac86612ee8f3e3118a0ecd5f93f95fe984f4a68d01d73d",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "vba",
+        "macro",
+        "real-world-model"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 188,
+        "zip_uncompressed_bytes": 2367514,
+        "suspicious_names": [],
+        "has_vba_project": true
+      }
+    },
+    {
+      "id": "ds1-074",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/test.xltx",
+      "repo_path": "test-data/spreadsheet/test.xltx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/test.xltx",
+      "bytes": 8566,
+      "sha256": "9e1322b8e16429aaef818ced79d3a5b031dd593b13142708c186d82b92ec5178",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "template"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 12,
+        "zip_uncompressed_bytes": 16415,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-075",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/ExcelPivotTableSample.xlsx",
+      "repo_path": "test-data/spreadsheet/ExcelPivotTableSample.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/ExcelPivotTableSample.xlsx",
+      "bytes": 19460,
+      "sha256": "f0ef1d61c9f3d8b27b18a876b8e24676314c6450ed64a725a7bfaa603fdd67e3",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "pivots"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 27,
+        "zip_uncompressed_bytes": 36320,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-076",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/WithThreeCharts.xlsx",
+      "repo_path": "test-data/spreadsheet/WithThreeCharts.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/WithThreeCharts.xlsx",
+      "bytes": 13841,
+      "sha256": "629b69bd250d9b4e173eb2088eb80b656b7748b0287cd7b0df0c2dc22c6af7b0",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "charts"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 21,
+        "zip_uncompressed_bytes": 26779,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-077",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/StructuredReferences.xlsx",
+      "repo_path": "test-data/spreadsheet/StructuredReferences.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/StructuredReferences.xlsx",
+      "bytes": 10459,
+      "sha256": "a746e336176f8157c50a0a3b017c4633b7b1d546bd1b8af0f8165a48d1bacc56",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "tables",
+        "structured-references"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 14,
+        "zip_uncompressed_bytes": 20721,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-078",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/MatrixFormulaEvalTestData.xlsx",
+      "repo_path": "test-data/spreadsheet/MatrixFormulaEvalTestData.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/MatrixFormulaEvalTestData.xlsx",
+      "bytes": 14875,
+      "sha256": "12f1dcef889c20fe54a09857790ba9803a7b061cc9fc5b85d0038cd6c86faa79",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "matrix-formulas",
+        "dynamic-arrays"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 13,
+        "zip_uncompressed_bytes": 53770,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-079",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/xlookup.xlsx",
+      "repo_path": "test-data/spreadsheet/xlookup.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/xlookup.xlsx",
+      "bytes": 12031,
+      "sha256": "4d8fd3db6469df14f280964b3a447e0be027eda0e2195ca62693e92d8d353910",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "xlookup",
+        "lookup"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 14,
+        "zip_uncompressed_bytes": 25833,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-080",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/SampleSS.strict.xlsx",
+      "repo_path": "test-data/spreadsheet/SampleSS.strict.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/SampleSS.strict.xlsx",
+      "bytes": 10006,
+      "sha256": "cbfff2096b33055de1686ae99ff649f78f3cc97d7271c242840be6b40837f6e6",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "strict-ooxml"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 13,
+        "zip_uncompressed_bytes": 18721,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-081",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/TestShiftRowSharedFormula.xlsx",
+      "repo_path": "test-data/spreadsheet/TestShiftRowSharedFormula.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/TestShiftRowSharedFormula.xlsx",
+      "bytes": 8527,
+      "sha256": "21f222c39b70fee2aad244b70a06123aa3bbd2e99ba29cfbc2ed157bcae095cd",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "shared-formulas",
+        "row-shift"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 11,
+        "zip_uncompressed_bytes": 15519,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-082",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/simple-monthly-budget.xlsx",
+      "repo_path": "test-data/spreadsheet/simple-monthly-budget.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/simple-monthly-budget.xlsx",
+      "bytes": 18700,
+      "sha256": "cae00c6894b95743017aeded4186f15a12c2d8382d71760029df490d58197db6",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "budget-model",
+        "formulas"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 24,
+        "zip_uncompressed_bytes": 41172,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-083",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/WithDrawing.xlsx",
+      "repo_path": "test-data/spreadsheet/WithDrawing.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/WithDrawing.xlsx",
+      "bytes": 101696,
+      "sha256": "97b1ab359d6aecbe37864f30c85106e386f0a19bea8f290103927362a2701066",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "drawings"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 19,
+        "zip_uncompressed_bytes": 157942,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-084",
+      "source": "poi",
+      "category": "demo",
+      "local_path": "poi/comments.xlsx",
+      "repo_path": "test-data/spreadsheet/comments.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/comments.xlsx",
+      "bytes": 10046,
+      "sha256": "6c0b2e28e42d80115d88ac70bf5a610a61bc325d5886a6689ddeee34eefe7a2d",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "comments"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 15,
+        "zip_uncompressed_bytes": 19420,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-085",
+      "source": "poi",
+      "category": "adversarial",
+      "local_path": "poi/adversarial/poc-xmlbomb.xlsx",
+      "repo_path": "test-data/spreadsheet/poc-xmlbomb.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/poc-xmlbomb.xlsx",
+      "bytes": 5240,
+      "sha256": "5edcd16d3efccd3a8ae5e0bddd7ae5ed52abb0359ba71af81370cbf869ab8d56",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "xml-bomb",
+        "entity-expansion"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 14,
+        "zip_uncompressed_bytes": 210843,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-086",
+      "source": "poi",
+      "category": "adversarial",
+      "local_path": "poi/adversarial/xxe_in_schema.xlsx",
+      "repo_path": "test-data/spreadsheet/xxe_in_schema.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/xxe_in_schema.xlsx",
+      "bytes": 9801,
+      "sha256": "95dc84089f255d5878d89fdc1826edd112a9addd88b25a444f323aadc870c79d",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "xxe"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 23,
+        "zip_uncompressed_bytes": 17785,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-087",
+      "source": "poi",
+      "category": "adversarial",
+      "local_path": "poi/adversarial/xlsx-corrupted.xlsx",
+      "repo_path": "test-data/spreadsheet/xlsx-corrupted.xlsx",
+      "url": "https://raw.githubusercontent.com/apache/poi/e56daf4109779d371917656b162d995bc8d495ea/test-data/spreadsheet/xlsx-corrupted.xlsx",
+      "bytes": 6842,
+      "sha256": "56f6e3105f5123f8cebb35ea722a54fb101e16e1e1146097e61dce59d561c50c",
+      "license": "Apache-2.0",
+      "commit": "e56daf4109779d371917656b162d995bc8d495ea",
+      "features": [
+        "corrupted"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 15,
+        "zip_uncompressed_bytes": 14010,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-088",
+      "source": "excelize",
+      "category": "demo",
+      "local_path": "excelize/CalcChain.xlsx",
+      "repo_path": "test/CalcChain.xlsx",
+      "url": "https://raw.githubusercontent.com/qax-os/excelize/4c1b45a910bc5c40ea289846ea59401897813e61/test/CalcChain.xlsx",
+      "bytes": 5838,
+      "sha256": "d7123e493f73cd73c888893680f6b62ce74a47eb94e3b5b727ac1323b526547a",
+      "license": "BSD-3-Clause",
+      "commit": "4c1b45a910bc5c40ea289846ea59401897813e61",
+      "features": [
+        "calc-chain"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 11,
+        "zip_uncompressed_bytes": 13631,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-089",
+      "source": "excelize",
+      "category": "demo",
+      "local_path": "excelize/SharedStrings.xlsx",
+      "repo_path": "test/SharedStrings.xlsx",
+      "url": "https://raw.githubusercontent.com/qax-os/excelize/4c1b45a910bc5c40ea289846ea59401897813e61/test/SharedStrings.xlsx",
+      "bytes": 7386,
+      "sha256": "2d3cfade291780389848f556b21fe5ac9b249477b73d338514c25f7976bbbe26",
+      "license": "BSD-3-Clause",
+      "commit": "4c1b45a910bc5c40ea289846ea59401897813e61",
+      "features": [
+        "shared-strings"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 11,
+        "zip_uncompressed_bytes": 19667,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-090",
+      "source": "excelize",
+      "category": "demo",
+      "local_path": "excelize/MergeCell.xlsx",
+      "repo_path": "test/MergeCell.xlsx",
+      "url": "https://raw.githubusercontent.com/qax-os/excelize/4c1b45a910bc5c40ea289846ea59401897813e61/test/MergeCell.xlsx",
+      "bytes": 6343,
+      "sha256": "db92fcdfbf0ae5a322fca61d752b3a2fc5b2d7fa0c7143be1b286be58e3a600f",
+      "license": "BSD-3-Clause",
+      "commit": "4c1b45a910bc5c40ea289846ea59401897813e61",
+      "features": [
+        "merged-cells"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 10,
+        "zip_uncompressed_bytes": 16858,
+        "suspicious_names": [],
+        "has_vba_project": false
+      }
+    },
+    {
+      "id": "ds1-091",
+      "source": "excelize",
+      "category": "adversarial",
+      "local_path": "excelize/adversarial/encryptAES.xlsx",
+      "repo_path": "test/encryptAES.xlsx",
+      "url": "https://raw.githubusercontent.com/qax-os/excelize/4c1b45a910bc5c40ea289846ea59401897813e61/test/encryptAES.xlsx",
+      "bytes": 8192,
+      "sha256": "16369d4aceefca85f3102942799ec5c9e552e59f83c1c866d2678a3929670f90",
+      "license": "BSD-3-Clause",
+      "commit": "4c1b45a910bc5c40ea289846ea59401897813e61",
+      "features": [
+        "encrypted",
+        "aes"
+      ],
+      "inspection": {
+        "container": "not-zip"
+      }
+    },
+    {
+      "id": "ds1-092",
+      "source": "excelize",
+      "category": "adversarial",
+      "local_path": "excelize/adversarial/encryptSHA1.xlsx",
+      "repo_path": "test/encryptSHA1.xlsx",
+      "url": "https://raw.githubusercontent.com/qax-os/excelize/4c1b45a910bc5c40ea289846ea59401897813e61/test/encryptSHA1.xlsx",
+      "bytes": 14336,
+      "sha256": "5ac2146436d254d67d2a36ab43288c9e0989d43cf84e78482b5379f8fecc183d",
+      "license": "BSD-3-Clause",
+      "commit": "4c1b45a910bc5c40ea289846ea59401897813e61",
+      "features": [
+        "encrypted",
+        "sha1"
+      ],
+      "inspection": {
+        "container": "not-zip"
+      }
+    },
+    {
+      "id": "ds1-093",
+      "source": "excelize",
+      "category": "raw",
+      "local_path": "excelize/raw/vbaProject.bin",
+      "repo_path": "test/vbaProject.bin",
+      "url": "https://raw.githubusercontent.com/qax-os/excelize/4c1b45a910bc5c40ea289846ea59401897813e61/test/vbaProject.bin",
+      "bytes": 16384,
+      "sha256": "e24a20eb3419238b2ef8989fae057d0cce333ebb7186d4269709965c498b9540",
+      "license": "BSD-3-Clause",
+      "commit": "4c1b45a910bc5c40ea289846ea59401897813e61",
+      "features": [
+        "vba-project",
+        "cfb"
+      ],
+      "inspection": {
+        "magic": "cfb"
+      }
+    }
+  ],
+  "summary": {
+    "file_count": 93,
+    "total_bytes": 2076373,
+    "by_source": {
+      "formualizer": 6,
+      "ironcalc": 9,
+      "opencalc": 17,
+      "elixcee": 8,
+      "wolfxl": 9,
+      "umya": 6,
+      "calamine": 16,
+      "poi": 16,
+      "excelize": 6
+    },
+    "by_category": {
+      "adversarial": 15,
+      "demo": 63,
+      "raw": 1,
+      "vba": 14
+    }
+  }
+}
