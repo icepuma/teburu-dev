@@ -158,6 +158,14 @@ pub enum OoxmlError {
         /// Parser error description.
         detail: String,
     },
+    /// XML input uses an encoding outside the supported UTF-8/UTF-16 set, or
+    /// declares an encoding incompatible with the detected byte encoding.
+    UnsupportedXmlEncoding {
+        /// Part containing the unsupported encoding.
+        part: String,
+        /// Specific encoding problem.
+        detail: String,
+    },
     /// XML nesting exceeded [`teburu_core::Limits::max_xml_depth`].
     XmlDepthExceeded {
         /// Part whose XML exceeded the depth limit.
@@ -321,6 +329,20 @@ pub enum OoxmlError {
         /// Underlying core document error.
         error: teburu_core::DocumentError,
     },
+    /// A committed or requested edit cannot be applied losslessly (complex
+    /// formula ownership, unprovable layout, blocked fidelity, unsupported
+    /// structural change, or unsafe cached-result write).
+    UnsupportedEdit {
+        /// Human-readable explanation of the fail-closed decision.
+        detail: String,
+    },
+    /// A cell value, formula, or text string cannot be encoded as valid
+    /// SpreadsheetML XML (non-finite number, illegal XML character, empty
+    /// formula, or unsupported cached-value encoding).
+    InvalidCellValue {
+        /// Specific encoding failure.
+        detail: String,
+    },
     /// The emitted archive would exceed the configured export size limit.
     ExportTooLarge {
         /// Emitted size in bytes.
@@ -435,6 +457,12 @@ impl fmt::Display for OoxmlError {
                 formatter,
                 "malformed XML in part '{part}' at byte {offset}: {detail}"
             ),
+            Self::UnsupportedXmlEncoding { part, detail } => {
+                write!(
+                    formatter,
+                    "unsupported XML encoding in part '{part}': {detail}"
+                )
+            }
             Self::XmlDepthExceeded { part, limit } => write!(
                 formatter,
                 "XML nesting in part '{part}' exceeds limit {limit}"
@@ -525,6 +553,10 @@ impl fmt::Display for OoxmlError {
             }
             Self::Workbook { error } => write!(formatter, "invalid workbook model: {error}"),
             Self::Document { error } => write!(formatter, "invalid workbook document: {error}"),
+            Self::UnsupportedEdit { detail } => write!(formatter, "unsupported edit: {detail}"),
+            Self::InvalidCellValue { detail } => {
+                write!(formatter, "invalid cell value: {detail}")
+            }
             Self::ExportTooLarge { size, limit } => {
                 write!(
                     formatter,

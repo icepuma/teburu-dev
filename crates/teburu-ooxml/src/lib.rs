@@ -33,9 +33,43 @@
 //!   model and untouched package in a [`teburu_core::WorkbookDocument`] with
 //!   capability and fidelity reports.
 //!
-//! Formula text and references are preserved verbatim without AST parsing in
-//! this crate; XML patching, cell/formula mutation, and emission of edits are
-//! later milestones.
+//! - **Lossless XML patching (F1):** [`patch_worksheet`] /
+//!   [`WorksheetPatcher`] surgically edit worksheet XML bytes using raw byte
+//!   spans over a hardened quick-xml scan. The XML declaration, whitespace,
+//!   comments, PIs, CDATA/entity spellings, attribute order/quotes, namespace
+//!   prefixes (transitional and strict SpreadsheetML, arbitrary prefixes), and
+//!   every unrelated byte region are preserved exactly. Cell values use
+//!   `n`/`inlineStr`/`b`/`e`, normal formulas use escaped `<f>` text, and
+//!   `s`/`cm`/`vm`/unknown cell attributes are preserved. Rows/cells added to
+//!   missing positions are inserted in sorted order and `<dimension>` is
+//!   expanded when needed; unprovable implicit-order layouts fail closed.
+//! - **Edited-workbook emission (F0/F1):** [`emit_document`] returns the exact
+//!   original archive bytes when there are no committed edits (F0), otherwise
+//!   patches only affected worksheet parts, updates workbook `calcPr`
+//!   (`fullCalcOnLoad`/`forceFullCalc`) and removes stale `calcChain.xml` plus
+//!   its relationship/content-type override for calc-affecting edits, and
+//!   raw-copies all untouched parts (shared strings, styles, VBA project,
+//!   charts, pivots, drawings, unmodeled XML/parts). The returned
+//!   [`EmittedWorkbook`] carries an [`EmissionReport`] with modified parts,
+//!   hashes, changed cells, preserved opaque features, and notes.
+//!
+//! # Current F1 scope and fail-closed boundaries
+//!
+//! Covered now: scalar cell value/formula/clear edits on ordinary worksheet
+//! cells (including dates-as-numbers with preserved style indexes), XML token
+//! preservation, sorted cell/row insertion, formula cached-value modes
+//! ([`CachedValueMode`]), `calcPr` patching, and safe `calcChain` removal.
+//! Fail-closed (typed errors, no bytes emitted): shared/array/data-table/
+//! dynamic-array formula cells, editing cells owned by complex formulas,
+//! malformed or non-worksheet XML, missing worksheet parts/relationships,
+//! unprovable implicit row/cell ordering, signed-workbook edit blockers,
+//! structural edits (F3: rows/columns/sheets), dynamic-array spill cache or
+//! metadata writes, and unsupported XML encodings (only UTF-8/UTF-16 with or
+//! without BOM are supported). New/edited strings are written as `inlineStr`
+//! rather than modifying `sharedStrings.xml`; shared-string XML is preserved
+//! byte-for-byte. Desktop-Excel "opens without repair" acceptance remains
+//! deferred and is verified here only by our own structural/token checks and
+//! re-import equivalence.
 //!
 //! # Examples
 //!
@@ -70,14 +104,19 @@
 
 #![forbid(unsafe_code)]
 
+mod calc;
 mod crc32;
 mod detect;
+mod emit;
 mod error;
 mod import;
 mod info;
+mod lossless;
 mod opc;
+mod options;
 mod package;
 mod reader;
+mod worksheet;
 mod writer;
 mod xml;
 
@@ -87,6 +126,10 @@ pub use detect::{
     NAMESPACE_SPREADSHEETML_STRICT, NAMESPACE_SPREADSHEETML_TRANSITIONAL, NamespaceFlavor,
     OLE_CFB_MAGIC, OoxmlFormat, OoxmlWorkbookKind, detect_format,
 };
+pub use emit::{
+    ChangedCell, ChangedCellKind, EmissionReport, EmittedWorkbook, ModifiedPart,
+    PartModificationKind, emit_document, emit_document_with_default_options, emit_package_only,
+};
 pub use error::{OoxmlError, OoxmlResult};
 pub use import::{import_document, import_workbook};
 pub use info::{OoxmlCapabilities, OoxmlInfo};
@@ -95,6 +138,8 @@ pub use opc::{
     Relationship, RelationshipSource, RelationshipTarget, Relationships,
     relationships_part_for_part, source_for_relationships_part,
 };
+pub use options::{CachedValueMode, EmitOptions};
 pub use package::{OoxmlPackage, VbaProjectView, emit_original};
 pub use reader::{read_package, read_package_owned};
+pub use worksheet::{CellPatch, WorksheetPatcher, patch_worksheet, patch_worksheet_part};
 pub use writer::emit_package;
