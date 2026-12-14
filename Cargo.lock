@@ -331,6 +331,10 @@ dependencies = [
 [[package]]
 name = "teburu-calc"
 version = "0.1.0"
+dependencies = [
+ "teburu-core",
+ "teburu-formula",
+]
 
 [[package]]
 name = "teburu-cli"
