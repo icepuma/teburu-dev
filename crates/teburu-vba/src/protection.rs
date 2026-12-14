@@ -1,0 +1,491 @@
+//! VBA project protection-state tracking (CMG/DPB/GC fields).
+//!
+//! `PROJECT` stream fields `CMG` (protection state), `DPB` (password), and
+//! `GC` (visibility state) are obfuscated with the MS-OVBA data encryption
+//! scheme (sections 2.4.3/2.4.4). Parsing decodes and records the state without
+//! ever modifying the project; execution remains rejected for any protected or
+//! hidden project until a host password verifier approves it.
+
+use std::fmt;
+
+/// Protection flags from the decoded `CMG` protection-state field.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct ProtectionFlags {
+    /// User elected to protect the project (`fUserProtected`).
+    pub user_protected: bool,
+    /// Host application elected to protect the project (`fHostProtected`).
+    pub host_protected: bool,
+    /// VBA editor elected to protect the project (`fVBEProtected`).
+    pub vbe_protected: bool,
+}
+
+impl ProtectionFlags {
+    /// Returns whether any protection bit is set.
+    #[must_use]
+    pub const fn any(self) -> bool {
+        self.user_protected || self.host_protected || self.vbe_protected
+    }
+
+    /// Decodes the little-endian protection-state word.
+    #[must_use]
+    pub const fn from_word(word: u32) -> Self {
+        Self {
+            user_protected: word & 1 != 0,
+            host_protected: word & 2 != 0,
+            vbe_protected: word & 4 != 0,
+        }
+    }
+
+    /// Encodes the flags into the little-endian protection-state word.
+    #[must_use]
+    pub const fn to_word(self) -> u32 {
+        let mut word = 0u32;
+        if self.user_protected {
+            word |= 1;
+        }
+        if self.host_protected {
+            word |= 2;
+        }
+        if self.vbe_protected {
+            word |= 4;
+        }
+        word
+    }
+}
+
+/// Decoded protection state from the `CMG` field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ProtectionState {
+    /// No protection flags are set, or protection fields were absent.
+    Unprotected,
+    /// One or more protection flags are set.
+    Protected(ProtectionFlags),
+    /// Protection fields were present but could not be decoded reliably.
+    Unknown,
+}
+
+/// Decoded project visibility from the `GC` field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ProjectVisibility {
+    /// Project is visible (`GC` data byte `0xFF`, the default).
+    Visible,
+    /// Project is hidden (`GC` data byte `0x00`).
+    Hidden,
+    /// Visibility could not be decoded.
+    Unknown,
+}
+
+/// Parsed protection and visibility state of a VBA project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectProtection {
+    /// Protection flags decoded from `CMG`.
+    pub state: ProtectionState,
+    /// Visibility decoded from `GC`.
+    pub visibility: ProjectVisibility,
+    /// Whether `DPB` indicates a password is set, if `DPB` was decodable.
+    pub password_protected: Option<bool>,
+    /// Raw hexadecimal `CMG` value when present.
+    pub raw_cmg: Option<String>,
+    /// Raw hexadecimal `DPB` value when present.
+    pub raw_dpb: Option<String>,
+    /// Raw hexadecimal `GC` value when present.
+    pub raw_gc: Option<String>,
+    /// Decode failure description when any protection field was malformed.
+    pub decode_error: Option<String>,
+}
+
+impl Default for ProjectProtection {
+    fn default() -> Self {
+        Self {
+            state: ProtectionState::Unprotected,
+            visibility: ProjectVisibility::Visible,
+            password_protected: None,
+            raw_cmg: None,
+            raw_dpb: None,
+            raw_gc: None,
+            decode_error: None,
+        }
+    }
+}
+
+impl ProjectProtection {
+    /// Returns whether execution must be rejected unless a password verifier
+    /// explicitly approves the project.
+    ///
+    /// Missing protection fields are treated as unprotected (matching the
+    /// spec default). Protected flags, a password hash/plain password, hidden
+    /// visibility, unknown visibility, or malformed obfuscation fields all
+    /// require verification. Parsing itself always succeeds regardless of this
+    /// state.
+    #[must_use]
+    pub fn is_locked(&self) -> bool {
+        if self.decode_error.is_some() {
+            return true;
+        }
+        match self.state {
+            ProtectionState::Protected(flags) if flags.any() => return true,
+            ProtectionState::Unknown => return true,
+            ProtectionState::Unprotected | ProtectionState::Protected(_) => {}
+        }
+        if self.password_protected == Some(true) {
+            return true;
+        }
+        !matches!(self.visibility, ProjectVisibility::Visible)
+    }
+
+    /// Returns a short description of why the project is locked.
+    #[must_use]
+    pub fn lock_reason(&self) -> Option<String> {
+        if self.decode_error.is_some() {
+            return Some("protection fields could not be decoded".to_string());
+        }
+        if let ProtectionState::Protected(flags) = self.state
+            && flags.any()
+        {
+            let mut parts = Vec::new();
+            if flags.user_protected {
+                parts.push("user");
+            }
+            if flags.host_protected {
+                parts.push("host");
+            }
+            if flags.vbe_protected {
+                parts.push("vbe");
+            }
+            return Some(format!("protected by {}", parts.join(", ")));
+        }
+        if self.password_protected == Some(true) {
+            return Some("password-protected".to_string());
+        }
+        match self.visibility {
+            ProjectVisibility::Visible => None,
+            ProjectVisibility::Hidden => Some("hidden project".to_string()),
+            ProjectVisibility::Unknown => Some("unknown project visibility".to_string()),
+        }
+    }
+}
+
+impl fmt::Display for ProjectProtection {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.lock_reason() {
+            Some(reason) => formatter.write_str(&reason),
+            None => formatter.write_str("unprotected"),
+        }
+    }
+}
+
+/// Decodes obfuscated `CMG`/`DPB`/`GC` values into a [`ProjectProtection`].
+///
+/// `project_id` is the `ID` value from the `PROJECT` stream including quotes
+/// stripped (for example `{GUID}`); it is used to validate the encryption
+/// checksum when available. Malformed fields are recorded in
+/// [`ProjectProtection::decode_error`] and never fail project parsing.
+pub(crate) fn decode_protection(
+    project_id: Option<&str>,
+    raw_cmg: Option<String>,
+    raw_dpb: Option<String>,
+    raw_gc: Option<String>,
+) -> ProjectProtection {
+    let mut protection = ProjectProtection {
+        raw_cmg: raw_cmg.clone(),
+        raw_dpb: raw_dpb.clone(),
+        raw_gc: raw_gc.clone(),
+        ..ProjectProtection::default()
+    };
+
+    let mut error: Option<String> = None;
+    if let Some(hex) = &raw_cmg {
+        match decode_obfuscated(hex, project_id) {
+            Ok(data) if data.len() == 4 => {
+                let word = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+                let flags = ProtectionFlags::from_word(word);
+                protection.state = if flags.any() {
+                    ProtectionState::Protected(flags)
+                } else {
+                    ProtectionState::Unprotected
+                };
+            }
+            Ok(data) => {
+                error = Some(format!("CMG decoded to {} bytes, expected 4", data.len()));
+                protection.state = ProtectionState::Unknown;
+            }
+            Err(detail) => {
+                error = Some(format!("CMG: {detail}"));
+                protection.state = ProtectionState::Unknown;
+            }
+        }
+    }
+
+    if let Some(hex) = &raw_dpb {
+        match decode_obfuscated(hex, project_id) {
+            Ok(data) if data.len() == 1 && data[0] == 0 => {
+                protection.password_protected = Some(false);
+            }
+            Ok(_) => {
+                protection.password_protected = Some(true);
+            }
+            Err(detail) => {
+                if error.is_none() {
+                    error = Some(format!("DPB: {detail}"));
+                }
+                protection.password_protected = None;
+            }
+        }
+    }
+
+    if let Some(hex) = &raw_gc {
+        match decode_obfuscated(hex, project_id) {
+            Ok(data) if data.len() == 1 && data[0] == 0xFF => {
+                protection.visibility = ProjectVisibility::Visible;
+            }
+            Ok(data) if data.len() == 1 && data[0] == 0x00 => {
+                protection.visibility = ProjectVisibility::Hidden;
+            }
+            Ok(data) => {
+                if error.is_none() {
+                    error = Some(format!("GC decoded to unexpected data {data:02X?}"));
+                }
+                protection.visibility = ProjectVisibility::Unknown;
+            }
+            Err(detail) => {
+                if error.is_none() {
+                    error = Some(format!("GC: {detail}"));
+                }
+                protection.visibility = ProjectVisibility::Unknown;
+            }
+        }
+    }
+
+    protection.decode_error = error;
+    protection
+}
+
+fn checksum_project_id(project_id: &str) -> u8 {
+    let mut checksum = 0u8;
+    for byte in project_id.as_bytes() {
+        checksum = checksum.wrapping_add(*byte);
+    }
+    checksum
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn decode_hex(hex: &str) -> Result<Vec<u8>, String> {
+    let bytes = hex.as_bytes();
+    if !bytes.len().is_multiple_of(2) {
+        return Err("odd number of hexadecimal digits".to_string());
+    }
+    let pairs = bytes.as_chunks::<2>().0;
+    let mut out = Vec::with_capacity(pairs.len());
+    for pair in pairs {
+        let high = hex_value(pair[0]).ok_or_else(|| "invalid hexadecimal digit".to_string())?;
+        let low = hex_value(pair[1]).ok_or_else(|| "invalid hexadecimal digit".to_string())?;
+        out.push((high << 4) | low);
+    }
+    Ok(out)
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        out.push(char::from(DIGITS[usize::from(byte & 0x0F)]));
+    }
+    out
+}
+
+/// Decodes an MS-OVBA Encrypted Data Structure value.
+pub(crate) fn decode_obfuscated(hex: &str, project_id: Option<&str>) -> Result<Vec<u8>, String> {
+    let bytes = decode_hex(hex)?;
+    if bytes.len() < 3 {
+        return Err("encrypted value is shorter than 3 bytes".to_string());
+    }
+    let seed = bytes[0];
+    let version_enc = bytes[1];
+    let proj_key_enc = bytes[2];
+    let version = version_enc ^ seed;
+    if version != 2 {
+        return Err(format!("unsupported encryption version {version}"));
+    }
+    let proj_key = proj_key_enc ^ seed;
+    if let Some(project_id) = project_id {
+        let expected = checksum_project_id(project_id);
+        if proj_key != expected {
+            return Err(format!(
+                "project key checksum mismatch (found 0x{proj_key:02X}, expected 0x{expected:02X})"
+            ));
+        }
+    }
+    let ignored_len = usize::from((seed & 6) / 2);
+    let needed = 3 + ignored_len + 4;
+    if bytes.len() < needed {
+        return Err("encrypted value is truncated".to_string());
+    }
+    let mut unencrypted_byte1 = proj_key;
+    let mut encrypted_byte1 = proj_key_enc;
+    let mut encrypted_byte2 = version_enc;
+    let mut position = 3;
+    for _ in 0..ignored_len {
+        let byte_enc = bytes[position];
+        position += 1;
+        let byte = byte_enc ^ encrypted_byte2.wrapping_add(unencrypted_byte1);
+        encrypted_byte2 = encrypted_byte1;
+        encrypted_byte1 = byte_enc;
+        unencrypted_byte1 = byte;
+    }
+    let mut length = 0usize;
+    for index in 0..4 {
+        let byte_enc = bytes[position];
+        position += 1;
+        let byte = byte_enc ^ encrypted_byte2.wrapping_add(unencrypted_byte1);
+        length |= usize::from(byte) << (index * 8);
+        encrypted_byte2 = encrypted_byte1;
+        encrypted_byte1 = byte_enc;
+        unencrypted_byte1 = byte;
+    }
+    if length != bytes.len() - position {
+        return Err(format!(
+            "declared data length {length} does not match {} remaining bytes",
+            bytes.len() - position
+        ));
+    }
+    let mut data = Vec::with_capacity(length);
+    for _ in 0..length {
+        let byte_enc = bytes[position];
+        position += 1;
+        let byte = byte_enc ^ encrypted_byte2.wrapping_add(unencrypted_byte1);
+        data.push(byte);
+        encrypted_byte2 = encrypted_byte1;
+        encrypted_byte1 = byte_enc;
+        unencrypted_byte1 = byte;
+    }
+    Ok(data)
+}
+
+/// Encrypts data per MS-OVBA section 2.4.3.2 for synthetic fixtures.
+pub(crate) fn encode_obfuscated(data: &[u8], project_id: &str, seed: u8) -> String {
+    let version_enc = seed ^ 2;
+    let proj_key = checksum_project_id(project_id);
+    let proj_key_enc = seed ^ proj_key;
+    let mut unencrypted_byte1 = proj_key;
+    let mut encrypted_byte1 = proj_key_enc;
+    let mut encrypted_byte2 = version_enc;
+    let mut out = vec![seed, version_enc, proj_key_enc];
+    let ignored_len = usize::from((seed & 6) / 2);
+    for index in 0..ignored_len {
+        let plain = 0xA5u8.wrapping_add(index as u8);
+        let byte_enc = plain ^ encrypted_byte2.wrapping_add(unencrypted_byte1);
+        out.push(byte_enc);
+        encrypted_byte2 = encrypted_byte1;
+        encrypted_byte1 = byte_enc;
+        unencrypted_byte1 = plain;
+    }
+    let length_bytes = (data.len() as u32).to_le_bytes();
+    for plain in length_bytes {
+        let byte_enc = plain ^ encrypted_byte2.wrapping_add(unencrypted_byte1);
+        out.push(byte_enc);
+        encrypted_byte2 = encrypted_byte1;
+        encrypted_byte1 = byte_enc;
+        unencrypted_byte1 = plain;
+    }
+    for &plain in data {
+        let byte_enc = plain ^ encrypted_byte2.wrapping_add(unencrypted_byte1);
+        out.push(byte_enc);
+        encrypted_byte2 = encrypted_byte1;
+        encrypted_byte1 = byte_enc;
+        unencrypted_byte1 = plain;
+    }
+    encode_hex(&out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encoding::decode_mbcs;
+
+    #[test]
+    fn encryption_roundtrips_all_seeds() {
+        let project_id = "{C812BC5D-3DF7-4BA1-922A-65CF6CDF45FB}";
+        for seed in 0..=255u8 {
+            for data in [&b"\x00"[..], &[0xFF], &[0, 0, 0, 0], &[1, 2, 3, 4, 5]] {
+                let encoded = encode_obfuscated(data, project_id, seed);
+                let decoded = decode_obfuscated(&encoded, Some(project_id))
+                    .expect("fixture encryption decodes");
+                assert_eq!(decoded, data, "seed {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn wild_vector_decodes_as_unprotected_visible() {
+        let project_id = "{C812BC5D-3DF7-4BA1-922A-65CF6CDF45FB}";
+        let protection = decode_protection(
+            Some(project_id),
+            Some("00022A282E282E282E282E".to_string()),
+            Some("00022A2D2B2D2B2D".to_string()),
+            Some("00022A2D2B2D2BD2".to_string()),
+        );
+        assert_eq!(protection.state, ProtectionState::Unprotected);
+        assert_eq!(protection.visibility, ProjectVisibility::Visible);
+        assert_eq!(protection.password_protected, Some(false));
+        assert!(protection.decode_error.is_none());
+        assert!(!protection.is_locked());
+    }
+
+    #[test]
+    fn hidden_and_protected_projects_are_locked() {
+        let project_id = "{11111111-2222-3333-4444-555555555555}";
+        let cmg = encode_obfuscated(
+            &ProtectionFlags {
+                user_protected: true,
+                host_protected: false,
+                vbe_protected: true,
+            }
+            .to_word()
+            .to_le_bytes(),
+            project_id,
+            2,
+        );
+        let dpb = encode_obfuscated(&[0u8; 29], project_id, 4);
+        let gc = encode_obfuscated(&[0xFF], project_id, 6);
+        let protection = decode_protection(Some(project_id), Some(cmg), Some(dpb), Some(gc));
+        assert!(matches!(protection.state, ProtectionState::Protected(_)));
+        assert_eq!(protection.password_protected, Some(true));
+        assert!(protection.is_locked());
+
+        let hidden_gc = encode_obfuscated(&[0x00], project_id, 2);
+        let hidden = decode_protection(
+            Some(project_id),
+            Some(encode_obfuscated(&[0, 0, 0, 0], project_id, 2)),
+            Some(encode_obfuscated(&[0], project_id, 2)),
+            Some(hidden_gc),
+        );
+        assert_eq!(hidden.visibility, ProjectVisibility::Hidden);
+        assert!(hidden.is_locked());
+    }
+
+    #[test]
+    fn malformed_protection_preserves_raw_values_and_marks_unknown() {
+        let protection = decode_protection(None, Some("not-hex".to_string()), None, None);
+        assert_eq!(protection.state, ProtectionState::Unknown);
+        assert_eq!(protection.raw_cmg.as_deref(), Some("not-hex"));
+        assert!(protection.is_locked());
+        assert!(protection.decode_error.is_some());
+    }
+
+    #[test]
+    fn mbcs_encoding_helpers_roundtrip_shift_jis() {
+        let encoded = crate::encoding::encode_mbcs(932, "日本語").expect("shift-jis encodable");
+        let (decoded, had_errors) = decode_mbcs(932, &encoded).expect("supported");
+        assert!(!had_errors);
+        assert_eq!(decoded, "日本語");
+    }
+}
