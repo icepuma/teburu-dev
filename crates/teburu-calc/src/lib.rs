@@ -1,10 +1,28 @@
-//! Formula binding, resolved IR, dependency extraction, and reference
-//! translation for Teburu's calculation pipeline.
+//! Formula binding, resolved IR, dependency extraction, reference
+//! translation, evaluation semantics, and the metadata-driven function ABI for
+//! Teburu's calculation pipeline.
 //!
-//! This crate implements the front-end binding slice of `teburu-calc`
-//! (tasks M4-09 through M4-18 under ADR-0004/ADR-0016). It contains **no**
-//! evaluation semantics or function implementations; those arrive in later
-//! milestones on top of the resolved IR.
+//! This crate implements both the front-end binding slice (M4-09..M4-18 under
+//! ADR-0004/ADR-0016) and the first calculation-engine slice (M5-01..M5-04,
+//! M5-07, M5-11, M5-15, M5-18..M5-21, M5-24, M5-26 pilot subset, M5-29 under
+//! ADR-0004/ADR-0013/ADR-0015):
+//!
+//! - runtime values/references/bounded arrays/lambda closures ([`value`]);
+//! - Excel-like coercions with injected locale, numeric text parsing, and
+//!   15-significant-digit General text formatting ([`coerce`]);
+//! - operators with error propagation, Excel type ordering, case-insensitive
+//!   text comparison, and elementwise array lifting/broadcasting
+//!   ([`operators`]);
+//! - deterministic environment clock/RNG/capability hooks and fuel metering
+//!   ([`mod@env`]);
+//! - metadata-driven function ABI and registry with built-ins plus host custom
+//!   function registration/factories ([`registry`]);
+//! - pilot built-in functions across logical/info, math, text, date,
+//!   lookup/reference, and lambda helper families ([`builtins`]);
+//! - bound-IR evaluator with lazy arguments, lexical `LET`/`LAMBDA` closures,
+//!   recursive cell evaluation, memoization, cycle detection, and resource
+//!   limits ([`eval`]);
+//! - deterministic workbook evaluation with runtime overlays ([`workbook_eval`]).
 //!
 //! # Modules
 //!
@@ -17,6 +35,39 @@
 //!   [`expand_shared_formula`], [`translate_bound_formula`]).
 //! - [`functions`] — function-name classification, volatility/capability
 //!   lists, and the object-safe [`FunctionResolver`] hook.
+//! - [`value`] — runtime [`Value`], bounded [`value::Array`], [`Reference`],
+//!   and [`LambdaClosure`] model.
+//! - [`coerce`] — [`Locale`], coercion matrix, numeric text parsing, and
+//!   number formatting.
+//! - [`operators`] — unary/binary Excel operators and array lifting.
+//! - [`mod@env`] — [`CalcEnvironment`], [`MockEnvironment`], and [`Fuel`].
+//! - [`registry`] — [`FunctionRegistry`], [`FunctionMetadata`], and the
+//!   [`Function`] / [`FunctionContext`] ABI.
+//! - [`helpers`] — public function-authoring helpers (argument coercion,
+//!   array lifting, reference iteration, lambda invocation context).
+//! - [`criteria`] — reusable [`Criteria`] matching and wildcard helpers.
+//! - [`builtins`] — pilot built-in function set registration.
+//! - [`eval`] — [`Evaluator`] for bound IR/formulas/cells.
+//! - [`workbook_eval`] — [`WorkbookEvaluator`] and [`WorkbookEvaluation`].
+//! - [`error`] — typed [`EvalError`], [`FunctionError`], and stable diagnostic
+//!   codes.
+//!
+//! # Implemented vs. deferred in this slice
+//!
+//! Implemented: runtime values/coercions/operators, environment/fuel/limits,
+//! function registry/ABI and authoring helpers, pilot built-in function set,
+//! `LET`/`LAMBDA` closures with higher-order helpers, bound-IR/raw/AST
+//! evaluation, recursive workbook evaluation with names/ranges/tables/cycles,
+//! and runtime overlays.
+//!
+//! Deferred/document gaps: full M6 function catalog; number-format engine for
+//! `TEXT`/`DOLLAR`/`FIXED` (only General number-to-text is implemented);
+//! dynamic references (`INDIRECT`/`OFFSET`); spill materialization and `#`
+//! spill-range evaluation; iterative circular calculation; locale date/currency
+//! text parsing intricacies; exact Unicode/collation parity; and incremental
+//! dirty-subgraph recalculation. Behavior is derived from documentation and
+//! synthetic fixtures with no real Excel oracle; ambiguous corners are tracked
+//! as unverified Excel parity (see [`coerce`] and [`operators`] docs).
 //!
 //! # Binding policy summary
 //!
@@ -77,18 +128,43 @@
 #![forbid(unsafe_code)]
 
 pub mod binder;
+pub mod builtins;
+pub mod coerce;
+pub mod criteria;
 pub mod deps;
+pub mod env;
+pub mod error;
+pub mod eval;
 pub mod functions;
+pub mod helpers;
 pub mod ir;
+pub mod operators;
+pub mod registry;
 pub mod translate;
+pub mod value;
+pub mod workbook_eval;
 
 pub use binder::{
     BindFailure, BindOptions, BindResult, BindStatus, BoundCellFormula, BoundWorkbook,
     bind_document, bind_formula, bind_formula_ast, bind_shared_formula_member, bind_workbook,
 };
+pub use builtins::register_all as register_builtin_functions;
+pub use coerce::{
+    Locale, MAX_SIGNIFICANT_DIGITS, coerce_to_bool, coerce_to_number, coerce_to_text,
+    format_number_general, parse_number_text,
+};
+pub use criteria::Criteria;
 pub use deps::{
     Dependency, DependencyKind, DependencyMode, DependencySet, extract_dependencies,
     extract_dependencies_with_mode, extract_result_dependencies,
+};
+pub use env::{CalcEnvironment, Fuel, MockEnvironment};
+pub use error::{
+    DIAG_ARRAY_LIMIT, DIAG_CYCLE, DIAG_FUEL_EXHAUSTED, DIAG_FUNCTION_ARITY, DIAG_RECURSION_LIMIT,
+    DIAG_UNSUPPORTED, EvalError, FunctionError, FunctionResult,
+};
+pub use eval::{
+    CellKey, Evaluation, Evaluator, evaluate_formula, evaluate_formula_ast, evaluate_formula_at,
 };
 pub use functions::{
     BASELINE_FUNCTIONS, CAPABILITY_FUNCTIONS, FunctionOrigin, FunctionResolver, VOLATILE_FUNCTIONS,
@@ -102,8 +178,20 @@ pub use ir::{
     LocalId, LocalRef, NameResolution, ReferenceForm, ReferenceResolution, SheetTarget,
     StructuredStatus, UnresolvedReference,
 };
+pub use operators::{apply_binary, apply_percent, apply_unary, compare_text, compare_values};
+pub use registry::{
+    ArgMode, ArrayBehavior, CallArg, Function, FunctionCategory, FunctionContext,
+    FunctionDefinition, FunctionFactory, FunctionMetadata, FunctionRegistry, RegisteredFunction,
+    RegistryError, Volatility,
+};
+pub use teburu_core::limits::Limits;
 pub use translate::{
     BoundTranslateResult, TranslateResult, TranslateStatus, TranslatedFormula, TranslationError,
     TranslationErrorKind, expand_shared_formula, translate_ast, translate_bound_expr,
     translate_bound_formula, translate_formula, translate_formula_with_limits,
 };
+pub use value::{
+    Area, Array as RuntimeArray, ArrayError, LambdaClosure, Reference, Value,
+    excel_error_from_literal,
+};
+pub use workbook_eval::{WorkbookEvaluation, WorkbookEvaluator, evaluate_workbook};

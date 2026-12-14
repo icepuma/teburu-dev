@@ -207,6 +207,7 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "MOD",
     "MONTH",
     "MROUND",
+    "N",
     "NA",
     "NETWORKDAYS",
     "NOT",
