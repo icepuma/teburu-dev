@@ -29,6 +29,8 @@ jobs:
           toolchain: "1.100.1"
           components: rustfmt
       - run: cargo fmt --all -- --check
+      - name: Check workspace dependency rules
+        run: cargo run --locked --package xtask -- deps check
 
   nextest:
     name: nextest (${{ matrix.os }})
