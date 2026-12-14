@@ -26,6 +26,7 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 | [0014](0014-vba-capability-sandbox.md) | Sandboxed VBA host capabilities | M0-06, M0-21, M10, G0-03 |
 | [0015](0015-foundation-crates-and-module-ownership.md) | Foundation crates and module ownership (use basic crates, no duplicate plumbing) | M0-24, M1-09, M2-17, M2-18, M2-24 |
 | [0016](0016-r1c1-front-end-scope.md) | R1C1 notation scope for the formula front end | M4-08 |
+| [0017](0017-lossless-xml-span-patching.md) | Lossless XML patching via raw-span splicing | M3-09, M3-10, M3-12, M8 |
 
 ## Process
 
@@ -37,4 +38,4 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 
 ## Deciders
 
-All ADRs 0001–0016 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
+All ADRs 0001–0017 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.

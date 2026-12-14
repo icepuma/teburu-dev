@@ -157,15 +157,15 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### M3.2 Lossless XML foundation and patching primitives
 
-- [ ] **M3-09** Accept an ADR for the lossless XML representation (retained token/spans vs lossless tree) preserving declaration, whitespace, comments, PIs, CDATA/entity spellings, attribute order/quotes, namespace prefixes, and untouched byte regions; document memory model.
-- [ ] **M3-10** Implement the hardened XML reader/writer layer: DTD/external entities disabled, entity-expansion/node-depth/attribute/size limits, UTF-8/UTF-16/BOM handling, errors with part + offset; fuzz malformed XML.
-- [ ] **M3-11** Implement namespace-aware lookup/insertion helpers for transitional + strict SpreadsheetML with arbitrary prefixes, schema-order child insertion, and opaque `extLst` handling.
-- [ ] **M3-12** Implement the surgical patch primitive: replace/set/remove/add a cell and add a row in correct order while preserving all unrelated bytes and attributes; no full-sheet reserialization.
-- [ ] **M3-13** Implement cell XML encoding/decoding: types `n`/`s`/`str`/`inlineStr`/`b`/`e`/`d`, rich/shared strings, formula forms (normal/shared/array/dataTable/dynamic), cached `<v>`, style `s`, metadata `cm`/`vm`, XML escaping, and edge cases.
+- [x] **M3-09** Accept an ADR for the lossless XML representation (retained token/spans vs lossless tree) preserving declaration, whitespace, comments, PIs, CDATA/entity spellings, attribute order/quotes, namespace prefixes, and untouched byte regions; document memory model.
+- [x] **M3-10** Implement the hardened XML reader/writer layer: DTD/external entities disabled, entity-expansion/node-depth/attribute/size limits, UTF-8/UTF-16/BOM handling, errors with part + offset; fuzz malformed XML.
+- [x] **M3-11** Implement namespace-aware lookup/insertion helpers for transitional + strict SpreadsheetML with arbitrary prefixes, schema-order child insertion, and opaque `extLst` handling.
+- [x] **M3-12** Implement the surgical patch primitive: replace/set/remove/add a cell and add a row in correct order while preserving all unrelated bytes and attributes; no full-sheet reserialization.
+- [x] **M3-13** Implement cell XML encoding/decoding: types `n`/`s`/`str`/`inlineStr`/`b`/`e`/`d`, rich/shared strings, formula forms (normal/shared/array/dataTable/dynamic), cached `<v>`, style `s`, metadata `cm`/`vm`, XML escaping, and edge cases.
 - [ ] **M3-14** Implement shared-strings support: read plain/rich/phonetic runs, resolve indices, define the policy for new strings (prefer inline strings or safe append with `count`/`uniqueCount` updates); existing shared-string XML is never lossily rewritten.
 - [ ] **M3-15** Implement shared-formula mapping on import (master, `si`, members, `ref`) and expansion via the M4 translator; define safe mutation of a member (convert/normalize or fail closed) with synthetic fixtures.
 - [ ] **M3-16** Handle array, data-table, and dynamic-array formulas: detect forms, preserve attributes, classify arbitrary edits as read-only vs safely editable, and identify related metadata parts (`metadata.xml`, `cm`/`vm`).
-- [ ] **M3-17** Implement spec-justified calculation-metadata updates: remove/update `calcChain.xml` safely, set `fullCalcOnLoad`/`forceFullCalc` only when needed, preserve calculation mode and iterative settings; validate structurally and document deferred Excel checks.
+- [x] **M3-17** Implement spec-justified calculation-metadata updates: remove/update `calcChain.xml` safely, set `fullCalcOnLoad`/`forceFullCalc` only when needed, preserve calculation mode and iterative settings; validate structurally and document deferred Excel checks.
 - [x] **M3-18** Implement the streaming worksheet parser: dimension, `sheetData` rows/cells, merged cells, columns, table relationships, opaque extensions; reject duplicate/out-of-order definitions per policy and populate sparse model cells.
 
 ### M3.3 Semantic import
@@ -358,16 +358,16 @@ Each wave requires the full per-function DoD; split wave items into per-function
 ### M8.2 Formula, value, and XML emission
 
 - [ ] **M8-05** Integrate the canonical formula printer with emission: `_xlfn`/`_xlws` prefixes for post-2007 functions, Excel-valid syntax, array/structured refs, XML escaping, and length/feature limits; golden XML tests.
-- [ ] **M8-06** Implement cell value emission: correct `t`/`<v>` for numbers, strings, booleans, errors, and empty cells; formula cached-string rules; inline vs appended shared strings; style/metadata attributes preserved; tests.
-- [ ] **M8-07** Integrate the worksheet patcher: apply adds/updates/removes in sorted order, preserve unrelated tokens, handle row/cell insertion and dimension updates, and fail closed on unprovable layouts.
+- [x] **M8-06** Implement cell value emission: correct `t`/`<v>` for numbers, strings, booleans, errors, and empty cells; formula cached-string rules; inline vs appended shared strings; style/metadata attributes preserved; tests.
+- [x] **M8-07** Integrate the worksheet patcher: apply adds/updates/removes in sorted order, preserve unrelated tokens, handle row/cell insertion and dimension updates, and fail closed on unprovable layouts.
 - [ ] **M8-08** Implement shared-formula member edits safely (convert member or update shared structures) with synthetic fixtures, structural validation, and re-import equivalence tests; refuse unsafe cases.
 - [ ] **M8-09** Implement dynamic-array/spill mutation rules: anchor edits recalculate owned cells, stale spill children are removed/updated safely or refused, and `cm`/`vm`/metadata handling is validated structurally; without real-Excel validation, default to fail-closed/preserve-recalc for unproven cached spill writes.
-- [ ] **M8-10** Implement calculation metadata patching: safe `calcChain` removal/update, `fullCalcOnLoad`/`forceFullCalc` policy, preservation of calc mode/iterative settings and unrelated workbook XML.
+- [x] **M8-10** Implement calculation metadata patching: safe `calcChain` removal/update, `fullCalcOnLoad`/`forceFullCalc` policy, preservation of calc mode/iterative settings and unrelated workbook XML.
 - [ ] **M8-11** Implement cached-result export modes (proposed: preserve original caches + mark for recalculation as default; optional write-computed-caches mode gated by confidence), verify encodings via structural validators/re-import, and document unverified desktop-Excel behavior explicitly.
-- [ ] **M8-12** Integrate the package writer: raw-copy untouched entries and metadata, regenerate only modified parts, preserve entry order/ZIP64/comments, optimize F0, and ensure no package entry is lost.
+- [x] **M8-12** Integrate the package writer: raw-copy untouched entries and metadata, regenerate only modified parts, preserve entry order/ZIP64/comments, optimize F0, and ensure no package entry is lost.
 - [ ] **M8-13** Verify macro/template preservation with synthetic `.xlsm/.xltm/.xltx` packages: content types/parts remain valid, `vbaProject.bin` bytes/hash and CFB structure are untouched, rewrite is impossible; structural validators and deferred Excel checks recorded.
 - [ ] **M8-14** Verify unmodeled in-sheet features survive patch edits: `extLst`, comments relationships, drawings, CF/DV, hyperlinks, merged cells, tables, auto-filters, sparklines, etc.; token/byte comparisons in tests.
-- [ ] **M8-15** Implement the fidelity report returned with emission: modified parts, preserved opaque features, preserved/untouched VBA project, warnings, hashes, whether output equals original/canonical bytes, and verification status; document in API.
+- [x] **M8-15** Implement the fidelity report returned with emission: modified parts, preserved opaque features, preserved/untouched VBA project, warnings, hashes, whether output equals original/canonical bytes, and verification status; document in API.
 
 ### M8.3 Verification and acceptance
 
