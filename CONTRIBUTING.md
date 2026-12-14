@@ -35,9 +35,10 @@ Code rules:
 - **No `unsafe`** in logic crates (`unsafe_code = "forbid"`). Any exception strictly required by proc-macro/WASM glue must be crate-scoped, minimal, and documented in an ADR or inline rationale.
 - Logic crates must remain deterministic and target-agnostic: no ambient I/O, clock, RNG, locale, or network; inject environment/capability services instead.
 - `cargo fmt` and `clippy -D warnings` are required; `missing_docs` and rustdoc warnings are treated as errors in CI.
-- Keep dependencies minimal and **AGPL-compatible**; `cargo-deny` enforces the allowlist in `deny.toml`. Adding a dependency requires justification in the PR.
+- Keep dependencies minimal and **AGPL-compatible**; `cargo-deny` enforces the allowlist in `deny.toml`. External versions are declared once in root `[workspace.dependencies]` at the latest stable release verified against MSRV; crates reference `{ workspace = true }`. Adding a dependency requires justification in the PR.
 - No database drivers, storage adapters, or SQL DDL. Teburu is lossless export/import only (see [ADR-0011](docs/adr/0011-export-import-only.md)).
 - Implement engines/runtimes from scratch; do not wrap, vendor, or copy prior-art engines ([ADR-0013](docs/adr/0013-from-scratch-policy.md)).
+- Use approved **basic crates** for generic plumbing instead of hand-rolling it: `sha2` (hashing), `serde`/`serde_json`/`base64` (wire codecs), `zip`/`quick-xml` (OOXML container/XML plumbing), WASM bindings, and test/benchmark helpers. Each concern has one owning crate (hash helpers in `teburu-core`; JSON/NDJSON/Base64 in `teburu-wire`; ZIP/XML in `teburu-ooxml`; see [ADR-0015](docs/adr/0015-foundation-crates-and-module-ownership.md)). Do not add parallel JSON/SHA/Base64 helpers or duplicate plumbing in other crates.
 
 ## Tests
 

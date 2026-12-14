@@ -1,6 +1,6 @@
 # ADR-0013: From-scratch implementation and prior-art usage policy
 
-- **Status:** Accepted
+- **Status:** Accepted (clarified by [ADR-0015](0015-foundation-crates-and-module-ownership.md): from-scratch applies to engines/runtimes, not generic plumbing crates)
 - **Date:** 2026-12-14
 - **Deciders:** Teburu project owner (@icepuma), accepted in M0
 - **Related:** [docs/plan/README.md §3, D18](../plan/README.md) · [docs/plan/PRIOR-ART.md](../plan/PRIOR-ART.md) · [CHECKLIST.md](../plan/CHECKLIST.md) `M0-27`, `G0-03`

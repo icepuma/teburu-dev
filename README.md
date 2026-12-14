@@ -8,7 +8,7 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 
 - [Architecture & delivery plan](docs/plan/README.md) — scope, license/webservice compliance, fidelity/verification contract, runtime bindings + input/capability API, all-layer VBA + sandboxed capabilities, lossless export/import, performance engineering, milestones, risks.
 - [Detailed delivery checklist](docs/plan/CHECKLIST.md) — 335 phased tasks and 45 exit gates across M0–M12.
-- [Accepted ADRs](docs/adr/README.md) — 14 architecture decisions covering lossless OOXML, workspace boundaries, formula/calc ABI, determinism, VBA sandbox/capabilities, AGPL, input API, export/import, performance, and from-scratch policy.
+- [Accepted ADRs](docs/adr/README.md) — 15 architecture decisions covering lossless OOXML, workspace boundaries, formula/calc ABI, determinism, VBA sandbox/capabilities, AGPL, input API, export/import, performance, from-scratch engine policy, and foundation-crate ownership.
 - [Prior art](docs/plan/PRIOR-ART.md) — Formualizer, IronCalc, OpenCalc, HyperFormula, Elixcee, WolfXL, calamine/umya, Flat OPC, and lessons used as reference/benchmark/fixtures only.
 - [Wild corpus notes](docs/plan/WILD-CORPUS.md) and **[first fetched dataset](fixtures/wild/demo-set-1/README.md)** — 93 pinned files (2.07 MB, 9 sources) with manifest hashes, licenses/notices, and reproducible fetch script.
 

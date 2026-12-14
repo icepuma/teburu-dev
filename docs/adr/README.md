@@ -24,6 +24,7 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 | [0012](0012-performance-first.md) | Performance-first architecture and release-gating budgets | M0-11, M0-26, M1-23, M12 |
 | [0013](0013-from-scratch-policy.md) | From-scratch implementation and prior-art usage policy | M0-27, G0-03 |
 | [0014](0014-vba-capability-sandbox.md) | Sandboxed VBA host capabilities | M0-06, M0-21, M10, G0-03 |
+| [0015](0015-foundation-crates-and-module-ownership.md) | Foundation crates and module ownership (use basic crates, no duplicate plumbing) | M0-24, M1-09, M2-17, M2-18, M2-24 |
 
 ## Process
 
@@ -35,4 +36,4 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 
 ## Deciders
 
-All ADRs 0001–0014 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
+All ADRs 0001–0015 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
