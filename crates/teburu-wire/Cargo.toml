@@ -13,8 +13,11 @@ description = "Canonical JSON/NDJSON bundle codecs and versioned wire schemas fo
 
 [dependencies]
 base64 = { workspace = true }
-serde = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+teburu-core = { workspace = true }
+teburu-graph = { workspace = true }
+zip = { workspace = true, features = ["deflate"] }
 
 [lints]
 workspace = true

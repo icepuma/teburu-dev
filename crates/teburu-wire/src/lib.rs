@@ -24,12 +24,17 @@
 //!
 //! * [`json`] — serde_json-backed [`JsonValue`] model, input-size and nesting-depth
 //!   limited parsers, typed `from_str`/`from_slice` helpers, and deterministic
-//!   canonical serialization.
+//!   canonical serialization (including an exact float-zero variant for typed
+//!   bundle values).
 //! * [`ndjson`] — one canonical JSON value per line with streaming [`NdjsonReader`]
 //!   and [`NdjsonWriter`] helpers, CRLF/LF handling, blank/oversized-line rejection,
 //!   and line-numbered errors.
 //! * [`base64`] — strict RFC 4648 standard padded Base64 encoding/decoding over the
 //!   `base64` crate with configurable decode limits.
+//! * [`bundle`] — lossless `WorkbookBundle` export/import: canonical single-file
+//!   JSON, NDJSON tables + blob directory/ZIP container, graph-only projections,
+//!   validation, schema versioning/migrations, and restoration to core domain
+//!   types. See `docs/schema/bundle-v1.md` for the normative schema.
 //! * [`limits`] — default limit constants for each codec.
 //!
 //! # Canonical encoding rules (JSON/NDJSON v1)
@@ -75,9 +80,11 @@
 //!
 //! Default limits: JSON input 256 MiB and nesting depth 128; NDJSON line 64 MiB with
 //! the JSON limits per line; Base64 512 MiB encoded input and 384 MiB decoded output.
-//! Callers can raise or lower these per operation with the corresponding limit types.
-//! Untrusted input is expected to fail with typed errors rather than panic; the
-//! implementation is `forbid(unsafe_code)`.
+//! Bundle operations additionally use [`BundleLimits`] (single-file bytes, ZIP entry
+//! and uncompressed sizes, graph node/edge counts, package entry/blob counts and
+//! sizes, and `teburu_core::Limits`). Callers can raise or lower these per operation
+//! with the corresponding limit types. Untrusted input is expected to fail with typed
+//! errors rather than panic; the implementation is `forbid(unsafe_code)`.
 //!
 //! # Example
 //!
@@ -96,13 +103,19 @@
 #![forbid(unsafe_code)]
 
 pub mod base64;
+pub mod bundle;
 pub mod json;
 pub mod limits;
 pub mod ndjson;
 
 pub use base64::{Base64Error, Base64Limits, Base64StreamError};
+pub use bundle::{
+    BundleBlob, BundleError, BundleFormat, BundleLimits, BundleManifestDto, GraphBundleMetadata,
+    ImportedBundle, RestoredBundle, WorkbookBundle, decode_bundle, encode_bundle,
+};
 pub use json::{
     JsonError, JsonLimits, JsonMap, JsonNumber, JsonValue, canonicalize_value, from_slice,
-    from_str, parse_bytes, parse_str, to_canonical_string, write_canonical,
+    from_str, parse_bytes, parse_str, to_canonical_string, to_canonical_string_exact,
+    write_canonical, write_canonical_exact,
 };
 pub use ndjson::{NdjsonError, NdjsonLimits, NdjsonReader, NdjsonWriter};

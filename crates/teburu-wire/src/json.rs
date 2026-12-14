@@ -326,8 +326,43 @@ fn canonical_number(number: &JsonNumber) -> JsonNumber {
 /// Returns a [`JsonError`] if `value` cannot be represented as JSON (for example,
 /// contains `NaN` or an infinity).
 pub fn to_canonical_string<T: Serialize + ?Sized>(value: &T) -> Result<String, JsonError> {
-    let normalized = value.serialize(ValueSerializer)?;
+    let normalized = value.serialize(ValueSerializer::<false>)?;
     serde_json::to_string(&normalized).map_err(JsonError::Serde)
+}
+
+/// Serializes `value` to canonical JSON while preserving the distinction between
+/// integer and floating-point zero (`0` vs `0.0`).
+///
+/// This uses the same compact, sorted-key, finite-number rules as
+/// [`to_canonical_string`], except that floating-point zero values are emitted as
+/// `0.0` rather than collapsed into the integer `0`. This is used by wire schemas
+/// such as the Teburu bundle whose typed values distinguish integer and float
+/// variants. Negative floating zero (`-0.0`) is normalized to `0.0` so equal
+/// logical values produce identical bytes.
+///
+/// # Errors
+///
+/// Returns a [`JsonError`] if `value` cannot be represented as JSON (for example,
+/// contains `NaN` or an infinity).
+pub fn to_canonical_string_exact<T: Serialize + ?Sized>(value: &T) -> Result<String, JsonError> {
+    let normalized = value.serialize(ValueSerializer::<true>)?;
+    serde_json::to_string(&normalized).map_err(JsonError::Serde)
+}
+
+/// Writes canonical JSON while preserving the integer/float zero distinction.
+///
+/// See [`to_canonical_string_exact`] for the exact encoding rules.
+///
+/// # Errors
+///
+/// Returns a [`JsonError`] if `value` cannot be represented as JSON or `writer`
+/// fails.
+pub fn write_canonical_exact<T: Serialize + ?Sized, W: Write + ?Sized>(
+    value: &T,
+    writer: &mut W,
+) -> Result<(), JsonError> {
+    let normalized = value.serialize(ValueSerializer::<true>)?;
+    serde_json::to_writer(writer, &normalized).map_err(JsonError::Serde)
 }
 
 /// Writes the canonical JSON encoding of `value` to `writer`.
@@ -342,7 +377,7 @@ pub fn write_canonical<T: Serialize + ?Sized, W: Write + ?Sized>(
     value: &T,
     writer: &mut W,
 ) -> Result<(), JsonError> {
-    let normalized = value.serialize(ValueSerializer)?;
+    let normalized = value.serialize(ValueSerializer::<false>)?;
     serde_json::to_writer(writer, &normalized).map_err(JsonError::Serde)
 }
 
@@ -352,19 +387,20 @@ pub fn write_canonical<T: Serialize + ?Sized, W: Write + ?Sized>(
 /// `serde_json::to_value`'s object-key and number representation, with two wire
 /// policy checks applied before text serialization: non-finite floats are rejected
 /// (serde_json maps them to `null`) and numeric zero values are normalized to the
-/// integer `0`. JSON text output itself is still produced by `serde_json`.
-struct ValueSerializer;
+/// integer `0` (or to floating `0.0` when `EXACT_FLOAT_ZERO` is set). JSON text
+/// output itself is still produced by `serde_json`.
+struct ValueSerializer<const EXACT_FLOAT_ZERO: bool>;
 
-impl ser::Serializer for ValueSerializer {
+impl<const EXACT_FLOAT_ZERO: bool> ser::Serializer for ValueSerializer<EXACT_FLOAT_ZERO> {
     type Ok = JsonValue;
     type Error = JsonError;
-    type SerializeSeq = SeqSerializer;
-    type SerializeTuple = SeqSerializer;
-    type SerializeTupleStruct = SeqSerializer;
-    type SerializeTupleVariant = TupleVariantSerializer;
-    type SerializeMap = MapSerializer;
-    type SerializeStruct = MapSerializer;
-    type SerializeStructVariant = StructVariantSerializer;
+    type SerializeSeq = SeqSerializer<EXACT_FLOAT_ZERO>;
+    type SerializeTuple = SeqSerializer<EXACT_FLOAT_ZERO>;
+    type SerializeTupleStruct = SeqSerializer<EXACT_FLOAT_ZERO>;
+    type SerializeTupleVariant = TupleVariantSerializer<EXACT_FLOAT_ZERO>;
+    type SerializeMap = MapSerializer<EXACT_FLOAT_ZERO>;
+    type SerializeStruct = MapSerializer<EXACT_FLOAT_ZERO>;
+    type SerializeStructVariant = StructVariantSerializer<EXACT_FLOAT_ZERO>;
 
     fn serialize_bool(self, value: bool) -> Result<Self::Ok, Self::Error> {
         Ok(JsonValue::Bool(value))
@@ -423,6 +459,11 @@ impl ser::Serializer for ValueSerializer {
             return Err(JsonError::NonFiniteNumber);
         }
         if value == 0.0 {
+            if EXACT_FLOAT_ZERO {
+                return JsonNumber::from_f64(0.0)
+                    .map(JsonValue::Number)
+                    .ok_or(JsonError::NonFiniteNumber);
+            }
             return Ok(JsonValue::Number(JsonNumber::from(0u64)));
         }
         JsonNumber::from_f64(value)
@@ -555,18 +596,19 @@ impl ser::Serializer for ValueSerializer {
     }
 }
 
-struct SeqSerializer {
+struct SeqSerializer<const EXACT_FLOAT_ZERO: bool> {
     items: Vec<JsonValue>,
 }
 
-impl SeqSerializer {
+impl<const EXACT_FLOAT_ZERO: bool> SeqSerializer<EXACT_FLOAT_ZERO> {
     fn push<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), JsonError> {
-        self.items.push(value.serialize(ValueSerializer)?);
+        self.items
+            .push(value.serialize(ValueSerializer::<EXACT_FLOAT_ZERO>)?);
         Ok(())
     }
 }
 
-impl SerializeSeq for SeqSerializer {
+impl<const EXACT_FLOAT_ZERO: bool> SerializeSeq for SeqSerializer<EXACT_FLOAT_ZERO> {
     type Ok = JsonValue;
     type Error = JsonError;
 
@@ -579,7 +621,7 @@ impl SerializeSeq for SeqSerializer {
     }
 }
 
-impl SerializeTuple for SeqSerializer {
+impl<const EXACT_FLOAT_ZERO: bool> SerializeTuple for SeqSerializer<EXACT_FLOAT_ZERO> {
     type Ok = JsonValue;
     type Error = JsonError;
 
@@ -592,7 +634,7 @@ impl SerializeTuple for SeqSerializer {
     }
 }
 
-impl SerializeTupleStruct for SeqSerializer {
+impl<const EXACT_FLOAT_ZERO: bool> SerializeTupleStruct for SeqSerializer<EXACT_FLOAT_ZERO> {
     type Ok = JsonValue;
     type Error = JsonError;
 
@@ -605,17 +647,20 @@ impl SerializeTupleStruct for SeqSerializer {
     }
 }
 
-struct TupleVariantSerializer {
+struct TupleVariantSerializer<const EXACT_FLOAT_ZERO: bool> {
     variant: String,
     items: Vec<JsonValue>,
 }
 
-impl SerializeTupleVariant for TupleVariantSerializer {
+impl<const EXACT_FLOAT_ZERO: bool> SerializeTupleVariant
+    for TupleVariantSerializer<EXACT_FLOAT_ZERO>
+{
     type Ok = JsonValue;
     type Error = JsonError;
 
     fn serialize_field<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Self::Error> {
-        self.items.push(value.serialize(ValueSerializer)?);
+        self.items
+            .push(value.serialize(ValueSerializer::<EXACT_FLOAT_ZERO>)?);
         Ok(())
     }
 
@@ -626,12 +671,12 @@ impl SerializeTupleVariant for TupleVariantSerializer {
     }
 }
 
-struct MapSerializer {
+struct MapSerializer<const EXACT_FLOAT_ZERO: bool> {
     map: JsonMap<String, JsonValue>,
     next_key: Option<String>,
 }
 
-impl SerializeMap for MapSerializer {
+impl<const EXACT_FLOAT_ZERO: bool> SerializeMap for MapSerializer<EXACT_FLOAT_ZERO> {
     type Ok = JsonValue;
     type Error = JsonError;
 
@@ -644,7 +689,8 @@ impl SerializeMap for MapSerializer {
         let key = self.next_key.take().ok_or_else(|| {
             JsonError::Serialization("serialize_value called before serialize_key".into())
         })?;
-        self.map.insert(key, value.serialize(ValueSerializer)?);
+        self.map
+            .insert(key, value.serialize(ValueSerializer::<EXACT_FLOAT_ZERO>)?);
         Ok(())
     }
 
@@ -653,7 +699,7 @@ impl SerializeMap for MapSerializer {
     }
 }
 
-impl SerializeStruct for MapSerializer {
+impl<const EXACT_FLOAT_ZERO: bool> SerializeStruct for MapSerializer<EXACT_FLOAT_ZERO> {
     type Ok = JsonValue;
     type Error = JsonError;
 
@@ -662,8 +708,10 @@ impl SerializeStruct for MapSerializer {
         key: &'static str,
         value: &T,
     ) -> Result<(), Self::Error> {
-        self.map
-            .insert(key.to_owned(), value.serialize(ValueSerializer)?);
+        self.map.insert(
+            key.to_owned(),
+            value.serialize(ValueSerializer::<EXACT_FLOAT_ZERO>)?,
+        );
         Ok(())
     }
 
@@ -672,12 +720,14 @@ impl SerializeStruct for MapSerializer {
     }
 }
 
-struct StructVariantSerializer {
+struct StructVariantSerializer<const EXACT_FLOAT_ZERO: bool> {
     variant: String,
     map: JsonMap<String, JsonValue>,
 }
 
-impl SerializeStructVariant for StructVariantSerializer {
+impl<const EXACT_FLOAT_ZERO: bool> SerializeStructVariant
+    for StructVariantSerializer<EXACT_FLOAT_ZERO>
+{
     type Ok = JsonValue;
     type Error = JsonError;
 
@@ -686,8 +736,10 @@ impl SerializeStructVariant for StructVariantSerializer {
         key: &'static str,
         value: &T,
     ) -> Result<(), Self::Error> {
-        self.map
-            .insert(key.to_owned(), value.serialize(ValueSerializer)?);
+        self.map.insert(
+            key.to_owned(),
+            value.serialize(ValueSerializer::<EXACT_FLOAT_ZERO>)?,
+        );
         Ok(())
     }
 
