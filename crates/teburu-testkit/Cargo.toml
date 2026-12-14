@@ -11,5 +11,9 @@ categories.workspace = true
 publish.workspace = true
 description = "Test helpers, synthetic fixture builders, and conformance harnesses for Teburu."
 
+[dependencies]
+teburu-core = { workspace = true }
+teburu-wire = { workspace = true }
+
 [lints]
 workspace = true

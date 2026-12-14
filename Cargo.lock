@@ -55,6 +55,10 @@ version = "0.1.0"
 [[package]]
 name = "teburu-testkit"
 version = "0.1.0"
+dependencies = [
+ "teburu-core",
+ "teburu-wire",
+]
 
 [[package]]
 name = "teburu-vba"
