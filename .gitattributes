@@ -1,0 +1,14 @@
+* text=auto eol=lf
+
+*.xlsx binary
+*.xlsm binary
+*.xltx binary
+*.xltm binary
+*.xlsb binary
+*.xls binary
+*.bin binary
+*.png binary
+*.jpg binary
+*.gif binary
+*.zip binary
+*.wasm binary
