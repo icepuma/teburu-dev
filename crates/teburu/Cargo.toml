@@ -1,0 +1,26 @@
+[package]
+name = "teburu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish.workspace = true
+description = "Primary Rust facade for Teburu: lossless OOXML, graph, calculation, runtime, VBA, and bundle export/import."
+
+[lints]
+workspace = true
+
+[dependencies]
+teburu-core = { workspace = true }
+teburu-formula = { workspace = true }
+teburu-graph = { workspace = true }
+teburu-calc = { workspace = true }
+teburu-functions = { workspace = true }
+teburu-runtime = { workspace = true }
+teburu-vba = { workspace = true }
+teburu-ooxml = { workspace = true }
+teburu-wire = { workspace = true }

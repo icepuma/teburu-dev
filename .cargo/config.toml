@@ -1,0 +1,3 @@
+[alias]
+xtask = "run --package xtask --"
+nt = "nextest run --workspace --all-features"

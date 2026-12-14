@@ -1,0 +1,22 @@
+[package]
+name = "teburu-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish.workspace = true
+description = "Command-line interface for the Teburu workbook runtime."
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "teburu"
+path = "src/main.rs"
+
+[dependencies]
+teburu = { workspace = true }

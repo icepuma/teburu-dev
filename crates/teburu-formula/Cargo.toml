@@ -1,0 +1,15 @@
+[package]
+name = "teburu-formula"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish.workspace = true
+description = "Excel formula lexer, parser, AST, canonical printer, and reference translation for Teburu."
+
+[lints]
+workspace = true
