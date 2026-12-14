@@ -583,11 +583,23 @@ fn imports_boolean_and_error_cells_and_rejects_unknown_errors() {
         ]
     );
 
-    let unknown = import_sheet(
+    let python = import_sheet(
         r#"<sheetData><row r="1"><c r="A1" t="e"><v>#PYTHON!</v></c></row></sheetData>"#,
+    )
+    .expect("known Python error imports");
+    let python_sheet = python.sheet_at(0).expect("sheet");
+    assert_eq!(
+        python_sheet
+            .cell(a1("A1"))
+            .and_then(|cell| cell.value().and_then(CellValue::as_error)),
+        Some(ExcelError::Python)
+    );
+
+    let unknown = import_sheet(
+        r#"<sheetData><row r="1"><c r="A1" t="e"><v>#BOGUS!</v></c></row></sheetData>"#,
     );
     let error = invalid_worksheet_error(unknown);
-    assert!(error.to_string().contains("#PYTHON!"));
+    assert!(error.to_string().contains("#BOGUS!"));
 
     let bad_bool =
         import_sheet(r#"<sheetData><row r="1"><c r="A1" t="b"><v>2</v></c></row></sheetData>"#);
@@ -2366,11 +2378,18 @@ fn wild_new_error_values_and_hostile_names_fail_with_typed_errors() {
         return;
     };
     let package = read_package(&bytes, &Limits::default()).expect("package");
-    let error = import_workbook(&package, &Limits::default()).expect_err("unknown error");
-    assert!(matches!(
-        error,
-        OoxmlError::InvalidWorksheet { ref detail, .. } if detail.contains("#PYTHON!")
-    ));
+    let workbook = import_workbook(&package, &Limits::default()).expect("new error values import");
+    let has_python_error = workbook.sheets().iter().any(|sheet| {
+        sheet.data().values().any(|cell| {
+            cell.value()
+                .and_then(CellValue::as_error)
+                .is_some_and(|error| error == ExcelError::Python)
+        })
+    });
+    assert!(
+        has_python_error,
+        "expected a #PYTHON! error cell in fixture"
+    );
     assert_eq!(package.emit().expect("F0"), bytes);
 
     let Some(hostile_bytes) = read_wild("opencalc/hostile-names.xlsx") else {
