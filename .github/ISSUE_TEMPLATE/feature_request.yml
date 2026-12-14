@@ -1,0 +1,60 @@
+name: Feature request
+description: Propose a capability, enhancement, or documentation improvement.
+title: "[feat]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the [architecture and delivery plan](https://github.com/icepuma/teburu-dev/blob/main/docs/plan/README.md), [checklist](https://github.com/icepuma/teburu-dev/blob/main/docs/plan/CHECKLIST.md), and [ADRs](https://github.com/icepuma/teburu-dev/blob/main/docs/adr/README.md) first. Scope items such as MCU/`no_std`, native FFI, `.xlsb`/`.xls`, F3 structural edits, OS-specific VBA calls, real-Excel validation, and database/storage adapters are currently out of 1.0 scope unless explicitly reconsidered.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do, and what is missing or difficult today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the API, behavior, or documentation change you would like.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches or workarounds you considered.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - OOXML import / lossless emission
+        - Formula / calculation / functions
+        - Property graph / WorkbookBundle export-import
+        - Application runtime / bindings / diagnostics
+        - VBA runtime / object model / sandbox capabilities
+        - Native Rust API
+        - Browser TypeScript/WASM
+        - CLI / xtask / fixtures
+        - Documentation / governance
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: plan_refs
+    attributes:
+      label: Related checklist IDs or ADRs
+      description: For example M9, M10, ADR-0009, or a new ADR if this changes a hard-to-reverse decision.
+      placeholder: "M10-xx / ADR-000x"
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and documentation first.
+          required: true
+        - label: I understand this is a pre-1.0 project and proposals may be deferred to match plan scope/milestones.
+          required: true

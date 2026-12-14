@@ -28,10 +28,10 @@
 
 ### Takeaways for M4–M6
 
-- **Evaluate Formualizer or IronCalc as the calculation backend** behind `teburu-calc` before writing 400–500 functions from scratch. Acceptance criteria must include: exact function-coverage gaps vs our Microsoft catalog snapshot, dynamic arrays/spills, LAMBDA/LET, iterative calc, error values/coercions, locale/determinism, incremental==full recalc, extensibility for VBA UDFs/custom host functions, license notices, maintenance/release cadence, and ability to live inside our lossless document/edit model.
-- **Keep our own semantic layer regardless:** lossless workbook package/emission, property graph + export/import, binding/input-request runtime, error attribution/lints, VBA bridge, and performance instrumentation are teburu-specific. If a backend is adopted, re-scope M4–M6 to adapter + conformance/completion work rather than deleting the gates.
-- **Adopt OpenCalc/WolfXL safety patterns:** explicit compatibility report, preflight/reject before a non-preservable edit, semantic fixed-point tests, byte-for-byte unmodified save, and real Excel-style flags (`fullCalcOnLoad`).
-- **Benchmark against rivals from day one:** Formualizer/IronCalc/calamine/Elixcee performance claims give us concrete targets for large import, 1M-formula evaluation, and single-input incremental recalc.
+- **Implement the calculation engine and function library in-house (ADR-0013).** Formualizer/IronCalc/OpenCalc are reference and benchmark baselines, not backends. Track function coverage against the official catalog snapshot, dynamic arrays/spills, LAMBDA/LET, iterative calc, error/coercion behavior, locale/determinism, incremental==full recalc, and extensibility for custom/VBA UDFs.
+- **Keep our own semantic layer:** lossless workbook package/emission, property graph + export/import, input/capability-request runtime, error attribution/lints, VBA bridge, and performance instrumentation are teburu-specific and built from scratch.
+- **Adopt OpenCalc/WolfXL safety patterns (as ideas, not code):** explicit compatibility report, preflight/reject before a non-preservable edit, semantic fixed-point tests, byte-for-byte unmodified save, and real Excel-style flags (`fullCalcOnLoad`).
+- **Benchmark against rivals from day one:** Formualizer/IronCalc/calamine/Elixcee public performance claims give us concrete targets for large import, 1M-formula evaluation, and single-input incremental recalc.
 
 ---
 
@@ -62,7 +62,7 @@
 ### VBA takeaways
 
 - Full VBA + Excel object model + forms/events is not a solved commodity in the Rust/WASM ecosystem. Elixcee shows a practical subset architecture in Rust, and its explicit “not full Excel desktop replacement” boundary supports teburu’s own documented coverage inventories and sandbox boundaries.
-- If we build in-house, use Elixcee/OpenCalc tests and feature lists as reference/benchmarks (MIT/Apache-2.0 notices where anything is reused). If we wrap Elixcee, the all-layer V1–V3 + forms/input-request/inventory requirements mean large extensions/forks; the M0 spike should compare both paths with concrete gap analysis.
+- Teburu reimplements VBA in-house (ADR-0013). Use Elixcee/OpenCalc feature lists and documentation as reference/benchmark inputs only; no code copying or wrapping. Their documented gaps show why V1–V3 + forms + input/capability request coverage needs our own inventories and CI gates.
 - Preserve OpenCalc/Elixcee safety ideas: parse/`check` before execution, reject unsupported members early, bound everything, show explicit unsupported-feature diagnostics, never execute macros from wild corpus automatically.
 
 ---

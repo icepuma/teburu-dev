@@ -1,0 +1,38 @@
+# Architecture Decision Records
+
+Accepted architecture decisions for **teburu**. All records below were accepted on **2026-12-14** and are normative for 1.0 scope unless superseded by a later ADR.
+
+- **Architecture & delivery plan:** [docs/plan/README.md](../plan/README.md)
+- **Delivery checklist:** [docs/plan/CHECKLIST.md](../plan/CHECKLIST.md) (ADR task `M0-24`; index task `M1-21`)
+- **Prior art:** [docs/plan/PRIOR-ART.md](../plan/PRIOR-ART.md)
+
+## Index
+
+| ADR | Title | Checklist references |
+|---|---|---|
+| [0001](0001-preserve-then-patch.md) | Preserve then patch — lossless OOXML package preservation | M0-02, M0-05, M0-15, M0-16, M3-07, M3-08, M3-12, M8 |
+| [0002](0002-workspace-boundaries.md) | Workspace boundaries and crate dependency rules | M0-08, M1-03, M1-04 |
+| [0003](0003-graph-bundle-shape.md) | Property graph and portable `WorkbookBundle` shape | M0-23, M2-10, M2-11, M2-16, M2-21 |
+| [0004](0004-formula-calc-abi.md) | Formula pipeline and metadata-driven function ABI | M0-24, M4-01, M4-12, M5-19, M5-20 |
+| [0005](0005-targets-and-determinism.md) | Embedding targets and deterministic execution | M0-08, M0-20, M0-22, M2-08 |
+| [0006](0006-validation-policy.md) | Validation policy — own validators, synthetic fixtures, wild corpus | M0-12, M0-18, M3-28, M5-27 |
+| [0007](0007-vba-sandbox-and-coverage.md) | VBA sandbox contract and all-layer coverage | M0-06, M0-21, M10 |
+| [0008](0008-license-and-webservice.md) | AGPL-3.0-or-later, dependency licensing, and webservice source offer | M0-10, M1-06, M1-09, M1-16 |
+| [0009](0009-input-and-capability-api.md) | Typed input and capability API with suspend/resume | M0-07, M0-20, M9 |
+| [0010](0010-wild-corpus-governance.md) | Wild-corpus governance and provenance | M0-12, M0-13, M1-19 |
+| [0011](0011-export-import-only.md) | Lossless export/import only — no database access | M0-23, M2-16, M2-21, M2-25 |
+| [0012](0012-performance-first.md) | Performance-first architecture and release-gating budgets | M0-11, M0-26, M1-23, M12 |
+| [0013](0013-from-scratch-policy.md) | From-scratch implementation and prior-art usage policy | M0-27, G0-03 |
+| [0014](0014-vba-capability-sandbox.md) | Sandboxed VBA host capabilities | M0-06, M0-21, M10, G0-03 |
+
+## Process
+
+1. Decisions that are hard to reverse, change public scope, or alter crate boundaries require an ADR.
+2. Copy the structure used by existing records: title, status, date, deciders, related docs, Context, Decision, Consequences, and Alternatives where useful.
+3. Number ADRs sequentially (`NNNN-kebab-case-title.md`) and add them to the index above.
+4. Propose ADRs in a pull request; once accepted, mark **Status: Accepted** and set the date. Supersede rather than rewrite accepted decisions — link both ways.
+5. Keep ADRs consistent with [docs/plan/README.md](../plan/README.md) and the checklist. When an implementation decision changes, update the ADR and the plan together or record a superseding ADR.
+
+## Deciders
+
+All ADRs 0001–0014 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.

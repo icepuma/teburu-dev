@@ -1,0 +1,90 @@
+name: Bug report
+description: Report incorrect behavior, a crash, a lossless-fidelity problem, or a typed-error gap.
+title: "[bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. For **security vulnerabilities** (including VBA sandbox/capability escapes, archive/XML bombs, or malware in fixtures), do **not** open an issue — follow [SECURITY.md](https://github.com/icepuma/teburu-dev/blob/main/SECURITY.md).
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and what did you expect instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - OOXML import / lossless emission (F0/F1)
+        - Formula parsing / binding / calculation (F2)
+        - Function library
+        - Property graph / WorkbookBundle export-import
+        - Application runtime / bindings / diagnostics
+        - VBA language / object model / sandbox capabilities
+        - Native Rust API
+        - Browser TypeScript/WASM
+        - CLI / xtask / fixtures
+        - Documentation / governance
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Minimal steps, code snippet, or synthetic fixture. Do not attach confidential workbooks, secrets, or personal data.
+      placeholder: |
+        1. Load synthetic workbook ...
+        2. Call ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: Include any spec/documentation reference; note if Excel parity is unverified.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Commit SHA, branch, or crate/package version.
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Target
+      options:
+        - Native Rust (Linux)
+        - Native Rust (macOS)
+        - Native Rust (Windows)
+        - Browser / WASM
+        - CLI
+        - Documentation only
+        - Not applicable
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics or logs
+      description: Typed error codes, messages, or trace output. Remove sensitive data.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and documentation first.
+          required: true
+        - label: I did not include secrets, personal data, or confidential workbooks.
+          required: true
+        - label: This is not a security vulnerability (those go through SECURITY.md).
+          required: true

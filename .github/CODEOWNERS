@@ -1,0 +1,7 @@
+# Default code owner for all paths.
+* @icepuma
+
+# Governance and architecture decisions.
+/docs/adr/ @icepuma
+/docs/plan/ @icepuma
+/.github/ @icepuma

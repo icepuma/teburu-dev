@@ -1,0 +1,114 @@
+# Contributing to Teburu
+
+Thanks for your interest in Teburu. Please read the [architecture and delivery plan](docs/plan/README.md), the [delivery checklist](docs/plan/CHECKLIST.md), and the [accepted ADRs](docs/adr/README.md) before proposing significant changes.
+
+- Repository: <https://github.com/icepuma/teburu-dev>
+- License: **AGPL-3.0-or-later** (see `LICENSE`)
+- By participating, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Setup
+
+Teburu is a Rust workspace (Rust 2024 edition, resolver 3).
+
+- **Pinned toolchain:** Rust **1.100.1** with `rustfmt`, `clippy`, and the `wasm32-unknown-unknown` target, defined in `rust-toolchain.toml` (installed automatically by `rustup` when you run Cargo inside the repository).
+- **MSRV:** Rust **1.88** (`rust-version` in `Cargo.toml`), tested separately in CI. Do not use language or library features newer than the MSRV in shipped crates.
+- **Additional tools:** [`cargo-nextest`](https://nexte.st/) for tests (doctests still run through `cargo test --doc`), and optionally `cargo-deny`, `cargo-llvm-cov`, and `cargo-hack` for the CI checks.
+
+```sh
+git clone https://github.com/icepuma/teburu-dev.git
+cd teburu-dev
+rustup show            # confirms 1.100.1 from rust-toolchain.toml
+```
+
+## Build, format, and lint
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked
+cargo check --workspace --all-features --locked --target wasm32-unknown-unknown
+```
+
+Code rules:
+
+- **No `unsafe`** in logic crates (`unsafe_code = "forbid"`). Any exception strictly required by proc-macro/WASM glue must be crate-scoped, minimal, and documented in an ADR or inline rationale.
+- Logic crates must remain deterministic and target-agnostic: no ambient I/O, clock, RNG, locale, or network; inject environment/capability services instead.
+- `cargo fmt` and `clippy -D warnings` are required; `missing_docs` and rustdoc warnings are treated as errors in CI.
+- Keep dependencies minimal and **AGPL-compatible**; `cargo-deny` enforces the allowlist in `deny.toml`. Adding a dependency requires justification in the PR.
+- No database drivers, storage adapters, or SQL DDL. Teburu is lossless export/import only (see [ADR-0011](docs/adr/0011-export-import-only.md)).
+- Implement engines/runtimes from scratch; do not wrap, vendor, or copy prior-art engines ([ADR-0013](docs/adr/0013-from-scratch-policy.md)).
+
+## Tests
+
+Run the same commands CI uses:
+
+```sh
+cargo nextest run --workspace --all-features --profile ci
+cargo test --workspace --all-features --doc
+```
+
+`nextest` does not run doctests, so doctests are a separate required step. Follow the test layout in `CHECKLIST.md` (`M1-10`): unit tests in-module, integration tests under `tests/`, compile-fail tests where warranted, and fixtures loaded through `teburu-testkit`. Every untrusted-input parser needs limit/error tests and fuzzing or property tests where applicable.
+
+## Fixtures and the wild corpus
+
+Fixture integrity is checked in CI and before committing fixture changes:
+
+```sh
+python3 fixtures/wild/verify_demo_set_1.py
+python3 -m py_compile fixtures/wild/fetch_demo_set_1.py fixtures/wild/verify_demo_set_1.py
+cargo xtask fixtures verify
+```
+
+`cargo xtask fixtures verify` and `cargo run --locked --package xtask -- deps check` are the canonical workspace checks alongside the Python verifier.
+
+Wild-corpus rules (see [ADR-0010](docs/adr/0010-wild-corpus-governance.md) and [docs/plan/WILD-CORPUS.md](docs/plan/WILD-CORPUS.md)):
+
+- **Never auto-run macros** from wild workbooks, in tests or tooling. Macro-enabled files are parsed/preserved only; explicit sandboxed invocation requires a dedicated test with no host capabilities.
+- **Do not commit unverified workbooks.** Every fixture needs a `manifest.json` entry with provenance, pinned commit/URL, SHA-256, license/terms status, category, screening notes (PII/malware/archive-bomb), and redistribution/`FetchPolicy`.
+- Files that cannot be redistributed stay external and hash-pinned; fetch them on demand with the checked-in script.
+- Wild fixtures are robustness/round-trip data only — never a semantic oracle and never a source of recorded expected values. Synthetic spec-derived fixtures provide expected values.
+
+## Commits and pull requests
+
+- Use **Conventional Commits**: `feat`, `fix`, `docs`, `test`, `chore`, `refactor`, `perf`, `ci`, `build` (for example `feat(calc): add SUMIFS criterion ranking`).
+- **Sign off every commit** with the [Developer Certificate of Origin](https://developercertificate.org/):
+
+  ```sh
+  git commit -s -m "docs: add governance templates"
+  ```
+
+  The sign-off certifies you have the right to submit the contribution under the project license. Use your real name and email (`git config user.name` / `user.email`).
+- Fill out `.github/PULL_REQUEST_TEMPLATE.md`, reference checklist IDs (`M0-24`, `M3-12`, …) and any relevant ADR, and link evidence (tests, benchmarks, validators).
+- Keep commits focused and reviewable. PRs changing a hard-to-reverse decision or workspace boundary need an ADR.
+
+## Licensing and contributions
+
+Teburu is licensed under the **GNU Affero General Public License v3.0 or later** (`AGPL-3.0-or-later`).
+
+- By submitting a contribution, you license it under AGPL-3.0-or-later and certify it via DCO sign-off. No CLA is required.
+- Only contribute code you authored or have permission to license compatibly. Do not copy code from incompatible or prior-art engines.
+- Third-party fixture data remains under its upstream license; include license texts/notices under `fixtures/wild/demo-set-1/LICENSES/` (or the relevant fixture directory) and update the manifest.
+- If you deploy Teburu (or a derivative) as a network service, AGPL section 13 requires exposing the Corresponding Source; see [ADR-0008](docs/adr/0008-license-and-webservice.md).
+
+## Architecture Decision Records
+
+Significant design decisions are recorded in [`docs/adr/`](docs/adr/README.md):
+
+1. Discuss the proposal in an issue or draft PR.
+2. Add a new numbered ADR (`NNNN-kebab-case-title.md`) with Status, Date, Deciders, Related docs, Context, Decision, Consequences, and Alternatives where useful. Update `docs/adr/README.md`.
+3. Mark it **Accepted** when the maintainers approve it; supersede rather than rewrite accepted ADRs.
+4. Update [docs/plan/README.md](docs/plan/README.md) and [docs/plan/CHECKLIST.md](docs/plan/CHECKLIST.md) if scope or tasks change.
+
+## Reporting security issues
+
+Do **not** open public issues for vulnerabilities. Follow [SECURITY.md](SECURITY.md), especially for VBA sandbox/capability escapes, archive/XML bombs, and malicious bundle handling.
+
+## Documentation and support
+
+- Plan and roadmap: [docs/plan/README.md](docs/plan/README.md)
+- Checklist: [docs/plan/CHECKLIST.md](docs/plan/CHECKLIST.md)
+- Support and questions: [SUPPORT.md](SUPPORT.md)
+
+## Definition of Done
+
+A change is ready when it includes implementation, unit/edge/limit tests, docs/examples, property/conformance/fuzz tests for untrusted input or semantic claims, typed diagnostics and resource limits (no panics, no silent fallback or data loss), passing fmt/clippy/tests/docs/deny/target checks, benchmark evidence for hot paths, and an ADR when the decision is hard to reverse.

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Architecture plan and scope
+    url: https://github.com/icepuma/teburu-dev/blob/main/docs/plan/README.md
+    about: Read the architecture, scope, fidelity contract, and delivery plan before opening an issue.
+  - name: Security vulnerability reporting
+    url: https://github.com/icepuma/teburu-dev/security/advisories/new
+    about: Report vulnerabilities privately (including VBA sandbox/capability escapes). Do not open public issues.
+  - name: Contributing guide
+    url: https://github.com/icepuma/teburu-dev/blob/main/CONTRIBUTING.md
+    about: Setup, test commands, commit conventions, DCO sign-off, and wild-corpus rules.

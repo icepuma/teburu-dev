@@ -1,6 +1,6 @@
 # Teburu
 
-> Planning stage + first wild-corpus dataset — no implementation yet. License: **AGPL-3.0-or-later**.
+> Early implementation: workspace bootstrapped with ADRs, nextest CI, and the first wild-corpus dataset; core primitives, formula front end, and canonical wire codecs are in active development. License: **AGPL-3.0-or-later**.
 
 A Rust library/runtime (native in-app embedding via Rust API and browser TypeScript/WASM) that turns OOXML Excel workbooks into a portable property graph, binds every workbook/macro input as typed API inputs/outputs with validation and error detection, evaluates Excel formulas, runs all layers of a sandboxed VBA runtime (including sandboxed file/network capabilities), losslessly exports/imports the graph/workbook bundle, and emits workbooks back without losing information. **Performance (“wicked fast”) is a release-gating requirement. Complete from-scratch implementation — no wrapping or copying existing engines.**
 
