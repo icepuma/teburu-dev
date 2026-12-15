@@ -1,0 +1,1 @@
+{"payload":{"id":"req-1","kind":{"kind":"input","request":{"default_value":"Ada","kind":0,"prompt":"Name?","title":"Greeting"}},"summary":{"details":"inputbox","id":"req-1","kind":"input","prompt":"Name?"}},"schema":"teburu.vba.protocol.v1","schema_version":1}

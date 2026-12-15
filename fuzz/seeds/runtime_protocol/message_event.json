@@ -1,0 +1,1 @@
+{"schema":"teburu.runtime.protocol.v1","schema_version":1,"payload":{"title":"Title","text":"careful","buttons":[{"id":"ok","label":"OK"}],"icon":"warning","severity":"warning","render_hint":"toast"}}

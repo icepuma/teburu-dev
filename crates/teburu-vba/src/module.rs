@@ -281,7 +281,7 @@ fn strip_comment(line: &str) -> &str {
 
 fn is_rem_comment(trimmed: &str) -> bool {
     let bytes = trimmed.as_bytes();
-    if bytes.len() < 3 || !trimmed[..3].eq_ignore_ascii_case("rem") {
+    if bytes.len() < 3 || !bytes[..3].eq_ignore_ascii_case(b"rem") {
         return false;
     }
     bytes
@@ -772,5 +772,16 @@ mod tests {
         let procedures = parse_procedure_declarations(source);
         assert_eq!(procedures.len(), 1);
         assert_eq!(procedures[0].line, 3);
+    }
+
+    #[test]
+    fn rem_comment_check_does_not_slice_inside_multibyte_char() {
+        assert!(!is_rem_comment("ˆ"));
+        assert!(!is_rem_comment("ˆabc"));
+        assert!(!is_rem_comment("remove"));
+        assert!(is_rem_comment("rem"));
+        assert!(is_rem_comment("Rem comment"));
+        assert!(is_rem_comment("rem'comment"));
+        let _ = parse_module_header("ˆabc\nRem ok\n");
     }
 }

@@ -490,6 +490,7 @@ name = "teburu-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
+ "teburu-calc",
  "teburu-core",
  "teburu-formula",
  "teburu-ooxml",

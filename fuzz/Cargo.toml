@@ -11,6 +11,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+teburu-calc = { path = "../crates/teburu-calc" }
 teburu-core = { path = "../crates/teburu-core" }
 teburu-formula = { path = "../crates/teburu-formula" }
 teburu-ooxml = { path = "../crates/teburu-ooxml" }
@@ -69,6 +70,41 @@ bench = false
 [[bin]]
 name = "vba_wire"
 path = "fuzz_targets/vba_wire.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ooxml_emit"
+path = "fuzz_targets/ooxml_emit.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "formula_eval"
+path = "fuzz_targets/formula_eval.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "runtime_protocol"
+path = "fuzz_targets/runtime_protocol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bundle_ndjson"
+path = "fuzz_targets/bundle_ndjson.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vba_runtime"
+path = "fuzz_targets/vba_runtime.rs"
 test = false
 doc = false
 bench = false
