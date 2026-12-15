@@ -204,6 +204,7 @@ impl ExcelAcceptancePack {
                 })?;
             let id = required_string(object, "id", &context)?;
             let description = required_string(object, "description", &context)?;
+            let _script = required_string(object, "script", &context)?;
             let executed = object
                 .get("executed")
                 .and_then(JsonValue::as_bool)

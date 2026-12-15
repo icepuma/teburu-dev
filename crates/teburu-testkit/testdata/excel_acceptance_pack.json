@@ -19,7 +19,7 @@
     {
       "id": "office-js",
       "description": "Optional later Office.js harness using Excel.run and workbook bytes loaded via Excel.createWorkbook(base64)/open; capture repair/content warnings and feature presence.",
-      "script": "scripts/office-js/open_and_check.js",
+      "script": "scripts/office-js/open_and_check.ts",
       "executed": false
     },
     {

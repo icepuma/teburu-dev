@@ -42,15 +42,29 @@ Only run macros in a disposable, network-isolated environment with explicit user
 5. Confirm `vbaProject.bin` is never modified and emitted macro-enabled workbooks still open in Excel with the project intact.
 6. Record results in `UNVERIFIED-PARITY.md` and the VBA coverage audit (M10-46).
 
-## 5. Optional automation harness (future)
+## 5. Optional automation harnesses (unexecuted, not CI-gating)
 
-Planned optional harnesses (not yet implemented; never required by CI):
+These optional harnesses are checked in for when a real Excel environment becomes
+available; they are intentionally **not executed in CI** and do not mark any case
+executed or Excel-validated:
 
-- **Office.js**: Excel task pane/add-in script that loads fixture files, triggers full recalculation, reads values/errors via `Excel.Range`, runs `Workbook.open`/save, and exports JSON transcripts for comparison.
-- **Windows COM**: PowerShell/C# script using Excel COM automation (`Workbooks.Open`, `CalculateFullRebuild`, `Range.Value2`, `SaveCopyAs`, repair-dialog detection via UI automation/isolated profile) to open fixtures headlessly and collect results.
-- **VBScript/VBA runner** in a disposable Windows VM for macro output/error transcripts.
+- **Office.js**: `scripts/office-js/open_and_check.ts` — task-pane/Script Lab
+  helper that opens fixture base64 via `Excel.createWorkbook`, collects worksheet
+  names, and returns an unvalidated transcript for manual checklist review.
+- **Windows COM**: `scripts/com/open_and_check.ps1` — PowerShell Excel COM
+  helper that opens a fixture read-only with `AutomationSecurity=ForceDisable`,
+  `DisplayAlerts=false`, events disabled, and writes a JSON transcript. Run only
+  in a disposable, network-isolated Windows VM against fixture copies.
+- **VBA runner**: still a manual checklist in section 4 / `docs/vba/excel-acceptance-vba.md`;
+  run macros only in a disposable isolated VM with explicit consent.
 
-Every harness must reject/record non-fixture workbooks, isolate profiles, disable external links/auto-run except where explicitly testing `Workbook_Open`, and store evidence artifacts under CI artifacts rather than committing binary Excel outputs.
+Every harness must reject/record non-fixture workbooks, isolate profiles, disable
+external links/auto-run except where explicitly testing `Workbook_Open`, and store
+evidence artifacts under CI artifacts or reviewed local output rather than
+committing binary Excel outputs. The machine-readable pack
+(`crates/teburu-testkit/testdata/excel_acceptance_pack.json`) keeps every harness
+and case marked `executed: false`/`excel_validated: false` until evidence is
+reviewed and recorded here and in [UNVERIFIED-PARITY.md](UNVERIFIED-PARITY.md).
 
 ## 6. Result recording template
 

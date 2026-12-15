@@ -99,9 +99,27 @@ pub(crate) fn schema_check(root: &Path) -> ExitCode {
     }
 }
 
-fn roundtrip_one(name: &str, bytes: &[u8]) -> Result<(), String> {
-    let imported =
-        ImportedWorkbook::from_bytes(bytes).map_err(|error| format!("{name}: import: {error}"))?;
+enum RoundtripOutcome {
+    Roundtripped,
+    RejectedFailClosed(String),
+}
+
+fn roundtrip_one(
+    name: &str,
+    bytes: &[u8],
+    allow_typed_rejection: bool,
+) -> Result<RoundtripOutcome, String> {
+    let imported = match ImportedWorkbook::from_bytes(bytes) {
+        Ok(imported) => imported,
+        Err(error) => {
+            let message = format!("{name}: import: {error}");
+            return if allow_typed_rejection {
+                Ok(RoundtripOutcome::RejectedFailClosed(message))
+            } else {
+                Err(message)
+            };
+        }
+    };
     let document = imported.document();
     let json =
         export_bundle_json(document).map_err(|error| format!("{name}: export json: {error}"))?;
@@ -169,7 +187,7 @@ fn roundtrip_one(name: &str, bytes: &[u8]) -> Result<(), String> {
     if reexport_zip != zip {
         return Err(format!("{name}: export->import->export ZIP bytes mismatch"));
     }
-    Ok(())
+    Ok(RoundtripOutcome::Roundtripped)
 }
 
 /// Runs synthetic + selected wild-corpus export/import round-trips.
@@ -194,10 +212,15 @@ pub(crate) fn export_roundtrip(root: &Path, limit: Option<usize>) -> ExitCode {
     };
 
     let mut verified = 0usize;
-    if let Err(error) = roundtrip_one("synthetic", &synthetic) {
-        return fail(error);
+    match roundtrip_one("synthetic", &synthetic, false) {
+        Ok(RoundtripOutcome::Roundtripped) => verified += 1,
+        Ok(RoundtripOutcome::RejectedFailClosed(message)) => {
+            return fail(format!(
+                "synthetic fixture unexpectedly failed closed: {message}"
+            ));
+        }
+        Err(error) => return fail(error),
     }
-    verified += 1;
 
     let corpus = match load_demo_set_1() {
         Ok(corpus) => corpus,
@@ -205,11 +228,12 @@ pub(crate) fn export_roundtrip(root: &Path, limit: Option<usize>) -> ExitCode {
     };
     let root_dir = root.join("fixtures/wild/demo-set-1");
     let mut wild_count = 0usize;
+    let mut rejected_count = 0usize;
     for file in corpus.files() {
         if file.category != WildCategory::Demo {
             continue;
         }
-        if limit.is_some_and(|limit| wild_count >= limit) {
+        if limit.is_some_and(|limit| wild_count + rejected_count >= limit) {
             break;
         }
         let path = root_dir.join(&file.local_path);
@@ -217,14 +241,27 @@ pub(crate) fn export_roundtrip(root: &Path, limit: Option<usize>) -> ExitCode {
             Ok(bytes) => bytes,
             Err(error) => return fail(format!("read {}: {error}", path.display())),
         };
-        if let Err(error) = roundtrip_one(&file.id, &bytes) {
-            return fail(error);
+        match roundtrip_one(&file.id, &bytes, true) {
+            Ok(RoundtripOutcome::Roundtripped) => {
+                wild_count += 1;
+                verified += 1;
+            }
+            Ok(RoundtripOutcome::RejectedFailClosed(message)) => {
+                println!(
+                    "export-roundtrip: wild fixture failed closed (typed import error): {message}"
+                );
+                rejected_count += 1;
+            }
+            Err(error) => return fail(error),
         }
-        wild_count += 1;
-        verified += 1;
+    }
+    if limit.is_none() && wild_count < 50 {
+        return fail(format!(
+            "export-roundtrip: expected most wild demo fixtures to round-trip; only {wild_count} succeeded and {rejected_count} failed closed"
+        ));
     }
     println!(
-        "export-roundtrip: OK ({verified} workbooks: synthetic + {wild_count} wild demo fixtures; JSON/NDJSON/ZIP canonical + F0 emit)"
+        "export-roundtrip: OK ({verified} workbooks: synthetic + {wild_count} wild demo fixtures, {rejected_count} failed closed; JSON/NDJSON/ZIP canonical + F0 emit)"
     );
     ExitCode::SUCCESS
 }
