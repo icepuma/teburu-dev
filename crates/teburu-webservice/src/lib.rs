@@ -304,6 +304,7 @@ impl From<FacadeError> for AppError {
             FacadeError::Document(_) => "document",
             FacadeError::Evaluation(_) => "evaluation",
             FacadeError::Vba(_) | FacadeError::VbaParse(_) | FacadeError::VbaRuntime(_) => "vba",
+            _ => "unknown",
         };
         Self::new(422, code, error.to_string())
     }

@@ -77,6 +77,7 @@ impl From<FacadeError> for CliError {
             FacadeError::Document(_) => "document",
             FacadeError::Evaluation(_) => "evaluation",
             FacadeError::Vba(_) | FacadeError::VbaParse(_) | FacadeError::VbaRuntime(_) => "vba",
+            _ => "unknown",
         };
         Self::new(kind, error.to_string())
     }

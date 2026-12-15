@@ -17,6 +17,7 @@ use teburu_wire::runtime::RuntimeWireError;
 /// the underlying crates into one enum so callers can use `?` across import,
 /// bundle, runtime, validation, emission, and VBA operations.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum FacadeError {
     /// OOXML import, patching, or emission failed.
     Ooxml(OoxmlError),

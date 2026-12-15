@@ -146,6 +146,7 @@ pub mod codes {
 
 /// Validation errors for the runtime's typed boundary conversions.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ConversionError {
     /// A host numeric value was `NaN` or infinite.
     NonFiniteNumber,
@@ -352,6 +353,7 @@ impl ConversionError {
 
 /// Typed API errors returned by runtime construction and operations.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum RuntimeError {
     /// The supplied [`teburu_core::Limits`] failed validation.
     Limit(LimitError),

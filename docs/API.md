@@ -32,4 +32,5 @@ The baseline for a release is the previous `v*` tag reachable from `HEAD`. When
 adding public items, prefer additive changes and `#[non_exhaustive]` on public
 enums/structs per the Rust API Guidelines; update [MIGRATION.md](MIGRATION.md)
 and [CHANGELOG.md](../CHANGELOG.md) when a pre-1.0 breaking change is
-intentional.
+intentional. See [API-REVIEW.md](API-REVIEW.md) for the M12-09 guideline review,
+thread-safety/ownership contract, and extension-trait policy.

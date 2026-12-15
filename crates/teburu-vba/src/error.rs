@@ -18,6 +18,7 @@ pub type VbaProjectError = VbaError;
 /// All failures on untrusted input are surfaced through this typed error; no
 /// parser path panics or mutates the input bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VbaError {
     /// A configured [`teburu_core::Limits`] field was zero.
     InvalidLimits {

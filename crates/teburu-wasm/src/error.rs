@@ -136,6 +136,7 @@ pub(crate) fn map_facade(error: FacadeError) -> WasmError {
                 json!({"kind": "vba_runtime", "causeCode": code, "vbaNumber": number}),
             )
         }
+        _ => WasmError::new("teburu.unknown", message).with_details(json!({"kind": "unknown"})),
     }
 }
 
@@ -195,6 +196,7 @@ pub(crate) fn map_runtime_error(
             ("teburu.limit_exceeded", "workflow_iteration_limit_exceeded")
         }
         R::InvalidCellInput { .. } => ("teburu.runtime.invalid_cell_input", "invalid_cell_input"),
+        _ => ("teburu.runtime.unknown", "unknown"),
     };
     let details = match error {
         R::InvalidManifest { diagnostics } => {
@@ -366,5 +368,6 @@ fn vba_variant(error: &teburu::teburu_vba::VbaError) -> &'static str {
         E::ModuleStreamNotFound { .. } => "module_stream_not_found",
         E::ModuleOffsetOutOfRange { .. } => "module_offset_out_of_range",
         E::ProtectedProject { .. } => "protected_project",
+        _ => "unknown",
     }
 }
