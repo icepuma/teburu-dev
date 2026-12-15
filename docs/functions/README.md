@@ -222,3 +222,25 @@ and profiling follow-ups are listed in `PARITY-NOTES.md` `M6-1516`.
    an entry silently—move it to an explicit disposition.
 3. Regenerate the dashboard and run `functions check`.
 4. Keep the baseline refresh deliberate (M6-15), not incidental.
+
+## Baseline refresh cadence and triage policy
+
+- **Cadence:** reconcile `inventory.json` with the Microsoft official alphabetical
+  reference at least quarterly and before each release. Fetch the page, update the
+  `source` metadata (URL/title/publisher/retrieval date/baseline/retrieved SHA-256),
+  add/adjust entries, regenerate `dashboard.json`/`dashboard.md`, and run
+  `cargo run --locked --package xtask -- functions check`.
+- **New or preview functions:** enter as `not_started` with a short reason until an
+  implementation slice lands; functions needing host services are `capability_gated`
+  with capability names/reasons, and OS/COM/add-in-only or unsupported functions are
+  `excluded_by_adr` with an ADR reference. No silent stubs are permitted.
+- **Triage:** label gaps by family/wave (logical/array, text/regex/format, math,
+  date, statistical, financial, engineering, database, capability/web); prioritize
+  functions used by workbook models and required for 1.0 coverage. Accuracy or
+  parity uncertainties must be recorded in `PARITY-NOTES.md` and folded into
+  `docs/UNVERIFIED-PARITY.md`; `conformance_pending` entries need a reason and must
+  not be advertised as exact Excel parity until an independent reference or Excel
+  acceptance check exists.
+- **Gate:** `xtask functions check` enforces schema/source metadata, registry ↔
+  inventory consistency, alias/arity/prefix metadata, capability/ADR reasons,
+  supported-state DoD invariants, and dashboard freshness in CI.
