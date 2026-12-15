@@ -1283,8 +1283,76 @@ impl<'a> Evaluator<'a> {
                 return self.eval_cell_inner(sheet_id, bounds.top_left());
             }
         }
+        match &expr.kind {
+            BoundExprKind::Number(value) => {
+                if self.expr_depth.saturating_add(1) > self.limits.max_formula_depth {
+                    return Err(EvalError::RecursionLimitExceeded {
+                        limit: self.limits.max_formula_depth,
+                    });
+                }
+                self.fuel.consume(1)?;
+                return Ok(if value.is_finite() {
+                    Value::Number(*value)
+                } else {
+                    Value::Error(ExcelError::Num)
+                });
+            }
+            BoundExprKind::Boolean(boolean) => {
+                if self.expr_depth.saturating_add(1) > self.limits.max_formula_depth {
+                    return Err(EvalError::RecursionLimitExceeded {
+                        limit: self.limits.max_formula_depth,
+                    });
+                }
+                self.fuel.consume(1)?;
+                return Ok(Value::Bool(*boolean));
+            }
+            _ => {}
+        }
         let value = self.eval_expr(expr)?;
         self.deref_final(value)
+    }
+
+    pub(crate) fn evaluate_prebound_formula(
+        &mut self,
+        formula_index: usize,
+        sheet_id: &SheetId,
+        addr: CellAddr,
+    ) -> Result<Value, EvalError> {
+        let key = (sheet_id.clone(), addr);
+        let Some(bound) = self
+            .bound_workbook
+            .and_then(|workbook| workbook.formulas.get(formula_index))
+            .and_then(|entry| entry.result.bound.as_ref())
+        else {
+            if self.track_evaluated {
+                self.evaluated_formula_cells.insert(key);
+            }
+            return Ok(Value::Error(ExcelError::Value));
+        };
+        if self.track_evaluated {
+            self.evaluated_formula_cells.insert(key.clone());
+        }
+        if self.spill_enabled {
+            self.clear_spill_for_anchor(&key);
+        }
+        let saved = self.replace_context(
+            &bound.sheet_id,
+            &bound.sheet_name,
+            bound.anchor.or(Some(addr)),
+            bound.context,
+            Vec::new(),
+        );
+        if self.trace_enabled {
+            self.trace_stack.push(key.clone());
+        }
+        let raw_result = self.eval_bound_root(bound);
+        let processed =
+            self.finish_formula_value(&key, bound.context, bound.sheet_name.as_str(), raw_result);
+        if self.trace_enabled {
+            self.trace_stack.pop();
+        }
+        self.restore_context(saved);
+        processed
     }
 
     fn eval_expr_inner(&mut self, expr: &BoundExpr) -> Result<Value, EvalError> {

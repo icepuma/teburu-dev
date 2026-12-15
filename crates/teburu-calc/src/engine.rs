@@ -1929,7 +1929,11 @@ pub(crate) fn run_full_evaluation(
                         let Some(node) = graph.node(node_id) else {
                             continue;
                         };
-                        let value = evaluator.evaluate_cell_value(&node.sheet_id, node.address)?;
+                        let value = evaluator.evaluate_prebound_formula(
+                            node_id,
+                            &node.sheet_id,
+                            node.address,
+                        )?;
                         node_values.insert(node.cell_key(), value);
                     }
                 }

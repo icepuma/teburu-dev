@@ -162,7 +162,7 @@ apples-to-apples.
 | Lossless patched emission | ≤15 ms typical, only dirty parts | 0.746 ms small dense; 7.77 ms full large dense (10k cells, 34.8 KB) | **Met on measured sizes**; scaling beyond 10k cells still to measure. |
 | 1M-cell memory | sparse ≤32 MiB; dense ≤256 MiB peak | external `/usr/bin/time -l` peak RSS via `scripts/memory_profile.sh`: sparse 2 cells over XFD1048576 = **8.64 MiB RSS** (model proxy 256 B); dense 1,000×1,000 = **109.4 MiB RSS** (model proxy 99.2 MiB, ~104 B/cell) | **Met.** Formula payloads are boxed inside `CellContent`, shrinking value-cell storage from 112 B to compact inline value cells; external RSS evidence recorded (macOS arm64 reference machine). |
 | Bundle codecs | canonical JSON/NDJSON ≥50 MB/s export, ≥30 MB/s import on 10 MB scale | JSON export ~77 MB/s output, import 70 MiB/s; NDJSON ~78 MB/s export, 64 MiB/s import; ZIP export/import ~14 MiB/s; blob codec ~1 GiB/s | **JSON/NDJSON thresholds met on 0.1–0.6 MB artifacts**; ZIP/container and 10 MB scale still to verify/optimize. |
-| Formula eval throughput | dense DAG 100k simple formulas ≤100 ms cold full recalc | 4,000 simple formulas 6.13 ms (~1.53 µs/formula; projected ~153 ms for 100k) | **Improved ~9.0× total (55.05 ms → 6.13 ms), deviation now ~1.5×.** Reused `BindOptions`, indexed prebound IR, scalar-reference fast path, removed redundant trace/evaluated-set work, shared `Arc<str>` IDs, and compact boxed formula cells; compiled IR/bytecode or a simple-formula fast path remains for 100k (M6-19/M12-08). |
+| Formula eval throughput | dense DAG 100k simple formulas ≤100 ms cold full recalc | 4,000 simple formulas 5.68 ms (~1.42 µs/formula; projected ~142 ms for 100k) | **Improved ~9.7× total (55.05 ms → 5.68 ms), deviation now ~1.4×.** Reused `BindOptions`, indexed prebound IR, direct scheduled-node evaluation without prebound/cell lookup, scalar literal/reference fast paths, shared `Arc<str>` IDs, and compact boxed formula cells; compiled IR/bytecode or a simple-formula fast path remains for 100k (M6-19/M12-08). |
 | Function hot paths | lookup/criteria 50k rows ≤25 ms typical, no O(n²) scans | 50,000 rows 18.23 ms (~0.36 µs/row), p95 18.64 ms | **Met.** Reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF, earlier range fast paths, and boxing formula cells to shrink value-cell storage cut 50k rows from 71.90 ms to 18.23 ms (fresh full baseline run). |
 | VBA parse/call/loop | parse ≤1 MB ≤20 ms; 100k loop statements ≤50 ms; metering ≤2× unmetered | parse 145 MiB/s (1 MB projected ~7 ms); call 0.5 µs; 12k loop 2.87 ms (100k projected ~24 ms); always-on fuel metering exists (no unmetered mode to ratio) | **Parse/loop targets met by projection on tested sizes**; range writes 0.22 ms/write are a hot spot; add unmetered comparison/optimization if metering ratio required. |
 | VBA suspension/resume | ≤5 ms overhead per small interaction, bounded state | 0.0056 ms per resume round-trip | **Met;** replay/journal memory bounds covered by tests/design. |
@@ -173,8 +173,8 @@ apples-to-apples.
 ### Notable deviations and follow-ups
 
 1. **100k-formula full recalculation still misses target** (see row above):
-   full recalc improved ~9.0× total (55.05 ms → 6.13 ms for 4,000 formulas,
-   projected ~153 ms for 100k), while the direct 50,000-row lookup/criteria
+   full recalc improved ~9.7× total (55.05 ms → 5.68 ms for 4,000 formulas,
+   projected ~142 ms for 100k), while the direct 50,000-row lookup/criteria
    benchmark now **meets** its ≤25 ms target at 18.23 ms median. Keep
    `M6-19`/`M12-08` open; priority: compiled formula IR/simple-formula fast
    path for 100k recalc.
