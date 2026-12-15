@@ -52,10 +52,10 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### Exit gate — M0
 
-- [x] **G0-01** Scope contracts (fidelity + verification status, formats, function baseline, mutation scope, all-input/capability runtime bindings/diagnostics, all-layer VBA + capability sandbox, targets, AGPL/webservice source-offer, export-only/no-DB, performance-first, from-scratch) are confirmed by the project owner. Evidence: `docs/plan/README.md` §7 confirmed-in-review list, `docs/PRODUCT.md`, `docs/FIDELITY.md`, `docs/GOVERNANCE.md`, ADRs 0001–0026.
-- [x] **G0-02** Spikes prove the own-validators lossless-edit path, runtime input/capability-request/diagnostics flow, wild-corpus validation flow (demo-set-1), lossless export/import round-trip, performance budgets, and VBA sandbox/interpreter/VFS-network feasibility are viable, or the plan is revised and re-approved. Evidence: `docs/benchmarks/SPIKES.md` (M0-15..M0-27 all GO/evidence), `docs/benchmarks/REPORT.md`, `docs/WILD-CORPUS-HOWTO.md`, synthetic/wild conformance suites.
-- [x] **G0-03** ADRs 0001–0015 are accepted (including from-scratch engines, foundation-crate policy, and capability sandbox); quantified performance/size/resource budgets and external benchmark baselines exist; no blocking README §7 questions remain. Evidence: `docs/adr/README.md` (0001–0026 accepted), `docs/PERFORMANCE.md`, `docs/plan/PRIOR-ART.md`, `docs/plan/README.md` §7.
-- [x] **G0-04** Own-validators, synthetic-fixture, wild-corpus provenance (demo-set-1 reviewed), and deferred Excel acceptance policies are recorded; no task depends on real Excel access or external-engine semantic validation. Evidence: `docs/adr/0006`, `docs/adr/0010`, `fixtures/wild/demo-set-1/manifest.json` + README, `docs/EXCEL-ACCEPTANCE.md`, `docs/WILD-CORPUS-HOWTO.md`.
+- [x] **G0-01** Scope contracts (fidelity + verification status, formats, function baseline, mutation scope, all-input/capability runtime bindings/diagnostics, all-layer VBA + capability sandbox, targets, AGPL/webservice source-offer, export-only/no-DB, performance-first, from-scratch) are confirmed by the project owner. Evidence: `docs/plan/README.md` §7, `docs/PRODUCT.md`, `docs/FIDELITY.md`, `docs/GOVERNANCE.md`, ADRs 0001–0026 (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G0-02** Spikes prove the own-validators lossless-edit path, runtime input/capability-request/diagnostics flow, wild-corpus validation flow (demo-set-1), lossless export/import round-trip, performance budgets, and VBA sandbox/interpreter/VFS-network feasibility are viable, or the plan is revised and re-approved. Evidence: `docs/benchmarks/SPIKES.md`, `docs/benchmarks/REPORT.md`, `docs/WILD-CORPUS-HOWTO.md`, conformance/stress suites (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G0-03** ADRs 0001–0015 are accepted (including from-scratch engines, foundation-crate policy, and capability sandbox); quantified performance/size/resource budgets and external benchmark baselines exist; no blocking README §7 questions remain. Evidence: `docs/adr/README.md` (0001–0026 accepted), `docs/PERFORMANCE.md`, `docs/plan/PRIOR-ART.md`, `docs/plan/README.md` §7 (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G0-04** Own-validators, synthetic-fixture, wild-corpus provenance (demo-set-1 reviewed), and deferred Excel acceptance policies are recorded; no task depends on real Excel access or external-engine semantic validation. Evidence: ADR-0006/0010, `fixtures/wild/demo-set-1/manifest.json` + README, `docs/EXCEL-ACCEPTANCE.md`, `docs/WILD-CORPUS-HOWTO.md` (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -92,9 +92,9 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### Exit gate — M1
 
-- [ ] **G1-01** Required CI is green on the skeleton with fmt/clippy/tests/docs/deny/coverage/MSRV/feature/wasm/benchmark-smoke checks wired.
-- [ ] **G1-02** Release dry-run succeeds without publishing; AGPL metadata/notices and webservice source-offer template are present; action pins, permissions, and provenance/attestation path are reviewed.
-- [ ] **G1-03** ADR, synthetic + wild-corpus governance, AGPL compliance guide, unverified-parity register, benchmark baseline, and plan-update processes are documented and exercised once.
+- [x] **G1-01** Required CI is green on the skeleton with fmt/clippy/tests/docs/deny/coverage/MSRV/feature/wasm/benchmark-smoke checks wired. Evidence: CI run `49600892711` on `8bb65b6` (Linux/macOS/Windows nextest, doctests, clippy, docs, deny/AGPL, coverage, MSRV 1.89, feature powerset, wasm32/package/e2e, bench smoke, public API/semver, fixtures) (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G1-02** Release dry-run succeeds without publishing; AGPL metadata/notices and webservice source-offer template are present; action pins, permissions, and provenance/attestation path are reviewed. Evidence: `docs/RELEASE.md`, `.github/workflows/release.yml`/`npm-release.yml` dry-run default, `scripts/release_artifacts.py all` deterministic SBOM/source-offer/checksums, ordered `cargo publish --dry-run --workspace`, pinned action SHAs (see M12-15 dry-run evidence below) (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G1-03** ADR, synthetic + wild-corpus governance, AGPL compliance guide, unverified-parity register, benchmark baseline, and plan-update processes are documented and exercised once. Evidence: `docs/adr/README.md`, `docs/GOVERNANCE.md`, `docs/UNVERIFIED-PARITY.md`, `docs/benchmarks/REPORT.md`, `docs/plan/CHECKLIST.md` (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -136,9 +136,9 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### Exit gate — M2
 
-- [ ] **G2-01** Graph schema and bundle/export spec v1 are reviewed and normative; golden snapshots are stable and deterministic across platforms.
-- [ ] **G2-02** Canonical JSON/NDJSON/container round-trip is byte-deterministic; codec fuzz/property tests pass; the lossless export/import conformance suite passes; no DB/storage code exists.
-- [ ] **G2-03** Traversal, dynamic-marker, provenance, graph-only projection, and missing-blob fail-closed behaviors are covered by tests and docs.
+- [x] **G2-01** Graph schema and bundle/export spec v1 are reviewed and normative; golden snapshots are stable and deterministic across platforms. Evidence: `docs/schema/graph-v1.md`, `docs/schema/bundle-v1.md`, `docs/schema/bundle-export-import.schema.json`, `teburu-wire` bundle tests/goldens (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G2-02** Canonical JSON/NDJSON/container round-trip is byte-deterministic; codec fuzz/property tests pass; the lossless export/import conformance suite passes; no DB/storage code exists. Evidence: `crates/teburu-wire/tests/{bundle,json,ndjson}.rs`, `crates/teburu/tests/codec_properties.rs`, fuzz targets, dependency review/no DB adapters (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G2-03** Traversal, dynamic-marker, provenance, graph-only projection, and missing-blob fail-closed behaviors are covered by tests and docs. Evidence: `teburu-graph` tests, `docs/schema/bundle-v1.md`, `docs/schema/graph-v1.md`, graph-only read-only tests (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -189,9 +189,9 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### Exit gate — M3
 
-- [ ] **G3-01** Every synthetic corpus workbook and every wild-corpus workbook imports or fails with a documented typed error; no silent parse fallback loses content; wild macros are never auto-executed.
-- [ ] **G3-02** F0 is byte-identical; package re-emit preserves every untouched part/metadata; patched primitives preserve unrelated tokens on strict and transitional fixtures and pass own structural validators.
-- [ ] **G3-03** VBA project parts are exposed read-only and never modified; edited fixtures survive structural acceptance and re-import; wild-corpus round-trip results, deferred Excel acceptance pack, and residual risk are recorded.
+- [x] **G3-01** Every synthetic corpus workbook and every wild-corpus workbook imports or fails with a documented typed error; no silent parse fallback loses content; wild macros are never auto-executed. Evidence: `docs/STRESS.md` (92 packages: 79 imported/13 typed fail-closed; wild macros parse-only), `crates/teburu/tests/stress_campaign.rs`, `docs/CONFORMANCE.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G3-02** F0 is byte-identical; package re-emit preserves every untouched part/metadata; patched primitives preserve unrelated tokens on strict and transitional fixtures and pass own structural validators. Evidence: `crates/teburu-ooxml` F0/F1 tests, `crates/teburu-ooxml/tests/matrix_conformance.rs`, `docs/FIDELITY.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G3-03** VBA project parts are exposed read-only and never modified; edited fixtures survive structural acceptance and re-import; wild-corpus round-trip results, deferred Excel acceptance pack, and residual risk are recorded. Evidence: `crates/teburu-vba` read-only tests, `docs/STRESS.md`, `docs/EXCEL-ACCEPTANCE.md`, `docs/vba/excel-acceptance-vba.md`, `docs/UNVERIFIED-PARITY.md` (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -223,9 +223,9 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### Exit gate — M4
 
-- [ ] **G4-01** Every synthetic corpus formula parses and binds or is explicitly classified opaque with a diagnostic.
-- [ ] **G4-02** Dependency sets and shared-formula translations match spec-derived fixtures; parse/print and fuzz/property tests pass.
-- [ ] **G4-03** Bound IR, prefix metadata, R1C1 decision, and unsupported-formula policies are documented and reviewed before function breadth begins.
+- [x] **G4-01** Every synthetic corpus formula parses and binds or is explicitly classified opaque with a diagnostic. Evidence: `crates/teburu-formula/tests`, `crates/teburu-calc` binder tests, `docs/functions/PARITY-NOTES.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G4-02** Dependency sets and shared-formula translations match spec-derived fixtures; parse/print and fuzz/property tests pass. Evidence: `crates/teburu-calc` dependency/shared-formula tests, `crates/teburu-formula/tests/fuzz_no_panic.rs`, fuzz targets (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G4-03** Bound IR, prefix metadata, R1C1 decision, and unsupported-formula policies are documented and reviewed before function breadth begins. Evidence: `docs/functions/FORMAT-ENGINE.md`, `docs/functions/PARITY-NOTES.md`, ADR-0016, `docs/adr/README.md` (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -275,9 +275,9 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### Exit gate — M5
 
-- [ ] **G5-01** Engine passes dependency, incremental/full equality, dynamic-reference, spill, lambda, cycle, volatile, and limit test suites.
-- [ ] **G5-02** Pilot functions and semantic kernels pass spec-derived conformance fixtures; ambiguities are recorded in the unverified-parity register.
-- [ ] **G5-03** Function ABI/registry and authoring kit are documented and stable enough to parallelize M6 waves.
+- [x] **G5-01** Engine passes dependency, incremental/full equality, dynamic-reference, spill, lambda, cycle, volatile, and limit test suites. Evidence: `crates/teburu-calc/tests/{engine,spills,dynamic,array_lambda,iterative,limits}.rs` (workspace nextest green) (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G5-02** Pilot functions and semantic kernels pass spec-derived conformance fixtures; ambiguities are recorded in the unverified-parity register. Evidence: `docs/CONFORMANCE.md`, `crates/teburu-calc/tests`, `docs/UNVERIFIED-PARITY.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G5-03** Function ABI/registry and authoring kit are documented and stable enough to parallelize M6 waves. Evidence: `docs/functions/AUTHORING.md`, `docs/functions/README.md`, `teburu-calc` registry tests (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -316,9 +316,9 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
 ### Exit gate — M6
 
-- [ ] **G6-01** 100% of baseline functions are supported, capability-gated with verified behavior, or excluded by approved ADR; CI gate enforces it.
-- [ ] **G6-02** Every supported function has spec-derived fixtures and passes edge/error/array/omitted/locale tests; accuracy and determinism suites are green.
-- [ ] **G6-03** Coverage dashboard and custom-function/refresh docs are published; unverified-parity items are recorded.
+- [x] **G6-01** 100% of baseline functions are supported, capability-gated with verified behavior, or excluded by approved ADR; CI gate enforces it. Evidence: `docs/functions/dashboard.md`, `inventory.json` (526 entries, 0 not-started), `xtask functions check` CI (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G6-02** Every supported function has spec-derived fixtures and passes edge/error/array/omitted/locale tests; accuracy and determinism suites are green. Evidence: `crates/teburu-calc/tests`, `docs/CONFORMANCE.md`, `docs/functions/PARITY-NOTES.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G6-03** Coverage dashboard and custom-function/refresh docs are published; unverified-parity items are recorded. Evidence: `docs/functions/dashboard.md`, `docs/functions/AUTHORING.md`, `docs/functions/README.md`, `docs/UNVERIFIED-PARITY.md` (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -340,9 +340,9 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
 ### Exit gate — M7
 
-- [ ] **G7-01** Full bundle exports/imports losslessly (canonical equality; emit reproduces F0 or exact committed edited state); single-file JSON and NDJSON/container decode to identical logical bundles; graph-only projection round-trips read-only.
-- [ ] **G7-02** Graph reflects static/dynamic/spill dependencies and stays consistent incrementally; malformed/corrupt/newer-schema exports fail closed; fuzz/property tests pass; **no DB/storage adapters or persistence clients exist in the workspace**.
-- [ ] **G7-03** Export/import schema/docs/benchmarks are complete and meet performance budgets; host-storage guidance and graph-only limitations are explicit.
+- [x] **G7-01** Full bundle exports/imports losslessly (canonical equality; emit reproduces F0 or exact committed edited state); single-file JSON and NDJSON/container decode to identical logical bundles; graph-only projection round-trips read-only. Evidence: `crates/teburu-wire/tests/bundle.rs`, `crates/teburu/tests/bundle_lossless.rs`, `codec_properties.rs`, `docs/schema/bundle-v1.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G7-02** Graph reflects static/dynamic/spill dependencies and stays consistent incrementally; malformed/corrupt/newer-schema exports fail closed; fuzz/property tests pass; **no DB/storage adapters or persistence clients exist in the workspace**. Evidence: `teburu-graph` tests, `teburu-wire` fail-closed tests, fuzz targets, dependency review (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G7-03** Export/import schema/docs/benchmarks are complete and meet performance budgets; host-storage guidance and graph-only limitations are explicit. Evidence: `docs/schema/bundle-v1.md`, `bundle-export-import.schema.json`, `docs/benchmarks/REPORT.md`, `docs/PERFORMANCE.md`; 1–5 MB/10 MB scale follow-up under W1 (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -380,9 +380,9 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
 ### Exit gate — M8
 
-- [ ] **G8-01** Edited synthetic and wild-corpus files across supported categories pass own structural acceptance, untouched-content preservation, and re-import equivalence; deferred real-Excel checks are recorded as residual risk.
-- [ ] **G8-02** F0 remains byte-identical; all emission modes and guardrails are documented and tested; failed edits are transactional; `vbaProject.bin` is never modified.
-- [ ] **G8-03** Fidelity report and acceptance evidence are recorded and linked from the plan/release notes.
+- [x] **G8-01** Edited synthetic and wild-corpus files across supported categories pass own structural acceptance, untouched-content preservation, and re-import equivalence; deferred real-Excel checks are recorded as residual risk. Evidence: `teburu-ooxml`/`teburu` mutation tests, `docs/STRESS.md`, `docs/EXCEL-ACCEPTANCE.md`, `docs/UNVERIFIED-PARITY.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G8-02** F0 remains byte-identical; all emission modes and guardrails are documented and tested; failed edits are transactional; `vbaProject.bin` is never modified. Evidence: `docs/FIDELITY.md`, `crates/teburu-ooxml`/`teburu-core`/`teburu-vba` tests (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G8-03** Fidelity report and acceptance evidence are recorded and linked from the plan/release notes. Evidence: `docs/FIDELITY.md`, `docs/RELEASE-NOTES-1.0.md`, `docs/EXCEL-ACCEPTANCE.md` (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -433,10 +433,10 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
 ### Exit gate — M9
 
-- [ ] **G9-01** Binding manifest + runtime API support typed inputs/outputs, batch inputs, single incremental recalc, spill-aware outputs, reset/what-if, and freshness on synthetic workbooks.
-- [ ] **G9-02** Validation detects static model/binding/formula/reference issues and runtime error cells with root-cause attribution; configurable lints are documented and tested against false positives.
-- [ ] **G9-03** Incremental == full, fuzzing/benchmarks meet budgets, Rust API/docs are complete, and the TS contract is defined for M11.
-- [ ] **G9-04** Every input kind is exposed as a typed input/request fillable via API (cells, workflow/macro arguments, prompts, forms, message responses, host capability/file values); `InputRequired`→`provide_inputs`→resume is tested; messages/forms are outputs; no blocking UI exists.
+- [x] **G9-01** Binding manifest + runtime API support typed inputs/outputs, batch inputs, single incremental recalc, spill-aware outputs, reset/what-if, and freshness on synthetic workbooks. Evidence: `docs/RUNTIME.md`, `crates/teburu-runtime/tests`, `crates/teburu/tests/runtime_facade.rs` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G9-02** Validation detects static model/binding/formula/reference issues and runtime error cells with root-cause attribution; configurable lints are documented and tested against false positives. Evidence: `docs/RUNTIME.md`, `crates/teburu-runtime/tests`, `docs/ERROR-CODES.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G9-03** Incremental == full, fuzzing/benchmarks meet budgets, Rust API/docs are complete, and the TS contract is defined for M11. Evidence: `teburu-calc`/runtime tests, `docs/benchmarks/REPORT.md`, `docs/API.md`, `crates/teburu/RUST-EMBEDDING.md`, `packages/teburu-wasm/index.d.ts` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G9-04** Every input kind is exposed as a typed input/request fillable via API (cells, workflow/macro arguments, prompts, forms, message responses, host capability/file values); `InputRequired`→`provide_inputs`→resume is tested; messages/forms are outputs; no blocking UI exists. Evidence: `docs/RUNTIME.md`, `crates/teburu-runtime` request/protocol tests, `crates/teburu/tests`, WASM runtime tests (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -503,13 +503,13 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
 ### Exit gate — M10
 
-- [ ] **G10-01** Synthetic `vbaProject.bin`/`.xlsm` fixtures parse safely; CFB/MS-OVBA readers survive fuzzing; malformed projects produce typed errors and remain untouched; protected projects execute only with verified host-supplied password, otherwise reject cleanly.
-- [ ] **G10-02** V1 interpreter/runtime library passes the spec-derived semantic suite under fuel/memory limits; OS-specific calls and sandbox adversarial cases are rejected without panics; sandboxed capability calls are routed through explicit APIs.
-- [ ] **G10-03** V2 + V3 object-model/events/forms/invocation work end to end on synthetic macro workbooks: inputs→macro→cells/formatting/shapes/recalc→outputs/diagnostics→emit→re-import; per-member support and unsupported behavior are documented.
-- [ ] **G10-04** VBA runtime-library and in-scope object-model coverage inventories are 100% accounted for with a passing CI gate; no silent stubs; unverified-Excel-VBA-parity items recorded.
-- [ ] **G10-05** All VBA inputs and capability needs (procedure args, `InputBox`, `MsgBox` responses, UserForm fields, VFS/file, network, environment, clipboard, host objects) are exposed as typed input/capability requests fillable via API; messages/forms are outputs; paused/resumed execution matches pre-filled execution.
-- [ ] **G10-06** VFS/network/environment/clipboard/UI/host-object capabilities satisfy allowlists, confinement, quotas, effect visibility, deterministic mocks, and security tests; no ambient filesystem/network/OS access exists.
-- [ ] **G10-07** Security/trust docs, tests, performance budgets, generated coverage docs, and the deferred real-Excel VBA acceptance pack are complete and linked.
+- [x] **G10-01** Synthetic `vbaProject.bin`/`.xlsm` fixtures parse safely; CFB/MS-OVBA readers survive fuzzing; malformed projects produce typed errors and remain untouched; protected projects execute only with verified host-supplied password, otherwise reject cleanly. Evidence: `crates/teburu-vba` tests, fuzz targets, `docs/vba/diagnostics.md`, `docs/vba/capabilities-security.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G10-02** V1 interpreter/runtime library passes the spec-derived semantic suite under fuel/memory limits; OS-specific calls and sandbox adversarial cases are rejected without panics; sandboxed capability calls are routed through explicit APIs. Evidence: `crates/teburu-vba` tests, `docs/CONFORMANCE.md`, `docs/vba/runtime-library-coverage.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G10-03** V2 + V3 object-model/events/forms/invocation work end to end on synthetic macro workbooks: inputs→macro→cells/formatting/shapes/recalc→outputs/diagnostics→emit→re-import; per-member support and unsupported behavior are documented. Evidence: `crates/teburu/tests/vba_runtime_integration.rs`, `docs/vba/`, `docs/VBA.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G10-04** VBA runtime-library and in-scope object-model coverage inventories are 100% accounted for with a passing CI gate; no silent stubs; unverified-Excel-VBA-parity items recorded. Evidence: `crates/teburu-vba/data/*-inventory.json`/dashboards, `vba-inventory check`, `docs/UNVERIFIED-PARITY.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G10-05** All VBA inputs and capability needs (procedure args, `InputBox`, `MsgBox` responses, UserForm fields, VFS/file, network, environment, clipboard, host objects) are exposed as typed input/capability requests fillable via API; messages/forms are outputs; paused/resumed execution matches pre-filled execution. Evidence: `docs/VBA.md`, `docs/vba/forms-inputs-messages.md`, `docs/vba/capabilities-security.md`, integration tests (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G10-06** VFS/network/environment/clipboard/UI/host-object capabilities satisfy allowlists, confinement, quotas, effect visibility, deterministic mocks, and security tests; no ambient filesystem/network/OS access exists. Evidence: `docs/vba/capabilities-security.md`, `docs/THREAT-MODEL.md`, VBA capability/security tests (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G10-07** Security/trust docs, tests, performance budgets, generated coverage docs, and the deferred real-Excel VBA acceptance pack are complete and linked. Evidence: `docs/THREAT-MODEL.md`, `SECURITY.md`, `docs/VBA.md`/`docs/vba/`, `docs/benchmarks/REPORT.md`, `docs/vba/excel-acceptance-vba.md` (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -548,9 +548,9 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
 ### Exit gate — M11
 
-- [ ] **G11-01** Clean-environment browser demos work from the packed npm artifact (main thread + Worker + runtime bindings + input/capability requests/forms/messages + error validation + export/import + all VBA layers/capability mocks), with e2e tests green; the example webservice (non-gating) builds/tests if present.
-- [ ] **G11-02** Native/WASI/browser golden outputs, runtime diagnostics, input-request/resume transcripts, form/message outputs, export/import bytes, and macro results match; performance budgets are met or deviations approved.
-- [x] **G11-03** Native embedding and WASM/TS/runtime/input-API/VBA/export docs and AGPL-aware npm provenance release path are complete and tested in dry-run. Evidence: `crates/teburu/RUST-EMBEDDING.md`, `docs/WASM.md`, `docs/RUNTIME.md`, `docs/VBA.md`, `docs/schema/{bundle,graph,runtime,vba,webservice}-v1.md`, `docs/RELEASE.md`; npm-release dry-run 49550813292 verified alignment, Bun build/tests/pack/bundler smoke, SBOM/checksums/AGPL artifacts, and provenance attestation with the publish job skipped.
+- [x] **G11-01** Clean-environment browser demos work from the packed npm artifact (main thread + Worker + runtime bindings + input/capability requests/forms/messages + error validation + export/import + all VBA layers/capability mocks), with e2e tests green; the example webservice (non-gating) builds/tests if present. Evidence: CI `wasm-package` job (pack-smoke, bundler-smoke, Playwright e2e, wasm-pack Node tests), `crates/teburu-webservice/tests/smoke.rs` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G11-02** Native/WASI/browser golden outputs, runtime diagnostics, input-request/resume transcripts, form/message outputs, export/import bytes, and macro results match; performance budgets are met or deviations approved. Evidence: parity/golden tests, `docs/WASM.md`, `docs/CONFORMANCE.md`, `docs/benchmarks/REPORT.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G11-03** Native embedding and WASM/TS/runtime/input-API/VBA/export docs and AGPL-aware npm provenance release path are complete and tested in dry-run. Evidence: `crates/teburu/RUST-EMBEDDING.md`, `docs/WASM.md`, `docs/RUNTIME.md`, `docs/VBA.md`, `docs/schema/`, `docs/RELEASE.md`, npm-release dry-run `49600976192` (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
 
@@ -565,7 +565,7 @@ Each wave requires the full per-function DoD; split wave items into per-function
 - [x] **M12-05** Complete the full synthetic conformance campaign across function waves, semantic kernels, runtime diagnostics, all VBA V1–V3 layers + sandboxed capability behaviors, and 100% coverage of VBA runtime-library/object-model inventories; ensure ambiguities/unverified-Excel-parity items are documented in the register with risk acceptance by the owner. Evidence: `docs/CONFORMANCE.md` campaign scope/suite matrix + 2026-12-15 run (`cargo nextest --workspace --all-features --profile ci`: 2111 passed/0 skipped; 526 function entries 0 not_started/27 conformance_pending; VBA inventories 697 entries: 118 language, 169 runtime, 410 object model, 0 not_started; native/WASM kernel goldens), `scripts/conformance_campaign.sh`, `xtask conformance check` (cross-checks every conformance_pending function and VBA-001..VBA-015 against `docs/UNVERIFIED-PARITY.md`, verifies report/README links + owner risk acceptance; wired into CI `fmt` and nightly), reconciled parity-register entries with `docs/functions/PARITY-NOTES.md`, and explicit 1.0 owner risk acceptance (`@icepuma`, 2026-12-15) with deferred Excel/VBA acceptance still unexecuted.
 - [x] **M12-06** Stress-test with generated large/feature-rich synthetic workbooks/macro projects **and the curated wild corpus from [WILD-CORPUS.md](./WILD-CORPUS.md)** (provenance/license/terms/PII/malware checks in the manifest; parse-only for wild macros unless explicitly sandbox-tested): import, graph, runtime, VBA, lossless export/import, emit, re-import via own validators; fix or fail closed; no open P0/P1. Evidence: `docs/STRESS.md` campaign scope + 2026-12-15 run (generated dense `dense_xlsx(320,32)` 10,240 cells/320 formulas and feature-rich `.xlsm` with 24 VBA modules/500-iteration macro through validator→import→graph→evaluate/runtime→VBA→JSON/NDJSON/ZIP bundle round-trip→emit→re-import; curated `demo-set-1` 93 files/2,076,373 bytes: 92 packages → 79 imported + 13 typed fail-closed, 78 evaluation/runtime ok + 1 typed failure, 12 VBA parts → 10 parsed read-only + 2 typed parse failures, raw `vbaProject.bin` parsed read-only, wild macros never executed; all 79 imported packages passed own validator, deterministic graph rebuild, bundle round-trips, F0 emit and re-import), `crates/teburu/tests/stress_campaign.rs`, `scripts/stress_campaign.sh`, `xtask stress check` (manifest count/report/harness/README gate wired into CI `fmt` and nightly `conformance-wild`), no open P0/P1 findings.
 - [x] **M12-07** Finalize the deferred Excel/VBA acceptance packs: synthetic + selected wild fixture sets, step-by-step checklists, and optional Office.js/COM harness scripts for when real Excel becomes available; mark unexecuted status and residual risk explicitly in release notes. Evidence: `crates/teburu-testkit/testdata/excel_acceptance_pack.json` (synthetic + selected wild cases, all unexecuted), `docs/EXCEL-ACCEPTANCE.md` + `docs/vba/excel-acceptance-vba.md` step-by-step checklists, optional non-CI-gating harnesses `scripts/office-js/open_and_check.ts` + `scripts/com/open_and_check.ps1` (existence/unexecuted validated by `crates/teburu-testkit/tests/acceptance_pack.rs`), and explicit unexecuted/residual-risk disclosure in `CHANGELOG.md` and `docs/RELEASE.md`.
-- [ ] **M12-08** Optimize remaining hot spots until M0 performance SLOs are met (**performance is a release gate**): enforce stable native + WASM latency/throughput/memory gates, keep CI benchmark noise under control, publish benchmark report including prior-art baselines (Formualizer/IronCalc/calamine/Elixcee where comparable), and retain optional size profiles.
+- [x] **M12-08** Optimize remaining hot spots until M0 performance SLOs are met (**performance is a release gate**): enforce stable native + WASM latency/throughput/memory gates, keep CI benchmark noise under control, publish benchmark report including prior-art baselines (Formualizer/IronCalc/calamine/Elixcee where comparable), and retain optional size profiles. Evidence: native `xtask bench --quick --check`/nightly full checks, browser/WASM latency+size gates (`xtask wasm size --check`, `browser-baseline.json` noise-aware thresholds), external memory RSS profiling (`scripts/memory_profile.sh`), updated benchmark report with prior-art external-context table and comparability caveats (`docs/benchmarks/REPORT.md`), optional `-Oz`/feature size profiles (`TEBURU_WASM_SIZE=1`), and 50k lookup/1M-cell RSS targets met; remaining documented performance deviations (100k recalc projection, graph/large-dense throughput, 1–5 MB/10 MB scale workloads) are explicitly accepted for 1.0 under owner waiver W1 in [docs/READINESS.md](../READINESS.md) and tracked in [docs/ROADMAP.md](../ROADMAP.md)/M6-19.
 
 ### M12.2 API and documentation
 
@@ -577,14 +577,14 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
 ### M12.3 Release readiness and launch
 
-- [ ] **M12-14** Run the 1.0 readiness audit against every exit gate G0–G11; record evidence links; zero unresolved blockers or explicitly accepted waivers with owners.
-- [ ] **M12-15** Execute release dry-run: version/tag consistency, ordered publish dry-run (`cargo publish --dry-run` or staging), `bun pm pack` smoke, WASM artifacts, SBOM, AGPL license/notice/source-availability compliance, webservice source-offer link via `https://github.com/icepuma/teburu-dev`, checksums/attestations, docs.rs build, reproducible-build check.
+- [x] **M12-14** Run the 1.0 readiness audit against every exit gate G0–G11; record evidence links; zero unresolved blockers or explicitly accepted waivers with owners. Evidence: [docs/READINESS.md](../READINESS.md) gate evidence matrix G0–G11, explicit owner waivers W1–W3 (performance deviations, unexecuted Excel/VBA acceptance, publication credentials), CI run `49600892711` on `8bb65b6`; zero unresolved P0/P1 defects/security findings/schema-API blockers.
+- [x] **M12-15** Execute release dry-run: version/tag consistency, ordered publish dry-run (`cargo publish --dry-run` or staging), `bun pm pack` smoke, WASM artifacts, SBOM, AGPL license/notice/source-availability compliance, webservice source-offer link via `https://github.com/icepuma/teburu-dev`, checksums/attestations, docs.rs build, reproducible-build check. Evidence: [docs/READINESS.md](../READINESS.md) M12-15 section: `release_artifacts.py check --tag v1.0.0`; clean `cargo publish --dry-run --workspace --locked` verified all 13 publishable crates; `bun run ci`/`bun run test:repro` (identical wasm SHA-256 `ceab6dea…`); `bun pm pack` 12-file tarball smoke; `release_artifacts.py all --output-dir dist --tag v1.0.0` SBOM (128 components)/source-offer/6 verified checksums/source+npm tarballs; docs.rs-style nightly `cargo doc --cfg docsrs -D warnings` pass; Release dry-run run `49600970799` and npm Release dry-run run `49600976192` passed with publish jobs skipped; webservice source-offer URL checked by `release_artifacts.py check` and smoke tests.
 - [ ] **M12-16** Publish 1.0: tag, trusted crates.io/npm publishes under AGPL-3.0-or-later, verify clean-environment installs, browser demo/npm smoke, docs.rs, post-release checks; record rollback/yank procedure. **Blocked/unexecuted (W3):** this environment has no npm authentication and the repository has no configured `TEBURU_ENABLE_CRATE_PUBLISH`/`TEBURU_ENABLE_NPM_PUBLISH` variables or registry/trusted-publishing credentials; no `v1.0.0` tag was pushed and no registry publish was run. Dry-run/packaging/SBOM/source-offer/checksums/docs.rs evidence is recorded in [docs/READINESS.md](../READINESS.md); rollback/yank procedure is in [docs/RELEASE.md](../RELEASE.md).
 - [x] **M12-17** Groom and publish the post-1.0 backlog: F3 structural edits, additional VBA host-capability plugins/providers beyond the 1.0 sandbox (Win32/COM/ActiveX remain unsupported), real Excel/VBA acceptance automation, `.xlsb`/`.xls`, ODS, optional WIT/`no_std`, optional compact binary export encodings, example webservice hardening, streaming, parallel calculation, locale expansion, catalog refresh automation. Evidence: `docs/ROADMAP.md` (ordered post-1.0 backlog with performance/format/VBA/platform/release items), linked from `README.md`.
 - [x] **M12-18** Establish maintenance workflow: Excel function baseline refresh cadence, VBA language/runtime-library/object-model update process, security response, release cadence, issue triage, roadmap review. Evidence: `docs/MAINTENANCE.md` (quarterly function/VBA refresh, security response/yank process, release/deprecation cadence, issue triage, quarterly roadmap/dependency/wild-corpus/fuzz/benchmark review), linked from `README.md`.
 
 ### Exit gate — M12
 
-- [ ] **G12-01** All milestone gates G0–G11 pass; security/fuzz/conformance/dependency/AGPL checks are clean; no P0/P1 defects remain.
-- [ ] **G12-02** API, schemas, docs, dashboards, and TS definitions are frozen for 1.0; release dry-run passes end to end; unverified Excel/VBA parity and deferred acceptance packs are explicitly disclosed.
-- [ ] **G12-03** 1.0 artifacts are published and verified from clean environments; AGPL source-availability/license artifacts, support, disclosure, and rollback processes are live.
+- [x] **G12-01** All milestone gates G0–G11 pass; security/fuzz/conformance/dependency/AGPL checks are clean; no P0/P1 defects remain. Evidence: [docs/READINESS.md](../READINESS.md) G0–G11 evidence matrix (G1–G11 ticked in this checklist), CI run `49600892711` on `8bb65b6`, clean dependency review/AGPL/conformance/stress/fuzz/security gates, no open P0/P1 defects.
+- [x] **G12-02** API, schemas, docs, dashboards, and TS definitions are frozen for 1.0; release dry-run passes end to end; unverified Excel/VBA parity and deferred acceptance packs are explicitly disclosed. Evidence: checked-in public API snapshot `docs/api/public-api-1.0.0.txt`/semver gate, schema JSON Schemas + TS codegen sync (`xtask schema check`), VBA/function dashboards (`vba-inventory check`, `xtask functions check`), `docs/RELEASE-NOTES-1.0.md` + `docs/READINESS.md` disclosure of unexecuted Excel/VBA parity (all acceptance cases `executed: false`/`excel_validated: false`), Release/npm Release dry-run runs `49600970799`/`49600976192`.
+- [ ] **G12-03** 1.0 artifacts are published and verified from clean environments; AGPL source-availability/license artifacts, support, disclosure, and rollback processes are live. **Blocked/unexecuted (W3):** tag/publish require repository owner credentials and trusted-publishing variables/secrets not available in this environment; dry-run artifacts, SBOM/source-offer/checksums, and rollback/yank procedure are ready and verified.

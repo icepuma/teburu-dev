@@ -13,7 +13,7 @@ documented deviation.
 | **G0-02** spikes prove feasibility | Met | `docs/benchmarks/SPIKES.md`, `docs/benchmarks/REPORT.md`, `docs/WILD-CORPUS-HOWTO.md`, conformance/stress suites |
 | **G0-03** ADRs/budgets/baselines | Met | `docs/adr/README.md` (0001–0026 accepted), `docs/PERFORMANCE.md`, `docs/plan/PRIOR-ART.md`, `docs/plan/README.md` §7 |
 | **G0-04** verification/provenance/deferred-Excel policy | Met | ADR-0006/0010, `fixtures/wild/demo-set-1/manifest.json` + README, `docs/EXCEL-ACCEPTANCE.md`, `docs/WILD-CORPUS-HOWTO.md` |
-| **G1-01** required CI green with all gates | Met | CI run `49593056319` on `f314162` (Linux/macOS/Windows nextest, doctests, clippy, docs, deny/AGPL, coverage, MSRV 1.89, feature powerset, wasm32/package/e2e, bench smoke, public API/semver, fixtures) |
+| **G1-01** required CI green with all gates | Met | CI run `49600892711` on `8bb65b6` (Linux/macOS/Windows nextest, doctests, clippy, docs, deny/AGPL, coverage, MSRV 1.89, feature powerset, wasm32/package/e2e, bench smoke, public API/semver, fixtures) |
 | **G1-02** release dry-run without publishing; AGPL/notices/pins | Met | `docs/RELEASE.md`, `.github/workflows/release.yml`/`npm-release.yml` dry-run default, `scripts/release_artifacts.py all` deterministic SBOM/source-offer/checksums, ordered `cargo publish --dry-run --workspace`, pinned action SHAs (see M12-15 dry-run evidence below) |
 | **G1-03** governance/parity/baseline/plan-update exercised | Met | `docs/adr/README.md`, `docs/GOVERNANCE.md`, `docs/UNVERIFIED-PARITY.md`, `docs/benchmarks/REPORT.md`, `docs/plan/CHECKLIST.md` |
 | **G2-01** graph/bundle schema normative + deterministic | Met | `docs/schema/graph-v1.md`, `docs/schema/bundle-v1.md`, `docs/schema/bundle-export-import.schema.json`, `teburu-wire` bundle tests/goldens |
@@ -50,7 +50,7 @@ documented deviation.
 | **G10-07** security/trust docs/tests/budgets/generated docs/deferred pack | Met | `docs/THREAT-MODEL.md`, `SECURITY.md`, `docs/VBA.md`/`docs/vba/`, `docs/benchmarks/REPORT.md`, `docs/vba/excel-acceptance-vba.md` |
 | **G11-01** clean-env browser demos from packed npm; e2e; webservice builds/tests | Met | CI `wasm-package` job (pack-smoke, bundler-smoke, Playwright e2e, wasm-pack Node tests), `crates/teburu-webservice/tests/smoke.rs` |
 | **G11-02** native/WASM golden outputs/diagnostics/transcripts/bytes/macro parity | Met (waiver W1) | parity/golden tests, `docs/WASM.md`, `docs/CONFORMANCE.md`, `docs/benchmarks/REPORT.md` |
-| **G11-03** embedding/WASM/runtime/VBA/export docs + AGPL npm release dry-run | Met | `crates/teburu/RUST-EMBEDDING.md`, `docs/WASM.md`, `docs/RUNTIME.md`, `docs/VBA.md`, `docs/schema/`, `docs/RELEASE.md`, npm-release dry-run `49550813292` |
+| **G11-03** embedding/WASM/runtime/VBA/export docs + AGPL npm release dry-run | Met | `crates/teburu/RUST-EMBEDDING.md`, `docs/WASM.md`, `docs/RUNTIME.md`, `docs/VBA.md`, `docs/schema/`, `docs/RELEASE.md`, npm-release dry-run `49600976192` |
 
 
 ## M12-15 release dry-run evidence (2026-12-15)
@@ -86,9 +86,13 @@ All commands below ran on the 1.0.0 release tree without publishing:
 - **Docs.rs build:** `RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo +nightly doc
   --workspace --all-features --no-deps --locked` passed with docs.rs metadata
   (`all-features`, `docsrs` cfg) and `-D warnings`.
-- **CI release dry-run:** the Release and npm Release workflows run with
-  `dry_run=true` by default, build/verify/attest artifacts, and skip publish
-  jobs unless the repository owner enables the opt-in variables/secrets.
+- **CI release dry-run:** Release workflow run `49600970799` and npm Release
+  workflow run `49600976192` on commit `8bb65b6` passed with `dry_run=true`
+  (release verification including ordered crate publish dry-run and docs.rs
+  build, artifact/npm/SBOM/checksums/source-offer assembly, provenance
+  attestations, and publish jobs skipped). The workflows default to dry-run and
+  skip publish jobs unless the repository owner enables the opt-in
+  variables/secrets.
 
 **M12-16 publication status:** tag creation, crates.io publication, and npm
 publication remain **unexecuted** because this environment has no npm
