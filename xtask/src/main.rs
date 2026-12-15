@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+mod bench;
 mod functions;
+mod wasm;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -69,8 +71,40 @@ fn allowed_internal_dependencies() -> BTreeMap<&'static str, &'static [&'static 
                 "teburu-vba",
             ][..],
         ),
-        ("teburu-testkit", &["teburu-core", "teburu-wire"][..]),
-        ("xtask", &["teburu-calc"][..]),
+        (
+            "teburu-testkit",
+            &[
+                "teburu-core",
+                "teburu-formula",
+                "teburu-graph",
+                "teburu-calc",
+                "teburu-functions",
+                "teburu-runtime",
+                "teburu-vba",
+                "teburu-ooxml",
+                "teburu-wire",
+            ][..],
+        ),
+        (
+            "teburu-bench",
+            &[
+                "teburu",
+                "teburu-core",
+                "teburu-formula",
+                "teburu-graph",
+                "teburu-calc",
+                "teburu-functions",
+                "teburu-runtime",
+                "teburu-vba",
+                "teburu-ooxml",
+                "teburu-wire",
+                "teburu-testkit",
+            ][..],
+        ),
+        (
+            "xtask",
+            &["teburu-calc", "teburu-bench", "teburu-testkit"][..],
+        ),
     ])
 }
 
@@ -189,6 +223,14 @@ fn main() -> ExitCode {
         .as_slice()
     {
         ["fixtures", "verify"] => fixtures_verify(&root),
+        ["bench", rest @ ..] => {
+            let rest: Vec<String> = rest.iter().map(|value| (*value).to_owned()).collect();
+            bench::run(&root, &rest)
+        }
+        ["wasm", "size", rest @ ..] => {
+            let rest: Vec<String> = rest.iter().map(|value| (*value).to_owned()).collect();
+            wasm::size(&root, &rest)
+        }
         ["functions", "check"] => functions::check(&root),
         ["functions", "dashboard"] => functions::dashboard(&root, false),
         ["functions", "dashboard", "--check"] => functions::dashboard(&root, true),
@@ -211,7 +253,7 @@ fn main() -> ExitCode {
         },
         [] | ["--help"] | ["-h"] => {
             println!(
-                "usage: cargo xtask <fixtures verify | deps check | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
+                "usage: cargo xtask <fixtures verify | deps check | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
             );
             ExitCode::SUCCESS
         }

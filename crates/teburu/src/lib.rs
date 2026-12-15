@@ -20,6 +20,21 @@
 //! dependencies, or ambient UI calls in the facade; runtime and wire crates are
 //! `wasm32-unknown-unknown` compatible.
 //!
+//! # Feature packs
+//!
+//! The facade exposes additive compile-time feature packs:
+//!
+//! - `default = ["full-functions", "runtime", "vba"]`;
+//! - `full-functions` enables every function family via `family-all`;
+//! - per-family features (`logical`, `math`, `statistical`, `text`, `format`,
+//!   `date`, `lookup`, `array`, `lambda`, `financial`, `engineering`,
+//!   `database`, `cube`, `web`) forward additively to `teburu-calc` and
+//!   `teburu-functions`, so trimmed builds such as
+//!   `cargo check -p teburu --no-default-features --features logical` compile
+//!   only the requested function families;
+//! - `runtime` and `vba` are facade capability-pack markers (runtime/VBA crates
+//!   are compiled as part of the facade in this slice).
+//!
 //! # Quick start
 //!
 //! ```

@@ -45,6 +45,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let quote = builder.build()?;
     fs::write(dir.join("quote.xlsx"), &quote)?;
 
+    // kernels.xlsx: representative new math/linear-algebra/text/ETS formulas
+    // for native <-> WASM parity goldens (separate from quote.xlsx so existing
+    // quote goldens stay stable).
+    let kernel_formulas: [(&str, &str); 13] = [
+        ("A1", "=ACOT(0.5)"),
+        ("A2", "=COT(1)"),
+        ("A3", "=SEC(1)"),
+        ("A4", "=CSC(1)"),
+        ("A5", "=MDETERM({1,2;3,4})"),
+        ("A6", "=INDEX(MMULT({1,2;3,4},{2,0;0,3}),2,1)"),
+        ("A7", "=INDEX(MINVERSE({2,1;1,4}),1,1)"),
+        ("A8", "=SUMSQ(3,4)"),
+        ("A9", "=PERCENTOF({1,2},{1,2,3,4})"),
+        ("A10", "=BAHTTEXT(1234.56)"),
+        ("A11", "=FORECAST.ETS(6,{2,4,6,8,10},{1,2,3,4,5},0)"),
+        ("A12", "=FORECAST.ETS.STAT({2,4,6,8,10},{1,2,3,4,5},1,0)"),
+        ("A13", "=TEXT(DATE(2026,12,15),\"dddd, mmmm d, yyyy\")"),
+    ];
+    let mut kernel_builder =
+        WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional);
+    {
+        let sheet = kernel_builder.sheet_mut(0).ok_or("default sheet")?;
+        for (cell, formula) in kernel_formulas {
+            sheet.set_formula(cell, formula)?;
+        }
+    }
+    fs::write(dir.join("kernels.xlsx"), kernel_builder.build()?)?;
+
     let manifest = BindingManifest::new()
         .with_input(InputBinding::new(
             "quantity",

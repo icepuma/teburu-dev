@@ -32,6 +32,7 @@ function readFixture(name) {
 }
 const golden = JSON.parse(readFixture('golden.json').toString('utf8'));
 const quoteBytes = readFixture('quote.xlsx');
+const kernelBytes = readFixture('kernels.xlsx');
 const manifestJson = readFixture('quote-manifest.json').toString('utf8');
 const manifest = JSON.parse(manifestJson);
 
@@ -281,6 +282,32 @@ test('Workbook import, info, graph, recalc, edit, emit, and bundle parity', () =
     assert.equal(graphOnlyError.details.variant, 'graph_only_read_only');
   } finally {
     fresh.free();
+  }
+});
+
+test('New math/ETS/text kernel native-WASM parity', () => {
+  const expected = golden.kernels;
+  assert.deepEqual(expected.diagnosticCodes, []);
+  const workbook = Workbook.fromBytes(new Uint8Array(kernelBytes));
+  try {
+    const recalc = workbook.recalculate();
+    assert.equal(recalc.diagnostics.length, 0);
+    for (const cell of expected.formulaCells) {
+      const actual = workbook.getValue('Sheet1', cell);
+      const goldenValue = expected.values[cell];
+      assert.equal(actual.kind, goldenValue.kind, `kernel ${cell} kind`);
+      if (goldenValue.kind === 'number') {
+        const tolerance = Math.max(1e-12, Math.abs(goldenValue.value) * 1e-12);
+        assert.ok(
+          Math.abs(actual.value - goldenValue.value) <= tolerance,
+          `kernel ${cell}: ${actual.value} vs ${goldenValue.value}`,
+        );
+      } else {
+        assert.deepEqual(actual, goldenValue, `kernel ${cell}`);
+      }
+    }
+  } finally {
+    workbook.free();
   }
 });
 

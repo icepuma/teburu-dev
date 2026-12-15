@@ -20,6 +20,7 @@
 
 mod corpus;
 mod manifest;
+mod screening;
 
 pub use corpus::{WildCorpus, WildCorpusReport, demo_set_1_root, load_demo_set_1};
 pub use manifest::{
@@ -27,4 +28,9 @@ pub use manifest::{
     WildCorpusError, WildDatasetSummary, WildExcludedSource, WildFetchPolicy, WildFile,
     WildInspection, WildManifest, WildRedistributionPolicy, WildSource,
     automatic_macro_execution_allowed,
+};
+pub use screening::{
+    QUARANTINE_POLICY, QuarantineEntry, SCREENING_CHECKLIST, ScreeningChecklistItem,
+    ScreeningSummary, quarantine_entries, quarantine_entry_for, quarantine_policy,
+    screening_checklist, screening_summary,
 };

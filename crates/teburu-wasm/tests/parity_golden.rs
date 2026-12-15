@@ -609,15 +609,52 @@ fn compute_golden() -> JsonValue {
         },
     });
 
+    // ---- New math/linear-algebra/text/ETS kernel parity ----
+    let kernel_bytes = read_fixture("kernels.xlsx");
+    let kernel_imported = ImportedWorkbook::from_bytes(&kernel_bytes).expect("import kernels");
+    let kernel_document = kernel_imported.into_document();
+    let kernel_eval =
+        teburu::workbook::evaluate_document(&kernel_document).expect("evaluate kernels");
+    let kernel_sheet_id = kernel_document
+        .workbook()
+        .sheet_by_name("Sheet1")
+        .expect("kernel sheet")
+        .id()
+        .clone();
+    let kernel_cells = [
+        "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "A12", "A13",
+    ];
+    let mut kernel_values = BTreeMap::new();
+    for cell in kernel_cells {
+        let addr = CellAddr::parse_a1(cell).expect("kernel addr");
+        let value = kernel_eval
+            .cell_value(&kernel_sheet_id, addr)
+            .unwrap_or_else(|| panic!("missing kernel cell {cell}"));
+        let output = teburu::teburu_runtime::raw_output_from_calc(value).expect("calc output");
+        kernel_values.insert(cell.to_owned(), output_json(&output));
+    }
+    let kernel_diagnostics: Vec<String> = kernel_eval
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.code.clone())
+        .collect();
+    let kernels_json = json!({
+        "fixture": "kernels.xlsx",
+        "formulaCells": kernel_cells,
+        "values": kernel_values,
+        "diagnosticCodes": kernel_diagnostics,
+    });
+
     json!({
         "schema": "teburu.wasm.parity-golden.v1",
         "tolerancePolicy": {
-            "exact": ["graph structure/ids", "diagnostic codes", "bundle canonical JSON hashes", "emitted workbook byte hashes", "runtime outputs", "VBA results"],
-            "tolerance": "none for deterministic golden vectors; approximate Excel math semantics remain tracked in docs/UNVERIFIED-PARITY.md",
+            "exact": ["graph structure/ids", "diagnostic codes", "bundle canonical JSON hashes", "emitted workbook byte hashes", "runtime outputs", "VBA results", "text/error kernel outputs"],
+            "tolerance": "none for deterministic golden vectors; kernel numeric outputs (trigonometry/matrix/ETS) are compared with absolute/relative tolerance 1e-12 across native/WASM; approximate Excel math semantics remain tracked in docs/UNVERIFIED-PARITY.md",
         },
         "workbook": workbook_json,
         "runtime": runtime_json,
         "vba": vba_json,
+        "kernels": kernels_json,
     })
 }
 

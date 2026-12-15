@@ -58,6 +58,25 @@ jobs:
       - name: Run doctests
         run: cargo test --workspace --all-features --doc --locked
 
+  bench-smoke:
+    name: bench smoke + feature packs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: bench-smoke
+      - name: Quick benchmark smoke (sanity digests + noise-aware thresholds)
+        run: cargo run --locked --package xtask -- bench --quick --check
+      - name: Facade feature-pack trimmed and full checks
+        run: |
+          cargo check --locked -p teburu --lib --no-default-features --features logical
+          cargo check --locked -p teburu --lib --no-default-features --features "logical,math,text"
+          cargo check --locked -p teburu --all-features
+
   msrv:
     name: msrv (1.89.0)
     runs-on: ubuntu-latest
@@ -138,6 +157,8 @@ jobs:
       - name: Build WASM package (speed profile)
         working-directory: packages/teburu-wasm
         run: npm run build
+      - name: Report WASM package sizes (raw/gzip/brotli)
+        run: cargo run --locked --package xtask -- wasm size
       - name: TypeScript compile checks
         working-directory: packages/teburu-wasm
         run: npm run typecheck

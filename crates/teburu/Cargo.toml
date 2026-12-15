@@ -11,6 +11,28 @@ categories.workspace = true
 publish.workspace = true
 description = "Primary Rust facade for Teburu: lossless OOXML, graph, calculation, runtime, VBA, and bundle export/import."
 
+[features]
+default = ["full-functions", "runtime", "vba"]
+# Additive function-family packs forwarded to `teburu-calc` and `teburu-functions`.
+full-functions = ["teburu-calc/family-all", "teburu-functions/family-all"]
+format = ["teburu-calc/format", "teburu-functions/format"]
+logical = ["teburu-calc/logical", "teburu-functions/logical"]
+math = ["teburu-calc/math", "teburu-functions/math"]
+statistical = ["teburu-calc/statistical", "teburu-functions/statistical"]
+text = ["teburu-calc/text", "teburu-functions/text"]
+date = ["teburu-calc/date", "teburu-functions/date"]
+lookup = ["teburu-calc/lookup", "teburu-functions/lookup"]
+array = ["teburu-calc/array", "teburu-functions/array"]
+lambda = ["teburu-calc/lambda", "teburu-functions/lambda"]
+financial = ["teburu-calc/financial", "teburu-functions/financial"]
+engineering = ["teburu-calc/engineering", "teburu-functions/engineering"]
+database = ["teburu-calc/database", "teburu-functions/database"]
+cube = ["teburu-calc/cube", "teburu-functions/cube"]
+web = ["teburu-calc/web", "teburu-functions/web"]
+# Facade capability-pack markers for runtime bindings and VBA integration.
+runtime = []
+vba = []
+
 [lints]
 workspace = true
 

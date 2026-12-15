@@ -12,7 +12,8 @@ publish.workspace = true
 description = "Sandboxed VBA interpreter, object bridge, forms, events, and host capabilities for Teburu."
 
 [features]
-default = []
+default = ["full-functions"]
+full-functions = ["teburu-calc/family-all"]
 fixtures = ["dep:zip"]
 
 [dependencies]

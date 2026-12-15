@@ -12,7 +12,13 @@ publish.workspace = true
 description = "Test helpers, synthetic fixture builders, and conformance harnesses for Teburu."
 
 [dependencies]
+teburu-calc = { workspace = true, features = ["family-all"] }
 teburu-core = { workspace = true }
+teburu-formula = { workspace = true }
+teburu-graph = { workspace = true }
+teburu-ooxml = { workspace = true }
+teburu-runtime = { workspace = true }
+teburu-vba = { workspace = true }
 teburu-wire = { workspace = true }
 
 [lints]

@@ -1,6 +1,12 @@
 # Performance budgets and measurement policy
 
-**Status:** initial budgets defined; numeric baselines are **calibrations pending** the benchmark harness (M0-26/M1-23/M12-08). Performance is a **release gate** per [ADR-0012](adr/0012-performance-first.md). Until baselines are recorded, these are engineering targets—not measured claims.
+**Status:** initial budgets defined and calibrated against the local baseline
+measured 2026-12-15 (`docs/benchmarks/REPORT.md`,
+`docs/benchmarks/baseline.json`; harness in `teburu-bench` + `xtask bench`).
+Performance remains a **release gate** per [ADR-0012](adr/0012-performance-first.md).
+Targets below are engineering SLOs; measured baseline results and documented
+deviations are summarized in [Measured baseline](#measured-baseline-2026-12-15)
+and detailed in the report.
 
 ## Budgets (targets on reference laptop/desktop and modern evergreen browser; WASM within stated multipliers)
 
@@ -23,18 +29,81 @@
 
 WASM size profiles: speed-first (`opt-level=3`, LTO, `wasm-opt -O3`) is the default; optional size-first (`-Oz`/feature packs) trade throughput for download size. Browser measurements must note browser version/platform; native measurements note CPU/OS/toolchain and use release builds.
 
-## Measurement infrastructure (planned/partially present)
+## Measured baseline (2026-12-15)
 
-- **Rust micro/macro benchmarks:** Criterion benches (or equivalent harness) under `xtask`/`benches` for import/graph build, formula parse/bind, dependency build, large DAG eval, lookup-heavy sheets, spills/iterative calc, JSON/NDJSON/ZIP export/import, OOXML patch/emit, VBA parse/call/loop/resume, runtime set-inputs→recalc→outputs/reset.
-- **Memory/allocation tracking:** peak RSS or allocator counters in benchmark harness; sparse/dense workbook alloc benchmarks.
-- **WASM/browser:** `wasm-pack`/Node/browser/Worker timing and raw/gzip/brotli sizes per feature pack; Playwright harness where available.
-- **Baselines:** checked-in JSON/Markdown report with machine metadata under `docs/benchmarks/` (or CI artifacts); regression thresholds should tolerate CI noise (warmup, repeated samples, relative threshold or dedicated runner). Initial calibration (M0-26/M1-23) is still pending; add numbers to this document when measured.
-- **CI:** benchmark smoke/performance-regression job skeleton (M1-15/M1-23) and release-gating M12-08 verification; deviations require documented approval.
+Reference machine: macOS arm64, 12 logical CPUs, rustc/cargo 1.100.1, bench
+profile (LTO thin, codegen-units 1). Full tables and all 36 workloads live in
+[`docs/benchmarks/REPORT.md`](benchmarks/REPORT.md) and
+[`docs/benchmarks/baseline.json`](benchmarks/baseline.json); all numbers below
+are local measurements, not hardware-independent guarantees.
 
-## Profiling follow-ups already noted by implementation slices
+| Area | Measured local baseline | Budget status |
+|---|---|---|
+| Interactive runtime loop (24/120-chain synthetic) | median 0.086 ms quick / 0.457 ms full, p95 0.475 ms | Met on tested flow; add larger typical-model benchmark |
+| Single-edit incremental recalc (800/5,000 formulas, 1 evaluated cell) | 0.494 ms / 3.392 ms, >99.8% evaluated-cell reduction | Met on 5k; 100k unmeasured |
+| Dense .xlsx import (1,400 cells, 5.6 KB) | 0.638 ms full (~10 MiB/s); sparse extreme dimension 0.026 ms / 384 B model proxy | Borderline on import; fixtures small vs 1–5 MB target |
+| Property graph build (1,400 cells) | 2.136 ms full (~2.5 MiB/s) | **Deviation:** ~4× below import/graph target; follow-up |
+| F0 pristine emit | 0.0047 ms byte-identical | Met |
+| Patched emit (scalar edit, 1,400 cells) | 0.742 ms | Met on measured size |
+| Full 4,000-formula DAG recalc | 55.05 ms (~13.8 µs/formula; projected ~1.38 s/100k) | **Deviation (~13×):** optimize binding/IR evaluation |
+| Lookup/criteria 2,500 rows × 5 formulas | 8.62 ms (~3.45 µs/row; projected ~172 ms/50k) | **Deviation (~6–7×):** criteria/lookup indexing |
+| Bundle JSON export/import (583 KB), NDJSON (574 KB), ZIP (126 KB) | JSON ~77 MB/s export / 70 MiB/s import; NDJSON ~78 MB/s / 64 MiB/s; ZIP ~14 MiB/s | JSON/NDJSON thresholds met on measured size; ZIP/10 MB scale follow-up |
+| VBA parse 8 KB / 12 modules; call; loop 12k iterations; resume | 0.054 ms parse (~145 MiB/s); 0.5 µs call; 2.87 ms loop (~24 ms projected/100k); 0.0054 ms resume | Parse/loop/resume targets met by projection; range write hot spot (0.22 ms/write) |
+| WASM full speed package (`pkg`, wasm-opt `-O3`) | raw 8.72 MB, gzip 3.13 MB, brotli 2.05 MB; `-Oz` 8.55 MB / 3.13 MB | **Deviation:** full+VBA raw ≤8 MB/gzip ≤3 MB exceeded ~9%/~4%; per-pack trimming follow-up; core pack unmeasured |
+| Browser timing/startup | not yet measured (native/WASM golden parity + browser e2e smoke pass) | Follow-up M11-19 |
 
-- Function waves: criteria compilation/indexing for repeated conditional aggregates/database functions, QR/SVD regression solver for ill-conditioned matrices, asymptotic Bessel accuracy/performance, regex step/backtracking profiling, XML parser large-payload profiling, financial solver iteration counts, native/WASM numerical equality fixtures.
-- Runtime/VBA: incremental dirty-subgraph wiring in `WorkbookRuntime`, snapshot/journal memory bounds, lazy module compilation, batched range I/O, host-object dispatch overhead.
-- OOXML/bundle: streaming parse/part-lazy loading, token diff large-sheet thresholds, canonical JSON/base64/blob hashing hot paths.
+**Memory/allocation tracking limitation:** workspace crates forbid `unsafe`, so
+a counting `GlobalAlloc` cannot be linked. Baseline memory numbers are
+structural proxies (`SheetData::memory_estimate_bytes`, `size_of::<BoundFormula>`
+× formula count, model/artifact sizes), not allocator counters or peak RSS.
+True 1M-cell dense peak memory, sparse RSS, and external profiler evidence
+remain follow-ups. Wild-corpus timings are robustness-only and never a semantic
+oracle.
 
-No benchmark numbers are claimed until measured; wild-corpus timing is robustness-only and never a semantic oracle.
+## Measurement infrastructure
+
+- **Benchmark crate:** `teburu-bench` (library + Criterion 0.8.2 benches in
+  `crates/teburu-bench/benches/criterion_benches.rs`, `harness = false`) covers
+  formula parse/bind, dependency graph, DAG recalc, lookup/criteria, spills,
+  iterative, array/lambda, incremental edit, OOXML import/graph/F0/patch emit,
+  wild demo import+graph+emit, runtime input/reset/many-session loops, bundle
+  JSON/NDJSON/ZIP/graph-only, blob canonicalization/SHA-256, JSON canonical
+  round-trip, and VBA parse/compile/call/loop/range-write/input-resume.
+- **Deterministic workloads:** shared generators in
+  `teburu-testkit::workloads` (dense/sparse/table workbooks, linear/chain DAGs,
+  lookup/criteria sheets, spills, dynamic refs, iterative calc, formula samples,
+  VBA module). All deterministic; no ambient clock/RNG/locale.
+- **`xtask bench`:** `--list`, `--quick` (default smoke), `--full`, `--filter`,
+  `--output <json>`, `--check` (sanity digests + noise-aware thresholds),
+  `--record-baseline`. Run baselines with
+  `cargo run --locked --profile bench --package xtask -- bench --record-baseline`.
+- **WASM size:** `xtask wasm size [--json]` measures raw/gzip/brotli sizes for
+  built `packages/teburu-wasm/pkg*` directories.
+- **Regression thresholds:** quick `max(median/p95 * 15 + 100 ms, baseline + 1 ms)`,
+  full `max(median/p95 * 6 + 50 ms, baseline + 1 ms)`; deterministic sanity
+  digests are exact, so timing gates tolerate debug-profile CI/noise while
+  still catching catastrophic regressions. Re-baseline intentionally with
+  `--record-baseline` after review.
+- **CI:** `bench-smoke` job runs `xtask bench --quick --check` and facade
+  feature-pack trimmed/full `cargo check` commands; `wasm-package` job reports
+  `xtask wasm size` after building. Feature matrix commands:
+  `cargo check -p teburu --no-default-features --features logical` (and other
+  family combinations), `--all-features`; details in `docs/TESTKIT.md`.
+
+## Profiling follow-ups
+
+- **Calc:** precompiled/bytecode formula representation and binding reuse for
+  full recalc; criteria/lookup indexing; matrix/regression solver and special
+  function hot paths; spill/dynamic stabilization overhead.
+- **OOXML/bundle:** property graph projection speed on larger (1–5 MB)
+  workbooks; streaming parse/part-lazy loading; token diff large-sheet
+  thresholds; ZIP container and canonical JSON/base64/blob hashing hot paths at
+  10 MB scale.
+- **Runtime/VBA:** larger typical-model runtime benchmark; batched range I/O /
+  host dispatch for `Range` writes; (`WorkbookRuntime` already uses incremental
+  calc sessions); snapshot/journal memory bounds via external RSS profiling.
+- **WASM/browser:** per-feature-pack trimmed builds (core/full/runtime/VBA) and
+  size gates; Node/Worker/browser timing and memory harness (Playwright exists
+  for e2e smoke, not yet timing); explain the full-pack size deviation above.
+- **Memory:** external RSS/heap profiling and 1M-cell dense/sparse workloads
+  without introducing `unsafe` into workspace crates.

@@ -1,4 +1,77 @@
 {
+  "kernels": {
+    "diagnosticCodes": [],
+    "fixture": "kernels.xlsx",
+    "formulaCells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "A10",
+      "A11",
+      "A12",
+      "A13"
+    ],
+    "values": {
+      "A1": {
+        "kind": "number",
+        "value": 1.1071487177940904
+      },
+      "A10": {
+        "kind": "text",
+        "value": "หนึ่งพันสองร้อยสามสิบสี่บาทห้าสิบหกสตางค์"
+      },
+      "A11": {
+        "kind": "number",
+        "value": 12.0
+      },
+      "A12": {
+        "kind": "number",
+        "value": 0.1
+      },
+      "A13": {
+        "kind": "text",
+        "value": "Tuesday, December 15, 2026"
+      },
+      "A2": {
+        "kind": "number",
+        "value": 0.6420926159343308
+      },
+      "A3": {
+        "kind": "number",
+        "value": 1.8508157176809255
+      },
+      "A4": {
+        "kind": "number",
+        "value": 1.1883951057781212
+      },
+      "A5": {
+        "kind": "number",
+        "value": -2.0
+      },
+      "A6": {
+        "kind": "number",
+        "value": 6.0
+      },
+      "A7": {
+        "kind": "number",
+        "value": 0.5714285714285714
+      },
+      "A8": {
+        "kind": "number",
+        "value": 25.0
+      },
+      "A9": {
+        "kind": "number",
+        "value": 0.3
+      }
+    }
+  },
   "runtime": {
     "base": {
       "explainOutput": {
@@ -181,9 +254,10 @@
       "bundle canonical JSON hashes",
       "emitted workbook byte hashes",
       "runtime outputs",
-      "VBA results"
+      "VBA results",
+      "text/error kernel outputs"
     ],
-    "tolerance": "none for deterministic golden vectors; approximate Excel math semantics remain tracked in docs/UNVERIFIED-PARITY.md"
+    "tolerance": "none for deterministic golden vectors; kernel numeric outputs (trigonometry/matrix/ETS) are compared with absolute/relative tolerance 1e-12 across native/WASM; approximate Excel math semantics remain tracked in docs/UNVERIFIED-PARITY.md"
   },
   "vba": {
     "macros": {

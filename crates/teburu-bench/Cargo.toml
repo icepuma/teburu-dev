@@ -1,0 +1,36 @@
+[package]
+name = "teburu-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish.workspace = true
+description = "Deterministic benchmark workloads and std-time harness for Teburu."
+
+[[bench]]
+name = "criterion_benches"
+harness = false
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+teburu = { workspace = true }
+teburu-calc = { workspace = true, features = ["family-all"] }
+teburu-core = { workspace = true }
+teburu-formula = { workspace = true }
+teburu-graph = { workspace = true }
+teburu-ooxml = { workspace = true }
+teburu-runtime = { workspace = true }
+teburu-testkit = { workspace = true }
+teburu-vba = { workspace = true }
+teburu-wire = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[lints]
+workspace = true
