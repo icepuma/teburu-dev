@@ -28,6 +28,9 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 | [0016](0016-r1c1-front-end-scope.md) | R1C1 notation scope for the formula front end | M4-08 |
 | [0017](0017-lossless-xml-span-patching.md) | Lossless XML patching via raw-span splicing | M3-09, M3-10, M3-12, M8 |
 | [0018](0018-vba-resumable-interpreter.md) | VBA resumable AST interpreter with metering | M10-08, M10-10, M10-43 |
+| [0019](0019-calc-coercion-locale-number-format.md) | Coercion, precision, locale, and number-format scope | M5-02, M5-03, M5-30 |
+| [0020](0020-dynamic-arrays-spills-iterative-calc.md) | Dynamic arrays, spills, dynamic references, and iterative order | M5-08–M5-18, M5-28, M5-30 |
+| [0021](0021-workbook-runtime-sessions-and-bindings.md) | Workbook runtime sessions, bindings, and suspend/resume protocol | M9-01, M9-29 |
 
 ## Process
 
@@ -39,4 +42,4 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 
 ## Deciders
 
-All ADRs 0001–0018 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
+All ADRs 0001–0021 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
