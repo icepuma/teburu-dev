@@ -11,5 +11,20 @@ categories.workspace = true
 publish.workspace = true
 description = "Built-in Excel worksheet functions for Teburu."
 
+[features]
+default = ["family-all"]
+family-all = ["teburu-calc/family-all"]
+format = ["teburu-calc/format"]
+logical = ["teburu-calc/logical"]
+math = ["teburu-calc/math"]
+text = ["teburu-calc/text"]
+date = ["teburu-calc/date"]
+lookup = ["teburu-calc/lookup"]
+array = ["teburu-calc/array"]
+lambda = ["teburu-calc/lambda"]
+
+[dependencies]
+teburu-calc = { workspace = true }
+
 [lints]
 workspace = true

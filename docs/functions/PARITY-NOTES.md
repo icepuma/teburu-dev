@@ -1,0 +1,23 @@
+# Function-wave parity notes
+
+These notes cover behavior introduced by the M5-03/M6-07/08/09 slice. They are
+kept here because `docs/UNVERIFIED-PARITY.md` is owned by the parity-register
+owner; fold these IDs into that register in a follow-up documentation pass. No
+real Excel oracle was used, and no output is labeled Excel-validated.
+
+| ID | Area | Chosen behavior / documentation | Risk / status |
+|---|---|---|---|
+| FMT-001 | Format-code engine | Shared parser/evaluator for sections, conditions, decimals, grouping/scaling, percentages, scientific, simple fractions, date/time/elapsed, currency/locale brackets, literals/escapes, `General`, and `@`; `TEXT`/`DOLLAR`/`FIXED` use it. | **Unverified/ambiguous.** `*` fill and `_` spacing are width-approximated; month/weekday names are invariant English; `DBNum` ignored. |
+| FMT-002 | Display precision | Fixed-decimal output applies a 15-significant-digit display cleanup then deterministic decimal formatting; ties such as `2.675 -> 2.68` are tested. | **Unverified.** Excel internal precision cleanup and exact tie behavior can differ (`CALC-001`/`CALC-002`). |
+| FMT-003 | Fractions | Denominator search up to the placeholder width; fixed literal denominators; improper values split into whole + proper fraction; fractions reduced when denominator is not fixed. | **Unverified/ambiguous.** Excel display alignment/padding and mixed fixed-denominator reduction corners are not oracle-checked. |
+| FMT-004 | Date formatting | 1900 serial 60 -> `1900-02-29`, serial 0 -> `1900-01-00`, 1904 epoch supported; negative/out-of-range serials -> `#VALUE!`. | **Unverified** for early-1900/day-zero/elapsed display corners (`CALC-003`). |
+| TEXT-001 | `CHAR`/`CODE` | Windows-1252 table for bytes `0x80..=0x9F`; invalid codes -> `#VALUE!`; unrepresentable characters `CODE` -> `63`. | **Unverified** for non-en-US ANSI code pages and multi-byte Excel editions. |
+| TEXT-002 | `TEXTSPLIT`/`TEXTBEFORE`/`TEXTAFTER` | Text delimiters (scalars or arrays), case-sensitive/default or case-insensitive match mode, positive/negative instances, `match_end`, `if_not_found`, `ignore_empty`, and `pad_with`. | **Unverified/ambiguous.** Case-insensitive matching is ASCII-only (`eq_ignore_ascii_case`) and char-boundary safe; full Unicode/culture case folding, overlapping-delimiter, and empty-delimiter corners are documented gaps. |
+| TEXT-003 | `VALUETOTEXT`/`ARRAYTOTEXT` | Concise/strict modes; strict quotes text and escapes embedded quotes; arrays render `{row;row}` with comma-separated cells. | **Unverified** for Excel's exact strict-mode escaping/empty-cell rendering. |
+| TEXT-004 | `NUMBERVALUE` | Explicit single-character decimal/group separators, injected locale fallback, `%` scaling, empty text -> 0. | **Unverified** for Excel's full culture-specific whitespace/currency and per-mille corners (`CALC-009`). |
+| MATH-001 | Rounding families | `CEILING`/`FLOOR` compatibility sign rules, `CEILING.MATH`/`FLOOR.MATH` mode, `CEILING.PRECISE`/`ISO.CEILING`/`FLOOR.PRECISE`, `MROUND`; integer snapping tolerance `1e-10`. | **Unverified** at binary boundaries and very large magnitudes. |
+| MATH-002 | `SUBTOTAL`/`AGGREGATE` | Function numbers 1-11/101-111 and 1-19 implemented; options 0-7 accepted; options 2/3/6/7 ignore errors; 14-19 use `k`. | **Documented limitation:** hidden-row visibility and nested `SUBTOTAL`/`AGGREGATE` suppression are unavailable in the evaluator context. |
+| MATH-003 | Base/Roman/combinatorics | `BASE`/`DECIMAL` radix 2-36 with uppercase digits and 2^53 limit; `ROMAN` forms 0-4 and `ARABIC`; combinatorics use f64 products with finite checks. | **Unverified** for Excel's exact `ROMAN` form tables, invalid/ambiguous Roman strings, and huge-input error boundaries. |
+| DATE-001 | `DATEDIF`/`DAYS360`/`YEARFRAC` | Units `Y/M/D/MD/YM/YD`; US/European 360-day methods; bases 0-4 with actual/actual denominator by year span. | **Unverified/ambiguous:** `MD`/`YD` and actual/actual basis corners are documented-derived approximations; serial 60 and pre-1900 edges remain risky. |
+| DATE-002 | `NETWORKDAYS*`/`WORKDAY*` | Weekend codes 1-7/11-17 and 7-character Monday-first masks; holiday arrays/ranges/text dates; inclusive network-days and forward/backward workday stepping. | **Unverified** for Excel's weekend-mask edge cases, holiday text parsing cultures, and `WORKDAY(start,0)` on non-workdays. |
+| DATE-003 | `DATEVALUE`/`TIMEVALUE` | Accepted numeric date orders: ISO, month-first numeric, day-month-name, month-name-day; two-digit years follow the documented 1930 rule; time accepts h:mm[:ss] with AM/PM. | **Unverified** for locale-specific date orders and full Excel date-text grammar. |

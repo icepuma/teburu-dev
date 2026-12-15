@@ -5,6 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+mod functions;
+
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -62,7 +64,7 @@ fn allowed_internal_dependencies() -> BTreeMap<&'static str, &'static [&'static 
             &["teburu-core", "teburu-graph", "teburu-runtime"][..],
         ),
         ("teburu-testkit", &["teburu-core", "teburu-wire"][..]),
-        ("xtask", &[][..]),
+        ("xtask", &["teburu-calc"][..]),
     ])
 }
 
@@ -181,6 +183,14 @@ fn main() -> ExitCode {
         .as_slice()
     {
         ["fixtures", "verify"] => fixtures_verify(&root),
+        ["functions", "check"] => functions::check(&root),
+        ["functions", "dashboard"] => functions::dashboard(&root, false),
+        ["functions", "dashboard", "--check"] => functions::dashboard(&root, true),
+        ["functions", "list"] => functions::list(&root),
+        ["functions", "scaffold", family, name] => functions::scaffold(&root, family, name, false),
+        ["functions", "scaffold", family, name, "--force"] => {
+            functions::scaffold(&root, family, name, true)
+        }
         ["deps", "check"] => match check_dependencies(&root) {
             Ok(()) => {
                 println!("dependency rules: OK");
@@ -194,7 +204,9 @@ fn main() -> ExitCode {
             }
         },
         [] | ["--help"] | ["-h"] => {
-            println!("usage: cargo xtask <fixtures verify | deps check>");
+            println!(
+                "usage: cargo xtask <fixtures verify | deps check | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
+            );
             ExitCode::SUCCESS
         }
         other => {

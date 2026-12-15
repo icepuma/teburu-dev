@@ -11,5 +11,10 @@ categories.workspace = true
 publish.workspace = true
 description = "Workspace automation tasks for Teburu."
 
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+teburu-calc = { workspace = true }
+
 [lints]
 workspace = true

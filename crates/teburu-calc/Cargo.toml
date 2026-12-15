@@ -11,6 +11,21 @@ categories.workspace = true
 publish.workspace = true
 description = "Dependency scheduling, evaluation, coercions, and the function ABI for Teburu."
 
+[features]
+default = ["family-all"]
+# Additive compile-time function-family features. `family-all` preserves the
+# complete built-in pilot + M6 wave registry; trimming features removes
+# families from `FunctionRegistry::with_builtins()`.
+family-all = ["logical", "math", "text", "date", "lookup", "array", "lambda"]
+format = []
+logical = []
+math = []
+text = ["format"]
+date = []
+lookup = []
+array = []
+lambda = []
+
 [dependencies]
 teburu-core = { workspace = true }
 teburu-formula = { workspace = true }

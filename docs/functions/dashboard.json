@@ -1,0 +1,6503 @@
+{
+  "schema_version": 1,
+  "generated_from": {
+    "source_title": "Excel functions (alphabetical)",
+    "source_url": "https://support.microsoft.com/en-us/office/excel-functions-alphabetical-b3944572-255d-4efb-bb96-c6d90033e188",
+    "source_retrieved": "2026-12-15",
+    "baseline": "Microsoft 365 worksheet-function reference including Excel 2024 and version markers through Microsoft 365 (functions marked 2010-2024).",
+    "inventory": "docs/functions/inventory.json"
+  },
+  "state_values": [
+    "not_started",
+    "pilot",
+    "implemented",
+    "conformance_pending",
+    "supported",
+    "capability_gated",
+    "excluded_by_adr"
+  ],
+  "state_model": {
+    "promotion_order": [
+      "not_started",
+      "pilot",
+      "implemented",
+      "conformance_pending",
+      "supported"
+    ],
+    "terminal_states": [
+      "capability_gated",
+      "excluded_by_adr"
+    ]
+  },
+  "counts": {
+    "capability_gated": 16,
+    "conformance_pending": 14,
+    "excluded_by_adr": 3,
+    "implemented": 0,
+    "not_started": 319,
+    "pilot": 0,
+    "supported": 171
+  },
+  "families": {
+    "addin": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 0,
+        "excluded_by_adr": 3,
+        "implemented": 0,
+        "not_started": 0,
+        "pilot": 0,
+        "supported": 0
+      },
+      "functions": [
+        {
+          "name": "CALL",
+          "state": "excluded_by_adr",
+          "module": null,
+          "reason": "Add-in/automation surface; not a worksheet built-in per ADR-0004 and docs/plan/README.md."
+        },
+        {
+          "name": "EUROCONVERT",
+          "state": "excluded_by_adr",
+          "module": null,
+          "reason": "Add-in function; excluded by ADR-0004."
+        },
+        {
+          "name": "REGISTER.ID",
+          "state": "excluded_by_adr",
+          "module": null,
+          "reason": "Add-in/automation registration surface; excluded by ADR-0004."
+        }
+      ]
+    },
+    "compatibility": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 38,
+        "pilot": 0,
+        "supported": 2
+      },
+      "functions": [
+        {
+          "name": "BETADIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BETAINV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BINOMDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CEILING",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "CHIDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CHIINV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CHITEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CONFIDENCE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COVAR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CRITBINOM",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "EXPONDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FINV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FLOOR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "FTEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GAMMADIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GAMMAINV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "HYPGEOMDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "LOGINV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "LOGNORMDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MODE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NEGBINOMDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NORM.INV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NORMDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NORMSDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NORMSINV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PERCENTILE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PERCENTRANK",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "POISSON",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "QUARTILE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "RANK",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "STDEV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "STDEVP",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TDIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TINV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TTEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "VAR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "VARP",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "WEIBULL",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ZTEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        }
+      ]
+    },
+    "cube": {
+      "counts": {
+        "capability_gated": 7,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 0,
+        "pilot": 0,
+        "supported": 0
+      },
+      "functions": [
+        {
+          "name": "CUBEKPIMEMBER",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: cube."
+        },
+        {
+          "name": "CUBEMEMBER",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: cube."
+        },
+        {
+          "name": "CUBEMEMBERPROPERTY",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: cube."
+        },
+        {
+          "name": "CUBERANKEDMEMBER",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: cube."
+        },
+        {
+          "name": "CUBESET",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: cube."
+        },
+        {
+          "name": "CUBESETCOUNT",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: cube."
+        },
+        {
+          "name": "CUBEVALUE",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: cube."
+        }
+      ]
+    },
+    "database": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 12,
+        "pilot": 0,
+        "supported": 0
+      },
+      "functions": [
+        {
+          "name": "DAVERAGE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DCOUNT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DCOUNTA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DGET",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DMAX",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DMIN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DPRODUCT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DSTDEV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DSTDEVP",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DSUM",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DVAR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DVARP",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        }
+      ]
+    },
+    "date": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 4,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 0,
+        "pilot": 0,
+        "supported": 21
+      },
+      "functions": [
+        {
+          "name": "DATE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "DATEDIF",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "DATEVALUE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "DAY",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "DAYS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "DAYS360",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "EDATE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "EOMONTH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "HOUR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "ISOWEEKNUM",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "MINUTE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "MONTH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "NETWORKDAYS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "NETWORKDAYS.INTL",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "NOW",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": "Time comes from the injected environment clock; exact host-local parity is out of scope by design."
+        },
+        {
+          "name": "SECOND",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "TIME",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "TIMEVALUE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "TODAY",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": "Date comes from the injected environment clock; exact host-local parity is out of scope by design."
+        },
+        {
+          "name": "WEEKDAY",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": "Return types 1/2/3/11-17 implemented from documented rules; serial-60 weekday is best-effort (CALC-009)."
+        },
+        {
+          "name": "WEEKNUM",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": "Return types 1/2/11-17/21 implemented from documented rules; exact Excel parity for early-1900 boundary weeks remains unverified (CALC-009)."
+        },
+        {
+          "name": "WORKDAY",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "WORKDAY.INTL",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "YEAR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        },
+        {
+          "name": "YEARFRAC",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/date.rs",
+          "reason": null
+        }
+      ]
+    },
+    "engineering": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 54,
+        "pilot": 0,
+        "supported": 0
+      },
+      "functions": [
+        {
+          "name": "BESSELI",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BESSELJ",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BESSELK",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BESSELY",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BIN2DEC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BIN2HEX",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BIN2OCT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BITAND",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BITLSHIFT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BITOR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BITRSHIFT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BITXOR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COMPLEX",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CONVERT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DEC2BIN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DEC2HEX",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DEC2OCT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DELTA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ERF",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ERF.PRECISE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ERFC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ERFC.PRECISE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GESTEP",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "HEX2BIN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "HEX2DEC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "HEX2OCT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMABS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMAGINARY",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMARGUMENT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMCONJUGATE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMCOS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMCOSH",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMCOT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMCSC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMCSCH",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMDIV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMEXP",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMLN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMLOG10",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMLOG2",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMPOWER",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMPRODUCT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMREAL",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMSEC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMSECH",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMSIN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMSINH",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMSQRT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMSUB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMSUM",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMTAN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "OCT2BIN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "OCT2DEC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "OCT2HEX",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        }
+      ]
+    },
+    "financial": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 55,
+        "pilot": 0,
+        "supported": 0
+      },
+      "functions": [
+        {
+          "name": "ACCRINT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ACCRINTM",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "AMORDEGRC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "AMORLINC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUPDAYBS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUPDAYS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUPDAYSNC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUPNCD",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUPNUM",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUPPCD",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CUMIPMT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CUMPRINC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DDB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DISC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DOLLARDE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DOLLARFR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DURATION",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "EFFECT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FVSCHEDULE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "INTRATE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IPMT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IRR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ISPMT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MDURATION",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MIRR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NOMINAL",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NPER",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NPV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ODDFPRICE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ODDFYIELD",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ODDLPRICE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ODDLYIELD",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PDURATION",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PMT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PPMT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PRICE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PRICEDISC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PRICEMAT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "RATE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "RECEIVED",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "RRI",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SLN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SYD",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TBILLEQ",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TBILLPRICE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TBILLYIELD",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "VDB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "XIRR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "XNPV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "YIELD",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "YIELDDISC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "YIELDMAT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        }
+      ]
+    },
+    "information": {
+      "counts": {
+        "capability_gated": 3,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 3,
+        "pilot": 0,
+        "supported": 16
+      },
+      "functions": [
+        {
+          "name": "CELL",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: environment."
+        },
+        {
+          "name": "ERROR.TYPE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "INFO",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: environment."
+        },
+        {
+          "name": "ISBLANK",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "ISERR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "ISERROR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "ISEVEN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ISFORMULA",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "ISLOGICAL",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "ISNA",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "ISNONTEXT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ISNUMBER",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "ISODD",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ISOMITTED",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "ISREF",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "ISTEXT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "N",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "NA",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "SHEET",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "SHEETS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "STOCKHISTORY",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: linked-data, network."
+        },
+        {
+          "name": "TYPE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        }
+      ]
+    },
+    "logical": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 0,
+        "pilot": 0,
+        "supported": 19
+      },
+      "functions": [
+        {
+          "name": "AND",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "BYCOL",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lambda.rs",
+          "reason": null
+        },
+        {
+          "name": "BYROW",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lambda.rs",
+          "reason": null
+        },
+        {
+          "name": "FALSE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "IF",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "IFERROR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "IFNA",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "IFS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "LAMBDA",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/eval.rs",
+          "reason": "Bound as LET/LAMBDA IR special forms rather than registry functions (ADR-0004)."
+        },
+        {
+          "name": "LET",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/eval.rs",
+          "reason": "Bound as LET/LAMBDA IR special forms rather than registry functions (ADR-0004)."
+        },
+        {
+          "name": "MAKEARRAY",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lambda.rs",
+          "reason": null
+        },
+        {
+          "name": "MAP",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lambda.rs",
+          "reason": null
+        },
+        {
+          "name": "NOT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "OR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "REDUCE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lambda.rs",
+          "reason": null
+        },
+        {
+          "name": "SCAN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lambda.rs",
+          "reason": null
+        },
+        {
+          "name": "SWITCH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "TRUE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        },
+        {
+          "name": "XOR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": null
+        }
+      ]
+    },
+    "lookup": {
+      "counts": {
+        "capability_gated": 4,
+        "conformance_pending": 5,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 17,
+        "pilot": 0,
+        "supported": 16
+      },
+      "functions": [
+        {
+          "name": "ADDRESS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "AREAS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "CHOOSE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "CHOOSECOLS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CHOOSEROWS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COLUMN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "COLUMNS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "DROP",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ENTITY",
+          "state": "not_started",
+          "module": null,
+          "reason": "Microsoft 365 linked-data entity function; M6-14/M6-15."
+        },
+        {
+          "name": "EXPAND",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FIELDVALUE",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: linked-data."
+        },
+        {
+          "name": "FILTER",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
+          "reason": null
+        },
+        {
+          "name": "FORMULATEXT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "GETPIVOTDATA",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: pivot."
+        },
+        {
+          "name": "GROUPBY",
+          "state": "not_started",
+          "module": null,
+          "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+        },
+        {
+          "name": "HLOOKUP",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+        },
+        {
+          "name": "HSTACK",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "HYPERLINK",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "IMAGE",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: image."
+        },
+        {
+          "name": "INDEX",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "INDIRECT",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": "R1C1 reference text (a1=FALSE) returns #REF!; documented slice limitation."
+        },
+        {
+          "name": "LOOKUP",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "MATCH",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+        },
+        {
+          "name": "OFFSET",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "PIVOTBY",
+          "state": "not_started",
+          "module": null,
+          "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+        },
+        {
+          "name": "ROW",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ROWS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "RTD",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: rtd."
+        },
+        {
+          "name": "SORT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
+          "reason": null
+        },
+        {
+          "name": "SORTBY",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
+          "reason": null
+        },
+        {
+          "name": "TAKE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TOCOL",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TOROW",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TRANSPOSE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TRIMRANGE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "UNIQUE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
+          "reason": null
+        },
+        {
+          "name": "VLOOKUP",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+        },
+        {
+          "name": "VSTACK",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "WRAPCOLS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "WRAPROWS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "XLOOKUP",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": null
+        },
+        {
+          "name": "XMATCH",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/lookup.rs",
+          "reason": "Binary search modes are evaluated as deterministic linear scans (documented pilot limitation)."
+        }
+      ]
+    },
+    "math": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 5,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 14,
+        "pilot": 0,
+        "supported": 61
+      },
+      "functions": [
+        {
+          "name": "ABS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ACOS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ACOSH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ACOT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ACOTH",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "AGGREGATE",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": "Hidden-row visibility and nested SUBTOTAL/AGGREGATE suppression are unavailable in the evaluator context; options 0-7 are accepted and error-ignoring options are implemented."
+        },
+        {
+          "name": "ARABIC",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ASIN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ASINH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ATAN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ATAN2",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ATANH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "BASE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "CEILING.MATH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "CEILING.PRECISE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "COMBIN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "COMBINA",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "COS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "COSH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "COT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COTH",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CSC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CSCH",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DECIMAL",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "DEGREES",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "EVEN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "EXP",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "FACT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "FACTDOUBLE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "FLOOR.MATH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "FLOOR.PRECISE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "GCD",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "INT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ISO.CEILING",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "LCM",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "LN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "LOG",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "LOG10",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "MDETERM",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MINVERSE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MMULT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MOD",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "MROUND",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "MULTINOMIAL",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "MUNIT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "ODD",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "PERCENTOF",
+          "state": "not_started",
+          "module": null,
+          "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+        },
+        {
+          "name": "PI",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "POWER",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "PRODUCT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "QUOTIENT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "RADIANS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "RAND",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": "Randomness comes from the injected deterministic environment RNG."
+        },
+        {
+          "name": "RANDARRAY",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
+          "reason": "Randomness comes from the injected deterministic environment RNG."
+        },
+        {
+          "name": "RANDBETWEEN",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": "Randomness comes from the injected deterministic environment RNG."
+        },
+        {
+          "name": "ROMAN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ROUND",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ROUNDDOWN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "ROUNDUP",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SEC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SECH",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SEQUENCE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
+          "reason": null
+        },
+        {
+          "name": "SERIESSUM",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SIGN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SIN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SINH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SQRT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SQRTPI",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SUBTOTAL",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": "Hidden-row visibility is unavailable in the evaluator context; function numbers 1-11/101-111 are implemented without filtered-row knowledge."
+        },
+        {
+          "name": "SUM",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SUMIF",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SUMIFS",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SUMPRODUCT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SUMSQ",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SUMX2MY2",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SUMX2PY2",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "SUMXMY2",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "TAN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "TANH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "TRUNC",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        }
+      ]
+    },
+    "statistical": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 107,
+        "pilot": 0,
+        "supported": 4
+      },
+      "functions": [
+        {
+          "name": "AVEDEV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "AVERAGE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "AVERAGEA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "AVERAGEIF",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "AVERAGEIFS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BETA.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BETA.INV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BINOM.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BINOM.DIST.RANGE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "BINOM.INV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CHISQ.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CHISQ.DIST.RT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CHISQ.INV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CHISQ.INV.RT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CHISQ.TEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CONFIDENCE.NORM",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CONFIDENCE.T",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "CORREL",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUNT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUNTA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUNTBLANK",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUNTIF",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COUNTIFS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COVARIANCE.P",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "COVARIANCE.S",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "DEVSQ",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "EXPON.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "F.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "F.DIST.RT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "F.INV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "F.INV.RT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "F.TEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FISHER",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FISHERINV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FORECAST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FORECAST.ETS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FORECAST.ETS.CONFINT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FORECAST.ETS.SEASONALITY",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FORECAST.ETS.STAT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FORECAST.LINEAR",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FREQUENCY",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GAMMA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GAMMA.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GAMMA.INV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GAMMALN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GAMMALN.PRECISE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GAUSS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GEOMEAN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "GROWTH",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "HARMEAN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "HYPGEOM.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "INTERCEPT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "KURT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "LARGE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "LINEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "LOGEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "LOGNORM.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "LOGNORM.INV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MAX",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "MAXA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MAXIFS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MEDIAN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MIN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "MINA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MINIFS",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MODE.MULT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "MODE.SNGL",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NEGBINOM.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NORM.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NORM.S.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NORM.S.INV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NORMINV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PEARSON",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PERCENTILE.EXC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PERCENTILE.INC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PERCENTRANK.EXC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PERCENTRANK.INC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PERMUT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "PERMUTATIONA",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
+        },
+        {
+          "name": "PHI",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "POISSON.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "PROB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "QUARTILE.EXC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "QUARTILE.INC",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "RANK.AVG",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "RANK.EQ",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "RSQ",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SKEW",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SKEW.P",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SLOPE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SMALL",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "STANDARDIZE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "STDEV.P",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "STDEV.S",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "STDEVA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "STDEVPA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "STEYX",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "T.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "T.DIST.2T",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "T.DIST.RT",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "T.INV",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "T.INV.2T",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "T.TEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TREND",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TRIMMEAN",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "VAR.P",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "VAR.S",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "VARA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "VARPA",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "WEIBULL.DIST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "Z.TEST",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        }
+      ]
+    },
+    "text": {
+      "counts": {
+        "capability_gated": 0,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 18,
+        "pilot": 0,
+        "supported": 32
+      },
+      "functions": [
+        {
+          "name": "ARRAYTOTEXT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "ASC",
+          "state": "not_started",
+          "module": null,
+          "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+        },
+        {
+          "name": "BAHTTEXT",
+          "state": "not_started",
+          "module": null,
+          "reason": "Thai baht text rules and locale data deferred."
+        },
+        {
+          "name": "CHAR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "CLEAN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "CODE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "CONCAT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "DBCS",
+          "state": "not_started",
+          "module": null,
+          "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+        },
+        {
+          "name": "DETECTLANGUAGE",
+          "state": "not_started",
+          "module": null,
+          "reason": "Microsoft 365 language detection is newer than the wave baseline; M6-15 refresh."
+        },
+        {
+          "name": "DOLLAR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "EXACT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "FIND",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "FINDB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FIXED",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "FORMATNUMBER",
+          "state": "not_started",
+          "module": null,
+          "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+        },
+        {
+          "name": "JIS",
+          "state": "not_started",
+          "module": null,
+          "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+        },
+        {
+          "name": "LEFT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "LEFTB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "LEN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "LENB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "LOWER",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "MID",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "MIDB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "NUMBERVALUE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "PHONETIC",
+          "state": "not_started",
+          "module": null,
+          "reason": "Furigana extraction requires locale-specific phonetic data; deferred."
+        },
+        {
+          "name": "PROPER",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "REGEXEXTRACT",
+          "state": "not_started",
+          "module": null,
+          "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+        },
+        {
+          "name": "REGEXREPLACE",
+          "state": "not_started",
+          "module": null,
+          "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+        },
+        {
+          "name": "REGEXTEST",
+          "state": "not_started",
+          "module": null,
+          "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+        },
+        {
+          "name": "REPLACE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "REPLACEB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "REPT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "RIGHT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "RIGHTB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SEARCH",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "SEARCHB",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "SUBSTITUTE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "T",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "TEXT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "TEXTAFTER",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "TEXTBEFORE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "TEXTJOIN",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "TEXTSPLIT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "TRANSLATE",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "TRIM",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "UNICHAR",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "UNICODE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "UPPER",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "VALUE",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        },
+        {
+          "name": "VALUETOTEXT",
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
+        }
+      ]
+    },
+    "web": {
+      "counts": {
+        "capability_gated": 2,
+        "conformance_pending": 0,
+        "excluded_by_adr": 0,
+        "implemented": 0,
+        "not_started": 1,
+        "pilot": 0,
+        "supported": 0
+      },
+      "functions": [
+        {
+          "name": "ENCODEURL",
+          "state": "not_started",
+          "module": null,
+          "reason": null
+        },
+        {
+          "name": "FILTERXML",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: xml."
+        },
+        {
+          "name": "WEBSERVICE",
+          "state": "capability_gated",
+          "module": null,
+          "reason": "Requires host capability: network."
+        }
+      ]
+    }
+  },
+  "functions": [
+    {
+      "name": "ABS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ACCRINT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ACCRINTM",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ACOS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ACOSH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ACOT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ACOTH",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ADDRESS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "AGGREGATE",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": "Hidden-row visibility and nested SUBTOTAL/AGGREGATE suppression are unavailable in the evaluator context; options 0-7 are accepted and error-ignoring options are implemented."
+    },
+    {
+      "name": "AMORDEGRC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "AMORLINC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "AND",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ARABIC",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "AREAS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "ARRAYTOTEXT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "ASC",
+      "state": "not_started",
+      "module": null,
+      "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+    },
+    {
+      "name": "ASIN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ASINH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ATAN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ATAN2",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ATANH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "AVEDEV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "AVERAGE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "AVERAGEA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "AVERAGEIF",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "AVERAGEIFS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BAHTTEXT",
+      "state": "not_started",
+      "module": null,
+      "reason": "Thai baht text rules and locale data deferred."
+    },
+    {
+      "name": "BASE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "BESSELI",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BESSELJ",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BESSELK",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BESSELY",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BETA.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BETA.INV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BETADIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BETAINV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BIN2DEC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BIN2HEX",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BIN2OCT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BINOM.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BINOM.DIST.RANGE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BINOM.INV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BINOMDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BITAND",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BITLSHIFT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BITOR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BITRSHIFT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BITXOR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "BYCOL",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "reason": null
+    },
+    {
+      "name": "BYROW",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "reason": null
+    },
+    {
+      "name": "CALL",
+      "state": "excluded_by_adr",
+      "module": null,
+      "reason": "Add-in/automation surface; not a worksheet built-in per ADR-0004 and docs/plan/README.md."
+    },
+    {
+      "name": "CEILING",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "CEILING.MATH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "CEILING.PRECISE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "CELL",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: environment."
+    },
+    {
+      "name": "CHAR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "CHIDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CHIINV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CHISQ.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CHISQ.DIST.RT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CHISQ.INV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CHISQ.INV.RT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CHISQ.TEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CHITEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CHOOSE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "CHOOSECOLS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CHOOSEROWS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CLEAN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "CODE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "COLUMN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "COLUMNS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "COMBIN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "COMBINA",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "COMPLEX",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CONCAT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "CONFIDENCE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CONFIDENCE.NORM",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CONFIDENCE.T",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CONVERT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CORREL",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "COSH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "COT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COTH",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUNT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUNTA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUNTBLANK",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUNTIF",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUNTIFS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUPDAYBS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUPDAYS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUPDAYSNC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUPNCD",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUPNUM",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COUPPCD",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COVAR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COVARIANCE.P",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "COVARIANCE.S",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CRITBINOM",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CSC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CSCH",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CUBEKPIMEMBER",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: cube."
+    },
+    {
+      "name": "CUBEMEMBER",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: cube."
+    },
+    {
+      "name": "CUBEMEMBERPROPERTY",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: cube."
+    },
+    {
+      "name": "CUBERANKEDMEMBER",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: cube."
+    },
+    {
+      "name": "CUBESET",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: cube."
+    },
+    {
+      "name": "CUBESETCOUNT",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: cube."
+    },
+    {
+      "name": "CUBEVALUE",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: cube."
+    },
+    {
+      "name": "CUMIPMT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "CUMPRINC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DATE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "DATEDIF",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "DATEVALUE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "DAVERAGE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DAY",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "DAYS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "DAYS360",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "DB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DBCS",
+      "state": "not_started",
+      "module": null,
+      "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+    },
+    {
+      "name": "DCOUNT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DCOUNTA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DDB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DEC2BIN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DEC2HEX",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DEC2OCT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DECIMAL",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "DEGREES",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "DELTA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DETECTLANGUAGE",
+      "state": "not_started",
+      "module": null,
+      "reason": "Microsoft 365 language detection is newer than the wave baseline; M6-15 refresh."
+    },
+    {
+      "name": "DEVSQ",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DGET",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DISC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DMAX",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DMIN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DOLLAR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "DOLLARDE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DOLLARFR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DPRODUCT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DROP",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DSTDEV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DSTDEVP",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DSUM",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DURATION",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DVAR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "DVARP",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "EDATE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "EFFECT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ENCODEURL",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ENTITY",
+      "state": "not_started",
+      "module": null,
+      "reason": "Microsoft 365 linked-data entity function; M6-14/M6-15."
+    },
+    {
+      "name": "EOMONTH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "ERF",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ERF.PRECISE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ERFC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ERFC.PRECISE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ERROR.TYPE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "EUROCONVERT",
+      "state": "excluded_by_adr",
+      "module": null,
+      "reason": "Add-in function; excluded by ADR-0004."
+    },
+    {
+      "name": "EVEN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "EXACT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "EXP",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "EXPAND",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "EXPON.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "EXPONDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "F.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "F.DIST.RT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "F.INV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "F.INV.RT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "F.TEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FACT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "FACTDOUBLE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "FALSE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "FDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FIELDVALUE",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: linked-data."
+    },
+    {
+      "name": "FILTER",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "reason": null
+    },
+    {
+      "name": "FILTERXML",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: xml."
+    },
+    {
+      "name": "FIND",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "FINDB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FINV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FISHER",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FISHERINV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FIXED",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "FLOOR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "FLOOR.MATH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "FLOOR.PRECISE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "FORECAST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FORECAST.ETS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FORECAST.ETS.CONFINT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FORECAST.ETS.SEASONALITY",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FORECAST.ETS.STAT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FORECAST.LINEAR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FORMATNUMBER",
+      "state": "not_started",
+      "module": null,
+      "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+    },
+    {
+      "name": "FORMULATEXT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "FREQUENCY",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FTEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "FVSCHEDULE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GAMMA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GAMMA.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GAMMA.INV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GAMMADIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GAMMAINV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GAMMALN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GAMMALN.PRECISE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GAUSS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GCD",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "GEOMEAN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GESTEP",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "GETPIVOTDATA",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: pivot."
+    },
+    {
+      "name": "GROUPBY",
+      "state": "not_started",
+      "module": null,
+      "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+    },
+    {
+      "name": "GROWTH",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "HARMEAN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "HEX2BIN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "HEX2DEC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "HEX2OCT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "HLOOKUP",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+    },
+    {
+      "name": "HOUR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "HSTACK",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "HYPERLINK",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "HYPGEOM.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "HYPGEOMDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IF",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "IFERROR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "IFNA",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "IFS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "IMABS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMAGE",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: image."
+    },
+    {
+      "name": "IMAGINARY",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMARGUMENT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMCONJUGATE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMCOS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMCOSH",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMCOT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMCSC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMCSCH",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMDIV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMEXP",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMLN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMLOG10",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMLOG2",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMPOWER",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMPRODUCT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMREAL",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMSEC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMSECH",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMSIN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMSINH",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMSQRT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMSUB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMSUM",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IMTAN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "INDEX",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "INDIRECT",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": "R1C1 reference text (a1=FALSE) returns #REF!; documented slice limitation."
+    },
+    {
+      "name": "INFO",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: environment."
+    },
+    {
+      "name": "INT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "INTERCEPT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "INTRATE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IPMT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "IRR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ISBLANK",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ISERR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ISERROR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ISEVEN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ISFORMULA",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ISLOGICAL",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ISNA",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ISNONTEXT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ISNUMBER",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ISO.CEILING",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ISODD",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ISOMITTED",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ISOWEEKNUM",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "ISPMT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ISREF",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "ISTEXT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "JIS",
+      "state": "not_started",
+      "module": null,
+      "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+    },
+    {
+      "name": "KURT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LAMBDA",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/eval.rs",
+      "reason": "Bound as LET/LAMBDA IR special forms rather than registry functions (ADR-0004)."
+    },
+    {
+      "name": "LARGE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LCM",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "LEFT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "LEFTB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LEN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "LENB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LET",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/eval.rs",
+      "reason": "Bound as LET/LAMBDA IR special forms rather than registry functions (ADR-0004)."
+    },
+    {
+      "name": "LINEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "LOG",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "LOG10",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "LOGEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LOGINV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LOGNORM.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LOGNORM.INV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LOGNORMDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "LOOKUP",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "LOWER",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "MAKEARRAY",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "reason": null
+    },
+    {
+      "name": "MAP",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "reason": null
+    },
+    {
+      "name": "MATCH",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+    },
+    {
+      "name": "MAX",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "MAXA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MAXIFS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MDETERM",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MDURATION",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MEDIAN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MID",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "MIDB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MIN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "MINA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MINIFS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MINUTE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "MINVERSE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MIRR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MMULT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MOD",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "MODE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MODE.MULT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MODE.SNGL",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "MONTH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "MROUND",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "MULTINOMIAL",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "MUNIT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "N",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "NA",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "NEGBINOM.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NEGBINOMDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NETWORKDAYS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "NETWORKDAYS.INTL",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "NOMINAL",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NORM.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NORM.INV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NORM.S.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NORM.S.INV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NORMDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NORMINV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NORMSDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NORMSINV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NOT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "NOW",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": "Time comes from the injected environment clock; exact host-local parity is out of scope by design."
+    },
+    {
+      "name": "NPER",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NPV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "NUMBERVALUE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "OCT2BIN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "OCT2DEC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "OCT2HEX",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ODD",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ODDFPRICE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ODDFYIELD",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ODDLPRICE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ODDLYIELD",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "OFFSET",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "OR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "PDURATION",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PEARSON",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PERCENTILE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PERCENTILE.EXC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PERCENTILE.INC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PERCENTOF",
+      "state": "not_started",
+      "module": null,
+      "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+    },
+    {
+      "name": "PERCENTRANK",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PERCENTRANK.EXC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PERCENTRANK.INC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PERMUT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "PERMUTATIONA",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "PHI",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PHONETIC",
+      "state": "not_started",
+      "module": null,
+      "reason": "Furigana extraction requires locale-specific phonetic data; deferred."
+    },
+    {
+      "name": "PI",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "PIVOTBY",
+      "state": "not_started",
+      "module": null,
+      "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+    },
+    {
+      "name": "PMT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "POISSON",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "POISSON.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "POWER",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "PPMT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PRICE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PRICEDISC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PRICEMAT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PROB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "PRODUCT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "PROPER",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "PV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "QUARTILE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "QUARTILE.EXC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "QUARTILE.INC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "QUOTIENT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "RADIANS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "RAND",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": "Randomness comes from the injected deterministic environment RNG."
+    },
+    {
+      "name": "RANDARRAY",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "reason": "Randomness comes from the injected deterministic environment RNG."
+    },
+    {
+      "name": "RANDBETWEEN",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": "Randomness comes from the injected deterministic environment RNG."
+    },
+    {
+      "name": "RANK",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "RANK.AVG",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "RANK.EQ",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "RATE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "RECEIVED",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "REDUCE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "reason": null
+    },
+    {
+      "name": "REGEXEXTRACT",
+      "state": "not_started",
+      "module": null,
+      "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+    },
+    {
+      "name": "REGEXREPLACE",
+      "state": "not_started",
+      "module": null,
+      "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+    },
+    {
+      "name": "REGEXTEST",
+      "state": "not_started",
+      "module": null,
+      "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+    },
+    {
+      "name": "REGISTER.ID",
+      "state": "excluded_by_adr",
+      "module": null,
+      "reason": "Add-in/automation registration surface; excluded by ADR-0004."
+    },
+    {
+      "name": "REPLACE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "REPLACEB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "REPT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "RIGHT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "RIGHTB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ROMAN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ROUND",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ROUNDDOWN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ROUNDUP",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ROW",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "ROWS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "RRI",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "RSQ",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "RTD",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: rtd."
+    },
+    {
+      "name": "SCAN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "reason": null
+    },
+    {
+      "name": "SEARCH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "SEARCHB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "SEC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "SECH",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "SECOND",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "SEQUENCE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "reason": null
+    },
+    {
+      "name": "SERIESSUM",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SHEET",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "SHEETS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "SIGN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SIN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SINH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SKEW",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "SKEW.P",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "SLN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "SLOPE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "SMALL",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "SORT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "reason": null
+    },
+    {
+      "name": "SORTBY",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "reason": null
+    },
+    {
+      "name": "SQRT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SQRTPI",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "STANDARDIZE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "STDEV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "STDEV.P",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "STDEV.S",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "STDEVA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "STDEVP",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "STDEVPA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "STEYX",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "STOCKHISTORY",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: linked-data, network."
+    },
+    {
+      "name": "SUBSTITUTE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "SUBTOTAL",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": "Hidden-row visibility is unavailable in the evaluator context; function numbers 1-11/101-111 are implemented without filtered-row knowledge."
+    },
+    {
+      "name": "SUM",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SUMIF",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SUMIFS",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SUMPRODUCT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SUMSQ",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "SUMX2MY2",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SUMX2PY2",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SUMXMY2",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "SWITCH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "SYD",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "T",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "T.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "T.DIST.2T",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "T.DIST.RT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "T.INV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "T.INV.2T",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "T.TEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TAKE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TAN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "TANH",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "TBILLEQ",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TBILLPRICE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TBILLYIELD",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TDIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TEXT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "TEXTAFTER",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "TEXTBEFORE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "TEXTJOIN",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "TEXTSPLIT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "TIME",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "TIMEVALUE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "TINV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TOCOL",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TODAY",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": "Date comes from the injected environment clock; exact host-local parity is out of scope by design."
+    },
+    {
+      "name": "TOROW",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TRANSLATE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TRANSPOSE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TREND",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TRIM",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "TRIMMEAN",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TRIMRANGE",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TRUE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "TRUNC",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
+    },
+    {
+      "name": "TTEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "TYPE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "UNICHAR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "UNICODE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "UNIQUE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "reason": null
+    },
+    {
+      "name": "UPPER",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "VALUE",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "VALUETOTEXT",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
+    },
+    {
+      "name": "VAR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "VAR.P",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "VAR.S",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "VARA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "VARP",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "VARPA",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "VDB",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "VLOOKUP",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+    },
+    {
+      "name": "VSTACK",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "WEBSERVICE",
+      "state": "capability_gated",
+      "module": null,
+      "reason": "Requires host capability: network."
+    },
+    {
+      "name": "WEEKDAY",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": "Return types 1/2/3/11-17 implemented from documented rules; serial-60 weekday is best-effort (CALC-009)."
+    },
+    {
+      "name": "WEEKNUM",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": "Return types 1/2/11-17/21 implemented from documented rules; exact Excel parity for early-1900 boundary weeks remains unverified (CALC-009)."
+    },
+    {
+      "name": "WEIBULL",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "WEIBULL.DIST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "WORKDAY",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "WORKDAY.INTL",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "WRAPCOLS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "WRAPROWS",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "XIRR",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "XLOOKUP",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": null
+    },
+    {
+      "name": "XMATCH",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "reason": "Binary search modes are evaluated as deterministic linear scans (documented pilot limitation)."
+    },
+    {
+      "name": "XNPV",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "XOR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": null
+    },
+    {
+      "name": "YEAR",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "YEARFRAC",
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "reason": null
+    },
+    {
+      "name": "YIELD",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "YIELDDISC",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "YIELDMAT",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "Z.TEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    },
+    {
+      "name": "ZTEST",
+      "state": "not_started",
+      "module": null,
+      "reason": null
+    }
+  ]
+}

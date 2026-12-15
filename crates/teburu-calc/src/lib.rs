@@ -12,6 +12,10 @@
 //! - runtime values/references/bounded arrays/lambda closures ([`value`]);
 //! - Excel-like coercions with injected locale, numeric text parsing, and
 //!   15-significant-digit General text formatting ([`coerce`]);
+//! - a shared Excel number-format code parser/evaluator for sections,
+//!   conditions, decimals/grouping/scaling, percentages, scientific notation,
+//!   simple fractions, date/time/elapsed tokens, currency literals, and `@`
+//!   ([`mod@format`]);
 //! - operators with error propagation, Excel type ordering, case-insensitive
 //!   text comparison, and elementwise array lifting/broadcasting
 //!   ([`operators`]);
@@ -48,7 +52,9 @@
 //! - [`value`] — runtime [`Value`], bounded [`value::Array`], [`Reference`],
 //!   and [`LambdaClosure`] model.
 //! - [`coerce`] — [`Locale`], coercion matrix, numeric text parsing, and
-//!   number formatting.
+//!   General number formatting.
+//! - [`mod@format`] — shared Excel number-format parser/evaluator used by text
+//!   functions and formatting functions.
 //! - [`operators`] — unary/binary Excel operators and array lifting.
 //! - [`mod@env`] — [`CalcEnvironment`], [`MockEnvironment`], and [`Fuel`].
 //! - [`registry`] — [`FunctionRegistry`], [`FunctionMetadata`], and the
@@ -72,10 +78,12 @@
 //! # Implemented vs. deferred in this slice
 //!
 //! Implemented: runtime values/coercions/operators, environment/fuel/limits,
-//! function registry/ABI and authoring helpers, expanded pilot built-in
-//! function set (including `FILTER`, `SORT`, `SORTBY`, `UNIQUE`, `SEQUENCE`,
-//! `RANDARRAY`, `XMATCH`, `INDIRECT`, `OFFSET`, `ADDRESS`, `AREAS`, `SHEET`,
-//! `SHEETS`, `FORMULATEXT`, `TIME`, `WEEKDAY`, `WEEKNUM`), `LET`/`LAMBDA`
+//! function registry/ABI and authoring helpers, expanded built-in functions
+//! across logical/information, math/trig/combinatorics, text/format,
+//! date/time, lookup/reference, dynamic arrays, and lambda helpers (including
+//! `TEXT`, `DOLLAR`, `FIXED`, `NUMBERVALUE`, `TEXTSPLIT`, `TEXTBEFORE`,
+//! `TEXTAFTER`, `VALUETOTEXT`, `ARRAYTOTEXT`, `SUBTOTAL`, `AGGREGATE`,
+//! `DATEDIF`, `DAYS`, `YEARFRAC`, `NETWORKDAYS*`, and `WORKDAY*`), `LET`/`LAMBDA`
 //! closures with higher-order helpers, bound-IR/raw/AST evaluation, recursive
 //! workbook evaluation with names/ranges/tables, dynamic-array spill
 //! materialization and `A1#` spill ranges, dynamic reference dependency
@@ -84,8 +92,9 @@
 //! and runtime overlays.
 //!
 //! Deferred/document gaps and unverified Excel-parity assumptions:
-//! full M6 function catalog; number-format engine for `TEXT`/`DOLLAR`/`FIXED`
-//! (only General number-to-text is implemented); R1C1 reference text in
+//! full M6 function catalog (statistical, financial, engineering, database,
+//! cube/web waves remain cataloged); regex text functions pending an engine
+//! ADR; localized month/currency names in the format engine; R1C1 reference text in
 //! `INDIRECT` (`a1=FALSE` returns `#REF!`; parser R1C1 support is out of
 //! scope); locale date/currency text parsing intricacies; exact
 //! Unicode/collation parity (for example `UNIQUE` text equality and sorting are
@@ -96,8 +105,8 @@
 //! order. Excel error values remain values while engine diagnostics are
 //! reported separately. Behavior is derived from public documentation and
 //! synthetic fixtures with no real Excel oracle; ambiguous corners are tracked
-//! as unverified Excel parity (see [`coerce`], [`operators`], [`spill`],
-//! [`engine`], and [`builtins`] docs).
+//! as unverified Excel parity (see [`coerce`], [`mod@format`], [`operators`],
+//! [`spill`], [`engine`], and [`builtins`] docs).
 //!
 //! # Binding policy summary
 //!
@@ -217,6 +226,7 @@ pub mod engine;
 pub mod env;
 pub mod error;
 pub mod eval;
+pub mod format;
 pub mod functions;
 pub mod graph;
 pub mod helpers;
@@ -236,7 +246,7 @@ pub use binder::{
 pub use builtins::register_all as register_builtin_functions;
 pub use coerce::{
     Locale, MAX_SIGNIFICANT_DIGITS, coerce_to_bool, coerce_to_number, coerce_to_text,
-    format_number_general, parse_number_text,
+    format_number_general, parse_number_text, parse_number_text_with_separators,
 };
 pub use criteria::Criteria;
 pub use deps::{
@@ -258,6 +268,9 @@ pub use error::{
 };
 pub use eval::{
     CellKey, Evaluation, Evaluator, evaluate_formula, evaluate_formula_ast, evaluate_formula_at,
+};
+pub use format::{
+    FormatError, format_number_code, format_text_code, format_value_code, is_date_format,
 };
 pub use functions::{
     BASELINE_FUNCTIONS, CAPABILITY_FUNCTIONS, FunctionOrigin, FunctionResolver, VOLATILE_FUNCTIONS,

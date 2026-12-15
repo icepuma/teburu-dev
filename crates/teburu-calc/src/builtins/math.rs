@@ -2,7 +2,7 @@
 
 use teburu_core::value::ExcelError;
 
-use crate::coerce::coerce_to_number;
+use crate::coerce::{coerce_to_number, coerce_to_text};
 use crate::error::FunctionResult;
 use crate::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
@@ -149,6 +149,246 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
         volatile_metadata("RANDBETWEEN", 2, Some(2), cat),
         "RANDBETWEEN",
         fn_randbetween,
+    )?;
+
+    // M6 math wave: roots, logarithms, trigonometry, rounding families,
+    // combinatorics, base conversions, roman numerals, and aggregate wrappers.
+    register_native(
+        registry,
+        meta("SQRT", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "SQRT",
+        fn_sqrt,
+    )?;
+    register_native(
+        registry,
+        meta("SQRTPI", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "SQRTPI",
+        fn_sqrtpi,
+    )?;
+    register_native(
+        registry,
+        meta("POWER", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "POWER",
+        fn_power,
+    )?;
+    register_native(
+        registry,
+        meta("EXP", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "EXP",
+        fn_exp,
+    )?;
+    register_native(
+        registry,
+        meta("LN", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "LN",
+        fn_ln,
+    )?;
+    register_native(
+        registry,
+        meta("LOG", 1, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "LOG",
+        fn_log,
+    )?;
+    register_native(
+        registry,
+        meta("LOG10", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "LOG10",
+        fn_log10,
+    )?;
+    for (name, function) in [
+        (
+            "SIN",
+            fn_sin as fn(&mut dyn FunctionContext, &[CallArg<'_>]) -> FunctionResult<Value>,
+        ),
+        ("COS", fn_cos),
+        ("TAN", fn_tan),
+        ("ASIN", fn_asin),
+        ("ACOS", fn_acos),
+        ("ATAN", fn_atan),
+        ("SINH", fn_sinh),
+        ("COSH", fn_cosh),
+        ("TANH", fn_tanh),
+        ("ASINH", fn_asinh),
+        ("ACOSH", fn_acosh),
+        ("ATANH", fn_atanh),
+        ("DEGREES", fn_degrees),
+        ("RADIANS", fn_radians),
+        ("EVEN", fn_even),
+        ("ODD", fn_odd),
+        ("FACT", fn_fact),
+        ("FACTDOUBLE", fn_factdouble),
+    ] {
+        register_native(
+            registry,
+            meta(name, 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+            name,
+            function,
+        )?;
+    }
+    register_native(
+        registry,
+        meta("ATAN2", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "ATAN2",
+        fn_atan2,
+    )?;
+    register_native(
+        registry,
+        meta("CEILING", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "CEILING",
+        fn_ceiling,
+    )?;
+    register_native(
+        registry,
+        meta("CEILING.MATH", 1, Some(3), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "CEILING.MATH",
+        fn_ceiling_math,
+    )?;
+    register_native(
+        registry,
+        meta("CEILING.PRECISE", 1, Some(2), cat)
+            .with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "CEILING.PRECISE",
+        fn_ceiling_precise,
+    )?;
+    register_native(
+        registry,
+        meta("ISO.CEILING", 1, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "ISO.CEILING",
+        fn_ceiling_precise,
+    )?;
+    register_native(
+        registry,
+        meta("FLOOR", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "FLOOR",
+        fn_floor,
+    )?;
+    register_native(
+        registry,
+        meta("FLOOR.MATH", 1, Some(3), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "FLOOR.MATH",
+        fn_floor_math,
+    )?;
+    register_native(
+        registry,
+        meta("FLOOR.PRECISE", 1, Some(2), cat)
+            .with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "FLOOR.PRECISE",
+        fn_floor_precise,
+    )?;
+    register_native(
+        registry,
+        meta("MROUND", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "MROUND",
+        fn_mround,
+    )?;
+    register_native(
+        registry,
+        meta("QUOTIENT", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "QUOTIENT",
+        fn_quotient,
+    )?;
+    register_native(
+        registry,
+        meta("COMBIN", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "COMBIN",
+        fn_combin,
+    )?;
+    register_native(
+        registry,
+        meta("COMBINA", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "COMBINA",
+        fn_combina,
+    )?;
+    register_native(
+        registry,
+        meta("PERMUT", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "PERMUT",
+        fn_permut,
+    )?;
+    register_native(
+        registry,
+        meta("PERMUTATIONA", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "PERMUTATIONA",
+        fn_permutationa,
+    )?;
+    register_native(
+        registry,
+        reference_aggregation_metadata("GCD", 1, cat),
+        "GCD",
+        fn_gcd,
+    )?;
+    register_native(
+        registry,
+        reference_aggregation_metadata("LCM", 1, cat),
+        "LCM",
+        fn_lcm,
+    )?;
+    register_native(
+        registry,
+        meta("BASE", 2, Some(3), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "BASE",
+        fn_base,
+    )?;
+    register_native(
+        registry,
+        meta("DECIMAL", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "DECIMAL",
+        fn_decimal,
+    )?;
+    register_native(
+        registry,
+        meta("ROMAN", 1, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "ROMAN",
+        fn_roman,
+    )?;
+    register_native(
+        registry,
+        meta("ARABIC", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "ARABIC",
+        fn_arabic,
+    )?;
+    register_native(
+        registry,
+        reference_aggregation_metadata("MULTINOMIAL", 1, cat),
+        "MULTINOMIAL",
+        fn_multinomial,
+    )?;
+    register_native(
+        registry,
+        meta("SERIESSUM", 4, Some(4), cat).with_array_behavior(ArrayBehavior::ArrayAware),
+        "SERIESSUM",
+        fn_seriessum,
+    )?;
+    for (name, function) in [
+        (
+            "SUMX2MY2",
+            fn_sumx2my2 as fn(&mut dyn FunctionContext, &[CallArg<'_>]) -> FunctionResult<Value>,
+        ),
+        ("SUMX2PY2", fn_sumx2py2),
+        ("SUMXMY2", fn_sumxmy2),
+    ] {
+        register_native(
+            registry,
+            meta(name, 2, Some(2), cat).with_array_behavior(ArrayBehavior::ArrayAware),
+            name,
+            function,
+        )?;
+    }
+    register_native(
+        registry,
+        meta("SUBTOTAL", 2, None, cat)
+            .with_arg_mode(ArgMode::Reference)
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "SUBTOTAL",
+        fn_subtotal,
+    )?;
+    register_native(
+        registry,
+        meta("AGGREGATE", 3, None, cat)
+            .with_arg_mode(ArgMode::Reference)
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "AGGREGATE",
+        fn_aggregate,
     )?;
     Ok(())
 }
@@ -707,4 +947,1509 @@ fn fn_randbetween(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Functi
     let value = i128::from(bottom) + offset;
     let value = i64::try_from(value).map_err(|_| ExcelError::Num)?;
     Ok(Value::Number(value as f64))
+}
+
+// ---------------------------------------------------------------------------
+// M6 math wave
+// ---------------------------------------------------------------------------
+
+fn unary_number(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    function: impl Fn(f64) -> Result<f64, ExcelError>,
+) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => match function(number) {
+                Ok(result) => number_value(result),
+                Err(error) => Value::Error(error),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn binary_number(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    function: impl Fn(f64, f64) -> Result<f64, ExcelError>,
+) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let other = arg_number(ctx, args, 1)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other_value => match coerce_to_number(other_value, &locale) {
+            Ok(number) => match function(number, other) {
+                Ok(result) => number_value(result),
+                Err(error) => Value::Error(error),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn sqrt_value(number: f64) -> Result<f64, ExcelError> {
+    if number < 0.0 {
+        Err(ExcelError::Num)
+    } else {
+        Ok(number.sqrt())
+    }
+}
+
+fn fn_sqrt(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, sqrt_value)
+}
+
+fn fn_sqrtpi(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        if number < 0.0 {
+            Err(ExcelError::Num)
+        } else {
+            Ok((number * std::f64::consts::PI).sqrt())
+        }
+    })
+}
+
+fn power_value(number: f64, exponent: f64) -> Result<f64, ExcelError> {
+    if number == 0.0 {
+        if exponent < 0.0 {
+            return Err(ExcelError::Div0);
+        }
+        if exponent == 0.0 {
+            return Err(ExcelError::Num);
+        }
+    }
+    if number < 0.0 && exponent.fract() != 0.0 {
+        return Err(ExcelError::Num);
+    }
+    let result = number.powf(exponent);
+    if result.is_finite() {
+        Ok(result)
+    } else {
+        Err(ExcelError::Num)
+    }
+}
+
+fn fn_power(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, power_value)
+}
+
+fn fn_exp(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        let result = number.exp();
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_ln(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        if number <= 0.0 {
+            Err(ExcelError::Num)
+        } else {
+            Ok(number.ln())
+        }
+    })
+}
+
+fn fn_log10(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        if number <= 0.0 {
+            Err(ExcelError::Num)
+        } else {
+            Ok(number.log10())
+        }
+    })
+}
+
+fn fn_log(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let base = arg_number_or(ctx, args, 1, 10.0)?;
+    if !base.is_finite() || base <= 0.0 {
+        return Err(ExcelError::Num.into());
+    }
+    if base == 1.0 {
+        return Err(ExcelError::Div0.into());
+    }
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) if number > 0.0 => number_value(number.log(base)),
+            Ok(_) => Value::Error(ExcelError::Num),
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_sin(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| Ok(number.sin()))
+}
+
+fn fn_cos(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| Ok(number.cos()))
+}
+
+fn fn_tan(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        let result = number.tan();
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_asin(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        if (-1.0..=1.0).contains(&number) {
+            Ok(number.asin())
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_acos(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        if (-1.0..=1.0).contains(&number) {
+            Ok(number.acos())
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_atan(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| Ok(number.atan()))
+}
+
+fn fn_atan2(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, |x, y| {
+        if x == 0.0 && y == 0.0 {
+            Err(ExcelError::Div0)
+        } else {
+            Ok(y.atan2(x))
+        }
+    })
+}
+
+fn fn_sinh(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        let result = number.sinh();
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_cosh(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        let result = number.cosh();
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_tanh(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| Ok(number.tanh()))
+}
+
+fn fn_asinh(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| Ok(number.asinh()))
+}
+
+fn fn_acosh(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        if number < 1.0 {
+            Err(ExcelError::Num)
+        } else {
+            Ok(number.acosh())
+        }
+    })
+}
+
+fn fn_atanh(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        if number.abs() >= 1.0 {
+            Err(ExcelError::Num)
+        } else {
+            Ok(number.atanh())
+        }
+    })
+}
+
+fn fn_degrees(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| Ok(number.to_degrees()))
+}
+
+fn fn_radians(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| Ok(number.to_radians()))
+}
+
+fn fn_even(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        if !number.is_finite() {
+            return Err(ExcelError::Num);
+        }
+        let magnitude = number.abs().ceil();
+        let rounded = if magnitude % 2.0 == 0.0 {
+            magnitude
+        } else {
+            magnitude + 1.0
+        };
+        Ok(if number < 0.0 { -rounded } else { rounded })
+    })
+}
+
+fn fn_odd(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        if !number.is_finite() {
+            return Err(ExcelError::Num);
+        }
+        let magnitude = number.abs().ceil().max(1.0);
+        let rounded = if magnitude % 2.0 == 1.0 {
+            magnitude
+        } else {
+            magnitude + 1.0
+        };
+        Ok(if number < 0.0 { -rounded } else { rounded })
+    })
+}
+
+/// Snaps a quotient that is within a small tolerance of an integer.
+fn snap_integer(value: f64) -> f64 {
+    let rounded = value.round();
+    if (value - rounded).abs() <= 1e-10 * value.abs().max(1.0) {
+        rounded
+    } else {
+        value
+    }
+}
+
+fn ceiling_compat(number: f64, significance: f64) -> Result<f64, ExcelError> {
+    if significance == 0.0 {
+        return Ok(0.0);
+    }
+    if number == 0.0 {
+        return Ok(0.0);
+    }
+    if (number > 0.0 && significance < 0.0) || (number < 0.0 && significance > 0.0) {
+        return Err(ExcelError::Num);
+    }
+    let quotient = snap_integer(number / significance);
+    Ok(quotient.ceil() * significance)
+}
+
+fn floor_compat(number: f64, significance: f64) -> Result<f64, ExcelError> {
+    if significance == 0.0 {
+        return Ok(0.0);
+    }
+    if number == 0.0 {
+        return Ok(0.0);
+    }
+    if (number > 0.0 && significance < 0.0) || (number < 0.0 && significance > 0.0) {
+        return Err(ExcelError::Num);
+    }
+    let quotient = snap_integer(number / significance);
+    Ok(quotient.floor() * significance)
+}
+
+fn fn_ceiling(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, ceiling_compat)
+}
+
+fn fn_floor(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, floor_compat)
+}
+
+fn math_rounding(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    ceiling: bool,
+    mode_arg: usize,
+) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let significance = arg_number_or(ctx, args, 1, 1.0)?;
+    let mode = arg_number_or(ctx, args, mode_arg, 0.0)?;
+    if !significance.is_finite() || !mode.is_finite() {
+        return Err(ExcelError::Num.into());
+    }
+    let significance = significance.abs();
+    if significance == 0.0 {
+        return Ok(Value::Number(0.0));
+    }
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => {
+                if number == 0.0 {
+                    return Value::Number(0.0);
+                }
+                let magnitude = number.abs();
+                let quotient = snap_integer(magnitude / significance);
+                let toward_zero = quotient.floor();
+                let away_from_zero = quotient.ceil();
+                let rounded = if number > 0.0 {
+                    if ceiling { away_from_zero } else { toward_zero }
+                } else if mode.trunc() == 0.0 {
+                    // CEILING.MATH rounds negatives away from zero by default;
+                    // FLOOR.MATH rounds them toward zero by default.
+                    if ceiling { away_from_zero } else { toward_zero }
+                } else if ceiling {
+                    toward_zero
+                } else {
+                    away_from_zero
+                };
+                number_value(if number < 0.0 {
+                    -(rounded * significance)
+                } else {
+                    rounded * significance
+                })
+            }
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_ceiling_math(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    math_rounding(ctx, args, true, 2)
+}
+
+fn fn_floor_math(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    math_rounding(ctx, args, false, 2)
+}
+
+fn precise_rounding(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    ceiling: bool,
+) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let significance = arg_number_or(ctx, args, 1, 1.0)?;
+    if !significance.is_finite() {
+        return Err(ExcelError::Num.into());
+    }
+    let significance = significance.abs();
+    if significance == 0.0 {
+        return Ok(Value::Number(0.0));
+    }
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => {
+                let quotient = snap_integer(number / significance);
+                let rounded = if ceiling {
+                    quotient.ceil()
+                } else {
+                    quotient.floor()
+                };
+                number_value(rounded * significance)
+            }
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_ceiling_precise(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+) -> FunctionResult<Value> {
+    precise_rounding(ctx, args, true)
+}
+
+fn fn_floor_precise(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    precise_rounding(ctx, args, false)
+}
+
+fn fn_mround(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, |number, multiple| {
+        if multiple == 0.0 {
+            return Ok(0.0);
+        }
+        if (number > 0.0 && multiple < 0.0) || (number < 0.0 && multiple > 0.0) {
+            return Err(ExcelError::Num);
+        }
+        let quotient = snap_integer(number / multiple);
+        let rounded = (quotient + quotient.signum() * 0.5).trunc();
+        let result = rounded * multiple;
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_quotient(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, |numerator, denominator| {
+        if denominator == 0.0 {
+            return Err(ExcelError::Div0);
+        }
+        let result = (numerator / denominator).trunc();
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn factorial(number: f64) -> Result<f64, ExcelError> {
+    let Some(number) = trunc_i64(number) else {
+        return Err(ExcelError::Num);
+    };
+    if !(0..=170).contains(&number) {
+        return Err(ExcelError::Num);
+    }
+    let mut result = 1.0f64;
+    for factor in 2..=number {
+        result *= factor as f64;
+    }
+    if result.is_finite() {
+        Ok(result)
+    } else {
+        Err(ExcelError::Num)
+    }
+}
+
+fn fn_fact(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, factorial)
+}
+
+fn fn_factdouble(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_number(ctx, args, |number| {
+        let Some(number) = trunc_i64(number) else {
+            return Err(ExcelError::Num);
+        };
+        if !(0..=300).contains(&number) {
+            return Err(ExcelError::Num);
+        }
+        let mut result = 1.0f64;
+        let mut factor = number;
+        while factor > 1 {
+            result *= factor as f64;
+            factor -= 2;
+        }
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn combinations(n: f64, k: f64) -> Result<f64, ExcelError> {
+    let Some(n) = trunc_i64(n) else {
+        return Err(ExcelError::Num);
+    };
+    let Some(k) = trunc_i64(k) else {
+        return Err(ExcelError::Num);
+    };
+    if n < 0 || k < 0 || k > n {
+        return Err(ExcelError::Num);
+    }
+    let k = k.min(n - k);
+    let mut result = 1.0f64;
+    for step in 1..=k {
+        result = result * (n - k + step) as f64 / step as f64;
+        ctx_free_finite(result)?;
+    }
+    Ok(result)
+}
+
+fn ctx_free_finite(value: f64) -> Result<(), ExcelError> {
+    if value.is_finite() {
+        Ok(())
+    } else {
+        Err(ExcelError::Num)
+    }
+}
+
+fn fn_combin(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, combinations)
+}
+
+fn fn_combina(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, |n, k| {
+        let Some(n) = trunc_i64(n) else {
+            return Err(ExcelError::Num);
+        };
+        let Some(k) = trunc_i64(k) else {
+            return Err(ExcelError::Num);
+        };
+        if n < 0 || k < 0 {
+            return Err(ExcelError::Num);
+        }
+        if n == 0 {
+            return if k == 0 {
+                Ok(1.0)
+            } else {
+                Err(ExcelError::Num)
+            };
+        }
+        let Some(total) = n.checked_add(k).and_then(|value| value.checked_sub(1)) else {
+            return Err(ExcelError::Num);
+        };
+        combinations(total as f64, k as f64)
+    })
+}
+
+fn permutations(n: f64, k: f64) -> Result<f64, ExcelError> {
+    let Some(n) = trunc_i64(n) else {
+        return Err(ExcelError::Num);
+    };
+    let Some(k) = trunc_i64(k) else {
+        return Err(ExcelError::Num);
+    };
+    if n < 0 || k < 0 || k > n {
+        return Err(ExcelError::Num);
+    }
+    let mut result = 1.0f64;
+    for step in 0..k {
+        result *= (n - step) as f64;
+        ctx_free_finite(result)?;
+    }
+    Ok(result)
+}
+
+fn fn_permut(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, permutations)
+}
+
+fn fn_permutationa(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    binary_number(ctx, args, |n, k| {
+        if n < 0.0 || k < 0.0 {
+            return Err(ExcelError::Num);
+        }
+        let result = n.trunc().powf(k.trunc());
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn gcd_pair(mut left: i64, mut right: i64) -> i64 {
+    left = left.abs();
+    right = right.abs();
+    while right != 0 {
+        let remainder = left % right;
+        left = right;
+        right = remainder;
+    }
+    left
+}
+
+fn integer_arguments(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+) -> FunctionResult<Vec<i64>> {
+    let numbers = collect_aggregate_numbers(ctx, args)?;
+    let mut values = Vec::with_capacity(numbers.len());
+    for number in numbers {
+        let Some(value) = trunc_i64(number) else {
+            return Err(ExcelError::Num.into());
+        };
+        if value < 0 {
+            return Err(ExcelError::Num.into());
+        }
+        values.push(value);
+    }
+    Ok(values)
+}
+
+fn fn_gcd(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let values = integer_arguments(ctx, args)?;
+    let result = values.into_iter().fold(0i64, gcd_pair);
+    Ok(Value::Number(result as f64))
+}
+
+fn fn_lcm(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let values = integer_arguments(ctx, args)?;
+    if values.is_empty() {
+        return Ok(Value::Number(0.0));
+    }
+    let mut result: i128 = 1;
+    for value in values {
+        if value == 0 {
+            return Ok(Value::Number(0.0));
+        }
+        let value = i128::from(value);
+        let gcd = i128::from(gcd_pair(result as i64, value as i64)).abs();
+        result = result / gcd.max(1) * value;
+        if result > 9_007_199_254_740_992i128 {
+            return Err(ExcelError::Num.into());
+        }
+    }
+    Ok(Value::Number(result as f64))
+}
+
+fn digit_char(digit: u32) -> char {
+    const DIGITS: &[u8; 36] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    DIGITS
+        .get(usize::try_from(digit).unwrap_or(0))
+        .map_or('0', |byte| char::from(*byte))
+}
+
+fn digit_value(ch: char) -> Option<u32> {
+    match ch.to_ascii_uppercase() {
+        '0'..='9' => Some(u32::from(ch) - u32::from('0')),
+        'A'..='Z' => Some(u32::from(ch) - u32::from('A') + 10),
+        _ => None,
+    }
+}
+
+fn base_text(number: f64, radix: u32, min_length: usize) -> Result<String, ExcelError> {
+    let Some(number) = trunc_i64(number) else {
+        return Err(ExcelError::Num);
+    };
+    if !(0..=9_007_199_254_740_992i64).contains(&number) {
+        return Err(ExcelError::Num);
+    }
+    let mut number = number as u64;
+    let mut digits = Vec::new();
+    loop {
+        digits.push(digit_char((number % u64::from(radix)) as u32));
+        number /= u64::from(radix);
+        if number == 0 {
+            break;
+        }
+    }
+    while digits.len() < min_length {
+        digits.push('0');
+    }
+    digits.reverse();
+    Ok(digits.into_iter().collect())
+}
+
+fn fn_base(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let radix = arg_number(ctx, args, 1)?;
+    let min_length = arg_number_or(ctx, args, 2, 0.0)?;
+    if !radix.is_finite() || !(2.0..=36.0).contains(&radix) {
+        return Err(ExcelError::Num.into());
+    }
+    let radix = radix.trunc() as u32;
+    if !min_length.is_finite() || min_length < 0.0 {
+        return Err(ExcelError::Num.into());
+    }
+    if min_length > 255.0 {
+        return Err(ExcelError::Value.into());
+    }
+    let min_length = min_length.trunc() as usize;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => match base_text(number, radix, min_length) {
+                Ok(text) => Value::Text(text),
+                Err(error) => Value::Error(error),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_decimal(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let radix = arg_number(ctx, args, 1)?;
+    if !radix.is_finite() || !(2.0..=36.0).contains(&radix) {
+        return Err(ExcelError::Num.into());
+    }
+    let radix = radix.trunc() as u32;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_text(other, &locale) {
+            Ok(text) => match decimal_text(&text, radix) {
+                Ok(number) => number_value(number),
+                Err(error) => Value::Error(error),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn decimal_text(text: &str, radix: u32) -> Result<f64, ExcelError> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Ok(0.0);
+    }
+    let (negative, body) = if let Some(rest) = trimmed.strip_prefix('-') {
+        (true, rest)
+    } else if let Some(rest) = trimmed.strip_prefix('+') {
+        (false, rest)
+    } else {
+        (false, trimmed)
+    };
+    let body = if radix == 16 {
+        body.strip_prefix("0x")
+            .or_else(|| body.strip_prefix("0X"))
+            .unwrap_or(body)
+    } else if radix == 2 {
+        body.strip_prefix("0b")
+            .or_else(|| body.strip_prefix("0B"))
+            .unwrap_or(body)
+    } else {
+        body
+    };
+    if body.is_empty() {
+        return Err(ExcelError::Num);
+    }
+    let mut value = 0f64;
+    for ch in body.chars() {
+        let Some(digit) = digit_value(ch) else {
+            return Err(ExcelError::Num);
+        };
+        if digit >= radix {
+            return Err(ExcelError::Num);
+        }
+        value = value * f64::from(radix) + f64::from(digit);
+        if value > 9_007_199_254_740_992.0 {
+            return Err(ExcelError::Num);
+        }
+    }
+    Ok(if negative { -value } else { value })
+}
+
+const ROMAN_CLASSIC: &[(i32, &str)] = &[
+    (1000, "M"),
+    (900, "CM"),
+    (500, "D"),
+    (400, "CD"),
+    (100, "C"),
+    (90, "XC"),
+    (50, "L"),
+    (40, "XL"),
+    (10, "X"),
+    (9, "IX"),
+    (5, "V"),
+    (4, "IV"),
+    (1, "I"),
+];
+
+const ROMAN_FORM1: &[(i32, &str)] = &[
+    (1000, "M"),
+    (950, "LM"),
+    (500, "D"),
+    (450, "LD"),
+    (100, "C"),
+    (95, "VC"),
+    (50, "L"),
+    (45, "VL"),
+    (10, "X"),
+    (9, "IX"),
+    (5, "V"),
+    (4, "IV"),
+    (1, "I"),
+];
+
+const ROMAN_FORM2: &[(i32, &str)] = &[
+    (1000, "M"),
+    (990, "XM"),
+    (500, "D"),
+    (490, "XD"),
+    (100, "C"),
+    (99, "IC"),
+    (50, "L"),
+    (49, "IL"),
+    (10, "X"),
+    (9, "IX"),
+    (5, "V"),
+    (4, "IV"),
+    (1, "I"),
+];
+
+const ROMAN_FORM3: &[(i32, &str)] = &[
+    (1000, "M"),
+    (995, "VM"),
+    (500, "D"),
+    (495, "VD"),
+    (100, "C"),
+    (95, "VC"),
+    (50, "L"),
+    (45, "VL"),
+    (10, "X"),
+    (9, "IX"),
+    (5, "V"),
+    (4, "IV"),
+    (1, "I"),
+];
+
+const ROMAN_FORM4: &[(i32, &str)] = &[
+    (1000, "M"),
+    (999, "IM"),
+    (500, "D"),
+    (499, "ID"),
+    (100, "C"),
+    (99, "IC"),
+    (50, "L"),
+    (49, "IL"),
+    (10, "X"),
+    (9, "IX"),
+    (5, "V"),
+    (4, "IV"),
+    (1, "I"),
+];
+
+fn roman_table(form: i64) -> Option<&'static [(i32, &'static str)]> {
+    match form {
+        0 => Some(ROMAN_CLASSIC),
+        1 => Some(ROMAN_FORM1),
+        2 => Some(ROMAN_FORM2),
+        3 => Some(ROMAN_FORM3),
+        4 => Some(ROMAN_FORM4),
+        _ => None,
+    }
+}
+
+fn fn_roman(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let form = arg_number_or(ctx, args, 1, 0.0)?;
+    if let Value::Error(error) = value {
+        return Err(error.into());
+    }
+    if !form.is_finite() {
+        return Err(ExcelError::Value.into());
+    }
+    let Some(table) = roman_table(form.trunc() as i64) else {
+        return Err(ExcelError::Value.into());
+    };
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => {
+                if !number.is_finite() {
+                    return Value::Error(ExcelError::Value);
+                }
+                let number = number.trunc();
+                if !(0.0..=3999.0).contains(&number) {
+                    return Value::Error(ExcelError::Value);
+                }
+                let mut remaining = number as i32;
+                let mut result = String::new();
+                for (amount, symbol) in table {
+                    while remaining >= *amount {
+                        result.push_str(symbol);
+                        remaining -= *amount;
+                    }
+                }
+                Value::Text(result)
+            }
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn roman_value(ch: char) -> Option<i32> {
+    match ch.to_ascii_uppercase() {
+        'I' => Some(1),
+        'V' => Some(5),
+        'X' => Some(10),
+        'L' => Some(50),
+        'C' => Some(100),
+        'D' => Some(500),
+        'M' => Some(1000),
+        _ => None,
+    }
+}
+
+fn arabic_value(text: &str) -> Result<f64, ExcelError> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Ok(0.0);
+    }
+    let (negative, body) = if let Some(rest) = trimmed.strip_prefix('-') {
+        (true, rest)
+    } else {
+        (false, trimmed)
+    };
+    if body.is_empty() {
+        return Err(ExcelError::Value);
+    }
+    let mut values = Vec::with_capacity(body.len());
+    for ch in body.chars() {
+        let Some(value) = roman_value(ch) else {
+            return Err(ExcelError::Value);
+        };
+        values.push(value);
+    }
+    let mut total = 0i32;
+    for (index, value) in values.iter().enumerate() {
+        if values.get(index + 1).is_some_and(|next| *next > *value) {
+            total -= *value;
+        } else {
+            total += *value;
+        }
+    }
+    if total > 3999 {
+        return Err(ExcelError::Value);
+    }
+    Ok(if negative {
+        -f64::from(total)
+    } else {
+        f64::from(total)
+    })
+}
+
+fn fn_arabic(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_text(other, &locale) {
+            Ok(text) => match arabic_value(&text) {
+                Ok(number) => number_value(number),
+                Err(error) => Value::Error(error),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_multinomial(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let numbers = collect_aggregate_numbers(ctx, args)?;
+    let mut values = Vec::with_capacity(numbers.len());
+    let mut total = 0i64;
+    for number in numbers {
+        let Some(value) = trunc_i64(number) else {
+            return Err(ExcelError::Num.into());
+        };
+        if value < 0 {
+            return Err(ExcelError::Num.into());
+        }
+        total = total.checked_add(value).ok_or(ExcelError::Num)?;
+        values.push(value);
+    }
+    let mut result = 1.0f64;
+    let mut running = 0i64;
+    for value in values {
+        running += value;
+        result *= combinations(running as f64, value as f64)?;
+        ctx_free_finite(result)?;
+    }
+    Ok(number_value(result))
+}
+
+fn fn_seriessum(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let x = arg_number(ctx, args, 0)?;
+    let n = arg_number(ctx, args, 1)?;
+    let m = arg_number(ctx, args, 2)?;
+    let raw = arg_raw(ctx, args, 3)?;
+    if let Value::Error(error) = raw {
+        return Err(error.into());
+    }
+    let coefficients = value_to_array(ctx, &raw)?;
+    let mut total = 0.0f64;
+    for (index, coefficient) in coefficients.values().iter().enumerate() {
+        ctx.consume_fuel(1)?;
+        let coefficient = match coefficient {
+            Value::Number(number) => *number,
+            Value::Empty | Value::Missing => 0.0,
+            Value::Error(error) => return Err((*error).into()),
+            Value::Bool(_)
+            | Value::Text(_)
+            | Value::Array(_)
+            | Value::Reference(_)
+            | Value::Lambda(_) => {
+                return Err(ExcelError::Value.into());
+            }
+        };
+        let exponent = n + m * index as f64;
+        let power = x.powf(exponent);
+        if !power.is_finite() {
+            return Err(ExcelError::Num.into());
+        }
+        total += coefficient * power;
+    }
+    Ok(number_value(total))
+}
+
+fn pair_arrays(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+) -> FunctionResult<(Array, Array)> {
+    let first_raw = arg_raw(ctx, args, 0)?;
+    let second_raw = arg_raw(ctx, args, 1)?;
+    if let Value::Error(error) = first_raw {
+        return Err(error.into());
+    }
+    if let Value::Error(error) = second_raw {
+        return Err(error.into());
+    }
+    let first = value_to_array(ctx, &first_raw)?;
+    let second = value_to_array(ctx, &second_raw)?;
+    if first.rows() != second.rows() || first.cols() != second.cols() {
+        return Err(ExcelError::Na.into());
+    }
+    Ok((first, second))
+}
+
+fn sum_pairwise(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    formula: impl Fn(f64, f64) -> f64,
+) -> FunctionResult<Value> {
+    let (first, second) = pair_arrays(ctx, args)?;
+    let mut total = 0.0f64;
+    for row in 0..first.rows() {
+        for col in 0..first.cols() {
+            ctx.consume_fuel(1)?;
+            let Some(left) = first.get(row, col) else {
+                return Err(ExcelError::Value.into());
+            };
+            let Some(right) = second.get(row, col) else {
+                return Err(ExcelError::Value.into());
+            };
+            if let Value::Error(error) = left {
+                return Err((*error).into());
+            }
+            if let Value::Error(error) = right {
+                return Err((*error).into());
+            }
+            let (Value::Number(left), Value::Number(right)) = (left, right) else {
+                continue;
+            };
+            total += formula(*left, *right);
+        }
+    }
+    Ok(number_value(total))
+}
+
+fn fn_sumx2my2(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    sum_pairwise(ctx, args, |left, right| left * left - right * right)
+}
+
+fn fn_sumx2py2(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    sum_pairwise(ctx, args, |left, right| left * left + right * right)
+}
+
+fn fn_sumxmy2(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    sum_pairwise(ctx, args, |left, right| (left - right) * (left - right))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AggregateKind {
+    Average,
+    Count,
+    CountA,
+    Max,
+    Min,
+    Product,
+    StdevS,
+    StdevP,
+    Sum,
+    VarS,
+    VarP,
+    Median,
+    Mode,
+    Large,
+    Small,
+    PercentileInc,
+    PercentileExc,
+    QuartileInc,
+    QuartileExc,
+}
+
+fn aggregate_kind(function_num: i64) -> Option<AggregateKind> {
+    Some(match function_num {
+        1 => AggregateKind::Average,
+        2 => AggregateKind::Count,
+        3 => AggregateKind::CountA,
+        4 => AggregateKind::Max,
+        5 => AggregateKind::Min,
+        6 => AggregateKind::Product,
+        7 => AggregateKind::StdevS,
+        8 => AggregateKind::StdevP,
+        9 => AggregateKind::Sum,
+        10 => AggregateKind::VarS,
+        11 => AggregateKind::VarP,
+        12 => AggregateKind::Median,
+        13 => AggregateKind::Mode,
+        14 => AggregateKind::Large,
+        15 => AggregateKind::Small,
+        16 => AggregateKind::PercentileInc,
+        17 => AggregateKind::QuartileInc,
+        18 => AggregateKind::PercentileExc,
+        19 => AggregateKind::QuartileExc,
+        _ => return None,
+    })
+}
+
+fn collect_aggregate_values(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    start: usize,
+    end: usize,
+    ignore_errors: bool,
+) -> FunctionResult<Vec<f64>> {
+    let mut numbers = Vec::new();
+    for index in start..end.min(args.len()) {
+        if is_missing_slot(args, index) {
+            continue;
+        }
+        let raw = arg_raw(ctx, args, index)?;
+        match raw {
+            Value::Reference(reference) => {
+                let values = reference_populated_values(ctx, &reference)?;
+                for value in values {
+                    match value {
+                        Value::Number(number) => numbers.push(number),
+                        Value::Error(error) if ignore_errors => {
+                            let _ = error;
+                        }
+                        Value::Error(error) => return Err(error.into()),
+                        _ => {}
+                    }
+                }
+            }
+            Value::Array(array) => {
+                for value in array.values() {
+                    match value {
+                        Value::Number(number) => numbers.push(*number),
+                        Value::Error(error) if ignore_errors => {
+                            let _ = error;
+                        }
+                        Value::Error(error) => return Err((*error).into()),
+                        _ => {}
+                    }
+                }
+            }
+            Value::Number(number) => numbers.push(number),
+            Value::Bool(boolean) => numbers.push(if boolean { 1.0 } else { 0.0 }),
+            Value::Text(text) => {
+                let locale = ctx.locale().clone();
+                numbers.push(coerce_to_number(&Value::Text(text), &locale)?);
+            }
+            Value::Empty | Value::Missing => {}
+            Value::Error(error) if ignore_errors => {
+                let _ = error;
+            }
+            Value::Error(error) => return Err(error.into()),
+            Value::Lambda(_) => return Err(ExcelError::Value.into()),
+        }
+    }
+    Ok(numbers)
+}
+
+fn count_non_empty(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    start: usize,
+    end: usize,
+) -> FunctionResult<usize> {
+    let mut count = 0usize;
+    for index in start..end.min(args.len()) {
+        if is_missing_slot(args, index) {
+            continue;
+        }
+        let raw = arg_raw(ctx, args, index)?;
+        match raw {
+            Value::Reference(reference) => {
+                count += reference_populated_values(ctx, &reference)?.len();
+            }
+            Value::Array(array) => {
+                count += array
+                    .values()
+                    .iter()
+                    .filter(|value| !matches!(value, Value::Missing))
+                    .count();
+            }
+            Value::Empty | Value::Missing => {}
+            Value::Error(_) => count += 1,
+            _ => count += 1,
+        }
+    }
+    Ok(count)
+}
+
+fn mean(values: &[f64]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    let total: f64 = values.iter().sum();
+    Some(total / values.len() as f64)
+}
+
+fn variance(values: &[f64], sample: bool) -> Option<f64> {
+    let count = values.len();
+    if count == 0 || (sample && count < 2) {
+        return None;
+    }
+    let average = mean(values)?;
+    let total: f64 = values
+        .iter()
+        .map(|value| {
+            let difference = value - average;
+            difference * difference
+        })
+        .sum();
+    Some(total / if sample { count - 1 } else { count } as f64)
+}
+
+fn sorted(values: &[f64]) -> Vec<f64> {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|left, right| left.total_cmp(right));
+    sorted
+}
+
+fn percentile(values: &[f64], probability: f64, exclusive: bool) -> Result<f64, ExcelError> {
+    if !probability.is_finite() {
+        return Err(ExcelError::Num);
+    }
+    if values.is_empty() {
+        return Err(ExcelError::Num);
+    }
+    if exclusive {
+        if probability <= 0.0 || probability >= 1.0 {
+            return Err(ExcelError::Num);
+        }
+    } else if !(0.0..=1.0).contains(&probability) {
+        return Err(ExcelError::Num);
+    }
+    let values = sorted(values);
+    let count = values.len() as f64;
+    let rank = if exclusive {
+        (count + 1.0) * probability
+    } else {
+        (count - 1.0) * probability + 1.0
+    };
+    if rank < 1.0 || rank > count {
+        return Err(ExcelError::Num);
+    }
+    let lower = rank.floor() as usize;
+    let upper = rank.ceil() as usize;
+    let fraction = rank - rank.floor();
+    let lower_value = values[lower.saturating_sub(1)];
+    let upper_value = values[upper.saturating_sub(1).min(values.len() - 1)];
+    Ok(lower_value + fraction * (upper_value - lower_value))
+}
+
+fn mode_value(values: &[f64]) -> Result<f64, ExcelError> {
+    if values.is_empty() {
+        return Err(ExcelError::Na);
+    }
+    let values = sorted(values);
+    let mut best_value = values[0];
+    let mut best_count = 0usize;
+    let mut index = 0usize;
+    while index < values.len() {
+        let value = values[index];
+        let mut end = index + 1;
+        while end < values.len() && values[end] == value {
+            end += 1;
+        }
+        let count = end - index;
+        if count > best_count {
+            best_count = count;
+            best_value = value;
+        }
+        index = end;
+    }
+    if best_count < 2 {
+        Err(ExcelError::Na)
+    } else {
+        Ok(best_value)
+    }
+}
+
+fn aggregate_result(
+    kind: AggregateKind,
+    values: &[f64],
+    k: Option<f64>,
+) -> Result<Value, ExcelError> {
+    let result = match kind {
+        AggregateKind::Average => mean(values).ok_or(ExcelError::Div0)?,
+        AggregateKind::Count => values.len() as f64,
+        AggregateKind::CountA => values.len() as f64,
+        AggregateKind::Max => {
+            if values.is_empty() {
+                0.0
+            } else {
+                values.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+            }
+        }
+        AggregateKind::Min => {
+            if values.is_empty() {
+                0.0
+            } else {
+                values.iter().copied().fold(f64::INFINITY, f64::min)
+            }
+        }
+        AggregateKind::Product => {
+            if values.is_empty() {
+                0.0
+            } else {
+                values.iter().product()
+            }
+        }
+        AggregateKind::StdevS => variance(values, true)
+            .map(f64::sqrt)
+            .ok_or(ExcelError::Div0)?,
+        AggregateKind::StdevP => variance(values, false)
+            .map(f64::sqrt)
+            .ok_or(ExcelError::Div0)?,
+        AggregateKind::Sum => values.iter().sum(),
+        AggregateKind::VarS => variance(values, true).ok_or(ExcelError::Div0)?,
+        AggregateKind::VarP => variance(values, false).ok_or(ExcelError::Div0)?,
+        AggregateKind::Median => {
+            if values.is_empty() {
+                return Err(ExcelError::Num);
+            }
+            let sorted = sorted(values);
+            let middle = sorted.len() / 2;
+            if sorted.len().is_multiple_of(2) {
+                (sorted[middle - 1] + sorted[middle]) / 2.0
+            } else {
+                sorted[middle]
+            }
+        }
+        AggregateKind::Mode => mode_value(values)?,
+        AggregateKind::Large | AggregateKind::Small => {
+            let Some(k) = k else {
+                return Err(ExcelError::Value);
+            };
+            if !k.is_finite() {
+                return Err(ExcelError::Num);
+            }
+            let k = k.trunc();
+            if k < 1.0 || k > values.len() as f64 {
+                return Err(ExcelError::Num);
+            }
+            let index = k as usize - 1;
+            let sorted = sorted(values);
+            if matches!(kind, AggregateKind::Large) {
+                sorted[sorted.len() - 1 - index]
+            } else {
+                sorted[index]
+            }
+        }
+        AggregateKind::PercentileInc
+        | AggregateKind::PercentileExc
+        | AggregateKind::QuartileInc
+        | AggregateKind::QuartileExc => {
+            let probability = match kind {
+                AggregateKind::QuartileInc | AggregateKind::QuartileExc => {
+                    let Some(k) = k else {
+                        return Err(ExcelError::Value);
+                    };
+                    if !k.is_finite() {
+                        return Err(ExcelError::Num);
+                    }
+                    match k.trunc() as i64 {
+                        0 => 0.0,
+                        1 => 0.25,
+                        2 => 0.5,
+                        3 => 0.75,
+                        4 => 1.0,
+                        _ => return Err(ExcelError::Num),
+                    }
+                }
+                _ => {
+                    let Some(k) = k else {
+                        return Err(ExcelError::Value);
+                    };
+                    k
+                }
+            };
+            let exclusive = matches!(
+                kind,
+                AggregateKind::PercentileExc | AggregateKind::QuartileExc
+            );
+            percentile(values, probability, exclusive)?
+        }
+    };
+    if result.is_finite() {
+        Ok(number_value(result))
+    } else {
+        Err(ExcelError::Num)
+    }
+}
+
+fn fn_subtotal(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let function_num = arg_number(ctx, args, 0)?;
+    let Some(mut function_num) = trunc_i64(function_num) else {
+        return Err(ExcelError::Value.into());
+    };
+    if (101..=111).contains(&function_num) {
+        function_num -= 100;
+    }
+    let Some(kind) = aggregate_kind(function_num) else {
+        return Err(ExcelError::Value.into());
+    };
+    if matches!(
+        kind,
+        AggregateKind::Average | AggregateKind::Count | AggregateKind::CountA
+    ) {
+        if kind == AggregateKind::CountA {
+            let count = count_non_empty(ctx, args, 1, args.len())?;
+            return Ok(Value::Number(count as f64));
+        }
+        let values = collect_aggregate_values(ctx, args, 1, args.len(), true)?;
+        return aggregate_result(kind, &values, None).map_err(Into::into);
+    }
+    let values = collect_aggregate_values(ctx, args, 1, args.len(), false)?;
+    aggregate_result(kind, &values, None).map_err(Into::into)
+}
+
+fn fn_aggregate(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let function_num = arg_number(ctx, args, 0)?;
+    let options = arg_number(ctx, args, 1)?;
+    if !options.is_finite() || !(0.0..=7.0).contains(&options.trunc()) {
+        return Err(ExcelError::Value.into());
+    }
+    let Some(function_num) = trunc_i64(function_num) else {
+        return Err(ExcelError::Value.into());
+    };
+    let Some(kind) = aggregate_kind(function_num) else {
+        return Err(ExcelError::Value.into());
+    };
+    let ignore_errors = matches!(options.trunc() as i64, 2 | 3 | 6 | 7);
+    let k_required = matches!(
+        kind,
+        AggregateKind::Large
+            | AggregateKind::Small
+            | AggregateKind::PercentileInc
+            | AggregateKind::PercentileExc
+            | AggregateKind::QuartileInc
+            | AggregateKind::QuartileExc
+    );
+    let (end, k) = if k_required {
+        if args.len() < 4 {
+            return Err(ExcelError::Value.into());
+        }
+        (args.len() - 1, Some(arg_number(ctx, args, args.len() - 1)?))
+    } else {
+        (args.len(), None)
+    };
+    if kind == AggregateKind::CountA {
+        let count = count_non_empty(ctx, args, 2, end)?;
+        return Ok(Value::Number(count as f64));
+    }
+    let values = collect_aggregate_values(
+        ctx,
+        args,
+        2,
+        end,
+        ignore_errors || matches!(kind, AggregateKind::Count),
+    )?;
+    aggregate_result(kind, &values, k).map_err(Into::into)
 }

@@ -1,22 +1,33 @@
-//! Text pilot functions.
+//! Text functions (pilot set plus the M6 text wave).
 //!
 //! String positions and lengths are counted in Unicode scalar values (`char`s)
 //! rather than UTF-16 code units; case-insensitive comparisons use Unicode
 //! lowercase mapping. These choices are documented best-effort behavior and are
 //! tracked as unverified Excel parity for surrogate/Unicode edge cases.
+//!
+//! `CHAR`/`CODE` use a Windows-1252 table for bytes `0x80..=0x9F` (the Excel
+//! compatibility ANSI code page) and return `#VALUE!` outside `1..=255`.
+//! `UNICHAR`/`UNICODE` operate on Unicode scalar values. `ASC`/`DBCS`/`JIS`,
+//! `BAHTTEXT`, `PHONETIC`, and the `REGEX*` family are intentionally not
+//! implemented in this wave; the function inventory records them as
+//! `not_started` with reasons.
 
 use teburu_core::value::ExcelError;
 
-use crate::coerce::{coerce_to_text, parse_number_text};
+use crate::coerce::{
+    Locale, coerce_to_number, coerce_to_text, format_number_general, parse_number_text,
+    parse_number_text_with_separators,
+};
 use crate::error::FunctionResult;
+use crate::format::format_value_code;
 use crate::registry::{
     ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry, RegistryError,
 };
 use crate::value::Value;
 
 use super::{
-    arg_bool, arg_number_or, arg_raw, arg_text, arg_value, lift_unary, meta, number_value,
-    register_native, value_to_array,
+    arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
+    lift_unary, meta, number_value, register_native, trunc_i64, value_to_array,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
@@ -104,6 +115,102 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
         fn_value,
     )?;
     register_native(registry, meta("EXACT", 2, Some(2), cat), "EXACT", fn_exact)?;
+    register_native(
+        registry,
+        meta("CHAR", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "CHAR",
+        fn_char,
+    )?;
+    register_native(
+        registry,
+        meta("CODE", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "CODE",
+        fn_code,
+    )?;
+    register_native(
+        registry,
+        meta("CLEAN", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "CLEAN",
+        fn_clean,
+    )?;
+    register_native(
+        registry,
+        meta("REPT", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "REPT",
+        fn_rept,
+    )?;
+    register_native(
+        registry,
+        meta("T", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "T",
+        fn_t,
+    )?;
+    register_native(
+        registry,
+        meta("UNICHAR", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "UNICHAR",
+        fn_unichar,
+    )?;
+    register_native(
+        registry,
+        meta("UNICODE", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "UNICODE",
+        fn_unicode,
+    )?;
+    register_native(
+        registry,
+        meta("TEXT", 2, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "TEXT",
+        fn_text,
+    )?;
+    register_native(
+        registry,
+        meta("DOLLAR", 1, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "DOLLAR",
+        fn_dollar,
+    )?;
+    register_native(
+        registry,
+        meta("FIXED", 1, Some(3), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "FIXED",
+        fn_fixed,
+    )?;
+    register_native(
+        registry,
+        meta("NUMBERVALUE", 1, Some(3), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "NUMBERVALUE",
+        fn_numbervalue,
+    )?;
+    register_native(
+        registry,
+        meta("TEXTSPLIT", 2, Some(6), cat).with_array_behavior(ArrayBehavior::ArrayAware),
+        "TEXTSPLIT",
+        fn_textsplit,
+    )?;
+    register_native(
+        registry,
+        meta("TEXTBEFORE", 2, Some(6), cat),
+        "TEXTBEFORE",
+        fn_textbefore,
+    )?;
+    register_native(
+        registry,
+        meta("TEXTAFTER", 2, Some(6), cat),
+        "TEXTAFTER",
+        fn_textafter,
+    )?;
+    register_native(
+        registry,
+        meta("VALUETOTEXT", 1, Some(2), cat).with_array_behavior(ArrayBehavior::Scalar),
+        "VALUETOTEXT",
+        fn_valuetotext,
+    )?;
+    register_native(
+        registry,
+        meta("ARRAYTOTEXT", 1, Some(2), cat).with_array_behavior(ArrayBehavior::ArrayAware),
+        "ARRAYTOTEXT",
+        fn_arraytotext,
+    )?;
     Ok(())
 }
 
@@ -326,7 +433,7 @@ fn fn_substitute(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Functio
     if old_text.is_empty() {
         return Ok(Value::Text(text));
     }
-    let instance = if super::is_missing_slot(args, 3) {
+    let instance = if is_missing_slot(args, 3) {
         None
     } else {
         let value = arg_number_or(ctx, args, 3, 1.0)?;
@@ -519,7 +626,7 @@ fn fn_concat(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
 
 fn fn_textjoin(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let delimiter = arg_text(ctx, args, 0)?;
-    let ignore_empty = arg_bool(ctx, args, 1)?;
+    let ignore_empty = arg_bool_or(ctx, args, 1, false)?;
     let locale = ctx.locale().clone();
     let mut pieces: Vec<String> = Vec::new();
     for index in 2..args.len() {
@@ -572,4 +679,807 @@ fn fn_exact(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
     let left = coerce_to_text(&left_value, &locale)?;
     let right = coerce_to_text(&right_value, &locale)?;
     Ok(Value::Bool(left == right))
+}
+
+/// Windows-1252 mappings for bytes `0x80..=0x9F`.
+const CP1252_HIGH: [char; 32] = [
+    '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
+    '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008D}', '\u{017D}', '\u{008F}',
+    '\u{0090}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
+    '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
+];
+
+fn cp1252_char(code: u8) -> char {
+    match code {
+        0x80..=0x9F => CP1252_HIGH[usize::from(code - 0x80)],
+        _ => char::from(code),
+    }
+}
+
+fn cp1252_code(ch: char) -> Option<u8> {
+    let value = u32::from(ch);
+    if let Ok(byte) = u8::try_from(value)
+        && !(0x80..=0x9F).contains(&byte)
+    {
+        return Some(byte);
+    }
+    CP1252_HIGH
+        .iter()
+        .position(|candidate| *candidate == ch)
+        .and_then(|index| u8::try_from(index + 0x80).ok())
+}
+
+fn fn_char(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => match trunc_i64(number) {
+                Some(code) if (1..=255).contains(&code) => {
+                    let code = u8::try_from(code).unwrap_or(0);
+                    Value::Text(cp1252_char(code).to_string())
+                }
+                _ => Value::Error(ExcelError::Value),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_code(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_text(other, &locale) {
+            Ok(text) => match text.chars().next() {
+                Some(ch) => Value::Number(f64::from(cp1252_code(ch).unwrap_or(63))),
+                None => Value::Error(ExcelError::Value),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_clean(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_text(other, &locale) {
+            Ok(text) => Value::Text(
+                text.chars()
+                    .filter(|ch| u32::from(*ch) >= 32)
+                    .collect::<String>(),
+            ),
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_rept(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let count = arg_number(ctx, args, 1)?;
+    if let Value::Error(error) = value {
+        return Err(error.into());
+    }
+    if !count.is_finite() || count < 0.0 {
+        return Err(ExcelError::Value.into());
+    }
+    let locale = ctx.locale().clone();
+    let text = coerce_to_text(&value, &locale)?;
+    let count = if count >= 32_768.0 {
+        return Err(ExcelError::Value.into());
+    } else {
+        count.trunc() as usize
+    };
+    let length = text.chars().count().saturating_mul(count);
+    if length > 32_767 {
+        return Err(ExcelError::Value.into());
+    }
+    let mut result = String::with_capacity(text.len().saturating_mul(count.min(1024)));
+    for _ in 0..count {
+        ctx.consume_fuel(1)?;
+        result.push_str(&text);
+    }
+    Ok(Value::Text(result))
+}
+
+fn fn_t(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    lift_unary(ctx, value, |value| match value {
+        Value::Text(text) => Value::Text(text.clone()),
+        Value::Error(error) => Value::Error(*error),
+        _ => Value::Text(String::new()),
+    })
+}
+
+fn fn_unichar(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => match trunc_i64(number) {
+                Some(code) if (1..=0x10FFFF).contains(&code) => {
+                    match u32::try_from(code).ok().and_then(char::from_u32) {
+                        Some(ch) => Value::Text(ch.to_string()),
+                        None => Value::Error(ExcelError::Value),
+                    }
+                }
+                _ => Value::Error(ExcelError::Value),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_unicode(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_text(other, &locale) {
+            Ok(text) => match text.chars().next() {
+                Some(ch) => Value::Number(f64::from(u32::from(ch))),
+                None => Value::Error(ExcelError::Value),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_text(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    if let Value::Error(error) = value {
+        return Err(error.into());
+    }
+    let code = arg_text(ctx, args, 1)?;
+    let locale = ctx.locale().clone();
+    let date_system = ctx.date_system();
+    lift_unary(ctx, value, |value| {
+        if let Value::Error(error) = value {
+            return Value::Error(*error);
+        }
+        match format_value_code(value, &code, &locale, date_system) {
+            Ok(text) => Value::Text(text),
+            Err(error) => Value::Error(error.excel_error()),
+        }
+    })
+}
+
+fn fn_dollar(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let decimals = arg_number_or(ctx, args, 1, 2.0)?;
+    if !decimals.is_finite() {
+        return Err(ExcelError::Value.into());
+    }
+    let decimals = decimals.trunc();
+    let locale = ctx.locale().clone();
+    let symbol = locale.currency_symbol();
+    let date_system = ctx.date_system();
+    lift_unary(ctx, value, |value| {
+        if let Value::Error(error) = value {
+            return Value::Error(*error);
+        }
+        let (number, fraction, _) = match round_for_fraction(value, &locale, decimals) {
+            Ok(result) => result,
+            Err(error) => return Value::Error(error),
+        };
+        let negative = number < 0.0;
+        let mut code = String::new();
+        if negative {
+            code.push('(');
+        }
+        code.push_str(&format!("\"{symbol}\"#,##0{fraction}"));
+        if negative {
+            code.push(')');
+        }
+        match format_value_code(&Value::Number(number.abs()), &code, &locale, date_system) {
+            Ok(text) => Value::Text(text),
+            Err(error) => Value::Error(error.excel_error()),
+        }
+    })
+}
+
+fn fn_fixed(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let decimals = arg_number_or(ctx, args, 1, 2.0)?;
+    let no_commas = arg_bool_or(ctx, args, 2, false)?;
+    if !decimals.is_finite() {
+        return Err(ExcelError::Value.into());
+    }
+    let decimals = decimals.trunc();
+    let locale = ctx.locale().clone();
+    let date_system = ctx.date_system();
+    lift_unary(ctx, value, |value| {
+        if let Value::Error(error) = value {
+            return Value::Error(*error);
+        }
+        let (number, fraction, _) = match round_for_fraction(value, &locale, decimals) {
+            Ok(result) => result,
+            Err(error) => return Value::Error(error),
+        };
+        let code = if no_commas {
+            format!("0{fraction}")
+        } else {
+            format!("#,##0{fraction}")
+        };
+        match format_value_code(&Value::Number(number), &code, &locale, date_system) {
+            Ok(text) => Value::Text(text),
+            Err(error) => Value::Error(error.excel_error()),
+        }
+    })
+}
+
+/// Rounds `value` to `decimals` (which may be negative), returning the rounded
+/// number and the format-code fraction suffix with `decimals.max(0)` places.
+fn round_for_fraction(
+    value: &Value,
+    locale: &Locale,
+    decimals: f64,
+) -> Result<(f64, String, usize), ExcelError> {
+    let number = coerce_to_number(value, locale)?;
+    let decimals = decimals.clamp(-308.0, 308.0) as i32;
+    let factor = 10f64.powi(decimals.abs());
+    let rounded = if decimals >= 0 {
+        let scaled = number * factor;
+        if scaled.is_finite() {
+            (scaled + scaled.signum() * 0.5).trunc() / factor
+        } else {
+            number
+        }
+    } else {
+        let scaled = number / factor;
+        if scaled.is_finite() {
+            (scaled + scaled.signum() * 0.5).trunc() * factor
+        } else {
+            number
+        }
+    };
+    let places = usize::try_from(decimals.max(0)).unwrap_or(0).min(30);
+    let suffix = if places == 0 {
+        String::new()
+    } else {
+        format!(".{}", "0".repeat(places))
+    };
+    Ok((rounded, suffix, places))
+}
+
+fn fn_numbervalue(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    if let Value::Error(error) = value {
+        return Err(error.into());
+    }
+    let locale = ctx.locale().clone();
+    let decimal = match read_separator(ctx, args, 1)? {
+        Some(separator) => separator,
+        None => locale.decimal_separator(),
+    };
+    let grouping = match read_separator(ctx, args, 2)? {
+        Some(separator) => Some(separator),
+        None => locale.grouping_separator(),
+    };
+    if grouping == Some(decimal) {
+        return Err(ExcelError::Value.into());
+    }
+    lift_unary(ctx, value, |value| {
+        let text = match coerce_to_text(value, &locale) {
+            Ok(text) => text,
+            Err(error) => return Value::Error(error),
+        };
+        if text.trim().is_empty() {
+            return Value::Number(0.0);
+        }
+        match parse_number_text_with_separators(&text, decimal, grouping, locale.currency_symbol())
+        {
+            Ok(number) => number_value(number),
+            Err(error) => Value::Error(error),
+        }
+    })
+}
+
+fn read_separator(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    index: usize,
+) -> FunctionResult<Option<char>> {
+    if is_missing_slot(args, index) {
+        return Ok(None);
+    }
+    let value = arg_value(ctx, args, index)?;
+    if matches!(value, Value::Empty | Value::Missing) {
+        return Ok(None);
+    }
+    let locale = ctx.locale().clone();
+    let text = coerce_to_text(&value, &locale)?;
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(separator), None) => Ok(Some(separator)),
+        _ => Err(ExcelError::Value.into()),
+    }
+}
+
+fn fn_textsplit(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let text = arg_text(ctx, args, 0)?;
+    let col_delimiters = delimiter_list(ctx, args, 1)?;
+    if col_delimiters.is_empty() {
+        return Err(ExcelError::Value.into());
+    }
+    let row_delimiters = if is_missing_slot(args, 2) {
+        Vec::new()
+    } else {
+        let delimiters = delimiter_list(ctx, args, 2)?;
+        if delimiters.is_empty() {
+            return Err(ExcelError::Value.into());
+        }
+        delimiters
+    };
+    let ignore_empty = arg_bool_or(ctx, args, 3, false)?;
+    let match_mode = arg_number_or(ctx, args, 4, 0.0)?;
+    if !match_mode.is_finite() || !matches!(match_mode.trunc(), 0.0 | 1.0) {
+        return Err(ExcelError::Value.into());
+    }
+    let case_insensitive = match_mode.trunc() == 1.0;
+    let pad = if is_missing_slot(args, 5) {
+        Value::Error(ExcelError::Na)
+    } else {
+        arg_value(ctx, args, 5)?
+    };
+    let rows_initial: Vec<String> = if row_delimiters.is_empty() {
+        vec![text]
+    } else {
+        split_text(&text, &row_delimiters, ignore_empty, case_insensitive)
+    };
+    let mut rows: Vec<Vec<Value>> = Vec::new();
+    let mut width = 1usize;
+    for row in rows_initial {
+        let cells = split_text(&row, &col_delimiters, ignore_empty, case_insensitive);
+        width = width.max(cells.len());
+        rows.push(cells.into_iter().map(Value::Text).collect());
+    }
+    let height = rows.len().max(1);
+    if rows.is_empty() {
+        rows.push(Vec::new());
+    }
+    if ignore_empty {
+        width = width.max(1);
+    }
+    let mut values = Vec::with_capacity(height.saturating_mul(width));
+    for row in &mut rows {
+        row.resize(width, pad.clone());
+        for value in row.iter() {
+            values.push(value.clone());
+        }
+    }
+    let array = ctx.make_array(height, width, values)?;
+    Ok(Value::Array(array))
+}
+
+fn delimiter_list(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    index: usize,
+) -> FunctionResult<Vec<String>> {
+    let raw = arg_raw(ctx, args, index)?;
+    if let Value::Error(error) = raw {
+        return Err(error.into());
+    }
+    let locale = ctx.locale().clone();
+    match raw {
+        Value::Array(array) => {
+            let mut delimiters = Vec::new();
+            for value in array.into_values() {
+                if let Value::Error(error) = value {
+                    return Err(error.into());
+                }
+                if matches!(value, Value::Empty | Value::Missing) {
+                    continue;
+                }
+                let text = coerce_to_text(&value, &locale)?;
+                if text.is_empty() {
+                    return Err(ExcelError::Value.into());
+                }
+                delimiters.push(text);
+            }
+            Ok(delimiters)
+        }
+        Value::Missing | Value::Empty => Err(ExcelError::Value.into()),
+        Value::Reference(reference) => {
+            let array = value_to_array(ctx, &Value::Reference(reference))?;
+            let mut delimiters = Vec::new();
+            for value in array.into_values() {
+                if let Value::Error(error) = value {
+                    return Err(error.into());
+                }
+                if matches!(value, Value::Empty | Value::Missing) {
+                    continue;
+                }
+                let text = coerce_to_text(&value, &locale)?;
+                if text.is_empty() {
+                    return Err(ExcelError::Value.into());
+                }
+                delimiters.push(text);
+            }
+            Ok(delimiters)
+        }
+        other => {
+            let text = coerce_to_text(&other, &locale)?;
+            if text.is_empty() {
+                Err(ExcelError::Value.into())
+            } else {
+                Ok(vec![text])
+            }
+        }
+    }
+}
+
+fn split_text(
+    text: &str,
+    delimiters: &[String],
+    ignore_empty: bool,
+    case_insensitive: bool,
+) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut remaining = text;
+    loop {
+        let found = find_next_delimiter(remaining, delimiters, case_insensitive);
+        match found {
+            Some((position, length)) => {
+                let piece = &remaining[..position];
+                if !ignore_empty || !piece.is_empty() {
+                    result.push(piece.to_owned());
+                }
+                remaining = &remaining[position + length..];
+            }
+            None => {
+                if !ignore_empty || !remaining.is_empty() {
+                    result.push(remaining.to_owned());
+                }
+                break;
+            }
+        }
+    }
+    if result.is_empty() {
+        result.push(String::new());
+    }
+    result
+}
+
+/// Finds `needle` in `text`, optionally comparing ASCII case-insensitively.
+///
+/// Returns the original byte offset and the matched byte length so callers can
+/// slice safely even when Unicode case mapping changes string lengths.
+fn find_delimiter(text: &str, needle: &str, case_insensitive: bool) -> Option<(usize, usize)> {
+    if needle.is_empty() {
+        return None;
+    }
+    if !case_insensitive {
+        return text.find(needle).map(|position| (position, needle.len()));
+    }
+    for (position, _) in text.char_indices() {
+        let mut matched_end = position;
+        let mut source = text[position..].char_indices();
+        let mut matched = true;
+        for expected in needle.chars() {
+            match source.next() {
+                Some((offset, actual)) if actual.eq_ignore_ascii_case(&expected) => {
+                    matched_end = position + offset + actual.len_utf8();
+                }
+                _ => {
+                    matched = false;
+                    break;
+                }
+            }
+        }
+        if matched {
+            return Some((position, matched_end - position));
+        }
+    }
+    None
+}
+
+fn find_next_delimiter(
+    text: &str,
+    delimiters: &[String],
+    case_insensitive: bool,
+) -> Option<(usize, usize)> {
+    let mut best: Option<(usize, usize)> = None;
+    for delimiter in delimiters {
+        if delimiter.is_empty() {
+            continue;
+        }
+        if let Some((position, length)) = find_delimiter(text, delimiter, case_insensitive)
+            && best.is_none_or(|(best_position, best_length)| {
+                position < best_position || (position == best_position && length > best_length)
+            })
+        {
+            best = Some((position, length));
+        }
+    }
+    best
+}
+
+fn fn_textbefore(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    before_or_after(ctx, args, true)
+}
+
+fn fn_textafter(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    before_or_after(ctx, args, false)
+}
+
+fn before_or_after(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    before: bool,
+) -> FunctionResult<Value> {
+    let text = arg_text(ctx, args, 0)?;
+    let delimiters = delimiter_list(ctx, args, 1)?;
+    if delimiters.is_empty() || delimiters.iter().any(|delimiter| delimiter.is_empty()) {
+        return Err(ExcelError::Value.into());
+    }
+    let instance = arg_number_or(ctx, args, 2, 1.0)?;
+    if !instance.is_finite() || instance.trunc() == 0.0 {
+        return Err(ExcelError::Value.into());
+    }
+    let instance = instance.trunc() as i64;
+    let match_mode = arg_number_or(ctx, args, 3, 0.0)?;
+    if !match_mode.is_finite() || !matches!(match_mode.trunc(), 0.0 | 1.0) {
+        return Err(ExcelError::Value.into());
+    }
+    let case_insensitive = match_mode.trunc() == 1.0;
+    let match_end = arg_bool_or(ctx, args, 4, false)?;
+    let not_found = if is_missing_slot(args, 5) {
+        Value::Error(ExcelError::Na)
+    } else {
+        let value = arg_value(ctx, args, 5)?;
+        if let Value::Error(error) = value {
+            return Err(error.into());
+        }
+        value
+    };
+    let positions = delimiter_positions_multi(&text, &delimiters, case_insensitive);
+    let count = positions.len();
+    let selected = if instance > 0 {
+        let index = usize::try_from(instance)
+            .ok()
+            .and_then(|value| value.checked_sub(1));
+        index.and_then(|index| positions.get(index).copied())
+    } else {
+        let offset = instance.unsigned_abs();
+        let index = usize::try_from(offset)
+            .ok()
+            .and_then(|offset| positions.len().checked_sub(offset));
+        index.and_then(|index| positions.get(index).copied())
+    };
+    match selected {
+        Some((position, length)) => {
+            if before {
+                Ok(Value::Text(text[..position].to_owned()))
+            } else {
+                Ok(Value::Text(text[position + length..].to_owned()))
+            }
+        }
+        None => {
+            if match_end && instance > 0 && usize::try_from(instance).is_ok_and(|i| i == count + 1)
+            {
+                return if before {
+                    Ok(Value::Text(text))
+                } else {
+                    Ok(Value::Text(String::new()))
+                };
+            }
+            Ok(not_found)
+        }
+    }
+}
+
+fn delimiter_positions_multi(
+    text: &str,
+    delimiters: &[String],
+    case_insensitive: bool,
+) -> Vec<(usize, usize)> {
+    let mut positions = Vec::new();
+    let mut start = 0usize;
+    while start <= text.len() {
+        let mut best: Option<(usize, usize)> = None;
+        for needle in delimiters {
+            if needle.is_empty() {
+                continue;
+            }
+            if let Some((relative, length)) =
+                find_delimiter(&text[start..], needle, case_insensitive)
+            {
+                let position = start + relative;
+                if best.is_none_or(|(best_position, best_length)| {
+                    position < best_position || (position == best_position && length > best_length)
+                }) {
+                    best = Some((position, length));
+                }
+            }
+        }
+        let Some((position, length)) = best else {
+            break;
+        };
+        positions.push((position, length));
+        start = position + length.max(1);
+    }
+    positions
+}
+
+fn fn_valuetotext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let format = arg_number_or(ctx, args, 1, 0.0)?;
+    if !format.is_finite() || !matches!(format.trunc(), 0.0 | 1.0) {
+        return Err(ExcelError::Value.into());
+    }
+    let strict = format.trunc() == 1.0;
+    let locale = ctx.locale().clone();
+    let value = match value {
+        Value::Array(array) => array
+            .get(0, 0)
+            .cloned()
+            .unwrap_or(Value::Error(ExcelError::Value)),
+        Value::Reference(reference) => {
+            let array = value_to_array(ctx, &Value::Reference(reference))?;
+            array
+                .get(0, 0)
+                .cloned()
+                .unwrap_or(Value::Error(ExcelError::Value))
+        }
+        other => other,
+    };
+    Ok(Value::Text(match value {
+        Value::Text(text) => {
+            if strict {
+                format!("\"{}\"", text.replace('"', "\"\""))
+            } else {
+                text
+            }
+        }
+        Value::Number(number) => format_number_general(number, &locale),
+        Value::Bool(boolean) => {
+            if boolean {
+                "TRUE".to_owned()
+            } else {
+                "FALSE".to_owned()
+            }
+        }
+        Value::Error(error) => error.as_str().to_owned(),
+        Value::Empty | Value::Missing => {
+            if strict {
+                "\"\"".to_owned()
+            } else {
+                String::new()
+            }
+        }
+        Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => {
+            return Err(ExcelError::Value.into());
+        }
+    }))
+}
+
+fn fn_arraytotext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let raw = arg_raw(ctx, args, 0)?;
+    if let Value::Error(error) = raw {
+        return Err(error.into());
+    }
+    let array = value_to_array(ctx, &raw)?;
+    let format = arg_number_or(ctx, args, 1, 0.0)?;
+    if !format.is_finite() || !matches!(format.trunc(), 0.0 | 1.0) {
+        return Err(ExcelError::Value.into());
+    }
+    let strict = format.trunc() == 1.0;
+    let locale = ctx.locale().clone();
+    if !strict {
+        let mut pieces = Vec::with_capacity(array.rows().saturating_mul(array.cols()));
+        for value in array.values() {
+            pieces.push(match value {
+                Value::Text(text) => text.clone(),
+                Value::Number(number) => format_number_general(*number, &locale),
+                Value::Bool(boolean) => {
+                    if *boolean {
+                        "TRUE".to_owned()
+                    } else {
+                        "FALSE".to_owned()
+                    }
+                }
+                Value::Error(error) => error.as_str().to_owned(),
+                Value::Empty | Value::Missing => String::new(),
+                Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => {
+                    return Err(ExcelError::Value.into());
+                }
+            });
+        }
+        return Ok(Value::Text(pieces.join(", ")));
+    }
+    let mut rows = Vec::with_capacity(array.rows());
+    for row in 0..array.rows() {
+        let mut cells = Vec::with_capacity(array.cols());
+        for col in 0..array.cols() {
+            let Some(value) = array.get(row, col) else {
+                return Err(ExcelError::Value.into());
+            };
+            cells.push(match value {
+                Value::Text(text) => format!("\"{}\"", text.replace('"', "\"\"")),
+                Value::Number(number) => format_number_general(*number, &locale),
+                Value::Bool(boolean) => {
+                    if *boolean {
+                        "TRUE".to_owned()
+                    } else {
+                        "FALSE".to_owned()
+                    }
+                }
+                Value::Error(error) => error.as_str().to_owned(),
+                Value::Empty | Value::Missing => String::new(),
+                Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => {
+                    return Err(ExcelError::Value.into());
+                }
+            });
+        }
+        rows.push(cells.join(","));
+    }
+    Ok(Value::Text(format!("{{{}}}", rows.join(";"))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cp1252_round_trips() {
+        assert_eq!(cp1252_char(65), 'A');
+        assert_eq!(cp1252_char(128), '€');
+        assert_eq!(cp1252_char(153), '™');
+        assert_eq!(cp1252_code('A'), Some(65));
+        assert_eq!(cp1252_code('€'), Some(128));
+        assert_eq!(cp1252_code('漢'), None);
+    }
+
+    #[test]
+    fn wildcard_matching_prefix() {
+        assert!(wildcard_prefix_matches("a*c", &['a', 'b', 'c']));
+        assert!(wildcard_prefix_matches("a?c", &['a', 'b', 'c']));
+        assert!(!wildcard_prefix_matches("a?c", &['a', 'b']));
+        assert!(wildcard_prefix_matches("~*", &['*']));
+    }
+
+    #[test]
+    fn split_text_non_overlapping() {
+        let delimiters = vec![",".to_owned()];
+        assert_eq!(
+            split_text("a,,b", &delimiters, false, false),
+            vec!["a", "", "b"]
+        );
+        assert_eq!(split_text("a,,b", &delimiters, true, false), vec!["a", "b"]);
+        assert_eq!(
+            split_text("aXbxc", &[String::from("x")], false, true),
+            vec!["a", "b", "c"]
+        );
+    }
+
+    #[test]
+    fn delimiter_positions_are_non_overlapping() {
+        assert_eq!(
+            delimiter_positions_multi("aaaa", &[String::from("aa")], false),
+            vec![(0, 2), (2, 2)]
+        );
+        assert_eq!(
+            delimiter_positions_multi("a-b_c", &[String::from("-"), String::from("_")], false),
+            vec![(1, 1), (3, 1)]
+        );
+    }
+
+    #[test]
+    fn format_error_maps_to_excel_error() {
+        assert_eq!(
+            crate::format::FormatError::DateOutOfRange.excel_error(),
+            ExcelError::Value
+        );
+        assert_eq!(
+            crate::format::FormatError::NonFinite.excel_error(),
+            ExcelError::Num
+        );
+    }
 }

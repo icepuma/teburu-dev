@@ -59,6 +59,7 @@ pub const MAX_SIGNIFICANT_DIGITS: usize = 15;
 pub struct Locale {
     decimal_separator: char,
     grouping_separator: Option<char>,
+    currency_symbol: char,
 }
 
 impl Locale {
@@ -68,6 +69,7 @@ impl Locale {
         Self {
             decimal_separator: '.',
             grouping_separator: Some(','),
+            currency_symbol: '$',
         }
     }
 
@@ -86,7 +88,15 @@ impl Locale {
         Self {
             decimal_separator,
             grouping_separator,
+            currency_symbol: '$',
         }
+    }
+
+    /// Returns a copy of this locale with a different currency symbol.
+    #[must_use]
+    pub const fn with_currency_symbol(mut self, symbol: char) -> Self {
+        self.currency_symbol = symbol;
+        self
     }
 
     /// Returns the decimal separator character.
@@ -99,6 +109,12 @@ impl Locale {
     #[must_use]
     pub const fn grouping_separator(&self) -> Option<char> {
         self.grouping_separator
+    }
+
+    /// Returns the currency symbol used by `DOLLAR` and currency literals.
+    #[must_use]
+    pub const fn currency_symbol(&self) -> char {
+        self.currency_symbol
     }
 }
 
@@ -252,6 +268,29 @@ fn is_currency(ch: char) -> bool {
 ///
 /// See above; only [`ExcelError::Value`] and [`ExcelError::Num`] are returned.
 pub fn parse_number_text(text: &str, locale: &Locale) -> Result<f64, ExcelError> {
+    parse_number_text_with_separators(
+        text,
+        locale.decimal_separator(),
+        locale.grouping_separator(),
+        locale.currency_symbol(),
+    )
+}
+
+/// Parses numeric text with explicit separators and currency symbol.
+///
+/// This is the shared implementation behind [`parse_number_text`] and
+/// `NUMBERVALUE`. Empty/whitespace-only text is `#VALUE!`; callers that treat
+/// empty text as zero (for example `NUMBERVALUE`) handle that before calling.
+///
+/// # Errors
+///
+/// Returns `#VALUE!` for malformed text and `#NUM!` for finite overflow.
+pub fn parse_number_text_with_separators(
+    text: &str,
+    decimal: char,
+    grouping: Option<char>,
+    currency_symbol: char,
+) -> Result<f64, ExcelError> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return Err(ExcelError::Value);
@@ -286,7 +325,7 @@ pub fn parse_number_text(text: &str, locale: &Locale) -> Result<f64, ExcelError>
         body = rest.trim_start();
     }
     if let Some(first) = body.chars().next()
-        && is_currency(first)
+        && (is_currency(first) || first == currency_symbol)
     {
         body = &body[first.len_utf8()..];
     }
@@ -299,10 +338,7 @@ pub fn parse_number_text(text: &str, locale: &Locale) -> Result<f64, ExcelError>
     if body.is_empty() {
         return Err(ExcelError::Value);
     }
-    let decimal = locale.decimal_separator();
-    let grouping = locale
-        .grouping_separator()
-        .filter(|separator| *separator != decimal);
+    let grouping = grouping.filter(|separator| *separator != decimal);
 
     let mut integer_part = String::new();
     let mut fraction_part = String::new();

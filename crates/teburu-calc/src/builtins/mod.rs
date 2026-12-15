@@ -15,10 +15,15 @@
 //! - **Math**: `SUM`, `PRODUCT`, `ABS`, `SIGN`, `INT`, `TRUNC`, `MOD`,
 //!   `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `MIN`, `MAX`, `SUMPRODUCT`, `SUMIF`,
 //!   `SUMIFS`, `ROW`, `ROWS`, `COLUMN`, `COLUMNS`, `PI`, `RAND`,
-//!   `RANDBETWEEN`.
+//!   `RANDBETWEEN`, roots/logarithms/hyperbolics/trigonometry, rounding
+//!   families (`CEILING*`, `FLOOR*`, `MROUND`, `EVEN`, `ODD`, `QUOTIENT`),
+//!   combinatorics, `GCD`/`LCM`, `BASE`/`DECIMAL`, `ROMAN`/`ARABIC`,
+//!   `MULTINOMIAL`, `SERIESSUM`, `SUMX2*`/`SUMXMY2`, `SUBTOTAL`, `AGGREGATE`.
 //! - **Text**: `LEN`, `LEFT`, `RIGHT`, `MID`, `FIND`, `SEARCH`, `SUBSTITUTE`,
 //!   `REPLACE`, `TRIM`, `LOWER`, `UPPER`, `PROPER`, `CONCAT`/`CONCATENATE`,
-//!   `TEXTJOIN`, `VALUE`, `EXACT`.
+//!   `TEXTJOIN`, `VALUE`, `EXACT`, `CHAR`, `CODE`, `CLEAN`, `REPT`, `T`, `UNICHAR`,
+//!   `UNICODE`, `TEXT`, `DOLLAR`, `FIXED`, `NUMBERVALUE`, `TEXTSPLIT`,
+//!   `TEXTBEFORE`, `TEXTAFTER`, `VALUETOTEXT`, `ARRAYTOTEXT`.
 //! - **Date**: `DATE`, `YEAR`, `MONTH`, `DAY`, `TODAY`, `NOW`, `EDATE`,
 //!   `EOMONTH`.
 //! - **Lookup/reference**: `CHOOSE`, `INDEX`, `MATCH`, `XMATCH`, `XLOOKUP`,
@@ -26,25 +31,35 @@
 //!   `SHEET`, `SHEETS`, `FORMULATEXT`.
 //! - **Dynamic arrays**: `FILTER`, `SORT`, `SORTBY`, `UNIQUE`, `SEQUENCE`,
 //!   `RANDARRAY`.
-//! - **Date/time**: `DATE`, `YEAR`, `MONTH`, `DAY`, `TIME`, `TODAY`, `NOW`,
-//!   `EDATE`, `EOMONTH`, `WEEKDAY`, `WEEKNUM`.
+//! - **Date/time**: `DATE`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`,
+//!   `TIME`, `TODAY`, `NOW`, `EDATE`, `EOMONTH`, `WEEKDAY`, `WEEKNUM`,
+//!   `ISOWEEKNUM`, `DATEDIF`, `DAYS`, `DAYS360`, `YEARFRAC`, `NETWORKDAYS*`,
+//!   `WORKDAY*`, `DATEVALUE`, `TIMEVALUE`.
 //! - **Lambdas/higher-order**: `LET`/`LAMBDA` special forms (bound IR),
 //!   `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, `MAKEARRAY`.
 //!
-//! Later M6 waves add the remaining catalog (statistical, financial, dynamic
-//! array reshaping beyond the pilot set, number-format `TEXT`, etc.).
+//! Later M6 waves add the remaining catalog (statistical, financial,
+//! engineering, database, cube/web, regex text, dynamic-array reshaping beyond
+//! the pilot set, etc.).
 //! `LET` and `LAMBDA` are bound as dedicated IR nodes by the binder and
 //! evaluated by the evaluator rather than registered as ordinary functions.
 //! `INDIRECT` currently supports A1-style reference text (including
 //! sheet-qualified references, ranges, and defined names); R1C1 text
 //! (`a1=FALSE`) returns `#REF!` and is outside this parser slice.
 
+#[cfg(feature = "array")]
 mod array;
+#[cfg(feature = "date")]
 mod date;
+#[cfg(feature = "lambda")]
 mod lambda;
+#[cfg(feature = "logical")]
 mod logical;
+#[cfg(feature = "lookup")]
 mod lookup;
+#[cfg(feature = "math")]
 mod math;
+#[cfg(feature = "text")]
 mod text;
 
 use crate::error::FunctionResult;
@@ -54,29 +69,92 @@ use crate::registry::{
 };
 use crate::value::Value;
 
+#[cfg(any(
+    feature = "logical",
+    feature = "math",
+    feature = "text",
+    feature = "date",
+    feature = "lookup",
+    feature = "array",
+    feature = "lambda"
+))]
 pub(crate) use crate::helpers::{
-    arg_bool, arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value,
-    is_missing_slot, lift_unary, number_value, reference_populated_values, trunc_i64,
-    value_to_array,
+    arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
+    lift_unary, number_value, reference_populated_values, trunc_i64, value_to_array,
 };
 
-/// Registers all pilot built-in functions into `registry`.
+/// Registers all built-in function families compiled into this build into
+/// `registry`.
 ///
 /// # Errors
 ///
 /// Returns [`RegistryError`] if the built-in metadata table contains a
 /// duplicate name or alias collision (checked by unit tests).
 pub fn register_all(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
+    #[cfg(not(any(
+        feature = "logical",
+        feature = "math",
+        feature = "text",
+        feature = "date",
+        feature = "lookup",
+        feature = "array",
+        feature = "lambda"
+    )))]
+    let _ = registry;
+    #[cfg(feature = "logical")]
     logical::register(registry)?;
+    #[cfg(feature = "math")]
     math::register(registry)?;
+    #[cfg(feature = "text")]
     text::register(registry)?;
+    #[cfg(feature = "date")]
     date::register(registry)?;
+    #[cfg(feature = "lookup")]
     lookup::register(registry)?;
+    #[cfg(feature = "lambda")]
     lambda::register(registry)?;
+    #[cfg(feature = "array")]
     array::register(registry)?;
     Ok(())
 }
 
+/// Lists the additive function-family feature names compiled into this build.
+///
+/// This is useful for diagnostics and coverage tooling; the returned slice is
+/// deterministic and lists the enabled family modules plus `format` when the
+/// format feature is active.
+#[must_use]
+#[allow(unused_mut, clippy::vec_init_then_push)]
+pub fn enabled_families() -> Vec<&'static str> {
+    let mut families = Vec::new();
+    #[cfg(feature = "logical")]
+    families.push("logical");
+    #[cfg(feature = "math")]
+    families.push("math");
+    #[cfg(feature = "text")]
+    families.push("text");
+    #[cfg(feature = "date")]
+    families.push("date");
+    #[cfg(feature = "lookup")]
+    families.push("lookup");
+    #[cfg(feature = "array")]
+    families.push("array");
+    #[cfg(feature = "lambda")]
+    families.push("lambda");
+    #[cfg(feature = "format")]
+    families.push("format");
+    families
+}
+
+#[cfg(any(
+    feature = "logical",
+    feature = "math",
+    feature = "text",
+    feature = "date",
+    feature = "lookup",
+    feature = "array",
+    feature = "lambda"
+))]
 pub(crate) fn meta(
     name: &str,
     min_args: usize,
@@ -86,6 +164,15 @@ pub(crate) fn meta(
     FunctionMetadata::new(name, min_args, max_args, category)
 }
 
+#[cfg(any(
+    feature = "logical",
+    feature = "math",
+    feature = "text",
+    feature = "date",
+    feature = "lookup",
+    feature = "array",
+    feature = "lambda"
+))]
 pub(crate) fn register_native(
     registry: &mut FunctionRegistry,
     metadata: FunctionMetadata,
@@ -96,6 +183,15 @@ pub(crate) fn register_native(
 }
 
 /// Returns metadata for `SUM`-like reference-aware aggregations.
+#[cfg(any(
+    feature = "logical",
+    feature = "math",
+    feature = "text",
+    feature = "date",
+    feature = "lookup",
+    feature = "array",
+    feature = "lambda"
+))]
 pub(crate) fn reference_aggregation_metadata(
     name: &str,
     min_args: usize,
@@ -107,6 +203,15 @@ pub(crate) fn reference_aggregation_metadata(
 }
 
 /// Marker helper for volatile date/time functions.
+#[cfg(any(
+    feature = "logical",
+    feature = "math",
+    feature = "text",
+    feature = "date",
+    feature = "lookup",
+    feature = "array",
+    feature = "lambda"
+))]
 pub(crate) fn volatile_metadata(
     name: &str,
     min_args: usize,

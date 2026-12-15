@@ -462,6 +462,9 @@ version = "0.1.0"
 [[package]]
 name = "teburu-functions"
 version = "0.1.0"
+dependencies = [
+ "teburu-calc",
+]
 
 [[package]]
 name = "teburu-graph"
@@ -627,6 +630,11 @@ dependencies = [
 [[package]]
 name = "xtask"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "teburu-calc",
+]
 
 [[package]]
 name = "zeroize"

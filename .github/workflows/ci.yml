@@ -31,6 +31,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - name: Check workspace dependency rules
         run: cargo run --locked --package xtask -- deps check
+      - name: Check worksheet-function inventory and dashboard
+        run: cargo run --locked --package xtask -- functions check
 
   nextest:
     name: nextest (${{ matrix.os }})
