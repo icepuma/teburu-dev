@@ -36,7 +36,7 @@ schema.#Project & {
 			args:        ["clippy", "--workspace", "--all-targets", "--all-features", "--locked", "--", "-D", "warnings"]
 		}
 		test: schema.#TaskSequence & [
-			#cargo & {args: ["nextest", "run", "--workspace", "--all-features", "--profile", "ci", "--locked"]},
+			#cargo & {args: _nextestArgs},
 			#cargo & {args: ["test", "--workspace", "--all-features", "--doc", "--locked"]},
 		]
 		docs: #cargo & {
@@ -55,3 +55,5 @@ schema.#Project & {
 	}
 }
 _cuenvVersion: "0.89.0"
+
+_nextestArgs: ["nextest", "run", "--workspace", "--all-features", "--profile", "ci", "--locked"]

@@ -1,101 +1,85 @@
 #!/usr/bin/env bun
-// Reproducible wasm-pack build for @teburu/wasm (run with Bun).
-//
-// - Pins wasm-pack 0.15.x (set TEBURU_ALLOW_UNPINNED_TOOL=1 to bypass).
-// - Uses the wasm-bindgen `web` target (ESM + JS glue + .d.ts), which works
-//   unchanged in module Web Workers and Node ESM via initSync/init.
-// - Generated files live in packages/teburu-wasm/pkg (ignored by git).
-// - Release profile is workspace speed-first (LTO fat, codegen-units=1,
-//   panic=abort); wasm-pack applies wasm-opt -O3 when available.
-// - Set TEBURU_WASM_SIZE=1 to run with wasm-opt -Oz after the build (or pass
-//   TEBURU_WASM_FEATURES="full-functions,runtime" / "" for feature packs).
-// - Set TEBURU_WASM_OUT_DIR to write a pack to another directory under the
-//   package (for example `pkg-core`); `bun run build:packs` builds all packs.
-// - TypeScript entrypoints (`index.ts`, `worker.ts`) and `examples/wasm-worker/main.ts`
-//   are transpiled with Bun's bundler (`--no-bundle`) into the JS artifacts.
-import { spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const packageDir = path.resolve(here, '..');
+const packageDir = path.resolve(import.meta.dir, '..');
 const root = path.resolve(packageDir, '../..');
-const crateDir = path.join(root, 'crates/teburu-wasm');
-const outDirName = process.env.TEBURU_WASM_OUT_DIR || 'pkg';
-const outDir = path.resolve(packageDir, outDirName);
-const relativeOut = path.relative(packageDir, outDir);
-if (!relativeOut || relativeOut.startsWith('..') || path.isAbsolute(relativeOut)) {
-  console.error(`[teburu-wasm] TEBURU_WASM_OUT_DIR must stay under ${packageDir}: ${outDirName}`);
-  process.exit(1);
-}
-const ifMissing = process.argv.includes('--if-missing');
+const binary = 'teburu_wasm_bg.wasm';
+const files = ['teburu_wasm.js', binary, 'teburu_wasm.d.ts', binary + '.d.ts'];
 
-transpileTypeScript();
-
-if (ifMissing && fs.existsSync(path.join(outDir, 'teburu_wasm.js')) && fs.existsSync(path.join(outDir, 'teburu_wasm_bg.wasm'))) {
-  console.log(`[teburu-wasm] ${relativeOut}/ already present; skipping rebuild`);
-  copyLicense();
-  process.exit(0);
+function complete(dir: string) {
+  return files.every((name) => {
+    const stat = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
+    return stat?.isFile() && stat.size > 0;
+  });
 }
 
-const wasmPack = process.env.WASM_PACK || 'wasm-pack';
-const version = spawnSync(wasmPack, ['--version'], { encoding: 'utf8' });
-if (version.status !== 0) {
-  console.error(`[teburu-wasm] failed to run ${wasmPack}; install wasm-pack 0.15.0 or set WASM_PACK.`);
-  process.exit(1);
-}
-const versionText = version.stdout.trim();
-if (!versionText.startsWith('wasm-pack 0.15.') && process.env.TEBURU_ALLOW_UNPINNED_TOOL !== '1') {
-  console.error(`[teburu-wasm] expected pinned wasm-pack 0.15.x, found "${versionText}". Set TEBURU_ALLOW_UNPINNED_TOOL=1 to override.`);
-  process.exit(1);
-}
-
-fs.rmSync(outDir, { recursive: true, force: true });
-
-const cargoArgs = ['--locked'];
-if (process.env.TEBURU_WASM_FEATURES !== undefined) {
-  cargoArgs.push('--no-default-features');
-  const features = process.env.TEBURU_WASM_FEATURES.trim();
-  if (features.length > 0) {
-    cargoArgs.push('--features', features);
+export function build(out: string, features?: string, ifMissing = false) {
+  const dir = path.resolve(packageDir, out);
+  const relative = path.relative(packageDir, dir);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error(`Invalid WASM output directory: ${out}`);
   }
-}
-const profile = process.env.TEBURU_WASM_PROFILE || 'release';
-const args = [
-  'build',
-  crateDir,
-  '--target',
-  'web',
-  profile === 'release' ? '--release' : '--profile',
-  ...(profile === 'release' ? [] : [profile]),
-  '--out-dir',
-  outDir,
-  '--',
-  ...cargoArgs,
-];
-console.log(`[teburu-wasm] ${wasmPack} ${args.join(' ')}`);
-const result = spawnSync(wasmPack, args, { stdio: 'inherit', cwd: root });
-if (result.status !== 0) {
-  process.exit(result.status ?? 1);
-}
-
-// Remove nested package metadata to keep the npm artifact clean.
-for (const extra of ['package.json', '.gitignore', 'README.md']) {
-  fs.rmSync(path.join(outDir, extra), { force: true });
-}
-for (const required of ['teburu_wasm.js', 'teburu_wasm_bg.wasm', 'teburu_wasm.d.ts', 'teburu_wasm_bg.wasm.d.ts']) {
-  if (!fs.existsSync(path.join(outDir, required))) {
-    console.error(`[teburu-wasm] missing generated artifact ${required}`);
-    process.exit(1);
+  let parent = packageDir;
+  for (const component of relative.split(path.sep)) {
+    parent = path.join(parent, component);
+    const stat = fs.lstatSync(parent, { throwIfNoEntry: false });
+    if (!stat) fs.mkdirSync(parent);
+    else if (!stat.isDirectory()) throw new Error(`Invalid WASM output directory: ${out}`);
   }
+
+  if (!ifMissing || !complete(dir)) {
+    // Publish only verified outputs. Never remove a caller-supplied directory.
+    const stage = fs.mkdtempSync(path.join(packageDir, '.wasm-build-'));
+    try {
+      compile(stage, features);
+      if (!complete(stage)) throw new Error('Incomplete wasm-pack output');
+      for (const name of files) fs.renameSync(path.join(stage, name), path.join(dir, name));
+    } finally {
+      fs.rmSync(stage, { recursive: true, force: true });
+    }
+  }
+
+  if (relative === 'pkg') {
+    transpile(packageDir, ['index.ts', 'worker.ts']);
+    transpile(path.join(root, 'examples/wasm-worker'), ['main.ts']);
+    fs.copyFileSync(path.join(root, 'LICENSE'), path.join(packageDir, 'LICENSE'));
+  }
+  return path.join(dir, binary);
 }
 
-// Run wasm-opt ourselves with explicit Wasm feature flags for modern rustc
-// output. Speed profile: -O3; size profile (TEBURU_WASM_SIZE=1): -Oz.
-const wasmPath = path.join(outDir, 'teburu_wasm_bg.wasm');
-const wasmOpt = findWasmOpt();
-if (wasmOpt && profile === 'release') {
+function transpile(cwd: string, inputs: string[]) {
+  execFileSync(process.execPath, ['build', ...inputs, '--no-bundle', '--outdir', '.', '--target', 'browser'],
+    { cwd, stdio: 'inherit' });
+}
+
+function compile(dir: string, features?: string) {
+  const wasmPack = process.env.WASM_PACK || 'wasm-pack';
+  const version = execFileSync(wasmPack, ['--version'], { encoding: 'utf8' }).trim();
+  if (!version.startsWith('wasm-pack 0.15.') && process.env.TEBURU_ALLOW_UNPINNED_TOOL !== '1') {
+    throw new Error(`Expected wasm-pack 0.15.x, found ${version}`);
+  }
+  const profile = process.env.TEBURU_WASM_PROFILE || 'release';
+  const cargo = ['--locked'];
+  if (features !== undefined) {
+    cargo.push('--no-default-features');
+    if (features.trim()) cargo.push('--features', features.trim());
+  }
+  execFileSync(wasmPack, [
+    'build', 'crates/teburu-wasm', '--target', 'web',
+    ...(profile === 'release' ? ['--release'] : ['--profile', profile]),
+    '--out-dir', dir, '--', ...cargo,
+  ], { cwd: root, stdio: 'inherit' });
+
+  if (profile !== 'release') return;
+  const wasmPath = path.join(dir, binary);
+  const wasmOpt = findWasmOpt();
+  if (!wasmOpt) {
+    if (process.env.CI || process.env.TEBURU_WASM_SIZE === '1') throw new Error('Install Binaryen or set WASM_OPT');
+    console.warn('[teburu-wasm] wasm-opt unavailable, using unoptimized local output');
+    return;
+  }
   const optFlag = process.env.TEBURU_WASM_SIZE === '1' ? '-Oz' : '-O3';
   const featureFlags = [
     '--enable-bulk-memory',
@@ -106,30 +90,12 @@ if (wasmOpt && profile === 'release') {
     '--enable-multivalue',
     '--enable-extended-const',
   ];
-  const opt = spawnSync(wasmOpt, [optFlag, ...featureFlags, wasmPath, '-o', wasmPath], {
-    stdio: 'inherit',
-  });
-  if (opt.status !== 0) {
-    console.warn(`[teburu-wasm] ${optFlag} wasm-opt failed; keeping wasm-bindgen output`);
-  }
-} else if (profile === 'release') {
-  console.warn('[teburu-wasm] wasm-opt not found; keeping wasm-bindgen release output (set WASM_OPT to enable -O3/-Oz)');
-}
-
-copyLicense();
-if (fs.existsSync(wasmPath)) {
-  const bytes = fs.statSync(wasmPath).size;
-  console.log(`[teburu-wasm] built ${path.relative(root, wasmPath)} (${bytes} bytes)`);
+  execFileSync(wasmOpt, [optFlag, ...featureFlags, wasmPath, '-o', wasmPath], { stdio: 'inherit' });
 }
 
 function findWasmOpt() {
-  if (process.env.WASM_OPT && fs.existsSync(process.env.WASM_OPT)) {
-    return process.env.WASM_OPT;
-  }
-  const pathProbe = spawnSync(process.env.WASM_OPT || 'wasm-opt', ['--version'], { encoding: 'utf8' });
-  if (!pathProbe.error && pathProbe.status === 0) {
-    return process.env.WASM_OPT || 'wasm-opt';
-  }
+  const tool = process.env.WASM_OPT || Bun.which('wasm-opt');
+  if (tool) return tool;
   const home = process.env.HOME || '';
   const candidates = [
     path.join(home, 'Library/Caches/.wasm-pack'),
@@ -149,30 +115,7 @@ function findWasmOpt() {
   return null;
 }
 
-function transpileTypeScript() {
-  const bun = process.versions.bun ? process.execPath : 'bun';
-  const packageResult = spawnSync(
-    bun,
-    ['build', 'index.ts', 'worker.ts', '--no-bundle', '--outdir', '.', '--target', 'browser'],
-    { cwd: packageDir, stdio: 'inherit' },
-  );
-  if (packageResult.status !== 0) {
-    process.exit(packageResult.status ?? 1);
-  }
-  const exampleDir = path.join(root, 'examples/wasm-worker');
-  const exampleResult = spawnSync(
-    bun,
-    ['build', 'main.ts', '--no-bundle', '--outdir', '.', '--target', 'browser'],
-    { cwd: exampleDir, stdio: 'inherit' },
-  );
-  if (exampleResult.status !== 0) {
-    process.exit(exampleResult.status ?? 1);
-  }
-}
-
-function copyLicense() {
-  const source = path.join(root, 'LICENSE');
-  if (fs.existsSync(source)) {
-    fs.copyFileSync(source, path.join(packageDir, 'LICENSE'));
-  }
+if (import.meta.main) {
+  build(process.env.TEBURU_WASM_OUT_DIR || 'pkg', process.env.TEBURU_WASM_FEATURES,
+    process.argv.includes('--if-missing'));
 }

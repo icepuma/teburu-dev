@@ -7,6 +7,8 @@ import subprocess
 import sys
 
 NATIVE = {"nextest", "msrv", "coverage", "bench-smoke", "clippy", "feature-matrix", "api-semver"}
+BROWSER = {"wasm-variants", "wasm-package", "wasm-node", "wasm-size", "playwright"}
+JOBS = NATIVE | BROWSER | {"validation"}
 ALL = NATIVE | {"metadata", "wasm-package"}
 PROSE = {
     "AGENTS.md", "CHANGELOG.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md",
@@ -64,15 +66,17 @@ def plan():
 
 
 def verify(results):
-    if set(results) != NATIVE | {"validation", "changes"} or results["changes"]["result"] != "success":
+    if set(results) != JOBS | {"changes"} or results["changes"]["result"] != "success":
         raise SystemExit("Missing CI results or failed change detection")
     selected = json.loads(results["changes"]["outputs"]["plan"])
     if not isinstance(selected, list) or not set(selected) <= ALL:
         raise SystemExit("Unknown CI job")
     expected = set(selected) & NATIVE
-    if set(selected) - NATIVE:
+    if "wasm-package" in selected:
+        expected.update(BROWSER)
+    if "metadata" in selected or "wasm-package" in selected:
         expected.add("validation")
-    for job in sorted(NATIVE | {"validation"}):
+    for job in sorted(JOBS):
         wanted = "success" if job in expected else "skipped"
         actual = results[job]["result"]
         if actual != wanted:

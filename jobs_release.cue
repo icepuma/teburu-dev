@@ -19,7 +19,7 @@ tasks: "verify": #Job & {
 		checkout:       {fetchDepth: 0}
 		steps: before: [_buildEnv,
 			_stable & {with: {components: "rustfmt, clippy"}},
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "release-verify"}},
+			_rustCache & {with: {key: "release-verify"}},
 			_nextest,
 			_python,
 			{name: "Version, tag, license, and source-offer alignment", run: #"""
@@ -60,11 +60,11 @@ tasks: "artifacts": #Job & {
 		checkout:       {fetchDepth: 0}
 		steps: before: [_buildEnv,
 			_wasmRust,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "release-artifacts"}},
+			_rustCache & {with: {key: "release-artifacts"}},
 			_wasmPack,
 			_python,
 			_bun,
-			{name: "Install binaryen (wasm-opt)", run: "sudo apt-get update && sudo apt-get install -y binaryen"},
+			_binaryen,
 		]
 		steps: after: [
 			{name: "Build and smoke the WASM/npm package", run: #"""

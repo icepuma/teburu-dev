@@ -57,3 +57,11 @@ _python:   {uses: "actions/setup-python@v7.1.0", with: "python-version": "3.12"}
 _bun:      {uses: "oven-sh/setup-bun@v2.2.0", with: "bun-version": "1.4.5"}
 _wasmPack: {uses: "taiki-e/install-action@v2.91.1", with: tool: "wasm-pack@0.15.0"}
 _nextest:  {uses: "taiki-e/install-action@v2.91.1", with: tool: "nextest"}
+
+_rustCache: {uses: "Swatinem/rust-cache@v2.9.3"}
+_binaryen:  {name: "Install binaryen (wasm-opt)", run: "sudo apt-get update && sudo apt-get install -y binaryen"}
+_testProfile: {
+	name:  "Omit test debug symbols"
+	shell: "bash"
+	run:   "echo 'CARGO_PROFILE_TEST_DEBUG=0' >> \"$GITHUB_ENV\""
+}

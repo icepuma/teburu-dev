@@ -33,7 +33,18 @@ The full suite also checks nextest and doctests on Linux, macOS and Windows,
 MSRV, Clippy, rustdoc, coverage, Criterion, feature combinations, wasm32,
 public API and semver. Repository checks cover formatting, inventories,
 dependency and license policy, fixtures, schemas and quick benchmarks.
-The repository and browser steps share one build of `xtask`.
+
+For browser changes, [cuenv](../jobs_ci.cue) starts four pack builds,
+the Node tests and repository checks in parallel. The pack jobs share a
+Rust dependency cache. Only the full package job saves the cache.
+
+Playwright downloads `wasm-full`, which includes the worker demo and browser
+bundle. The size check downloads that package, the three matrix artifacts
+(`wasm-core`, `wasm-functions` and `wasm-runtime`) and the repository job's
+`xtask-linux-x64` executable.
+These jobs use the outputs from the same workflow run. You can rerun a failed
+consumer while its artifacts are available (seven days). After that, rerun
+the full workflow to rebuild the artifacts.
 
 ## Applying the ruleset
 
