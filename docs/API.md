@@ -16,6 +16,10 @@ baseline.
 
 ## Running locally
 
+`cargo public-api` builds rustdoc JSON with the nightly toolchain, so install
+it once (`rustup toolchain install nightly --profile minimal`) and install the
+subcommands (`cargo install cargo-public-api cargo-semver-checks --locked`).
+
 ```bash
 # Snapshot only (no tag needed):
 bash scripts/semver_gate.sh

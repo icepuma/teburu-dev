@@ -11,7 +11,7 @@ use teburu_testkit::calc::{
     assert_spill_obstructed, assert_spilled, assert_text, deterministic_calc_environment,
     deterministic_host,
 };
-use teburu_testkit::workloads::sparse_xlsx;
+use teburu_testkit::workloads::{sparse_large_xlsx, sparse_xlsx};
 use teburu_testkit::{
     FIXTURE_METADATA_SCHEMA, FixtureMetadata, NamespaceFlavor, OoxmlWorkbookKind, ScreeningSummary,
     VbaProjectBuilder, WorkbookFixtureBuilder, assert_formula_bool, assert_formula_error,
@@ -222,6 +222,12 @@ fn workload_generators_are_deterministic_and_parseable() {
     assert_eq!(dense.bytes, dense_again.bytes);
     let sparse = sparse_xlsx().expect("sparse xlsx");
     assert!(teburu_ooxml::read_package(&sparse.bytes, &Limits::default()).is_ok());
+    let sparse_large = sparse_large_xlsx(16).expect("sparse large xlsx");
+    assert_eq!(sparse_large.cells, 17);
+    assert_eq!(sparse_large.formulas, 0);
+    assert!(teburu_ooxml::read_package(&sparse_large.bytes, &Limits::default()).is_ok());
+    let sparse_large_again = sparse_large_xlsx(16).expect("sparse large xlsx again");
+    assert_eq!(sparse_large.bytes, sparse_large_again.bytes);
     let table = table_xlsx(3).expect("table xlsx");
     assert!(teburu_ooxml::read_package(&table.bytes, &Limits::default()).is_ok());
 
@@ -264,6 +270,13 @@ fn workload_generators_are_deterministic_and_parseable() {
     assert!(!eval.iterative.is_empty());
 
     assert!(formula_samples().len() >= 20);
+}
+
+#[test]
+fn workload_generators_reject_empty_dimensions() {
+    assert!(dense_xlsx(0, 1).is_err());
+    assert!(dense_xlsx(1, 0).is_err());
+    assert!(table_xlsx(0).is_err());
 }
 
 #[test]

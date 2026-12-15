@@ -27,7 +27,7 @@ crates=(
 : > "$out_dir/public-api.txt"
 for crate in "${crates[@]}"; do
   echo "== $crate ==" >> "$out_dir/public-api.txt"
-  cargo public-api --all-features --simplified -p "$crate" >> "$out_dir/public-api.txt"
+  cargo +nightly public-api --all-features --simplified -p "$crate" >> "$out_dir/public-api.txt"
 done
 echo "semver gate: wrote public API snapshot to $out_dir/public-api.txt"
 
