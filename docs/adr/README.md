@@ -35,6 +35,7 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 | [0023](0023-regex-engine-fit.md) | Regex engine fit for REGEXTEST/REGEXEXTRACT/REGEXREPLACE | M6-07 |
 | [0024](0024-wasm-ts-facade-and-target-matrix.md) | WASM/TS facade, target matrix, packaging, and post-1.0 WIT/no_std scope | M11-01, M11-06, M11-24 |
 | [0025](0025-function-exclusions-and-capability-gating.md) | Worksheet-function exclusions, capability gating, and conformance policy | M6-20, M6-14 |
+| [0026](0026-optional-binary-encoding.md) | Optional compact binary encoding evaluation (deferred; JSON/NDJSON/ZIP normative v1) | M7-07 |
 
 ## Process
 
@@ -46,4 +47,4 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 
 ## Deciders
 
-All ADRs 0001–0025 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
+All ADRs 0001–0026 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
