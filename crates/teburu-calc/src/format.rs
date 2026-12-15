@@ -554,7 +554,7 @@ fn parse_code(code: &str) -> Result<Vec<Section>, FormatError> {
     }
     let mut sections = Vec::with_capacity(raw_sections.len());
     for (condition, pieces) in raw_sections {
-        let pieces = classify_minutes(pieces)?;
+        let pieces = classify_minutes(&pieces)?;
         sections.push(Section { condition, pieces });
     }
     Ok(sections)
@@ -692,12 +692,11 @@ fn parse_currency_bracket(content: &str) -> Option<Option<char>> {
     let mut chars = symbol.chars();
     match (chars.next(), chars.next()) {
         (Some(ch), None) => Some(Some(ch)),
-        (None, _) => Some(None),
         _ => Some(None),
     }
 }
 
-fn classify_minutes(pieces: Vec<Piece>) -> Result<Vec<Piece>, FormatError> {
+fn classify_minutes(pieces: &[Piece]) -> Result<Vec<Piece>, FormatError> {
     fn is_minute(pieces: &[Piece], index: usize) -> bool {
         // `m`/`mm` immediately after an hour token, or immediately before a
         // second token, is a minute. Other `m` tokens are months.
@@ -728,7 +727,7 @@ fn classify_minutes(pieces: Vec<Piece>) -> Result<Vec<Piece>, FormatError> {
     let mut result = Vec::with_capacity(pieces.len());
     for (index, piece) in pieces.iter().enumerate() {
         match piece {
-            Piece::Date(DatePart::Month(count)) if is_minute(&pieces, index) => {
+            Piece::Date(DatePart::Month(count)) if is_minute(pieces, index) => {
                 result.push(Piece::Date(DatePart::Minute(*count)));
             }
             other => result.push(other.clone()),
@@ -1102,9 +1101,8 @@ fn emit_numeric(
                     wrote_exponent = true;
                 }
             }
-            Piece::Date(..) | Piece::Elapsed(..) | Piece::AmPm(_) => {}
+            Piece::Date(..) | Piece::Elapsed(..) | Piece::AmPm(_) | Piece::At => {}
             Piece::Slash => result.push('/'),
-            Piece::At => {}
         }
     }
     let has_numeric_pattern = !pattern.integer.is_empty() || !pattern.fraction.is_empty();
@@ -1120,7 +1118,6 @@ fn emit_numeric(
     result
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_scientific(
     section: &Section,
     magnitude: f64,
@@ -1295,9 +1292,9 @@ fn render_fraction(
             }
             Piece::Percent => result.push('%'),
             Piece::Decimal => result.push(locale.decimal_separator()),
-            Piece::Comma => {}
-            Piece::General => {}
-            Piece::At
+            Piece::Comma
+            | Piece::General
+            | Piece::At
             | Piece::Exponent { .. }
             | Piece::Date(..)
             | Piece::Elapsed(..)
@@ -1365,14 +1362,17 @@ fn render_text(section: &Section, text: &str, locale: &Locale) -> String {
     let mut result = String::new();
     for piece in &section.pieces {
         match piece {
-            Piece::At => result.push_str(text),
+            Piece::At | Piece::General => result.push_str(text),
             Piece::Literal(literal) => result.push_str(literal),
             Piece::Decimal => result.push(locale.decimal_separator()),
             Piece::Percent => result.push('%'),
             Piece::Slash => result.push('/'),
-            Piece::General => result.push_str(text),
-            Piece::Digit(_) | Piece::Comma | Piece::Exponent { .. } => {}
-            Piece::Date(..) | Piece::Elapsed(..) | Piece::AmPm(_) => {}
+            Piece::Digit(_)
+            | Piece::Comma
+            | Piece::Exponent { .. }
+            | Piece::Date(..)
+            | Piece::Elapsed(..)
+            | Piece::AmPm(_) => {}
         }
     }
     result
@@ -1533,8 +1533,7 @@ fn render_date(
             Piece::Decimal => result.push(locale.decimal_separator()),
             Piece::Slash => result.push('/'),
             Piece::Comma => result.push(','),
-            Piece::Digit(_) | Piece::At | Piece::General => {}
-            Piece::Exponent { .. } => {}
+            Piece::Digit(_) | Piece::At | Piece::General | Piece::Exponent { .. } => {}
         }
     }
     Ok(result)

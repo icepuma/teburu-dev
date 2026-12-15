@@ -103,7 +103,10 @@ impl std::error::Error for VbaProtocolError {}
 
 /// Runtime protocol representation of one pending VBA interaction.
 #[derive(Debug, Clone, PartialEq)]
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "variant shapes mirror host/protocol objects; boxing would obscure them"
+)]
 pub enum RuntimePendingRequest {
     /// Runtime input request (prompt, message button, or form).
     Input(RuntimeInputRequest),
@@ -1186,7 +1189,7 @@ fn decode_custom_result(
 #[must_use]
 pub fn input_value_to_vba_value(value: &InputValue, date_system: DateSystem) -> Value {
     match value {
-        InputValue::Empty => Value::Empty,
+        InputValue::Empty | InputValue::Form(_) => Value::Empty,
         InputValue::Number(number) => Value::Double(*number),
         InputValue::Integer(integer) => Value::LongLong(*integer),
         InputValue::Bool(flag) => Value::Bool(*flag),
@@ -1222,7 +1225,6 @@ pub fn input_value_to_vba_value(value: &InputValue, date_system: DateSystem) -> 
                 },
             )))
         }
-        InputValue::Form(_) => Value::Empty,
         InputValue::Blob(blob) => Value::String(blob.name.clone()),
     }
 }
@@ -1230,7 +1232,6 @@ pub fn input_value_to_vba_value(value: &InputValue, date_system: DateSystem) -> 
 fn excel_error_to_cv_err(error: ExcelError) -> i32 {
     match error {
         ExcelError::Div0 => 2007,
-        ExcelError::Value => 2015,
         ExcelError::Ref => 2023,
         ExcelError::Name => 2029,
         ExcelError::Num => 2036,
@@ -1310,7 +1311,7 @@ pub fn vba_value_to_output(value: &Value) -> OutputValue {
         Value::Object(object) => OutputValue::Text(
             object
                 .as_ref()
-                .map_or_else(|| "Nothing".to_string(), |object| object.describe()),
+                .map_or_else(|| "Nothing".to_string(), super::value::ObjectRef::describe),
         ),
         Value::Udt(udt) => OutputValue::Text(udt.borrow().type_name.clone()),
         Value::Array(array) => {

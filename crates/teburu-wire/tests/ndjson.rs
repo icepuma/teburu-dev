@@ -231,15 +231,6 @@ fn enforces_line_length_limits() {
 
 #[test]
 fn streaming_reader_api_and_io_errors() {
-    let mut reader = NdjsonReader::new(Cursor::new(b"1\n2\n".as_slice()));
-    assert_eq!(reader.read_value().expect("read"), Some(parse_json("1")));
-    assert_eq!(reader.read_value().expect("read"), Some(parse_json("2")));
-    assert_eq!(reader.read_value().expect("eof"), None);
-    assert_eq!(reader.read_value().expect("eof again"), None);
-    assert_eq!(reader.get_ref().position(), 4);
-    let _ = reader.get_mut();
-    assert_eq!(reader.into_inner().position(), 4);
-
     struct FailingReader {
         data: Vec<u8>,
         pos: usize,
@@ -274,6 +265,15 @@ fn streaming_reader_api_and_io_errors() {
             self.pos = self.pos.saturating_add(amount).min(self.data.len());
         }
     }
+
+    let mut reader = NdjsonReader::new(Cursor::new(b"1\n2\n".as_slice()));
+    assert_eq!(reader.read_value().expect("read"), Some(parse_json("1")));
+    assert_eq!(reader.read_value().expect("read"), Some(parse_json("2")));
+    assert_eq!(reader.read_value().expect("eof"), None);
+    assert_eq!(reader.read_value().expect("eof again"), None);
+    assert_eq!(reader.get_ref().position(), 4);
+    let _ = reader.get_mut();
+    assert_eq!(reader.into_inner().position(), 4);
 
     let mut failing = NdjsonReader::new(FailingReader {
         data: b"1\n2\n3\n".to_vec(),

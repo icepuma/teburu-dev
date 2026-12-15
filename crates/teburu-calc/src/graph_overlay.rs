@@ -114,7 +114,6 @@ fn dependencies_state(
 
 /// Builds a computation overlay from a workbook, bound formula set, and
 /// evaluation snapshot.
-#[allow(clippy::too_many_arguments)]
 #[must_use]
 pub fn computation_overlay_from_evaluation(
     workbook: &Workbook,

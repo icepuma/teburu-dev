@@ -252,8 +252,8 @@ fn input_to_output(value: &InputValue) -> OutputValue {
 impl Workflow for CliWorkflow {
     fn step(&mut self, ctx: &mut WorkflowContext<'_>) -> WorkflowStep {
         match self.kind {
-            WorkflowKind::Prompt => match self.stage {
-                0 => {
+            WorkflowKind::Prompt => {
+                if self.stage == 0 {
                     self.stage = 1;
                     ctx.emit_message(
                         MessageEvent::info("prompt workflow started").with_title("prompt"),
@@ -263,8 +263,7 @@ impl Workflow for CliWorkflow {
                         InputSpec::prompt("value", "Enter a value")
                             .with_description("CLI prompt automation"),
                     ))
-                }
-                _ => {
+                } else {
                     if ctx.was_declined("prompt") {
                         return WorkflowStep::Failed {
                             code: Some("USER_DECLINED".to_owned()),
@@ -273,17 +272,16 @@ impl Workflow for CliWorkflow {
                     }
                     let value = ctx
                         .input("prompt")
-                        .map(|response| response.value.clone())
-                        .unwrap_or(InputValue::Empty);
+                        .map_or(InputValue::Empty, |response| response.value.clone());
                     ctx.set_output("value", input_to_output(&value));
                     ctx.emit_message(
                         MessageEvent::info("prompt workflow completed").with_title("prompt"),
                     );
                     WorkflowStep::completed()
                 }
-            },
-            WorkflowKind::Form => match self.stage {
-                0 => {
+            }
+            WorkflowKind::Form => {
+                if self.stage == 0 {
                     self.stage = 1;
                     ctx.emit_message(
                         MessageEvent::info("form workflow started").with_title("form"),
@@ -292,8 +290,7 @@ impl Workflow for CliWorkflow {
                         "form",
                         InputSpec::form("details", form_spec()),
                     ))
-                }
-                _ => {
+                } else {
                     if ctx.was_declined("form") {
                         return WorkflowStep::Failed {
                             code: Some("USER_DECLINED".to_owned()),
@@ -326,16 +323,15 @@ impl Workflow for CliWorkflow {
                     );
                     WorkflowStep::completed()
                 }
-            },
-            WorkflowKind::Message => match self.stage {
-                0 => {
+            }
+            WorkflowKind::Message => {
+                if self.stage == 0 {
                     self.stage = 1;
                     ctx.emit_message(
                         MessageEvent::info("message workflow started").with_title("message"),
                     );
                     WorkflowStep::request_input(InputRequest::new("message", message_input_spec()))
-                }
-                _ => {
+                } else {
                     if ctx.was_declined("message") {
                         return WorkflowStep::Failed {
                             code: Some("USER_DECLINED".to_owned()),
@@ -360,7 +356,7 @@ impl Workflow for CliWorkflow {
                     );
                     WorkflowStep::completed()
                 }
-            },
+            }
             other => self.capability_step(ctx, other),
         }
     }

@@ -168,7 +168,7 @@ fn runtime_from_bytes_manifest_json_inputs_validate_outputs_and_session_json() {
             .as_object()
             .and_then(|object| object.get("outputs"))
             .and_then(JsonValue::as_object)
-            .map(|outputs| outputs.len()),
+            .map(teburu::teburu_wire::JsonMap::len),
         Some(2)
     );
 

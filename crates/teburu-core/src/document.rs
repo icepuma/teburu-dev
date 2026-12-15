@@ -508,7 +508,7 @@ pub struct DocumentTransaction<'a> {
     operations: Vec<TransactionOperation>,
 }
 
-impl<'a> DocumentTransaction<'a> {
+impl DocumentTransaction<'_> {
     /// Returns the number of staged operations.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -987,7 +987,7 @@ impl WorkbookCapabilities {
                         FormulaKind::Shared { .. } => capabilities.has_shared_formulas = true,
                         FormulaKind::Array { .. } => capabilities.has_array_formulas = true,
                         FormulaKind::DataTable { .. } => {
-                            capabilities.has_data_table_formulas = true
+                            capabilities.has_data_table_formulas = true;
                         }
                         FormulaKind::DynamicArray { .. } => {
                             capabilities.has_dynamic_array_formulas = true;
@@ -1384,6 +1384,10 @@ impl WorkbookDocument {
     /// # Errors
     ///
     /// Returns [`DocumentError`] when validation or application fails.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API accepts owned edit values for ergonomic callers"
+    )]
     pub fn apply_edit(&mut self, edit: DocumentEdit) -> Result<EditOutcome, DocumentError> {
         self.apply_edit_inner(&edit, EditAllowance::None)
     }
@@ -1709,6 +1713,10 @@ impl WorkbookDocument {
     /// # Errors
     ///
     /// Always returns [`DocumentError::UnsupportedStructuralChange`].
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API accepts owned edit values for ergonomic callers"
+    )]
     pub fn apply_structural_change(
         &mut self,
         change: StructuralChange,
@@ -1811,6 +1819,10 @@ impl WorkbookDocument {
     /// targets, unsupported new formula forms, anchors carrying `cm`/`vm`
     /// metadata (metadata rewrites are fail-closed), or limit/validation
     /// failures.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API accepts owned edit values for ergonomic callers"
+    )]
     pub fn apply_spill_anchor_edit(
         &mut self,
         sheet: &SheetId,

@@ -207,8 +207,7 @@ impl RuntimeError {
     pub const fn code(&self) -> &'static str {
         match self {
             Self::Vba { .. } => "vba.runtime.vba_error",
-            Self::Denied { code, .. } => code,
-            Self::Unsupported { code, .. } => code,
+            Self::Denied { code, .. } | Self::Unsupported { code, .. } => code,
             Self::UndefinedName { .. } => "vba.runtime.undefined_name",
             Self::FuelExhausted { .. } => "vba.runtime.fuel_exhausted",
             Self::CallDepthExceeded { .. } => "vba.runtime.call_depth_exceeded",
@@ -426,7 +425,10 @@ impl MethodGroup {
     }
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "retained for runtime metadata, diagnostics, or host compatibility"
+)]
 #[derive(Debug, Clone)]
 pub(crate) struct GlobalDef {
     pub name: String,
@@ -439,7 +441,10 @@ pub(crate) struct GlobalDef {
     pub span: Span,
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "retained for runtime metadata, diagnostics, or host compatibility"
+)]
 #[derive(Debug, Clone)]
 pub(crate) struct UdtDef {
     pub name: String,
@@ -468,7 +473,10 @@ pub(crate) struct ParamDef {
     pub default: Option<Value>,
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "retained for runtime metadata, diagnostics, or host compatibility"
+)]
 #[derive(Debug, Clone)]
 pub(crate) struct LocalDef {
     pub name: String,
@@ -479,7 +487,10 @@ pub(crate) struct LocalDef {
     pub is_static: bool,
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "retained for runtime metadata, diagnostics, or host compatibility"
+)]
 #[derive(Debug, Clone)]
 pub(crate) struct CompiledProcedure {
     pub module_idx: usize,
@@ -503,7 +514,10 @@ pub(crate) struct CompiledProcedure {
     pub source_module_name: String,
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "retained for runtime metadata, diagnostics, or host compatibility"
+)]
 #[derive(Debug, Clone)]
 pub(crate) enum Op {
     Assign {
@@ -621,7 +635,10 @@ enum FixupKind {
     GoSub,
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "retained for runtime metadata, diagnostics, or host compatibility"
+)]
 struct Fixup {
     op_index: usize,
     kind: FixupKind,
@@ -735,7 +752,10 @@ impl Program {
 
     /// Compiles parsed modules into an immutable program.
     #[must_use]
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "long validation/dispatch flow is clearer kept together"
+    )]
     pub fn from_parsed(parsed: Vec<ParsedModule>) -> Self {
         let index = SymbolIndex::from_parsed(&parsed);
         let mut diagnostics: Vec<SymbolDiagnostic> = index
@@ -756,11 +776,12 @@ impl Program {
                     for member in &enum_decl.members {
                         let value = match &member.value {
                             Some(expr) => match const_eval_expr(expr, &env) {
-                                Ok(value) => match value
-                                    .to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))
-                                {
-                                    Ok(number) => number,
-                                    Err(_) => {
+                                Ok(value) => {
+                                    if let Ok(number) = value
+                                        .to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))
+                                    {
+                                        number
+                                    } else {
                                         diagnostics.push(compile_diag(
                                             "vba.compile.non_constant_expression",
                                             format!(
@@ -773,7 +794,7 @@ impl Program {
                                         ));
                                         next_value
                                     }
-                                },
+                                }
                                 Err(detail) => {
                                     diagnostics.push(compile_diag(
                                         "vba.compile.non_constant_expression",
@@ -1500,7 +1521,10 @@ pub(crate) fn number_literal_to_value(number: &NumberLiteral) -> Result<Value, V
 // Procedure compilation
 // ---------------------------------------------------------------------------
 
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "long validation/dispatch flow is clearer kept together"
+)]
 fn compile_procedure(
     module_idx: usize,
     parsed_module: &ParsedModule,
@@ -1661,32 +1685,29 @@ fn compile_procedure(
     let finalize_labels = ctx.labels.clone();
     for fixup in std::mem::take(&mut ctx.fixups) {
         let key = fixup.target.key();
-        match finalize_labels.get(&key).copied() {
-            Some(target) => {
-                if let Some(op) = ctx.ops.get_mut(fixup.op_index) {
-                    match (&fixup.kind, op) {
-                        (FixupKind::Jump, Op::Jump { target: slot }) => *slot = target,
-                        (FixupKind::GoSub, Op::GoSub { target: slot }) => *slot = target,
-                        _ => {}
-                    }
+        if let Some(target) = finalize_labels.get(&key).copied() {
+            if let Some(op) = ctx.ops.get_mut(fixup.op_index) {
+                match (&fixup.kind, op) {
+                    (FixupKind::Jump, Op::Jump { target: slot })
+                    | (FixupKind::GoSub, Op::GoSub { target: slot }) => *slot = target,
+                    _ => {}
                 }
             }
-            None => {
-                diagnostics.push(compile_diag(
-                    "vba.compile.label_not_defined",
-                    format!("label or line number '{key}' is not defined"),
-                    &parsed_module.name,
-                    Some(&proc.name),
-                    Some(fixup.span),
-                ));
-                if let Some(op) = ctx.ops.get_mut(fixup.op_index) {
-                    match &fixup.kind {
-                        FixupKind::Jump | FixupKind::GoSub => {
-                            *op = Op::InvalidLabel {
-                                target: key,
-                                span: fixup.span,
-                            };
-                        }
+        } else {
+            diagnostics.push(compile_diag(
+                "vba.compile.label_not_defined",
+                format!("label or line number '{key}' is not defined"),
+                &parsed_module.name,
+                Some(&proc.name),
+                Some(fixup.span),
+            ));
+            if let Some(op) = ctx.ops.get_mut(fixup.op_index) {
+                match &fixup.kind {
+                    FixupKind::Jump | FixupKind::GoSub => {
+                        *op = Op::InvalidLabel {
+                            target: key,
+                            span: fixup.span,
+                        };
                     }
                 }
             }
@@ -1717,7 +1738,10 @@ fn compile_procedure(
     (compiled, diagnostics)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 fn collect_proc_locals(
     body: &[Stmt],
     proc_name: &str,
@@ -1985,7 +2009,6 @@ fn collect_line_number_map(body: &[Stmt], map: &mut BTreeMap<u32, i64>) {
     }
 }
 
-#[allow(clippy::too_many_lines)]
 fn compile_block(ctx: &mut CompileCtx<'_>, body: &[Stmt], compare: OptionCompare) {
     let _ = compare;
     for stmt in body {
@@ -1993,7 +2016,10 @@ fn compile_block(ctx: &mut CompileCtx<'_>, body: &[Stmt], compare: OptionCompare
     }
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "long validation/dispatch flow is clearer kept together"
+)]
 fn compile_stmt(ctx: &mut CompileCtx<'_>, stmt: &Stmt) {
     ctx.current_line = ctx
         .line_numbers
@@ -2564,7 +2590,10 @@ fn convert_for_slot(value: Value, ty: &VbaType) -> Result<Value, RuntimeError> {
     }
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "retained for runtime metadata, diagnostics, or host compatibility"
+)]
 #[derive(Debug, Clone)]
 struct PreparedArg {
     name: Option<String>,
@@ -2959,7 +2988,7 @@ impl Interpreter {
                 span: Span::new(0, 0, 1, 1, 1, 1),
             })
             .collect();
-        self.invoke_procedure(proc_index, prepared, None)?;
+        self.invoke_procedure(proc_index, &prepared, None)?;
         Ok(cells.iter().map(|cell| cell.borrow().clone()).collect())
     }
 
@@ -3009,12 +3038,14 @@ impl Interpreter {
                         let value = if field.is_array {
                             match &field.fixed_bounds {
                                 Some(bounds) => VbaArray::new(bounds.clone(), field.ty.clone())
-                                    .map(|array| Value::Array(Rc::new(RefCell::new(array))))
-                                    .unwrap_or_else(|_| {
-                                        Value::Array(Rc::new(RefCell::new(VbaArray::unallocated(
-                                            field.ty.clone(),
-                                        ))))
-                                    }),
+                                    .map_or_else(
+                                        |_| {
+                                            Value::Array(Rc::new(RefCell::new(
+                                                VbaArray::unallocated(field.ty.clone()),
+                                            )))
+                                        },
+                                        |array| Value::Array(Rc::new(RefCell::new(array))),
+                                    ),
                                 None => Value::Array(Rc::new(RefCell::new(VbaArray::unallocated(
                                     field.ty.clone(),
                                 )))),
@@ -3104,7 +3135,7 @@ impl Interpreter {
                 span: Span::new(0, 0, 1, 1, 1, 1),
             })
             .collect();
-        let result = self.invoke_procedure(proc_index, prepared, None)?;
+        let result = self.invoke_procedure(proc_index, &prepared, None)?;
         if self.stopped {
             Ok(Value::Empty)
         } else {
@@ -3115,7 +3146,7 @@ impl Interpreter {
     fn invoke_procedure(
         &mut self,
         proc_index: usize,
-        prepared: Vec<PreparedArg>,
+        prepared: &[PreparedArg],
         this_obj: Option<ObjectRef>,
     ) -> Result<Value, RuntimeError> {
         self.call_depth += 1;
@@ -3130,11 +3161,14 @@ impl Interpreter {
         result
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "long validation/dispatch flow is clearer kept together"
+    )]
     fn execute_procedure(
         &mut self,
         proc_index: usize,
-        prepared: Vec<PreparedArg>,
+        prepared: &[PreparedArg],
         this_obj: Option<ObjectRef>,
     ) -> Result<Value, RuntimeError> {
         let code =
@@ -3207,7 +3241,7 @@ impl Interpreter {
         }
 
         // Bind parameters.
-        self.bind_parameters(&mut frame, &prepared)?;
+        self.bind_parameters(&mut frame, prepared)?;
 
         // Ensure the return variable exists with the declared return type.
         if !frame.locals.contains_key(&code.name_lower) {
@@ -3276,8 +3310,7 @@ impl Interpreter {
             let value = frame
                 .locals
                 .get(&code.name_lower)
-                .map(|cell| cell.borrow().clone())
-                .unwrap_or(Value::Empty);
+                .map_or(Value::Empty, |cell| cell.borrow().clone());
             if matches!(code.return_type, VbaType::Variant) {
                 value
             } else {
@@ -3320,7 +3353,7 @@ impl Interpreter {
                 if assigned[index].is_some() {
                     return Err(RuntimeError::vba(
                         error_number::WRONG_ARGUMENT_COUNT,
-                        format!("argument '{}' supplied more than once", name),
+                        format!("argument '{name}' supplied more than once"),
                     ));
                 }
                 assigned[index] = Some(arg);
@@ -3539,7 +3572,10 @@ impl Interpreter {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "long validation/dispatch flow is clearer kept together"
+    )]
     fn execute_op(
         &mut self,
         frame: &mut Frame,
@@ -3647,12 +3683,12 @@ impl Interpreter {
                 let step = step.clone();
                 let cell = self.resolve_variable_cell_for_read(frame, &variable, true)?;
                 let current = cell.borrow().clone();
-                let step_zero = step.to_f64().map(|v| v == 0.0).unwrap_or(false);
+                let step_zero = step.to_f64().is_ok_and(|v| v == 0.0);
                 let gt =
                     current.binary(&crate::ast::BinaryOp::Gt, &end, self.compare_mode(frame))?;
                 let lt =
                     current.binary(&crate::ast::BinaryOp::Lt, &end, self.compare_mode(frame))?;
-                let step_negative = step.to_f64().map(|v| v < 0.0).unwrap_or(false);
+                let step_negative = step.to_f64().is_ok_and(|v| v < 0.0);
                 let finished = if step_zero {
                     false
                 } else if step_negative {
@@ -4224,7 +4260,7 @@ impl Interpreter {
         if let Some(proc_index) = self.find_unqualified_procedure(frame, &lower, false)? {
             let proc = self.program.procedures[proc_index].clone();
             if proc.kind == ProcedureKind::Function || proc.kind == ProcedureKind::PropertyGet {
-                return self.invoke_procedure(proc_index, Vec::new(), None);
+                return self.invoke_procedure(proc_index, &[], None);
             }
         }
         if crate::stdlib::is_builtin_function(&lower) {
@@ -4236,7 +4272,7 @@ impl Interpreter {
                 proc.kind,
                 ProcedureKind::Function | ProcedureKind::PropertyGet
             ) {
-                return self.invoke_procedure(proc_index, Vec::new(), this_obj);
+                return self.invoke_procedure(proc_index, &[], this_obj);
             }
         }
         if crate::symbols::is_host_placeholder(&lower) {
@@ -4361,9 +4397,8 @@ impl Interpreter {
         let ObjectRef::Class(id) = &this_obj else {
             return None;
         };
-        let instance = match self.objects.get(*id) {
-            Some(ObjectSlot::Class(instance)) => instance,
-            _ => return None,
+        let Some(ObjectSlot::Class(instance)) = self.objects.get(*id) else {
+            return None;
         };
         let module = &self.program.modules[instance.module_idx];
         let group = module.methods.get(lower)?;
@@ -4410,13 +4445,13 @@ impl Interpreter {
                     let _ = suffix;
                 }
                 if let Some(proc_index) = self.find_unqualified_procedure(frame, &lower, true)? {
-                    self.invoke_procedure(proc_index, Vec::new(), None)?;
+                    self.invoke_procedure(proc_index, &[], None)?;
                     return Ok(());
                 }
                 if let Some((proc_index, this_obj)) =
                     self.find_class_own_member_procedure(frame, &lower)
                 {
-                    self.invoke_procedure(proc_index, Vec::new(), this_obj)?;
+                    self.invoke_procedure(proc_index, &[], this_obj)?;
                     return Ok(());
                 }
                 if crate::stdlib::is_builtin_function(&lower) {
@@ -4586,9 +4621,10 @@ impl Interpreter {
                 } => {
                     let value = self.eval_expr(frame, inner)?;
                     let matched = match (&value, type_name.to_ascii_lowercase().as_str()) {
-                        (Value::Object(None), "nothing") => true,
-                        (Value::Object(Some(ObjectRef::Collection(_))), "collection") => true,
-                        (Value::Object(Some(_)), "object") => true,
+                        (Value::Object(None), "nothing")
+                        | (Value::Object(Some(ObjectRef::Collection(_))), "collection")
+                        | (Value::Object(Some(_)), "object")
+                        | (Value::Object(Some(ObjectRef::Err)), "errobject") => true,
                         (Value::Object(Some(ObjectRef::Class(id))), class_name) => {
                             match self.objects.get(*id) {
                                 Some(ObjectSlot::Class(instance)) => {
@@ -4597,7 +4633,6 @@ impl Interpreter {
                                 _ => false,
                             }
                         }
-                        (Value::Object(Some(ObjectRef::Err)), "errobject") => true,
                         _ => false,
                     };
                     Value::Bool(matched)
@@ -4684,10 +4719,10 @@ impl Interpreter {
                 if proc.kind == ProcedureKind::Sub {
                     return Err(RuntimeError::vba(
                         error_number::OBJECT_UNSUPPORTED,
-                        format!("Sub '{}' cannot be used in an expression", name),
+                        format!("Sub '{name}' cannot be used in an expression"),
                     ));
                 }
-                return self.invoke_procedure(index, Vec::new(), this_obj);
+                return self.invoke_procedure(index, &[], this_obj);
             }
         }
         Err(RuntimeError::vba(
@@ -4734,11 +4769,10 @@ impl Interpreter {
                     Some(bounds) => {
                         let cells: usize = bounds.iter().map(ArrayDim::len).product();
                         self.check_array_cells(cells)?;
-                        VbaArray::new(bounds.clone(), global.ty.clone())
-                            .map(PipeArray::pipe_array)
-                            .unwrap_or_else(|_| {
-                                VbaArray::unallocated(global.ty.clone()).pipe_array()
-                            })
+                        VbaArray::new(bounds.clone(), global.ty.clone()).map_or_else(
+                            |_| VbaArray::unallocated(global.ty.clone()).pipe_array(),
+                            PipeArray::pipe_array,
+                        )
                     }
                     None => VbaArray::unallocated(global.ty.clone()).pipe_array(),
                 }
@@ -4768,7 +4802,7 @@ impl Interpreter {
             && let Some(proc_index) = group.sub().or_else(|| group.function())
         {
             let _ = frame;
-            self.invoke_procedure(proc_index, Vec::new(), Some(object_ref.clone()))?;
+            self.invoke_procedure(proc_index, &[], Some(object_ref.clone()))?;
         }
         Ok(Value::Object(Some(object_ref)))
     }
@@ -4873,7 +4907,7 @@ impl Interpreter {
                             lvalue: None,
                             span: Span::new(0, 0, 1, 1, 1, 1),
                         }];
-                        return self.invoke_procedure(default_get, prepared, Some(object_ref));
+                        return self.invoke_procedure(default_get, &prepared, Some(object_ref));
                     }
                     return Err(RuntimeError::vba(
                         error_number::OBJECT_UNSUPPORTED,
@@ -4900,12 +4934,12 @@ impl Interpreter {
                                 format!("member '{name}' is private"),
                             ));
                         }
-                        return self.invoke_procedure(index, Vec::new(), Some(object_ref));
+                        return self.invoke_procedure(index, &[], Some(object_ref));
                     }
                     if group.sub().is_some() {
                         return Err(RuntimeError::vba(
                             error_number::OBJECT_UNSUPPORTED,
-                            format!("Sub '{}' cannot be used as a value", name),
+                            format!("Sub '{name}' cannot be used as a value"),
                         ));
                     }
                 }
@@ -5261,7 +5295,8 @@ impl Interpreter {
             };
             if let Some(proc_index) = proc_index {
                 let prepared = self.prepare_args(frame, args)?;
-                let result = self.invoke_procedure(proc_index, prepared, frame.this_obj.clone())?;
+                let result =
+                    self.invoke_procedure(proc_index, &prepared, frame.this_obj.clone())?;
                 self.check_string_value(&result)?;
                 return Ok(result);
             }
@@ -5283,7 +5318,7 @@ impl Interpreter {
                 ));
             }
             let prepared = self.prepare_args(frame, args)?;
-            let result = self.invoke_procedure(proc_index, prepared, frame.this_obj.clone())?;
+            let result = self.invoke_procedure(proc_index, &prepared, frame.this_obj.clone())?;
             self.check_string_value(&result)?;
             return Ok(result);
         }
@@ -5296,7 +5331,7 @@ impl Interpreter {
                 ));
             }
             let prepared = self.prepare_args(frame, args)?;
-            let result = self.invoke_procedure(proc_index, prepared, this_obj)?;
+            let result = self.invoke_procedure(proc_index, &prepared, this_obj)?;
             self.check_string_value(&result)?;
             return Ok(result);
         }
@@ -5498,7 +5533,7 @@ impl Interpreter {
             })
             .collect();
         let _ = CallArg::omitted;
-        self.invoke_procedure(proc_index, prepared, None)
+        self.invoke_procedure(proc_index, &prepared, None)
     }
 
     fn call_application_picker(
@@ -5764,7 +5799,10 @@ impl Interpreter {
         Ok(Value::Empty)
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "long validation/dispatch flow is clearer kept together"
+    )]
     fn call_fso_method(
         &mut self,
         object: &mut crate::object_model::HostObject,
@@ -5791,7 +5829,6 @@ impl Interpreter {
                     CapabilityResult::Vfs(VfsResult::Metadata { is_dir, .. }) => {
                         Ok(Value::Bool(is_dir == want_dir))
                     }
-                    CapabilityResult::Vfs(_) => Ok(Value::Bool(false)),
                     CapabilityResult::Denied { code, .. }
                         if code == "vba.vfs.not_found" || code == "vba.vfs.mount_not_found" =>
                     {
@@ -5838,16 +5875,14 @@ impl Interpreter {
                     .and_then(|arg| arg.value.as_ref())
                     .and_then(|value| value.to_bool().ok())
                     .unwrap_or(false);
-                let data = match self.vfs_call_for_host(VfsOperation::Read {
+                let VfsResult::Data(data) = self.vfs_call_for_host(VfsOperation::Read {
                     path: source.clone(),
-                })? {
-                    VfsResult::Data(data) => data,
-                    _ => {
-                        return Err(RuntimeError::vba(
-                            53,
-                            format!("source '{source}' not found"),
-                        ));
-                    }
+                })?
+                else {
+                    return Err(RuntimeError::vba(
+                        53,
+                        format!("source '{source}' not found"),
+                    ));
                 };
                 let exists = matches!(
                     self.vfs_call_for_host(VfsOperation::Exists {
@@ -6183,7 +6218,7 @@ impl Interpreter {
 
     fn invoke_form_handler(&mut self, form: &str, handler: &str) -> Result<(), RuntimeError> {
         if let Ok(proc_index) = self.program.find_run_procedure(Some(form), handler) {
-            let _ = self.invoke_procedure(proc_index, Vec::new(), None)?;
+            let _ = self.invoke_procedure(proc_index, &[], None)?;
         }
         Ok(())
     }
@@ -6585,7 +6620,10 @@ impl Interpreter {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature mirrors the underlying API/protocol shape"
+    )]
     fn eval_member_call(
         &mut self,
         frame: &mut Frame,
@@ -6618,7 +6656,7 @@ impl Interpreter {
                     None
                 };
                 let prepared = self.prepare_args(frame, args)?;
-                let result = self.invoke_procedure(index, prepared, this_obj)?;
+                let result = self.invoke_procedure(index, &prepared, this_obj)?;
                 self.check_string_value(&result)?;
                 return Ok(result);
             }
@@ -6663,7 +6701,11 @@ impl Interpreter {
         self.eval_value_member_call(frame, &object_value, name, bang, args, span, allow_sub)
     }
 
-    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_lines,
+        clippy::too_many_arguments,
+        reason = "long validation/dispatch flow is clearer kept together"
+    )]
     fn eval_value_member_call(
         &mut self,
         frame: &mut Frame,
@@ -6731,7 +6773,7 @@ impl Interpreter {
                             ));
                         }
                         let prepared = self.prepare_args(frame, args)?;
-                        let result = self.invoke_procedure(index, prepared, Some(object_ref))?;
+                        let result = self.invoke_procedure(index, &prepared, Some(object_ref))?;
                         self.check_string_value(&result)?;
                         return Ok(result);
                     }
@@ -6815,14 +6857,14 @@ impl Interpreter {
                 let number =
                     values[0].to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))? as i32;
                 let source = match values.get(1) {
-                    Some(Value::Empty) | Some(Value::Missing) | None => None,
+                    Some(Value::Empty | Value::Missing) | None => None,
                     Some(value) => {
                         let text = value.to_vba_string()?;
                         if text.is_empty() { None } else { Some(text) }
                     }
                 };
                 let description = match values.get(2) {
-                    Some(Value::Empty) | Some(Value::Missing) | None => None,
+                    Some(Value::Empty | Value::Missing) | None => None,
                     Some(value) => {
                         let text = value.to_vba_string()?;
                         if text.is_empty() { None } else { Some(text) }
@@ -6902,34 +6944,31 @@ impl Interpreter {
         let Some(ObjectSlot::Collection(collection)) = self.objects.get(id) else {
             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
         };
-        match key {
-            Value::String(text) => {
-                let lower = text.to_lowercase();
-                collection
-                    .entries
-                    .iter()
-                    .position(|entry| {
-                        entry
-                            .key
-                            .as_ref()
-                            .is_some_and(|key| key.to_lowercase() == lower)
-                    })
-                    .ok_or_else(|| {
-                        RuntimeError::vba(
-                            error_number::SUBSCRIPT_OUT_OF_RANGE,
-                            format!("Collection key '{text}' not found"),
-                        )
-                    })
-            }
-            _ => {
-                let index = key.to_rounded_i64(1, i128::from(i32::MAX))?;
-                if index <= 0 || (index as usize) > collection.entries.len() {
-                    return Err(RuntimeError::vba_error(
+        if let Value::String(text) = key {
+            let lower = text.to_lowercase();
+            collection
+                .entries
+                .iter()
+                .position(|entry| {
+                    entry
+                        .key
+                        .as_ref()
+                        .is_some_and(|key| key.to_lowercase() == lower)
+                })
+                .ok_or_else(|| {
+                    RuntimeError::vba(
                         error_number::SUBSCRIPT_OUT_OF_RANGE,
-                    ));
-                }
-                Ok(index as usize - 1)
+                        format!("Collection key '{text}' not found"),
+                    )
+                })
+        } else {
+            let index = key.to_rounded_i64(1, i128::from(i32::MAX))?;
+            if index <= 0 || (index as usize) > collection.entries.len() {
+                return Err(RuntimeError::vba_error(
+                    error_number::SUBSCRIPT_OUT_OF_RANGE,
+                ));
             }
+            Ok(index as usize - 1)
         }
     }
 
@@ -6944,7 +6983,7 @@ impl Interpreter {
     fn collection_add(&mut self, id: usize, values: &[Value]) -> Result<Value, RuntimeError> {
         let item = values[0].clone();
         let key = match values.get(1) {
-            Some(Value::Empty) | Some(Value::Missing) | None => None,
+            Some(Value::Empty | Value::Missing) | None => None,
             Some(value) => {
                 let text = value.to_vba_string()?;
                 if text.is_empty() { None } else { Some(text) }
@@ -7022,7 +7061,7 @@ impl Interpreter {
                 };
                 if let Some(getter) = self.default_property_getter(module_idx) {
                     let prepared = self.prepare_args(frame, args)?;
-                    return self.invoke_procedure(getter, prepared, Some(ObjectRef::Class(*id)));
+                    return self.invoke_procedure(getter, &prepared, Some(ObjectRef::Class(*id)));
                 }
                 let _ = span;
                 Err(RuntimeError::vba(
@@ -7076,7 +7115,7 @@ impl Interpreter {
                     && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
                     && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
                 {
-                    self.maybe_terminate_object(old_ref.clone(), frame)?;
+                    self.maybe_terminate_object(old_ref, frame)?;
                 }
                 Ok(())
             }
@@ -7223,7 +7262,10 @@ impl Interpreter {
         Ok(())
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "long validation/dispatch flow is clearer kept together"
+    )]
     fn assign_member_value(
         &mut self,
         frame: &mut Frame,
@@ -7348,7 +7390,7 @@ impl Interpreter {
                         }];
                         let _ = self.invoke_procedure(
                             index,
-                            prepared,
+                            &prepared,
                             Some(ObjectRef::Class(object_id)),
                         )?;
                         return Ok(());
@@ -7399,7 +7441,7 @@ impl Interpreter {
                         && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
                         && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
                     {
-                        self.maybe_terminate_object(old_ref.clone(), frame)?;
+                        self.maybe_terminate_object(old_ref, frame)?;
                     }
                     return Ok(());
                 }
@@ -7495,7 +7537,7 @@ impl Interpreter {
                                 });
                                 let _ = self.invoke_procedure(
                                     index,
-                                    prepared,
+                                    &prepared,
                                     Some(ObjectRef::Class(id)),
                                 )?;
                                 return Ok(());
@@ -7619,7 +7661,6 @@ impl Interpreter {
         }
     }
 
-    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     fn assign_host_default_indexed(
         &mut self,
         base: &Value,
@@ -7646,7 +7687,10 @@ impl Interpreter {
         result
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature mirrors the underlying API/protocol shape"
+    )]
     fn assign_value_member_indexed(
         &mut self,
         frame: &mut Frame,
@@ -7688,7 +7732,7 @@ impl Interpreter {
                         });
                         let _ = self.invoke_procedure(
                             index,
-                            prepared,
+                            &prepared,
                             Some(ObjectRef::Class(object_id)),
                         )?;
                         return Ok(());
@@ -7932,7 +7976,7 @@ impl Interpreter {
                 _ => {
                     return Err(RuntimeError::vba(
                         error_number::TYPE_MISMATCH,
-                        format!("Erase target '{}' is not an array", name),
+                        format!("Erase target '{name}' is not an array"),
                     ));
                 }
             }
@@ -7994,20 +8038,20 @@ impl Interpreter {
 
     fn maybe_terminate_object(
         &mut self,
-        object_ref: ObjectRef,
+        object_ref: &ObjectRef,
         frame: &Frame,
     ) -> Result<(), RuntimeError> {
         let ObjectRef::Class(id) = object_ref else {
             return Ok(());
         };
-        let (module_idx, already_terminated) = match self.objects.get(id) {
+        let (module_idx, already_terminated) = match self.objects.get(*id) {
             Some(ObjectSlot::Class(instance)) => (instance.module_idx, instance.terminated),
             _ => return Ok(()),
         };
-        if already_terminated || self.is_object_referenced(&ObjectRef::Class(id), frame) {
+        if already_terminated || self.is_object_referenced(&ObjectRef::Class(*id), frame) {
             return Ok(());
         }
-        if let Some(ObjectSlot::Class(instance)) = self.objects.get_mut(id) {
+        if let Some(ObjectSlot::Class(instance)) = self.objects.get_mut(*id) {
             instance.terminated = true;
         }
         let group = self.program.modules[module_idx]
@@ -8017,7 +8061,7 @@ impl Interpreter {
         if let Some(group) = group
             && let Some(index) = group.sub().or_else(|| group.function())
         {
-            let _ = self.invoke_procedure(index, Vec::new(), Some(ObjectRef::Class(id)))?;
+            let _ = self.invoke_procedure(index, &[], Some(ObjectRef::Class(*id)))?;
         }
         Ok(())
     }
@@ -8244,7 +8288,7 @@ impl Interpreter {
                                 }
                                 return self.invoke_procedure(
                                     index,
-                                    make_prepared(extra),
+                                    &make_prepared(extra),
                                     Some(ObjectRef::Class(id)),
                                 );
                             }
@@ -8279,7 +8323,7 @@ impl Interpreter {
                                 }
                                 return self.invoke_procedure(
                                     index,
-                                    make_prepared(extra),
+                                    &make_prepared(extra),
                                     Some(ObjectRef::Class(id)),
                                 );
                             }
@@ -8306,7 +8350,7 @@ impl Interpreter {
                                 }
                                 return self.invoke_procedure(
                                     index,
-                                    make_prepared(extra),
+                                    &make_prepared(extra),
                                     Some(ObjectRef::Class(id)),
                                 );
                             }

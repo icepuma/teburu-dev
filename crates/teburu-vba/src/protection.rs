@@ -196,19 +196,19 @@ impl fmt::Display for ProjectProtection {
 /// [`ProjectProtection::decode_error`] and never fail project parsing.
 pub(crate) fn decode_protection(
     project_id: Option<&str>,
-    raw_cmg: Option<String>,
-    raw_dpb: Option<String>,
-    raw_gc: Option<String>,
+    raw_cmg: Option<&str>,
+    raw_dpb: Option<&str>,
+    raw_gc: Option<&str>,
 ) -> ProjectProtection {
     let mut protection = ProjectProtection {
-        raw_cmg: raw_cmg.clone(),
-        raw_dpb: raw_dpb.clone(),
-        raw_gc: raw_gc.clone(),
+        raw_cmg: raw_cmg.map(str::to_owned),
+        raw_dpb: raw_dpb.map(str::to_owned),
+        raw_gc: raw_gc.map(str::to_owned),
         ..ProjectProtection::default()
     };
 
     let mut error: Option<String> = None;
-    if let Some(hex) = &raw_cmg {
+    if let Some(hex) = raw_cmg {
         match decode_obfuscated(hex, project_id) {
             Ok(data) if data.len() == 4 => {
                 let word = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
@@ -230,7 +230,7 @@ pub(crate) fn decode_protection(
         }
     }
 
-    if let Some(hex) = &raw_dpb {
+    if let Some(hex) = raw_dpb {
         match decode_obfuscated(hex, project_id) {
             Ok(data) if data.len() == 1 && data[0] == 0 => {
                 protection.password_protected = Some(false);
@@ -257,7 +257,7 @@ pub(crate) fn decode_protection(
         }
     }
 
-    if let Some(hex) = &raw_gc {
+    if let Some(hex) = raw_gc {
         match decode_obfuscated(hex, project_id) {
             Ok(data) if data.len() == 1 && data[0] == 0xFF => {
                 protection.visibility = ProjectVisibility::Visible;
@@ -608,9 +608,9 @@ mod tests {
         let project_id = "{C812BC5D-3DF7-4BA1-922A-65CF6CDF45FB}";
         let protection = decode_protection(
             Some(project_id),
-            Some("00022A282E282E282E282E".to_string()),
-            Some("00022A2D2B2D2B2D".to_string()),
-            Some("00022A2D2B2D2BD2".to_string()),
+            Some("00022A282E282E282E282E"),
+            Some("00022A2D2B2D2B2D"),
+            Some("00022A2D2B2D2BD2"),
         );
         assert_eq!(protection.state, ProtectionState::Unprotected);
         assert_eq!(protection.visibility, ProjectVisibility::Visible);
@@ -635,7 +635,12 @@ mod tests {
         );
         let dpb = encode_obfuscated(&[0u8; 29], project_id, 4);
         let gc = encode_obfuscated(&[0xFF], project_id, 6);
-        let protection = decode_protection(Some(project_id), Some(cmg), Some(dpb), Some(gc));
+        let protection = decode_protection(
+            Some(project_id),
+            Some(cmg.as_str()),
+            Some(dpb.as_str()),
+            Some(gc.as_str()),
+        );
         assert!(matches!(protection.state, ProtectionState::Protected(_)));
         assert_eq!(protection.password_protected, Some(true));
         assert!(protection.is_locked());
@@ -643,9 +648,9 @@ mod tests {
         let hidden_gc = encode_obfuscated(&[0x00], project_id, 2);
         let hidden = decode_protection(
             Some(project_id),
-            Some(encode_obfuscated(&[0, 0, 0, 0], project_id, 2)),
-            Some(encode_obfuscated(&[0], project_id, 2)),
-            Some(hidden_gc),
+            Some(encode_obfuscated(&[0, 0, 0, 0], project_id, 2).as_str()),
+            Some(encode_obfuscated(&[0], project_id, 2).as_str()),
+            Some(hidden_gc.as_str()),
         );
         assert_eq!(hidden.visibility, ProjectVisibility::Hidden);
         assert!(hidden.is_locked());
@@ -653,7 +658,7 @@ mod tests {
 
     #[test]
     fn malformed_protection_preserves_raw_values_and_marks_unknown() {
-        let protection = decode_protection(None, Some("not-hex".to_string()), None, None);
+        let protection = decode_protection(None, Some("not-hex"), None, None);
         assert_eq!(protection.state, ProtectionState::Unknown);
         assert_eq!(protection.raw_cmg.as_deref(), Some("not-hex"));
         assert!(protection.is_locked());

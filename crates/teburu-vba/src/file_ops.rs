@@ -125,7 +125,10 @@ impl Interpreter {
     }
 
     /// Executes a structured VFS file statement.
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "long validation/dispatch flow is clearer kept together"
+    )]
     pub(crate) fn execute_file_statement(
         &mut self,
         frame: &mut Frame,
@@ -199,29 +202,7 @@ impl Interpreter {
                             self.vfs_call(VfsOperation::Exists { path: path.clone() }, "Open")?;
                         Vec::new()
                     }
-                    FileMode::Append => {
-                        match self.vfs_call(VfsOperation::Exists { path: path.clone() }, "Open")? {
-                            VfsResult::Exists(true) => match self
-                                .vfs_call(VfsOperation::Read { path: path.clone() }, "Open")?
-                            {
-                                VfsResult::Data(data) => data,
-                                _ => Vec::new(),
-                            },
-                            _ => Vec::new(),
-                        }
-                    }
-                    FileMode::Binary => {
-                        match self.vfs_call(VfsOperation::Exists { path: path.clone() }, "Open")? {
-                            VfsResult::Exists(true) => match self
-                                .vfs_call(VfsOperation::Read { path: path.clone() }, "Open")?
-                            {
-                                VfsResult::Data(data) => data,
-                                _ => Vec::new(),
-                            },
-                            _ => Vec::new(),
-                        }
-                    }
-                    FileMode::Random => {
+                    FileMode::Append | FileMode::Binary | FileMode::Random => {
                         match self.vfs_call(VfsOperation::Exists { path: path.clone() }, "Open")? {
                             VfsResult::Exists(true) => match self
                                 .vfs_call(VfsOperation::Read { path: path.clone() }, "Open")?
@@ -529,19 +510,17 @@ impl Interpreter {
             } => {
                 let source = self.eval_path(frame, source, "FileCopy")?;
                 let destination = self.eval_path(frame, destination, "FileCopy")?;
-                let data = match self.vfs_call(
+                let VfsResult::Data(data) = self.vfs_call(
                     VfsOperation::Read {
                         path: source.clone(),
                     },
                     "FileCopy",
-                )? {
-                    VfsResult::Data(data) => data,
-                    _ => {
-                        return Err(RuntimeError::vba(
-                            53,
-                            format!("FileCopy source '{source}' not found"),
-                        ));
-                    }
+                )?
+                else {
+                    return Err(RuntimeError::vba(
+                        53,
+                        format!("FileCopy source '{source}' not found"),
+                    ));
                 };
                 if matches!(
                     self.vfs_call(
@@ -572,19 +551,17 @@ impl Interpreter {
             FileStmt::Name { old_path, new_path } => {
                 let old_path = self.eval_path(frame, old_path, "Name")?;
                 let new_path = self.eval_path(frame, new_path, "Name")?;
-                let data = match self.vfs_call(
+                let VfsResult::Data(data) = self.vfs_call(
                     VfsOperation::Read {
                         path: old_path.clone(),
                     },
                     "Name",
-                )? {
-                    VfsResult::Data(data) => data,
-                    _ => {
-                        return Err(RuntimeError::vba(
-                            53,
-                            format!("Name source '{old_path}' not found"),
-                        ));
-                    }
+                )?
+                else {
+                    return Err(RuntimeError::vba(
+                        53,
+                        format!("Name source '{old_path}' not found"),
+                    ));
                 };
                 if matches!(
                     self.vfs_call(

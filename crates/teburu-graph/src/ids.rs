@@ -72,7 +72,9 @@ pub fn cell_node_id(workbook_id: &WorkbookId, sheet_id: &SheetId, addr: CellAddr
 pub fn range_node_id(workbook_id: &WorkbookId, key: &RangeKey) -> NodeId {
     let form = key.form.as_str();
     let scope = key.sheet_scope.canonical_string();
-    let bounds = key.bounds.map_or_else(String::new, |bounds| bounds.to_a1());
+    let bounds = key
+        .bounds
+        .map_or_else(String::new, super::model::RangeBounds::to_a1);
     let detail = key.detail.clone().unwrap_or_default();
     derive_node(
         NodeKind::Range,

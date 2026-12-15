@@ -763,14 +763,12 @@ fn sort_rows_by_column(rows: &mut [Vec<Value>], column: Option<(usize, bool)>) {
         return;
     };
     rows.sort_by(|left, right| {
-        let left_part = left
-            .get(column)
-            .map(|value| group_key_part(value).unwrap_or(GroupKeyPart::Blank))
-            .unwrap_or(GroupKeyPart::Blank);
-        let right_part = right
-            .get(column)
-            .map(|value| group_key_part(value).unwrap_or(GroupKeyPart::Blank))
-            .unwrap_or(GroupKeyPart::Blank);
+        let left_part = left.get(column).map_or(GroupKeyPart::Blank, |value| {
+            group_key_part(value).unwrap_or(GroupKeyPart::Blank)
+        });
+        let right_part = right.get(column).map_or(GroupKeyPart::Blank, |value| {
+            group_key_part(value).unwrap_or(GroupKeyPart::Blank)
+        });
         let ordering = left_part.cmp(&right_part);
         if descending {
             ordering.reverse()
@@ -803,7 +801,6 @@ fn header_row_values(
 // GROUPBY
 // ---------------------------------------------------------------------------
 
-#[allow(clippy::needless_range_loop)]
 fn fn_groupby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let row_fields = array_arg_value(ctx, args, 0)?;
     let values = array_arg_value(ctx, args, 1)?;
@@ -1020,7 +1017,10 @@ fn group_sort_column(
     })
 }
 
-#[allow(clippy::needless_range_loop)]
+#[expect(
+    clippy::needless_range_loop,
+    reason = "index loop keeps row/column coordinates explicit"
+)]
 fn fn_pivotby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let row_fields = array_arg_value(ctx, args, 0)?;
     let col_fields = optional_array_arg(ctx, args, 1)?;
@@ -1054,7 +1054,7 @@ fn fn_pivotby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
 
     let row_cols = row_fields.cols();
     let value_cols = values.cols();
-    let col_cols = col_fields.as_ref().map(Array::cols).unwrap_or(0);
+    let col_cols = col_fields.as_ref().map_or(0, Array::cols);
 
     let mut row_group_map: BTreeMap<Vec<GroupKeyPart>, Vec<usize>> = BTreeMap::new();
     let mut col_group_map: BTreeMap<Vec<GroupKeyPart>, Vec<usize>> = BTreeMap::new();
@@ -1369,7 +1369,7 @@ fn fn_pivotby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     output_rows.extend(matrix);
 
     let out_rows = output_rows.len();
-    let out_cols = output_rows.first().map(Vec::len).unwrap_or(0);
+    let out_cols = output_rows.first().map_or(0, Vec::len);
     let mut flat = Vec::with_capacity(out_rows.saturating_mul(out_cols));
     for row in output_rows {
         if row.len() != out_cols {

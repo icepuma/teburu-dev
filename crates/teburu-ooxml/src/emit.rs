@@ -338,6 +338,10 @@ struct ReportFlags {
 /// Returns typed [`OoxmlError`] values for invalid limits, blocked fidelity,
 /// unsupported edits/layouts, malformed XML, missing sheet/workbook parts,
 /// cell-value encoding failures, or package writer/limit failures.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "public API accepts owned EmitOptions for ergonomic callers"
+)]
 pub fn emit_document(
     document: &WorkbookDocument,
     options: EmitOptions,
@@ -745,11 +749,10 @@ fn build_changed_cells(document: &WorkbookDocument) -> Vec<ChangedCell> {
     changes
         .into_iter()
         .map(|change| {
-            let sheet_name = document
-                .workbook()
-                .sheet(change.sheet())
-                .map(|sheet| sheet.name().as_str().to_owned())
-                .unwrap_or_else(|| change.sheet().to_string());
+            let sheet_name = document.workbook().sheet(change.sheet()).map_or_else(
+                || change.sheet().to_string(),
+                |sheet| sheet.name().as_str().to_owned(),
+            );
             let kind = match (change.baseline(), change.current()) {
                 (None, Some(_)) => ChangedCellKind::Added,
                 (Some(_), None) => ChangedCellKind::Removed,
@@ -765,7 +768,6 @@ fn build_changed_cells(document: &WorkbookDocument) -> Vec<ChangedCell> {
         .collect()
 }
 
-#[allow(clippy::too_many_arguments)]
 fn build_report(
     document: &WorkbookDocument,
     baseline: &Package,

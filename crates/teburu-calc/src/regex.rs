@@ -684,34 +684,11 @@ impl Compiler {
         for _ in 0..min {
             self.compile(expr)?;
         }
-        match max {
-            Some(maximum) => {
-                for _ in min..maximum {
-                    let split_index = self.emit(Inst::Split(0, 0))?;
-                    let body_start = self.insts.len();
-                    self.compile(expr)?;
-                    let after = self.insts.len();
-                    self.insts[split_index] = if lazy {
-                        Inst::Split(after, body_start)
-                    } else {
-                        Inst::Split(body_start, after)
-                    };
-                }
-            }
-            None => {
-                let slot = self.slots;
-                self.slots += 1;
-                if self.slots > REGEX_MAX_GROUPS {
-                    return Err(RegexError::PatternTooComplex {
-                        limit: REGEX_MAX_GROUPS,
-                    });
-                }
+        if let Some(maximum) = max {
+            for _ in min..maximum {
                 let split_index = self.emit(Inst::Split(0, 0))?;
                 let body_start = self.insts.len();
-                self.emit(Inst::SavePos(slot))?;
                 self.compile(expr)?;
-                self.emit(Inst::AssertProgress(slot))?;
-                self.emit(Inst::Jump(split_index))?;
                 let after = self.insts.len();
                 self.insts[split_index] = if lazy {
                     Inst::Split(after, body_start)
@@ -719,6 +696,26 @@ impl Compiler {
                     Inst::Split(body_start, after)
                 };
             }
+        } else {
+            let slot = self.slots;
+            self.slots += 1;
+            if self.slots > REGEX_MAX_GROUPS {
+                return Err(RegexError::PatternTooComplex {
+                    limit: REGEX_MAX_GROUPS,
+                });
+            }
+            let split_index = self.emit(Inst::Split(0, 0))?;
+            let body_start = self.insts.len();
+            self.emit(Inst::SavePos(slot))?;
+            self.compile(expr)?;
+            self.emit(Inst::AssertProgress(slot))?;
+            self.emit(Inst::Jump(split_index))?;
+            let after = self.insts.len();
+            self.insts[split_index] = if lazy {
+                Inst::Split(after, body_start)
+            } else {
+                Inst::Split(body_start, after)
+            };
         }
         Ok(())
     }
@@ -801,7 +798,7 @@ struct Vm<'a> {
     depth: usize,
 }
 
-impl<'a> Vm<'a> {
+impl Vm<'_> {
     fn charge(&mut self) -> Result<(), RegexError> {
         *self.steps += 1;
         if *self.steps > self.step_limit {

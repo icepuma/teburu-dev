@@ -121,10 +121,8 @@ impl LintRule {
     pub const fn confidence(self) -> LintConfidence {
         match self {
             Self::EmptyCellReference => LintConfidence::Medium,
-            Self::OutsideUsedRange => LintConfidence::Low,
-            Self::InconsistentFormulaPattern => LintConfidence::High,
-            Self::SelfReference => LintConfidence::High,
-            Self::HardCodedConstant => LintConfidence::Low,
+            Self::OutsideUsedRange | Self::HardCodedConstant => LintConfidence::Low,
+            Self::InconsistentFormulaPattern | Self::SelfReference => LintConfidence::High,
         }
     }
 }
@@ -566,8 +564,8 @@ fn dependency_touches_cell(dependency: &Dependency, sheet_id: &SheetId, addr: Ce
             sheet_id: dep_sheet,
             bounds,
             ..
-        } => dep_sheet == sheet_id && bounds.contains(addr),
-        Dependency::Structured {
+        }
+        | Dependency::Structured {
             sheet_id: dep_sheet,
             bounds,
             ..
@@ -829,9 +827,8 @@ fn run_inconsistent_pattern_lint(
                     if let Some((majority_fingerprint, majority_count)) = majority {
                         for (col, sheet_name, fingerprint) in run {
                             if fingerprint != &majority_fingerprint {
-                                let addr = match CellAddr::new(row, *col) {
-                                    Ok(addr) => addr,
-                                    Err(_) => continue,
+                                let Ok(addr) = CellAddr::new(row, *col) else {
+                                    continue;
                                 };
                                 let key = formula_cell_key(&sheet_id, addr);
                                 if !emitted.insert(key) {
@@ -899,9 +896,8 @@ fn run_inconsistent_pattern_lint(
                     if let Some((majority_fingerprint, majority_count)) = majority {
                         for (row, sheet_name, fingerprint) in run {
                             if fingerprint != &majority_fingerprint {
-                                let addr = match CellAddr::new(*row, col) {
-                                    Ok(addr) => addr,
-                                    Err(_) => continue,
+                                let Ok(addr) = CellAddr::new(*row, col) else {
+                                    continue;
                                 };
                                 let key = formula_cell_key(&sheet_id, addr);
                                 if !emitted.insert(key) {
@@ -938,7 +934,7 @@ fn run_inconsistent_pattern_lint(
 
 fn numeric_constant(sheet: &teburu_core::Sheet, addr: CellAddr) -> bool {
     matches!(
-        sheet.cell(addr).map(|cell| cell.content()),
+        sheet.cell(addr).map(teburu_core::Cell::content),
         Some(CellContent::Value(CellValue::Number(_)))
     )
 }

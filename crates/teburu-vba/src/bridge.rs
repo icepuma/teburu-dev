@@ -22,7 +22,10 @@ use crate::interpreter::{Interpreter, RuntimeError};
 use crate::vfs::{FileEffect, FileEffectKind};
 
 /// Interaction request categories tracked in the journal.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "variant shapes mirror host/protocol objects; boxing would obscure them"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum InteractionRequest {
     Prompt(VbaInputRequest),
@@ -569,7 +572,7 @@ impl Interpreter {
     pub(crate) fn bridge_now(&mut self) -> Result<Option<f64>, RuntimeError> {
         match self.resolve_interaction(InteractionRequest::Clock)? {
             JournalOutcome::Clock(value) => Ok(value),
-            other => Err(replay_kind_error(other)),
+            other => Err(replay_kind_error(&other)),
         }
     }
 
@@ -577,7 +580,7 @@ impl Interpreter {
     pub(crate) fn bridge_timer(&mut self) -> Result<Option<f64>, RuntimeError> {
         match self.resolve_interaction(InteractionRequest::Timer)? {
             JournalOutcome::Timer(value) => Ok(value),
-            other => Err(replay_kind_error(other)),
+            other => Err(replay_kind_error(&other)),
         }
     }
 
@@ -585,12 +588,12 @@ impl Interpreter {
     pub(crate) fn bridge_random_seed(&mut self) -> Result<Option<u64>, RuntimeError> {
         match self.resolve_interaction(InteractionRequest::RandomSeed)? {
             JournalOutcome::RandomSeed(value) => Ok(value),
-            other => Err(replay_kind_error(other)),
+            other => Err(replay_kind_error(&other)),
         }
     }
 }
 
-fn replay_kind_error(outcome: JournalOutcome) -> RuntimeError {
+fn replay_kind_error(outcome: &JournalOutcome) -> RuntimeError {
     RuntimeError::Unsupported {
         code: "vba.capability.reply_mismatch",
         feature: "interaction".to_string(),
@@ -675,17 +678,7 @@ fn capability_events(kind: &CapabilityKind, result: &CapabilityResult) -> Vec<Ex
             });
         }
         (CapabilityKind::Vfs(operation), CapabilityResult::Vfs(vfs_result)) => match operation {
-            VfsOperation::Write { path, data } => {
-                if matches!(vfs_result, VfsResult::Written(_)) {
-                    events.push(ExecutionEvent::File(FileEffect {
-                        kind: FileEffectKind::Write,
-                        path: normalize_display_path(path),
-                        source: None,
-                        bytes: data.len() as u64,
-                    }));
-                }
-            }
-            VfsOperation::Append { path, data } => {
+            VfsOperation::Write { path, data } | VfsOperation::Append { path, data } => {
                 if matches!(vfs_result, VfsResult::Written(_)) {
                     events.push(ExecutionEvent::File(FileEffect {
                         kind: FileEffectKind::Write,

@@ -183,12 +183,11 @@ impl BindingShape {
     #[must_use]
     pub const fn fixed_dims(self) -> Option<(u32, u32)> {
         match self {
-            Self::Scalar => None,
             Self::Matrix {
                 rows: Some(rows),
                 cols: Some(cols),
             } => Some((rows, cols)),
-            Self::Matrix { .. } => None,
+            Self::Scalar | Self::Matrix { .. } => None,
         }
     }
 
@@ -2097,6 +2096,13 @@ pub fn validate_manifest_with_limits(
     workbook: &Workbook,
     limits: &Limits,
 ) -> Vec<Diagnostic> {
+    struct Entry<'a> {
+        role: &'static str,
+        name: &'a str,
+        resolved: &'a ResolvedTarget,
+        is_input: bool,
+    }
+
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     if manifest.version != BINDING_MANIFEST_VERSION {
         diagnostics.push(Diagnostic::error(
@@ -2400,8 +2406,7 @@ pub fn validate_manifest_with_limits(
                 // base workbook.
                 let stored = workbook
                     .sheet(&resolved.sheet_id)
-                    .map(|sheet| sheet.data().iter_range(resolved.range).count())
-                    .unwrap_or(0);
+                    .map_or(0, |sheet| sheet.data().iter_range(resolved.range).count());
                 if stored == 0 {
                     diagnostics.push(
                         Diagnostic::new(
@@ -2433,12 +2438,6 @@ pub fn validate_manifest_with_limits(
 
     // Overlap warnings across all boundaries (independent of input/output
     // role, deterministic manifest order).
-    struct Entry<'a> {
-        role: &'static str,
-        name: &'a str,
-        resolved: &'a ResolvedTarget,
-        is_input: bool,
-    }
     let mut entries: Vec<Entry<'_>> = Vec::new();
     for (index, input) in manifest.inputs.iter().enumerate() {
         if let Some(Some(resolved)) = resolved_inputs.get(index) {

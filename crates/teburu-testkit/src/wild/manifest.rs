@@ -1486,6 +1486,7 @@ fn optional_u64(
 
 fn json_u64(value: &JsonValue, context: &str, field: &str) -> Result<u64, WildCorpusError> {
     const MAX_EXACT_INTEGER: u64 = 9_007_199_254_740_992;
+    const MAX_EXACT_INTEGER_F64: f64 = 9_007_199_254_740_992.0;
     let Some(number) = value.as_number() else {
         return Err(invalid_field(
             context,
@@ -1522,7 +1523,6 @@ fn json_u64(value: &JsonValue, context: &str, field: &str) -> Result<u64, WildCo
             "expected a non-negative integer",
         ));
     };
-    const MAX_EXACT_INTEGER_F64: f64 = 9_007_199_254_740_992.0;
     if !raw.is_finite() || raw < 0.0 || raw.fract() != 0.0 || raw > MAX_EXACT_INTEGER_F64 {
         return Err(invalid_field(
             context,

@@ -183,12 +183,11 @@ impl<R: BufRead> NdjsonReader<R> {
             return Ok(None);
         }
         let line = self.next_line;
-        let has_line = match self.read_line(line)? {
-            Some(()) => true,
-            None => {
-                self.finished = true;
-                false
-            }
+        let has_line = if let Some(()) = self.read_line(line)? {
+            true
+        } else {
+            self.finished = true;
+            false
         };
         if !has_line {
             return Ok(None);

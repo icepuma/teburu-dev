@@ -220,6 +220,10 @@ impl RuntimeWorkbookHost {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "used directly as a map_err adapter over owned error values"
+    )]
     fn calc_error(error: teburu_calc::EvalError) -> HostError {
         HostError::Evaluation(error.to_string())
     }
@@ -286,7 +290,7 @@ impl RuntimeWorkbookHost {
         &mut self,
         sheet: &str,
         sheet_id: &SheetId,
-        edits: Vec<(CellAddr, DocumentEdit)>,
+        edits: &[(CellAddr, DocumentEdit)],
         effect_kind: &str,
         effect_target: String,
     ) -> Result<(), HostError> {
@@ -454,12 +458,10 @@ impl WorkbookHost for RuntimeWorkbookHost {
 
     fn sheet_visibility(&self, sheet: &str) -> Result<String, HostError> {
         let (id, _) = self.sheet_id_and_name(sheet)?;
-        Ok(self
-            .document
-            .workbook()
-            .sheet(&id)
-            .map(|sheet| sheet.visibility().as_str().to_string())
-            .unwrap_or_else(|| "visible".to_string()))
+        Ok(self.document.workbook().sheet(&id).map_or_else(
+            || "visible".to_string(),
+            |sheet| sheet.visibility().as_str().to_string(),
+        ))
     }
 
     fn active_sheet(&self) -> String {
@@ -557,7 +559,7 @@ impl WorkbookHost for RuntimeWorkbookHost {
             }
         }
         let target = format!("{sheet_name}!{}:{last}", start.to_a1());
-        self.apply_atomic_edits(sheet, &sheet_id, edits, "cells.set", target)
+        self.apply_atomic_edits(sheet, &sheet_id, &edits, "cells.set", target)
     }
 
     fn set_range_formulas(
@@ -619,7 +621,7 @@ impl WorkbookHost for RuntimeWorkbookHost {
             }
         }
         let target = format!("{sheet_name}!{}:{last}", start.to_a1());
-        self.apply_atomic_edits(sheet, &sheet_id, edits, "cells.formula", target)
+        self.apply_atomic_edits(sheet, &sheet_id, &edits, "cells.formula", target)
     }
 
     fn clear_range(
@@ -661,7 +663,7 @@ impl WorkbookHost for RuntimeWorkbookHost {
         self.apply_atomic_edits(
             sheet,
             &sheet_id,
-            edits,
+            &edits,
             "cells.clear",
             format!("{sheet_name}!{range}"),
         )

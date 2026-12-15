@@ -49,6 +49,10 @@ fn run_fixed_err(source: &str, function: &str, host: FixedHost) -> RuntimeError 
     run_with_host(source, function, Box::new(host)).expect_err("expected runtime error")
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "test helper takes owned Value for concise assertions"
+)]
 fn text(value: Value) -> String {
     value.to_vba_string().expect("string conversion")
 }

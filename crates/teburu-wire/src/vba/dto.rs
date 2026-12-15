@@ -689,7 +689,10 @@ pub struct VbaPendingRequestDto {
 /// Pending interaction kind.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "variant shapes mirror host/protocol objects; boxing would obscure them"
+)]
 pub enum VbaPendingInteractionKindDto {
     /// Pending `InputBox` prompt.
     Input {
@@ -1065,7 +1068,10 @@ pub enum VbaSessionTaskDto {
 /// Journaled interaction request.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "variant shapes mirror host/protocol objects; boxing would obscure them"
+)]
 pub enum VbaInteractionRequestDto {
     /// Prompt request.
     Prompt {

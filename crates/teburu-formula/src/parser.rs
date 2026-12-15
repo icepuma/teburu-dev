@@ -112,8 +112,7 @@ impl<'a> Parser<'a> {
 
     fn current_span(&self) -> Span {
         self.peek()
-            .map(|token| token.span)
-            .unwrap_or_else(|| Span::empty(self.source.len()))
+            .map_or_else(|| Span::empty(self.source.len()), |token| token.span)
     }
 
     fn build(&mut self, kind: ExprKind, span: Span) -> Result<Expr, ParseError> {

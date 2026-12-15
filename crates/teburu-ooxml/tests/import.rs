@@ -339,7 +339,7 @@ fn imports_sheet_order_visibility_and_stable_ids() {
     let visibilities: Vec<SheetVisibility> = workbook
         .sheets()
         .iter()
-        .map(|sheet| sheet.visibility())
+        .map(teburu_core::Sheet::visibility)
         .collect();
     assert_eq!(
         visibilities,
@@ -395,7 +395,11 @@ fn classifies_non_worksheet_sheet_kinds_without_cell_parsing() {
     );
     let package = read_package(&bytes, &Limits::default()).expect("package");
     let workbook = import_workbook(&package, &Limits::default()).expect("import");
-    let kinds: Vec<SheetKind> = workbook.sheets().iter().map(|s| s.kind()).collect();
+    let kinds: Vec<SheetKind> = workbook
+        .sheets()
+        .iter()
+        .map(teburu_core::Sheet::kind)
+        .collect();
     assert_eq!(
         kinds,
         [
@@ -2246,7 +2250,7 @@ fn imports_wild_vba_and_macro_sheets_parse_only() {
     let kinds: Vec<SheetKind> = macro_workbook
         .sheets()
         .iter()
-        .map(|sheet| sheet.kind())
+        .map(teburu_core::Sheet::kind)
         .collect();
     assert_eq!(
         kinds,

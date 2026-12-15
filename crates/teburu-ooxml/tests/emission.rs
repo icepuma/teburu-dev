@@ -1355,7 +1355,7 @@ fn emit_rich_workbook_applies_edits_preserves_untouched_parts_and_calc_metadata(
     assert_eq!(
         workbook_doc
             .cell(&sid2, a1("A1"))
-            .and_then(|cell| cell.style_index()),
+            .and_then(teburu_core::Cell::style_index),
         Some(1)
     );
 
@@ -2449,7 +2449,7 @@ fn patch_new_cell_includes_style_and_metadata_from_core_cell() {
     let doc2 = pkg.into_document(&limits).expect("doc");
     assert_eq!(
         doc2.cell(&sheet_id(&doc2), a1("A1"))
-            .and_then(|c| c.style_index()),
+            .and_then(teburu_core::Cell::style_index),
         Some(7)
     );
 }

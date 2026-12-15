@@ -345,7 +345,7 @@ impl XmlParser {
         loop {
             self.skip_ws();
             match self.peek() {
-                Some('/') | Some('>') | None => break,
+                Some('/' | '>') | None => break,
                 _ => {}
             }
             if attrs.len() >= MAX_XML_ATTRS {

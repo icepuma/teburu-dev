@@ -171,16 +171,15 @@ impl<'a> Evaluator<'a> {
         environment: &'a mut dyn CalcEnvironment,
         limits: &'a Limits,
     ) -> Self {
-        let (sheet_id, sheet_name) = workbook
-            .sheets()
-            .first()
-            .map(|sheet| (sheet.id().clone(), sheet.name().as_str().to_owned()))
-            .unwrap_or_else(|| {
+        let (sheet_id, sheet_name) = workbook.sheets().first().map_or_else(
+            || {
                 (
                     SheetId::derive(&[b"teburu-calc-empty-workbook"]),
                     String::new(),
                 )
-            });
+            },
+            |sheet| (sheet.id().clone(), sheet.name().as_str().to_owned()),
+        );
         Self {
             workbook,
             registry,
@@ -841,10 +840,7 @@ impl<'a> Evaluator<'a> {
             self.push_diag(
                 DIAG_SPILL_OBSTRUCTED,
                 Severity::Error,
-                format!(
-                    "spill range at {} ({}x{}) extends beyond worksheet bounds",
-                    anchor, rows, cols
-                ),
+                format!("spill range at {anchor} ({rows}x{cols}) extends beyond worksheet bounds"),
             );
             return Ok(Value::Error(ExcelError::Spill));
         }
@@ -892,10 +888,7 @@ impl<'a> Evaluator<'a> {
             self.push_diag(
                 DIAG_SPILL_OBSTRUCTED,
                 Severity::Error,
-                format!(
-                    "spill range at {} is obstructed by cell {}",
-                    anchor, obstructed_by
-                ),
+                format!("spill range at {anchor} is obstructed by cell {obstructed_by}"),
             );
             return Ok(Value::Error(ExcelError::Spill));
         }
@@ -918,8 +911,7 @@ impl<'a> Evaluator<'a> {
                 DIAG_SPILL_LIMIT,
                 Severity::Error,
                 format!(
-                    "spill at {} requires {children} child cells beyond the configured spill budget",
-                    anchor
+                    "spill at {anchor} requires {children} child cells beyond the configured spill budget"
                 ),
             );
             return Ok(Value::Error(ExcelError::Spill));
@@ -1021,8 +1013,7 @@ impl<'a> Evaluator<'a> {
                 addr,
                 self.workbook
                     .sheet(sheet_id)
-                    .map(|sheet| sheet.name().as_str())
-                    .unwrap_or("<unknown>")
+                    .map_or("<unknown>", |sheet| sheet.name().as_str())
             );
             self.push_diag(DIAG_CYCLE, Severity::Error, message);
             return Ok(Value::Error(ExcelError::Ref));
@@ -1038,7 +1029,7 @@ impl<'a> Evaluator<'a> {
             .workbook
             .sheet(sheet_id)
             .and_then(|sheet| sheet.cell(addr));
-        let value = match cell.map(|cell| cell.content()) {
+        let value = match cell.map(teburu_core::Cell::content) {
             None => Value::Empty,
             Some(CellContent::Value(value)) => Value::from(value.clone()),
             Some(CellContent::Formula(formula)) => {
@@ -1692,7 +1683,7 @@ impl<'a> Evaluator<'a> {
                     let value = self.eval_expr(arg)?;
                     values.push(self.deref_final(value)?);
                 }
-                self.invoke_lambda(&callable, values)
+                self.invoke_lambda(&callable, &values)
             }
             CallTarget::Expression => {
                 let Some(callee) = callee else {
@@ -1708,7 +1699,7 @@ impl<'a> Evaluator<'a> {
                     let value = self.eval_expr(arg)?;
                     values.push(self.deref_final(value)?);
                 }
-                self.invoke_lambda(&callable, values)
+                self.invoke_lambda(&callable, &values)
             }
         }
     }
@@ -1794,7 +1785,7 @@ impl<'a> Evaluator<'a> {
         }
     }
 
-    fn invoke_lambda(&mut self, callable: &Value, args: Vec<Value>) -> Result<Value, EvalError> {
+    fn invoke_lambda(&mut self, callable: &Value, args: &[Value]) -> Result<Value, EvalError> {
         let closure = match callable {
             Value::Lambda(closure) => Arc::clone(closure),
             Value::Error(error) => return Ok(Value::Error(*error)),
@@ -1931,7 +1922,7 @@ impl<'a> Evaluator<'a> {
         self.restore_context(saved);
         match eval_result {
             Ok(Value::Reference(reference)) => Ok(Value::Reference(reference)),
-            Ok(Value::Error(_)) | Ok(_) => Ok(Value::Error(ExcelError::Ref)),
+            Ok(Value::Error(_) | _) => Ok(Value::Error(ExcelError::Ref)),
             Err(error) => Err(error),
         }
     }
@@ -2137,7 +2128,7 @@ impl FunctionContext for Evaluator<'_> {
     }
 
     fn call_lambda(&mut self, callable: &Value, args: Vec<Value>) -> Result<Value, EvalError> {
-        self.invoke_lambda(callable, args)
+        self.invoke_lambda(callable, &args)
     }
 
     fn environment(&self) -> &dyn CalcEnvironment {
@@ -2269,7 +2260,10 @@ pub fn evaluate_formula_at(
 /// # Errors
 ///
 /// Returns [`EvalError`] when a resource limit is exhausted.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 pub fn evaluate_formula_ast(
     workbook: &Workbook,
     registry: &FunctionRegistry,

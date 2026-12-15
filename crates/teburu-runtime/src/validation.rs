@@ -759,14 +759,13 @@ fn effective_value(
     match workbook
         .sheet(sheet_id)
         .and_then(|sheet| sheet.cell(addr))
-        .map(|cell| cell.content())
+        .map(teburu_core::Cell::content)
     {
         Some(CellContent::Value(value)) => CalcValue::from(value.clone()),
         Some(CellContent::Formula(formula)) => formula
             .cached_value()
             .cloned()
-            .map(CalcValue::from)
-            .unwrap_or(CalcValue::Empty),
+            .map_or(CalcValue::Empty, CalcValue::from),
         None => CalcValue::Empty,
     }
 }
@@ -897,7 +896,10 @@ fn dependency_targets_range(dependency: &Dependency, target: &ResolvedTarget) ->
 /// `manifest_diagnostics` should already include the runtime's construction
 /// manifest diagnostics (warnings and any errors). `session_diagnostics` are
 /// pending request or failure diagnostics from the workflow session.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 pub fn collect_static_diagnostics(
     workbook: &Workbook,
     bound: &BoundWorkbook,
@@ -945,12 +947,13 @@ pub fn collect_static_diagnostics(
                     .with_note("outputs bound as matrices can still read array anchor values"),
                 );
             }
-            FormulaKind::DynamicArray { .. } => {
-                // Dynamic arrays are materialized by the calc engine; spill
-                // obstructions are diagnosed below from declared ranges and
-                // at runtime via `#SPILL!` error analysis.
-            }
-            FormulaKind::DataTable { .. } | FormulaKind::Shared { .. } | FormulaKind::Normal => {}
+            // Dynamic arrays are materialized by the calc engine; spill
+            // obstructions are diagnosed below from declared ranges and
+            // at runtime via `#SPILL!` error analysis.
+            FormulaKind::DynamicArray { .. }
+            | FormulaKind::DataTable { .. }
+            | FormulaKind::Shared { .. }
+            | FormulaKind::Normal => {}
         }
 
         // Potential spill obstruction via dynamic-array metadata/ranges.
@@ -1332,7 +1335,10 @@ fn find_error_in_output(value: &OutputValue) -> Option<ExcelError> {
 /// precedents even when a referenced cell is blank in the base model),
 /// `graph` supplies SCC cycles and dependent traversal, and `overlays` are the
 /// active runtime input overlays.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 pub fn analyze_errors(
     workbook: &Workbook,
     bound: &BoundWorkbook,
@@ -1343,6 +1349,57 @@ pub fn analyze_errors(
     overlays: &BTreeMap<(SheetId, CellAddr), CalcValue>,
     date_system: DateSystem,
 ) -> ErrorAnalysis {
+    fn gather_roots(
+        location: &CellLocation,
+        direct_error_precedents: &BTreeMap<CellLocation, Vec<CellLocation>>,
+        error_map_keys: &BTreeSet<(SheetId, CellAddr)>,
+        cycle_set: &BTreeSet<CellLocation>,
+        visited: &mut BTreeSet<CellLocation>,
+        depth: usize,
+        roots: &mut BTreeSet<CellLocation>,
+    ) {
+        if cycle_set.contains(location) {
+            roots.insert(location.clone());
+            return;
+        }
+        if roots.len() >= MAX_EXPLAIN_ROOTS {
+            return;
+        }
+        if depth == 0 {
+            roots.insert(location.clone());
+            return;
+        }
+        let predecessors: Vec<CellLocation> = direct_error_precedents
+            .get(location)
+            .map(|list| {
+                list.iter()
+                    .filter(|candidate| {
+                        error_map_keys.contains(&(candidate.sheet_id.clone(), candidate.cell))
+                    })
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        if predecessors.is_empty() {
+            roots.insert(location.clone());
+            return;
+        }
+        if !visited.insert(location.clone()) {
+            return;
+        }
+        for predecessor in predecessors {
+            gather_roots(
+                &predecessor,
+                direct_error_precedents,
+                error_map_keys,
+                cycle_set,
+                visited,
+                depth.saturating_sub(1),
+                roots,
+            );
+        }
+    }
+
     let (sheet_names, tab_indices) = sheet_meta_map(workbook);
     let mut keys: BTreeSet<(SheetId, CellAddr)> = BTreeSet::new();
     for sheet in workbook.sheets() {
@@ -1500,57 +1557,6 @@ pub fn analyze_errors(
     }
 
     // Helper root-cause traversal bounded in depth and count.
-    fn gather_roots(
-        location: &CellLocation,
-        direct_error_precedents: &BTreeMap<CellLocation, Vec<CellLocation>>,
-        error_map_keys: &BTreeSet<(SheetId, CellAddr)>,
-        cycle_set: &BTreeSet<CellLocation>,
-        visited: &mut BTreeSet<CellLocation>,
-        depth: usize,
-        roots: &mut BTreeSet<CellLocation>,
-    ) {
-        if cycle_set.contains(location) {
-            roots.insert(location.clone());
-            return;
-        }
-        if roots.len() >= MAX_EXPLAIN_ROOTS {
-            return;
-        }
-        if depth == 0 {
-            roots.insert(location.clone());
-            return;
-        }
-        let predecessors: Vec<CellLocation> = direct_error_precedents
-            .get(location)
-            .map(|list| {
-                list.iter()
-                    .filter(|candidate| {
-                        error_map_keys.contains(&(candidate.sheet_id.clone(), candidate.cell))
-                    })
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
-        if predecessors.is_empty() {
-            roots.insert(location.clone());
-            return;
-        }
-        if !visited.insert(location.clone()) {
-            return;
-        }
-        for predecessor in predecessors {
-            gather_roots(
-                &predecessor,
-                direct_error_precedents,
-                error_map_keys,
-                cycle_set,
-                visited,
-                depth.saturating_sub(1),
-                roots,
-            );
-        }
-    }
-
     let error_map_keys: BTreeSet<(SheetId, CellAddr)> = error_map.keys().cloned().collect();
 
     // Dependents closure helper (graph + static deps for blank cells).
@@ -1706,8 +1712,7 @@ pub fn analyze_errors(
                     cell.location,
                     cell.propagated_from
                         .as_ref()
-                        .map(ToString::to_string)
-                        .unwrap_or_else(|| "a precedent".to_owned())
+                        .map_or_else(|| "a precedent".to_owned(), ToString::to_string)
                 ),
                 location,
             )

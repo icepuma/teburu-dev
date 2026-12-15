@@ -385,7 +385,7 @@ fn preprocess_conditional_compilation(
             .and_then(|rest| {
                 let word_len = rest
                     .chars()
-                    .take_while(|ch| ch.is_ascii_alphabetic())
+                    .take_while(char::is_ascii_alphabetic)
                     .map(char::len_utf8)
                     .sum::<usize>();
                 if word_len == 0 {
@@ -770,13 +770,12 @@ fn cond_cmp(
     };
     *pos += 1;
     let right = cond_add(tokens, pos, constants, span)?;
-    let ordering = match (&left, &right) {
-        (CondValue::Text(a), CondValue::Text(b)) => a.cmp(b),
-        _ => {
-            let a = left.as_f64().unwrap_or(0.0);
-            let b = right.as_f64().unwrap_or(0.0);
-            a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
-        }
+    let ordering = if let (CondValue::Text(a), CondValue::Text(b)) = (&left, &right) {
+        a.cmp(b)
+    } else {
+        let a = left.as_f64().unwrap_or(0.0);
+        let b = right.as_f64().unwrap_or(0.0);
+        a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
     };
     let result = match op {
         CondToken::Eq => ordering == std::cmp::Ordering::Equal,
@@ -1181,11 +1180,7 @@ impl Parser {
             ));
         };
         match token.kind {
-            TokenKind::Identifier => {
-                self.pos += 1;
-                Ok((token.text, token.span))
-            }
-            TokenKind::Keyword(_) => {
+            TokenKind::Identifier | TokenKind::Keyword(_) => {
                 self.pos += 1;
                 Ok((token.text, token.span))
             }
@@ -1210,23 +1205,20 @@ impl Parser {
         let (name, _) = self.parse_plain_identifier("attribute name")?;
         self.expect_kind(&TokenKind::Eq, "'='")?;
         let value = if let Some(token) = self.peek() {
-            match &token.kind {
-                TokenKind::StringLiteral(text) => {
-                    let text = text.clone();
-                    self.pos += 1;
-                    text
-                }
-                _ => {
-                    let mut parts = Vec::new();
-                    while let Some(token) = self.peek() {
-                        if matches!(token.kind, TokenKind::Newline | TokenKind::Colon) {
-                            break;
-                        }
-                        parts.push(token.text.clone());
-                        self.pos += 1;
+            if let TokenKind::StringLiteral(text) = &token.kind {
+                let text = text.clone();
+                self.pos += 1;
+                text
+            } else {
+                let mut parts = Vec::new();
+                while let Some(token) = self.peek() {
+                    if matches!(token.kind, TokenKind::Newline | TokenKind::Colon) {
+                        break;
                     }
-                    parts.join(" ")
+                    parts.push(token.text.clone());
+                    self.pos += 1;
                 }
+                parts.join(" ")
             }
         } else {
             String::new()
@@ -1407,10 +1399,7 @@ impl Parser {
                 let event = self.parse_event(start, visibility.unwrap_or(Visibility::Public))?;
                 Ok(ModuleDecl::Event(event))
             }
-            TokenKind::Keyword(Keyword::Dim)
-            | TokenKind::Keyword(Keyword::Const)
-            | TokenKind::Keyword(Keyword::Type)
-            | TokenKind::Keyword(Keyword::Enum) => {
+            TokenKind::Keyword(Keyword::Dim | Keyword::Const | Keyword::Type | Keyword::Enum) => {
                 if keyword.is_keyword(Keyword::Const) {
                     self.pos += 1;
                     let decl = self.parse_const_decl(start, visibility)?;
@@ -2331,6 +2320,10 @@ impl Parser {
     }
 
     fn parse_identifier_file_statement(&mut self, start: Span) -> Result<Option<Stmt>, ParseError> {
+        const FILE_OPS: [&str; 18] = [
+            "open", "close", "print", "write", "input", "line", "kill", "mkdir", "rmdir", "chdir",
+            "chdrive", "filecopy", "name", "seek", "lock", "unlock", "get", "put",
+        ];
         let Some(token) = self.peek().cloned() else {
             return Ok(None);
         };
@@ -2353,10 +2346,6 @@ impl Parser {
                 span: merge(start, self.prev_span()),
             }));
         }
-        const FILE_OPS: [&str; 18] = [
-            "open", "close", "print", "write", "input", "line", "kill", "mkdir", "rmdir", "chdir",
-            "chdrive", "filecopy", "name", "seek", "lock", "unlock", "get", "put",
-        ];
         if !FILE_OPS.contains(&lower.as_str()) {
             return Ok(None);
         }
@@ -3833,23 +3822,21 @@ enum BlockEnd {
 
 fn procedure_end_keyword(kind: ProcedureKind) -> Keyword {
     match kind {
-        ProcedureKind::Sub => Keyword::Sub,
+        ProcedureKind::Sub | ProcedureKind::Event => Keyword::Sub,
         ProcedureKind::Function => Keyword::Function,
         ProcedureKind::PropertyGet | ProcedureKind::PropertyLet | ProcedureKind::PropertySet => {
             Keyword::Property
         }
-        ProcedureKind::Event => Keyword::Sub,
     }
 }
 
 fn procedure_end_word(kind: ProcedureKind) -> &'static str {
     match kind {
-        ProcedureKind::Sub => "Sub",
+        ProcedureKind::Sub | ProcedureKind::Event => "Sub",
         ProcedureKind::Function => "Function",
         ProcedureKind::PropertyGet | ProcedureKind::PropertyLet | ProcedureKind::PropertySet => {
             "Property"
         }
-        ProcedureKind::Event => "Sub",
     }
 }
 

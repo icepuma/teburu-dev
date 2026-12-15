@@ -302,6 +302,10 @@ impl ZipPackageBuilder {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as a map_err adapter over owned error values"
+)]
 fn map_write_error(error: zip::result::ZipError) -> OoxmlError {
     OoxmlError::WriteFailed {
         detail: error.to_string(),

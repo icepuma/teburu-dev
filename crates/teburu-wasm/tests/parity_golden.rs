@@ -669,9 +669,9 @@ fn crate_cell_formula(
     let Some(cell) = sheet.cell(CellAddr::parse_a1(cell).expect("cell")) else {
         return JsonValue::Null;
     };
-    cell.formula()
-        .map(|formula| JsonValue::String(formula.raw_text().to_owned()))
-        .unwrap_or(JsonValue::Null)
+    cell.formula().map_or(JsonValue::Null, |formula| {
+        JsonValue::String(formula.raw_text().to_owned())
+    })
 }
 
 #[test]

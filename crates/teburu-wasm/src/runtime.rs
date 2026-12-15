@@ -33,6 +33,10 @@ use crate::util::{
     parse_runtime_options_and_environment, parse_validation_options, strip_property,
 };
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as a map_err adapter over owned error values"
+)]
 fn map_runtime(error: RuntimeError) -> WasmError {
     map_runtime_error(&error, error.to_string())
 }
@@ -377,6 +381,10 @@ impl WorkbookRuntimeHandle {
 
     /// Creates a runtime from bundle bytes in `"json"` or `"zip"` format.
     #[wasm_bindgen(js_name = "fromBundleBytes")]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen export accepts Option<String> for a JS optional string"
+    )]
     pub fn from_bundle_bytes(
         bytes: &[u8],
         format: Option<String>,

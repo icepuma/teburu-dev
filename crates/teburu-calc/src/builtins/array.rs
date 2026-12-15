@@ -158,16 +158,16 @@ fn array_arg(
 }
 
 fn fn_filter(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    enum Mode {
+        Rows,
+        Columns,
+    }
     let array = array_arg(ctx, args, 0)?;
     let include = array_arg(ctx, args, 1)?;
     let rows = array.rows();
     let cols = array.cols();
     let row_filter = include.cols() == 1 && include.rows() == rows;
     let col_filter = include.rows() == 1 && include.cols() == cols;
-    enum Mode {
-        Rows,
-        Columns,
-    }
     let mode = if row_filter && include.rows() > 1 {
         Mode::Rows
     } else if col_filter {
@@ -264,7 +264,6 @@ fn sort_compare(left: &Value, right: &Value) -> Ordering {
         (Value::Text(a), Value::Text(b)) => compare_text(a, b),
         (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
         (Value::Error(a), Value::Error(b)) => a.as_str().cmp(b.as_str()),
-        (Value::Empty | Value::Missing, Value::Empty | Value::Missing) => Ordering::Equal,
         _ => Ordering::Equal,
     }
 }

@@ -334,6 +334,10 @@ fn required_number(
     arg_number(ctx, args, index).map_err(function_error_to_excel)
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as a map_err adapter over owned error values"
+)]
 fn function_error_to_excel(error: crate::error::FunctionError) -> ExcelError {
     match error {
         crate::error::FunctionError::Excel(error) => error,
@@ -504,7 +508,7 @@ fn yearfrac_basis(system: DateSystem, start: f64, end: f64, basis: i64) -> Resul
     let end_day = serial_floor(system, end)?;
     let days = day_count_days(system, start_day, end_day, basis)?;
     match basis {
-        0 | 4 => Ok(days as f64 / 360.0),
+        0 | 2 | 4 => Ok(days as f64 / 360.0),
         1 => {
             if days == 0 {
                 return Ok(0.0);
@@ -524,7 +528,6 @@ fn yearfrac_basis(system: DateSystem, start: f64, end: f64, basis: i64) -> Resul
             };
             Ok(days as f64 / denominator)
         }
-        2 => Ok(days as f64 / 360.0),
         3 => Ok(days as f64 / 365.0),
         _ => Err(ExcelError::Num),
     }
@@ -2110,7 +2113,10 @@ fn coupon_terms(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 fn bond_price(
     system: DateSystem,
     settlement: f64,
@@ -2473,7 +2479,10 @@ fn cashflow_price(
     finite_number(total)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 fn odd_last_price(
     system: DateSystem,
     settlement: f64,
@@ -2532,7 +2541,10 @@ fn odd_last_price(
     finite_number(price - accrued)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 fn odd_first_flows(
     system: DateSystem,
     issue: f64,
@@ -2587,7 +2599,10 @@ fn odd_first_flows(
     Ok(flows)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 fn odd_first_price(
     system: DateSystem,
     settlement: f64,

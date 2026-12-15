@@ -752,6 +752,7 @@ impl<'a> Scanner<'a> {
     }
 
     fn is_preprocessor_directive(&self) -> bool {
+        const DIRECTIVES: [&str; 5] = ["if", "else", "elseif", "end", "const"];
         if !self.at_line_start {
             return false;
         }
@@ -759,11 +760,10 @@ impl<'a> Scanner<'a> {
         let rest = rest.trim_start_matches([' ', '\t']);
         let word_len = rest
             .chars()
-            .take_while(|ch| ch.is_ascii_alphabetic())
+            .take_while(char::is_ascii_alphabetic)
             .map(char::len_utf8)
             .sum::<usize>();
         let word = &rest[..word_len];
-        const DIRECTIVES: [&str; 5] = ["if", "else", "elseif", "end", "const"];
         DIRECTIVES
             .iter()
             .any(|directive| word.eq_ignore_ascii_case(directive))

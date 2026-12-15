@@ -86,10 +86,6 @@ impl Criteria {
         };
         if operand.is_empty() {
             return Ok(match op {
-                CriteriaOp::Eq => Self {
-                    op,
-                    target: CriteriaTarget::Blank,
-                },
                 CriteriaOp::Ne => Self {
                     op: CriteriaOp::Eq,
                     target: CriteriaTarget::NonBlank,
@@ -161,9 +157,9 @@ impl Criteria {
             }
             CriteriaTarget::Number(number) => match value {
                 Value::Number(cell) => cell == number,
-                Value::Text(text) => parse_number_text(text, locale)
-                    .map(|parsed| parsed == *number)
-                    .unwrap_or(false),
+                Value::Text(text) => {
+                    parse_number_text(text, locale).is_ok_and(|parsed| parsed == *number)
+                }
                 _ => false,
             },
             CriteriaTarget::Bool(boolean) => matches!(value, Value::Bool(cell) if cell == boolean),
@@ -279,7 +275,6 @@ fn wildcard_match_chars(pattern: &[char], text: &[char]) -> bool {
 
 /// Evaluates the criteria argument at `arguments[criteria_index]` and
 /// constructs a [`Criteria`].
-#[allow(dead_code)]
 pub(crate) fn criteria_arg(
     ctx: &mut dyn FunctionContext,
     arguments: &[CallArg<'_>],

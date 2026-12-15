@@ -242,8 +242,9 @@ fn missing_and_corrupted_blobs_fail_closed_on_import_and_emit() {
     let error = import_bundle_json(&tampered).expect_err("corrupt blob");
     assert!(matches!(
         error,
-        teburu::FacadeError::Bundle(BundleError::BlobHashMismatch { .. })
-            | teburu::FacadeError::Bundle(BundleError::HashMismatch { .. })
+        teburu::FacadeError::Bundle(
+            BundleError::BlobHashMismatch { .. } | BundleError::HashMismatch { .. }
+        )
     ));
 
     // Missing blob in ZIP container: remove a blob entry and re-pack.
@@ -268,8 +269,9 @@ fn missing_and_corrupted_blobs_fail_closed_on_import_and_emit() {
     let error = emit_bundle(&missing).expect_err("missing blobs");
     assert!(matches!(
         error,
-        teburu::FacadeError::Bundle(BundleError::MissingBlob { .. })
-            | teburu::FacadeError::Bundle(BundleError::GraphOnlyReadOnly)
+        teburu::FacadeError::Bundle(
+            BundleError::MissingBlob { .. } | BundleError::GraphOnlyReadOnly
+        )
     ));
 
     let mut corrupted_restored = restored.clone();

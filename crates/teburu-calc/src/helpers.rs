@@ -88,8 +88,7 @@ pub fn arg_raw(
 #[must_use]
 pub fn is_missing_slot(args: &[CallArg<'_>], index: usize) -> bool {
     match args.get(index) {
-        None | Some(CallArg::Missing) => true,
-        Some(CallArg::Value(Value::Missing)) => true,
+        None | Some(CallArg::Missing | CallArg::Value(Value::Missing)) => true,
         Some(CallArg::Lazy(expr)) => matches!(&expr.kind, crate::ir::BoundExprKind::Missing),
         Some(CallArg::Value(_)) => false,
     }

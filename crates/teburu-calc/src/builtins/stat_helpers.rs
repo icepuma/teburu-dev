@@ -42,7 +42,7 @@ fn scalar_number(
             }
         }
         Value::Bool(boolean) => match mode {
-            NumberMode::Standard => {
+            NumberMode::Standard | NumberMode::CountOnly => {
                 if direct {
                     Ok(Some(if *boolean { 1.0 } else { 0.0 }))
                 } else {
@@ -50,13 +50,6 @@ fn scalar_number(
                 }
             }
             NumberMode::IncludeA => Ok(Some(if *boolean { 1.0 } else { 0.0 })),
-            NumberMode::CountOnly => {
-                if direct {
-                    Ok(Some(if *boolean { 1.0 } else { 0.0 }))
-                } else {
-                    Ok(None)
-                }
-            }
         },
         Value::Text(text) => match mode {
             NumberMode::Standard => {

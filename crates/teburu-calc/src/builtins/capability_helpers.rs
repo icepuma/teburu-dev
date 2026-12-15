@@ -91,7 +91,7 @@ pub(crate) fn parse_payload(raw: &str) -> Value {
     }
     if let Some(rest) = text.strip_prefix("array:") {
         let rows: Vec<&str> = rest.split(';').collect();
-        let width = rows.first().map(|row| row.split(',').count()).unwrap_or(0);
+        let width = rows.first().map_or(0, |row| row.split(',').count());
         if rows.is_empty() || width == 0 {
             return Value::Error(ExcelError::Value);
         }

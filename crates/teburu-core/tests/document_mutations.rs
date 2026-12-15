@@ -107,7 +107,11 @@ fn transaction_commits_edits_with_revision_and_deterministic_changes() {
             .map(Formula::raw_text),
         Some("=SUM(A1:B1)")
     );
-    let changes: Vec<_> = doc.changes().iter().map(|change| change.addr()).collect();
+    let changes: Vec<_> = doc
+        .changes()
+        .iter()
+        .map(teburu_core::CellChange::addr)
+        .collect();
     assert_eq!(changes, vec![addr("A1"), addr("B1"), addr("C1")]);
 }
 
@@ -163,11 +167,13 @@ fn transaction_overlays_are_runtime_only_and_not_committed_edits() {
     assert!(doc.changes().is_empty());
     assert_eq!(doc.revision(), Revision::ZERO);
     assert_eq!(
-        doc.overlay(&sid, addr("A1")).map(|o| o.kind()),
+        doc.overlay(&sid, addr("A1"))
+            .map(teburu_core::CellOverlay::kind),
         Some(OverlayKind::CalculationResult)
     );
     assert_eq!(
-        doc.overlay(&sid, addr("B1")).map(|o| o.kind()),
+        doc.overlay(&sid, addr("B1"))
+            .map(teburu_core::CellOverlay::kind),
         Some(OverlayKind::RuntimeInput)
     );
     assert_eq!(doc.overlay_count(), 2);
@@ -462,7 +468,7 @@ fn spill_anchor_edit_clears_stale_children_and_tracks_deletions() {
         .changes()
         .iter()
         .filter(|change| change.is_deletion())
-        .map(|change| change.addr())
+        .map(teburu_core::CellChange::addr)
         .collect();
     assert_eq!(deleted, vec![addr("D2"), addr("D3")]);
 }
@@ -777,7 +783,8 @@ fn edits_and_overlays_stay_separate_and_report_readiness_correctly() {
     assert_eq!(doc.overlay_count(), 2);
     assert_eq!(doc.changes().len(), 1);
     assert_eq!(
-        doc.overlay(&sid, addr("A1")).map(|overlay| overlay.value()),
+        doc.overlay(&sid, addr("A1"))
+            .map(teburu_core::CellOverlay::value),
         Some(&val(7.0))
     );
     doc.clear_overlays();

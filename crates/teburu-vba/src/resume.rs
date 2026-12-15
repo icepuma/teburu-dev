@@ -299,7 +299,10 @@ pub enum SessionTaskSnapshot {
 
 /// Serializable mirror of a journaled interaction request.
 #[derive(Debug, Clone, PartialEq)]
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "variant shapes mirror host/protocol objects; boxing would obscure them"
+)]
 pub enum InteractionRequestSnapshot {
     /// `InputBox` prompt request.
     Prompt(VbaInputRequest),
@@ -447,7 +450,10 @@ impl ExecutionReport {
 }
 
 /// Outcome returned by starting/resuming a session.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "variant shapes mirror host/protocol objects; boxing would obscure them"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum SessionOutcome {
     /// Execution suspended awaiting a host response.
@@ -1024,6 +1030,10 @@ impl VbaSession {
     ///
     /// Returns [`SessionError`] for invalid state, mismatched reply/id, or
     /// resume limit exhaustion.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API accepts owned InteractionReply for ergonomic callers"
+    )]
     pub fn resume(&mut self, reply: InteractionReply) -> Result<SessionOutcome, SessionError> {
         if self.state != SessionState::InputRequired {
             return Err(SessionError::NotWaiting { state: self.state });
@@ -1313,37 +1323,25 @@ fn journal_record_from_snapshot(
 fn request_matches_outcome(request: &InteractionRequest, outcome: &JournalOutcome) -> bool {
     matches!(
         (request, outcome),
-        (InteractionRequest::Prompt(_), JournalOutcome::Input(_))
-            | (InteractionRequest::Prompt(_), JournalOutcome::Denied { .. })
-            | (InteractionRequest::Prompt(_), JournalOutcome::Cancelled)
-            | (
-                InteractionRequest::Prompt(_),
-                JournalOutcome::Timeout { .. }
-            )
-            | (InteractionRequest::Message(_), JournalOutcome::Message(_))
-            | (
-                InteractionRequest::Message(_),
-                JournalOutcome::Denied { .. }
-            )
-            | (InteractionRequest::Message(_), JournalOutcome::Cancelled)
-            | (
-                InteractionRequest::Message(_),
-                JournalOutcome::Timeout { .. }
-            )
-            | (
-                InteractionRequest::Capability(_),
-                JournalOutcome::Capability(_)
-            )
-            | (
-                InteractionRequest::Capability(_),
-                JournalOutcome::Denied { .. }
-            )
-            | (InteractionRequest::Capability(_), JournalOutcome::Cancelled)
-            | (
-                InteractionRequest::Capability(_),
-                JournalOutcome::Timeout { .. }
-            )
-            | (InteractionRequest::Clock, JournalOutcome::Clock(_))
+        (
+            InteractionRequest::Prompt(_),
+            JournalOutcome::Input(_)
+                | JournalOutcome::Denied { .. }
+                | JournalOutcome::Cancelled
+                | JournalOutcome::Timeout { .. }
+        ) | (
+            InteractionRequest::Message(_),
+            JournalOutcome::Message(_)
+                | JournalOutcome::Denied { .. }
+                | JournalOutcome::Cancelled
+                | JournalOutcome::Timeout { .. }
+        ) | (
+            InteractionRequest::Capability(_),
+            JournalOutcome::Capability(_)
+                | JournalOutcome::Denied { .. }
+                | JournalOutcome::Cancelled
+                | JournalOutcome::Timeout { .. }
+        ) | (InteractionRequest::Clock, JournalOutcome::Clock(_))
             | (InteractionRequest::Timer, JournalOutcome::Timer(_))
             | (
                 InteractionRequest::RandomSeed,

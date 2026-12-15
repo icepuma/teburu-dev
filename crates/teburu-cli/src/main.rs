@@ -177,15 +177,14 @@ fn parse_options(
                 }
                 options.switches.insert(name.to_owned());
             } else if value_flags.contains(&name) {
-                let value = match inline {
-                    Some(value) => value.to_owned(),
-                    None => {
-                        index += 1;
-                        let Some(value) = args.get(index) else {
-                            return Err(CliError::usage(format!("option {name} requires a value")));
-                        };
-                        value.clone()
-                    }
+                let value = if let Some(value) = inline {
+                    value.to_owned()
+                } else {
+                    index += 1;
+                    let Some(value) = args.get(index) else {
+                        return Err(CliError::usage(format!("option {name} requires a value")));
+                    };
+                    value.clone()
                 };
                 if options.values.insert(name.to_owned(), value).is_some() {
                     return Err(CliError::usage(format!("duplicate option {name}")));
@@ -208,17 +207,16 @@ fn canonical_json(value: &Value) -> Result<String, CliError> {
 fn write_json_output(value: &Value, output: Option<&Path>) -> Result<(), CliError> {
     let mut text = canonical_json(value)?;
     text.push('\n');
-    match output {
-        Some(path) => fs::write(path, text).map_err(|error| {
+    if let Some(path) = output {
+        fs::write(path, text).map_err(|error| {
             CliError::new("io", format!("cannot write {}: {error}", path.display()))
-        }),
-        None => {
-            let stdout = io::stdout();
-            let mut lock = stdout.lock();
-            lock.write_all(text.as_bytes())?;
-            lock.flush()?;
-            Ok(())
-        }
+        })
+    } else {
+        let stdout = io::stdout();
+        let mut lock = stdout.lock();
+        lock.write_all(text.as_bytes())?;
+        lock.flush()?;
+        Ok(())
     }
 }
 
@@ -289,9 +287,7 @@ fn parse_policy(
 fn parse_validation_mode(value: Option<&str>) -> Result<ValidationMode, CliError> {
     match value {
         None | Some("full") => Ok(ValidationMode::Full),
-        Some("static") | Some("static_only") | Some("static-only") => {
-            Ok(ValidationMode::StaticOnly)
-        }
+        Some("static" | "static_only" | "static-only") => Ok(ValidationMode::StaticOnly),
         Some(other) => Err(CliError::usage(format!(
             "invalid --mode {other:?} (expected static or full)"
         ))),
@@ -1130,7 +1126,7 @@ fn run(args: &[String]) -> Result<u8, CliError> {
 fn main() -> ExitCode {
     let args: Vec<String> = match std::env::args_os()
         .skip(1)
-        .map(|arg| arg.into_string())
+        .map(std::ffi::OsString::into_string)
         .collect::<Result<Vec<_>, _>>()
     {
         Ok(args) => args,

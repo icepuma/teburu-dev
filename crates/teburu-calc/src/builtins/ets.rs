@@ -415,7 +415,6 @@ struct Simulation {
     fitted: Vec<f64>,
 }
 
-#[allow(clippy::too_many_arguments)]
 fn simulate(values: &[f64], season_len: usize, alpha: f64, beta: f64, gamma: f64) -> Simulation {
     let n = values.len();
     let mut fitted = Vec::with_capacity(n);

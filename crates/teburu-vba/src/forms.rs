@@ -689,9 +689,10 @@ pub fn validate_form_response(
             .map(|(_, value)| value.trim().to_string());
         let value = match supplied {
             Some(value) => value,
-            None => match &field.default_value {
-                Some(default) => default.clone(),
-                None => {
+            None => {
+                if let Some(default) = &field.default_value {
+                    default.clone()
+                } else {
                     if field.required {
                         return Err((
                             "vba.forms.required_field_missing",
@@ -700,7 +701,7 @@ pub fn validate_form_response(
                     }
                     String::new()
                 }
-            },
+            }
         };
         if field.required && value.trim().is_empty() {
             return Err((

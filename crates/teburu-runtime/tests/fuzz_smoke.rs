@@ -188,9 +188,7 @@ fn arbitrary_matrices_values_and_outputs_never_panic() {
                 elements
                     .push(scalar_values[(lcg(&mut seed) as usize) % scalar_values.len()].clone());
             }
-            Matrix::new(rows, cols, elements)
-                .map(InputValue::Matrix)
-                .unwrap_or(InputValue::Empty)
+            Matrix::new(rows, cols, elements).map_or(InputValue::Empty, InputValue::Matrix)
         } else {
             scalar_values[(lcg(&mut seed) as usize) % scalar_values.len()].clone()
         };
@@ -225,7 +223,6 @@ fn arbitrary_matrices_values_and_outputs_never_panic() {
                             InputValue::Text(text) => OutputValue::Text(text.clone()),
                             InputValue::Bool(boolean) => OutputValue::Bool(*boolean),
                             InputValue::Error(error) => OutputValue::Error(*error),
-                            InputValue::Empty => OutputValue::Empty,
                             _ => OutputValue::Empty,
                         })
                         .collect(),
@@ -237,7 +234,6 @@ fn arbitrary_matrices_values_and_outputs_never_panic() {
             InputValue::Text(text) => OutputValue::Text(text.clone()),
             InputValue::Bool(boolean) => OutputValue::Bool(*boolean),
             InputValue::Error(error) => OutputValue::Error(*error),
-            InputValue::Empty => OutputValue::Empty,
             _ => OutputValue::Empty,
         };
         let _ = convert_output_value(

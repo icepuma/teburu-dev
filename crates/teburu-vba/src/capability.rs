@@ -573,10 +573,13 @@ impl CapabilityResult {
                 | (Self::HostObject { .. }, CapabilityKind::HostObject(_))
                 | (Self::ExternalData(_), CapabilityKind::ExternalData { .. })
                 | (Self::HostControl, CapabilityKind::HostControl(_))
-                | (Self::Denied { .. }, _)
-                | (Self::Failed { .. }, _)
-                | (Self::Timeout { .. }, _)
-                | (Self::Cancelled, _)
+                | (
+                    Self::Denied { .. }
+                        | Self::Failed { .. }
+                        | Self::Timeout { .. }
+                        | Self::Cancelled,
+                    _
+                )
         )
     }
 
@@ -798,7 +801,10 @@ pub fn denied(code: &str, detail: impl Into<String>) -> CapabilityResult {
 }
 
 /// Typed pending interaction kind exposed to hosts on suspension.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "variant shapes mirror host/protocol objects; boxing would obscure them"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum PendingInteractionKind {
     /// `InputBox` prompt awaiting a text response.
@@ -863,12 +869,12 @@ impl InteractionReply {
     #[must_use]
     pub fn matches_pending(&self, pending: &PendingInteraction) -> bool {
         match (&pending.kind, self) {
-            (PendingInteractionKind::Input(_), Self::Input(_)) => true,
-            (PendingInteractionKind::Message(_), Self::Message(_)) => true,
+            (PendingInteractionKind::Input(_), Self::Input(_))
+            | (PendingInteractionKind::Message(_), Self::Message(_))
+            | (_, Self::Cancelled | Self::Denied { .. } | Self::Timeout { .. }) => true,
             (PendingInteractionKind::Capability(request), Self::Capability(result)) => {
                 result.matches_kind(&request.kind)
             }
-            (_, Self::Cancelled | Self::Denied { .. } | Self::Timeout { .. }) => true,
             _ => false,
         }
     }

@@ -105,11 +105,10 @@ impl VfsError {
             Self::NotFound(_) | Self::MountNotFound(_) => 53,
             Self::AlreadyExists(_) => 58,
             Self::NotAFile(_) | Self::NotADirectory(_) => 54,
-            Self::ReadOnly(_) => 70,
+            Self::ReadOnly(_) | Self::ProtectedPath(_) => 70,
             Self::FileTooLarge { .. } | Self::QuotaExceeded { .. } => 61,
             Self::TooManyFiles { .. } => 67,
             Self::DirectoryNotEmpty(_) => 75,
-            Self::ProtectedPath(_) => 70,
         }
     }
 }

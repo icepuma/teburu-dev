@@ -1587,7 +1587,7 @@ fn rejects_malformed_ndjson_and_unsafe_directory_entries() {
     bad.insert("nodes.ndjson".to_owned(), b"{broken}\n".to_vec());
     assert!(matches!(
         teburu_wire::WorkbookBundle::from_directory_map(&bad),
-        Err(BundleError::Ndjson { .. }) | Err(BundleError::Json { .. })
+        Err(BundleError::Ndjson { .. } | BundleError::Json { .. })
     ));
 
     let mut bad = map.clone();
@@ -1621,7 +1621,7 @@ fn rejects_malformed_ndjson_and_unsafe_directory_entries() {
     bad.insert(blob_key, b"tampered".to_vec());
     assert!(matches!(
         teburu_wire::WorkbookBundle::from_directory_map(&bad),
-        Err(BundleError::BlobSizeMismatch { .. }) | Err(BundleError::BlobHashMismatch { .. })
+        Err(BundleError::BlobSizeMismatch { .. } | BundleError::BlobHashMismatch { .. })
     ));
 
     let mut bad = map.clone();

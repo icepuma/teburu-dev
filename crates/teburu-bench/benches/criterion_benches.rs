@@ -283,7 +283,6 @@ fn bench_runtime(c: &mut Criterion) {
     });
 }
 
-#[allow(clippy::too_many_lines)]
 fn bench_vba(c: &mut Criterion) {
     let source = vba_benchmark_module(500);
     let project_bytes = VbaProjectBuilder::new()

@@ -70,8 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "attached VBA inventory procedures = {}",
         runtime
             .vba_inventory()
-            .map(|inventory| inventory.procedures.len())
-            .unwrap_or(0)
+            .map_or(0, |inventory| inventory.procedures.len())
     );
     // Macros never auto-run on attach.
     assert!(runtime.vba_report().is_none());

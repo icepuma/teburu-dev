@@ -563,9 +563,9 @@ mod tests {
         bad[1] ^= 0x80;
         assert!(matches!(
             decompress(&bad, 1024),
-            Err(CompressionError::InvalidChunkSignature { .. })
-                | Err(CompressionError::TruncatedChunk { .. })
-                | Err(CompressionError::InvalidRawChunkSize { .. })
+            Err(CompressionError::InvalidChunkSignature { .. }
+                | CompressionError::TruncatedChunk { .. }
+                | CompressionError::InvalidRawChunkSize { .. })
         ));
     }
 

@@ -1042,12 +1042,10 @@ impl WorkbookRuntime {
                     });
                 }
             };
-            let sheet_name = self
-                .base
-                .workbook()
-                .sheet(&spill.sheet_id)
-                .map(|sheet| sheet.name().as_str().to_owned())
-                .unwrap_or_else(|| spill.sheet_name.clone());
+            let sheet_name = self.base.workbook().sheet(&spill.sheet_id).map_or_else(
+                || spill.sheet_name.clone(),
+                |sheet| sheet.name().as_str().to_owned(),
+            );
             let anchor = (spill.sheet_id.clone(), spill.anchor);
             evaluation.spills.insert(
                 anchor.clone(),
@@ -2488,6 +2486,10 @@ impl WorkbookRuntime {
     /// # Errors
     ///
     /// Propagates recalculation/api errors when full mode recalculates.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API accepts owned ValidationOptions for ergonomic callers"
+    )]
     pub fn validate_with(
         &mut self,
         options: ValidationOptions,
@@ -3020,8 +3022,7 @@ impl WorkbookRuntime {
         let workflow_label = self
             .active_run
             .as_ref()
-            .map(|run| run.workflow_name.clone())
-            .unwrap_or_else(|| "workflow".to_owned());
+            .map_or_else(|| "workflow".to_owned(), |run| run.workflow_name.clone());
         self.fail_run(Diagnostic::error(
             codes::LIMIT_EXCEEDED,
             DiagnosticCategory::Limit,

@@ -310,7 +310,7 @@ impl BindResult {
     pub fn has_errors(&self) -> bool {
         self.diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.is_error())
+            .any(teburu_core::Diagnostic::is_error)
     }
 
     /// Consumes the result and returns the bound formula, if any.
@@ -1161,28 +1161,24 @@ fn resolve_structured_reference(
             columns: Vec::new(),
         }
     };
-    let table = match reference.table.as_deref() {
-        Some(name) => match index.table_by_name(name) {
+    let table = if let Some(name) = reference.table.as_deref() {
+        match index.table_by_name(name) {
             Some(table) => table,
             None => return unresolved(format!("table '{name}' not found"), None),
-        },
-        None => {
-            let Some(anchor) = anchor else {
-                return unresolved(
-                    "table-less structured reference requires a formula cell anchor".to_owned(),
-                    None,
-                );
-            };
-            match index.table_for_anchor(&current.id, anchor) {
-                Ok(Some(table)) => table,
-                Ok(None) => {
-                    return unresolved(
-                        "no table contains the formula cell anchor".to_owned(),
-                        None,
-                    );
-                }
-                Err(reason) => return unresolved(reason, None),
+        }
+    } else {
+        let Some(anchor) = anchor else {
+            return unresolved(
+                "table-less structured reference requires a formula cell anchor".to_owned(),
+                None,
+            );
+        };
+        match index.table_for_anchor(&current.id, anchor) {
+            Ok(Some(table)) => table,
+            Ok(None) => {
+                return unresolved("no table contains the formula cell anchor".to_owned(), None);
             }
+            Err(reason) => return unresolved(reason, None),
         }
     };
     let geometry = match TableGeometry::new(table) {
@@ -1757,31 +1753,27 @@ impl<'a> Binder<'a> {
                             reason,
                         };
                     };
-                    match self.resolve_name_in_sheet_scope(
-                        &meta,
-                        &name.text,
-                        span,
-                        Some(&meta.name),
-                    ) {
-                        Some(resolution) => return resolution,
-                        None => {
-                            let reason = format!(
-                                "name '{}' is not defined on sheet '{}' or workbook scope",
-                                name.text, meta.name
-                            );
-                            self.push_diag_with_note(
-                                DIAG_NAME_UNKNOWN,
-                                Severity::Error,
-                                format!("unknown name '{}'", name.text),
-                                span,
-                                reason.clone(),
-                            );
-                            return NameResolution::Unresolved {
-                                name: name.text.clone(),
-                                sheet: Some(meta.name.clone()),
-                                reason,
-                            };
-                        }
+                    if let Some(resolution) =
+                        self.resolve_name_in_sheet_scope(&meta, &name.text, span, Some(&meta.name))
+                    {
+                        return resolution;
+                    } else {
+                        let reason = format!(
+                            "name '{}' is not defined on sheet '{}' or workbook scope",
+                            name.text, meta.name
+                        );
+                        self.push_diag_with_note(
+                            DIAG_NAME_UNKNOWN,
+                            Severity::Error,
+                            format!("unknown name '{}'", name.text),
+                            span,
+                            reason.clone(),
+                        );
+                        return NameResolution::Unresolved {
+                            name: name.text.clone(),
+                            sheet: Some(meta.name.clone()),
+                            reason,
+                        };
                     }
                 }
                 SheetRange::Range { first, last } => {
@@ -1806,25 +1798,26 @@ impl<'a> Binder<'a> {
         }
         let current = self.current.clone();
         let current_name = self.current.name.clone();
-        match self.resolve_name_in_sheet_scope(&current, &name.text, span, Some(&current_name)) {
-            Some(resolution) => resolution,
-            None => {
-                let reason = format!(
-                    "name '{}' is not defined on sheet '{}' or workbook scope",
-                    name.text, self.current.name
-                );
-                self.push_diag_with_note(
-                    DIAG_NAME_UNKNOWN,
-                    Severity::Error,
-                    format!("unknown name '{}'", name.text),
-                    span,
-                    reason.clone(),
-                );
-                NameResolution::Unresolved {
-                    name: name.text.clone(),
-                    sheet: Some(self.current.name.clone()),
-                    reason,
-                }
+        if let Some(resolution) =
+            self.resolve_name_in_sheet_scope(&current, &name.text, span, Some(&current_name))
+        {
+            resolution
+        } else {
+            let reason = format!(
+                "name '{}' is not defined on sheet '{}' or workbook scope",
+                name.text, self.current.name
+            );
+            self.push_diag_with_note(
+                DIAG_NAME_UNKNOWN,
+                Severity::Error,
+                format!("unknown name '{}'", name.text),
+                span,
+                reason.clone(),
+            );
+            NameResolution::Unresolved {
+                name: name.text.clone(),
+                sheet: Some(self.current.name.clone()),
+                reason,
             }
         }
     }
@@ -2395,10 +2388,9 @@ pub(crate) fn spill_anchor(expr: &BoundExpr) -> Result<CellAddr, String> {
         BoundExprKind::Reference(reference) => match &reference.resolution {
             ReferenceResolution::Local(SheetTarget::Single { .. }) => match reference.bounds {
                 RangeRef::Cells { start, end } if start.addr() == end.addr() => Ok(start.addr()),
-                RangeRef::Cells { .. } => {
-                    Err("spill operator requires a single-cell anchor reference".to_owned())
-                }
-                RangeRef::WholeColumns { .. } | RangeRef::WholeRows { .. } => {
+                RangeRef::Cells { .. }
+                | RangeRef::WholeColumns { .. }
+                | RangeRef::WholeRows { .. } => {
                     Err("spill operator requires a single-cell anchor reference".to_owned())
                 }
             },
@@ -2762,40 +2754,37 @@ pub fn bind_shared_formula_member(
         &options.limits,
     );
     let translated_diagnostics = translated.diagnostics.clone();
-    match translated.translated {
-        Some(translated) => {
-            let mut member_options = options.clone();
-            member_options.anchor = Some(member_addr);
-            let mut result =
-                bind_formula_in_index(&index, sheet_id, &translated.canonical, &member_options);
-            if !translated_diagnostics.is_empty() {
-                result.diagnostics.extend(translated_diagnostics);
-                result.diagnostics.sort();
-                result.diagnostics.dedup();
-            }
-            result
+    if let Some(translated) = translated.translated {
+        let mut member_options = options.clone();
+        member_options.anchor = Some(member_addr);
+        let mut result =
+            bind_formula_in_index(&index, sheet_id, &translated.canonical, &member_options);
+        if !translated_diagnostics.is_empty() {
+            result.diagnostics.extend(translated_diagnostics);
+            result.diagnostics.sort();
+            result.diagnostics.dedup();
         }
-        None => {
-            let mut diagnostics = translated.diagnostics;
-            diagnostics.push(Diagnostic::error(
-                DIAG_SHARED_TRANSLATION,
-                DiagnosticCategory::Formula,
-                "shared formula master could not be translated to the member cell",
-                DiagnosticLocation::formula_span(
-                    Some(sheet_meta.name.clone()),
-                    Some(member_addr),
-                    0,
-                    span_end_u32(master_raw.len()),
-                ),
-            ));
-            opaque_result(
-                master_raw.to_owned(),
-                BindFailure::SharedFormulaTranslation {
-                    message: "shared formula translation failed".to_owned(),
-                },
-                diagnostics,
-            )
-        }
+        result
+    } else {
+        let mut diagnostics = translated.diagnostics;
+        diagnostics.push(Diagnostic::error(
+            DIAG_SHARED_TRANSLATION,
+            DiagnosticCategory::Formula,
+            "shared formula master could not be translated to the member cell",
+            DiagnosticLocation::formula_span(
+                Some(sheet_meta.name.clone()),
+                Some(member_addr),
+                0,
+                span_end_u32(master_raw.len()),
+            ),
+        ));
+        opaque_result(
+            master_raw.to_owned(),
+            BindFailure::SharedFormulaTranslation {
+                message: "shared formula translation failed".to_owned(),
+            },
+            diagnostics,
+        )
     }
 }
 
@@ -2863,45 +2852,42 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                             &options.limits,
                         );
                         let translated_diagnostics = translated.diagnostics.clone();
-                        match translated.translated {
-                            Some(translated) => {
-                                let mut cell_options = options.clone();
-                                cell_options.anchor = Some(address);
-                                let mut result = bind_formula_in_index(
-                                    &index,
-                                    &sheet_id,
-                                    &translated.canonical,
-                                    &cell_options,
-                                );
-                                if !translated_diagnostics.is_empty() {
-                                    result.diagnostics.extend(translated_diagnostics);
-                                    result.diagnostics.sort();
-                                    result.diagnostics.dedup();
-                                }
-                                (translated.canonical, result)
+                        if let Some(translated) = translated.translated {
+                            let mut cell_options = options.clone();
+                            cell_options.anchor = Some(address);
+                            let mut result = bind_formula_in_index(
+                                &index,
+                                &sheet_id,
+                                &translated.canonical,
+                                &cell_options,
+                            );
+                            if !translated_diagnostics.is_empty() {
+                                result.diagnostics.extend(translated_diagnostics);
+                                result.diagnostics.sort();
+                                result.diagnostics.dedup();
                             }
-                            None => {
-                                let mut diagnostics = translated.diagnostics;
-                                diagnostics.push(Diagnostic::error(
-                                    DIAG_SHARED_TRANSLATION,
-                                    DiagnosticCategory::Formula,
-                                    "shared formula master could not be translated to the member cell",
-                                    DiagnosticLocation::formula_span(
-                                        Some(sheet_name.clone()),
-                                        Some(address),
-                                        0,
-                                        span_end_u32(master_raw.len()),
-                                    ),
-                                ));
-                                let result = opaque_result(
-                                    String::new(),
-                                    BindFailure::SharedFormulaTranslation {
-                                        message: "shared formula translation failed".to_owned(),
-                                    },
-                                    diagnostics,
-                                );
-                                (String::new(), result)
-                            }
+                            (translated.canonical, result)
+                        } else {
+                            let mut diagnostics = translated.diagnostics;
+                            diagnostics.push(Diagnostic::error(
+                                DIAG_SHARED_TRANSLATION,
+                                DiagnosticCategory::Formula,
+                                "shared formula master could not be translated to the member cell",
+                                DiagnosticLocation::formula_span(
+                                    Some(sheet_name.clone()),
+                                    Some(address),
+                                    0,
+                                    span_end_u32(master_raw.len()),
+                                ),
+                            ));
+                            let result = opaque_result(
+                                String::new(),
+                                BindFailure::SharedFormulaTranslation {
+                                    message: "shared formula translation failed".to_owned(),
+                                },
+                                diagnostics,
+                            );
+                            (String::new(), result)
                         }
                     } else {
                         let diagnostic = Diagnostic::error(

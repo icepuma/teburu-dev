@@ -728,8 +728,9 @@ fn defined_name_definition_heap_bytes(definition: &DefinedNameDefinition) -> usi
 fn structured_reference_heap_bytes(reference: &StructuredReference) -> usize {
     option_string_capacity(&reference.table)
         + match &reference.specifier {
-            StructuredSpecifier::Column(column) => column.name.capacity(),
-            StructuredSpecifier::ThisRow(Some(column)) => column.name.capacity(),
+            StructuredSpecifier::Column(column) | StructuredSpecifier::ThisRow(Some(column)) => {
+                column.name.capacity()
+            }
             StructuredSpecifier::ThisRow(None) | StructuredSpecifier::Keyword(_) => 0,
             StructuredSpecifier::Compound(items) => {
                 items.capacity() * std::mem::size_of::<StructuredCompoundItem>()

@@ -33,6 +33,10 @@ pub(crate) fn formula_limits(limits: &Limits) -> teburu_formula::Limits {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as a map_err adapter over owned error values"
+)]
 fn parse_error_to_ooxml(error: ParseError) -> OoxmlError {
     OoxmlError::InvalidFormula {
         code: error.kind.code(),
@@ -697,7 +701,7 @@ fn scan_worksheet_formulas(
                     }
                     Some("array") => FormulaFormKind::Array,
                     Some("dataTable") => FormulaFormKind::DataTable,
-                    Some("dynamic") | Some("dynamicArray") => FormulaFormKind::DynamicArray,
+                    Some("dynamic" | "dynamicArray") => FormulaFormKind::DynamicArray,
                     Some(other) => FormulaFormKind::Unknown(other.to_owned()),
                 };
                 // Shared master can also be non-empty without ref; shared

@@ -863,7 +863,10 @@ impl SymbolIndex {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "long validation/dispatch flow is clearer kept together"
+    )]
     fn walk_stmt(
         &self,
         stmt: &Stmt,
@@ -956,11 +959,14 @@ impl SymbolIndex {
                 self.walk_expr(&with_stmt.expr, ctx, diagnostics, ExprRole::Value);
                 self.walk_body(&with_stmt.body, ctx, diagnostics);
             }
-            StmtKind::Exit(_) | StmtKind::GoTo(_) | StmtKind::GoSub(_) | StmtKind::Return => {}
-            StmtKind::Label(_) => {}
-            StmtKind::OnError(_) => {}
-            StmtKind::Resume(_) => {}
-            StmtKind::End => {}
+            StmtKind::Exit(_)
+            | StmtKind::GoTo(_)
+            | StmtKind::GoSub(_)
+            | StmtKind::Return
+            | StmtKind::Label(_)
+            | StmtKind::OnError(_)
+            | StmtKind::Resume(_)
+            | StmtKind::End => {}
             StmtKind::Error(expr) => self.walk_expr(expr, ctx, diagnostics, ExprRole::Value),
             StmtKind::File(file_stmt) => self.walk_file_stmt(file_stmt, ctx, diagnostics),
             StmtKind::RaiseEvent { args, .. } => {
@@ -1231,14 +1237,17 @@ impl SymbolIndex {
         role: ExprRole,
     ) {
         match &expr.kind {
-            ExprKind::Literal(_) | ExprKind::Me | ExprKind::Missing | ExprKind::Temp(_) => {}
+            ExprKind::Literal(_)
+            | ExprKind::Me
+            | ExprKind::Missing
+            | ExprKind::Temp(_)
+            | ExprKind::WithMember { .. } => {}
             ExprKind::Name { name, .. } => {
                 self.check_name(name, expr.span, ctx, diagnostics, role);
             }
             ExprKind::Member { object, .. } => {
                 self.walk_expr(object, ctx, diagnostics, ExprRole::Value);
             }
-            ExprKind::WithMember { .. } => {}
             ExprKind::Call { callee, args } => {
                 self.walk_call_callee(callee, expr.span, ctx, diagnostics);
                 for arg in args {
@@ -1264,7 +1273,7 @@ impl SymbolIndex {
                     ));
                 }
             }
-            ExprKind::Paren(inner) => {
+            ExprKind::Paren(inner) | ExprKind::TypeOfIs { expr: inner, .. } => {
                 self.walk_expr(inner, ctx, diagnostics, ExprRole::Value);
             }
             ExprKind::Unary { operand, .. } => {
@@ -1273,9 +1282,6 @@ impl SymbolIndex {
             ExprKind::Binary { left, right, .. } => {
                 self.walk_expr(left, ctx, diagnostics, ExprRole::Value);
                 self.walk_expr(right, ctx, diagnostics, ExprRole::Value);
-            }
-            ExprKind::TypeOfIs { expr: inner, .. } => {
-                self.walk_expr(inner, ctx, diagnostics, ExprRole::Value);
             }
         }
     }
@@ -1357,16 +1363,15 @@ impl SymbolIndex {
                         }
                         Resolution::Inaccessible(indices) => {
                             let first = indices.first().copied().unwrap_or(0);
-                            let detail = self
-                                .procedures
-                                .get(first)
-                                .map(|proc| {
+                            let detail = self.procedures.get(first).map_or_else(
+                                || format!("sub or function '{name}' not defined"),
+                                |proc| {
                                     format!(
                                         "sub '{}' in module '{}' is private",
                                         proc.name, proc.module
                                     )
-                                })
-                                .unwrap_or_else(|| format!("sub or function '{name}' not defined"));
+                                },
+                            );
                             diagnostics.push(SymbolDiagnostic::new(
                                 "vba.semantic.inaccessible_procedure",
                                 SymbolSeverity::Error,
@@ -1589,7 +1594,10 @@ struct LocalScope {
 
 struct BodyContext<'a> {
     module: &'a str,
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "retained for runtime metadata, diagnostics, or host compatibility"
+    )]
     module_kind: ModuleKind,
     procedure: Option<&'a str>,
     explicit: bool,

@@ -28,8 +28,7 @@ impl TempDir {
         let pid = std::process::id();
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |duration| duration.as_nanos());
         let path =
             std::env::temp_dir().join(format!("teburu-testkit-wild-{label}-{pid}-{id}-{nanos}"));
         fs::create_dir_all(&path).expect("create unique temp corpus root");
@@ -856,7 +855,7 @@ fn rejects_missing_required_fields_in_files() {
         let error = result.expect_err("error");
         match error {
             WildCorpusError::MissingField { field: missing, .. } => {
-                assert_eq!(missing, field, "{label}")
+                assert_eq!(missing, field, "{label}");
             }
             other => panic!("{label}: unexpected error: {other}"),
         }

@@ -176,8 +176,7 @@ fn check_dependencies(root: &Path) -> Result<(), Vec<String>> {
         let package = text
             .lines()
             .find_map(|line| line.trim().strip_prefix("name = "))
-            .map(|value| value.trim().trim_matches('"').to_string())
-            .unwrap_or(dir_name);
+            .map_or(dir_name, |value| value.trim().trim_matches('"').to_string());
         let Some(expected_deps) = allowed.get(package.as_str()) else {
             errors.push(format!(
                 "{package}: package is not listed in xtask dependency rules"
@@ -190,8 +189,7 @@ fn check_dependencies(root: &Path) -> Result<(), Vec<String>> {
             }
             if !expected_deps.contains(&dep.as_str()) {
                 errors.push(format!(
-                    "{package}: dependency `{dep}` is not allowed (allowed: {:?})",
-                    expected_deps
+                    "{package}: dependency `{dep}` is not allowed (allowed: {expected_deps:?})"
                 ));
             }
         }
@@ -284,7 +282,7 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        [] | ["--help"] | ["-h"] => {
+        [] | ["--help" | "-h"] => {
             println!(
                 "usage: cargo xtask <ci | deps check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
             );

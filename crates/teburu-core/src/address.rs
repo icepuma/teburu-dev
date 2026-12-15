@@ -768,8 +768,7 @@ impl RangeRef {
         let right_cell = CellRef::parse_a1(right);
         match (left_cell, right_cell) {
             (Ok(start), Ok(end)) => Self::cells(start, end),
-            (Err(error), _) if is_bounds_error(&error) => Err(error),
-            (_, Err(error)) if is_bounds_error(&error) => Err(error),
+            (Err(error), _) | (_, Err(error)) if is_bounds_error(&error) => Err(error),
             _ => Err(AddressError::InvalidRangeReference),
         }
     }

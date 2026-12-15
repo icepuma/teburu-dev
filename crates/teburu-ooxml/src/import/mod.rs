@@ -256,7 +256,7 @@ pub(crate) fn payload_for<'a>(package: &'a OoxmlPackage, part: &PartName) -> Oox
     package
         .package()
         .part(part)
-        .map(|part| part.payload())
+        .map(teburu_core::PackagePart::payload)
         .ok_or_else(|| OoxmlError::PartNotFound {
             name: part.to_string(),
         })

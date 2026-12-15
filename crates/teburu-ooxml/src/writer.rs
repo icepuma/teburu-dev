@@ -291,6 +291,10 @@ fn parse_extra_fields<'a>(part: &str, extra: &'a [u8]) -> OoxmlResult<Vec<(u16, 
     Ok(fields)
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as a map_err adapter over owned error values"
+)]
 fn map_write_error(error: zip::result::ZipError) -> OoxmlError {
     OoxmlError::WriteFailed {
         detail: error.to_string(),

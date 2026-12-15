@@ -538,8 +538,7 @@ pub(crate) fn scan_worksheet_xml(
                         return Err(invalid_worksheet(
                             part,
                             format!(
-                                "expected <worksheet> in a SpreadsheetML namespace, found <{raw_name}> with namespace {:?}",
-                                namespace
+                                "expected <worksheet> in a SpreadsheetML namespace, found <{raw_name}> with namespace {namespace:?}"
                             ),
                         ));
                     }
@@ -620,39 +619,31 @@ pub(crate) fn scan_worksheet_xml(
                             "r",
                             raw_start as u64,
                         )?;
-                        let (row_number, has_r) = match row_value {
-                            Some(text) => {
-                                let trimmed = text.trim();
-                                let row = trimmed.parse::<u32>().map_err(|_| {
-                                    invalid_worksheet(
-                                        part,
-                                        format!("invalid row number {trimmed:?}"),
-                                    )
-                                })?;
-                                if row == 0 || row > MAX_ROWS {
-                                    return Err(invalid_worksheet(
-                                        part,
-                                        format!(
-                                            "row number {row} is out of bounds (1..={MAX_ROWS})"
-                                        ),
-                                    ));
-                                }
-                                (row, true)
+                        let (row_number, has_r) = if let Some(text) = row_value {
+                            let trimmed = text.trim();
+                            let row = trimmed.parse::<u32>().map_err(|_| {
+                                invalid_worksheet(part, format!("invalid row number {trimmed:?}"))
+                            })?;
+                            if row == 0 || row > MAX_ROWS {
+                                return Err(invalid_worksheet(
+                                    part,
+                                    format!("row number {row} is out of bounds (1..={MAX_ROWS})"),
+                                ));
                             }
-                            None => {
-                                let row = last_row.checked_add(1).ok_or_else(|| {
-                                    invalid_worksheet(part, "row number overflow")
-                                })?;
-                                if row > MAX_ROWS {
-                                    return Err(invalid_worksheet(
-                                        part,
-                                        format!(
-                                            "inferred row number {row} is out of bounds (1..={MAX_ROWS})"
-                                        ),
-                                    ));
-                                }
-                                (row, false)
+                            (row, true)
+                        } else {
+                            let row = last_row
+                                .checked_add(1)
+                                .ok_or_else(|| invalid_worksheet(part, "row number overflow"))?;
+                            if row > MAX_ROWS {
+                                return Err(invalid_worksheet(
+                                    part,
+                                    format!(
+                                        "inferred row number {row} is out of bounds (1..={MAX_ROWS})"
+                                    ),
+                                ));
                             }
+                            (row, false)
                         };
                         if row_number <= last_row {
                             return Err(invalid_worksheet(
@@ -712,64 +703,62 @@ pub(crate) fn scan_worksheet_xml(
                             "r",
                             raw_start as u64,
                         )?;
-                        let (addr, has_r) = match r_value {
-                            Some(text) => {
-                                let trimmed = text.trim();
-                                let addr = CellAddr::parse_a1(trimmed).map_err(|error| {
-                                    invalid_worksheet(
-                                        part,
-                                        format!(
-                                            "invalid cell reference {trimmed:?} in row {}: {error}",
-                                            row.row_number
-                                        ),
-                                    )
-                                })?;
-                                if addr.row() != row.row_number {
-                                    return Err(invalid_worksheet(
-                                        part,
-                                        format!(
-                                            "cell {addr} does not belong to enclosing row {}",
-                                            row.row_number
-                                        ),
-                                    ));
-                                }
-                                if addr.col() <= row.previous_col {
-                                    return Err(invalid_worksheet(
-                                        part,
-                                        format!(
-                                            "cell {addr} is out of order or duplicated (previous column {})",
-                                            row.previous_col
-                                        ),
-                                    ));
-                                }
-                                row.previous_col = addr.col();
-                                (addr, true)
+                        let (addr, has_r) = if let Some(text) = r_value {
+                            let trimmed = text.trim();
+                            let addr = CellAddr::parse_a1(trimmed).map_err(|error| {
+                                invalid_worksheet(
+                                    part,
+                                    format!(
+                                        "invalid cell reference {trimmed:?} in row {}: {error}",
+                                        row.row_number
+                                    ),
+                                )
+                            })?;
+                            if addr.row() != row.row_number {
+                                return Err(invalid_worksheet(
+                                    part,
+                                    format!(
+                                        "cell {addr} does not belong to enclosing row {}",
+                                        row.row_number
+                                    ),
+                                ));
                             }
-                            None => {
-                                let col = row.previous_col.checked_add(1).ok_or_else(|| {
-                                    invalid_worksheet(part, "cell column overflow")
-                                })?;
-                                if col > MAX_COLS {
-                                    return Err(invalid_worksheet(
-                                        part,
-                                        format!(
-                                            "inferred column {col} in row {} exceeds {MAX_COLS}",
-                                            row.row_number
-                                        ),
-                                    ));
-                                }
-                                let addr = CellAddr::new(row.row_number, col).map_err(|error| {
-                                    invalid_worksheet(
-                                        part,
-                                        format!(
-                                            "invalid inferred cell address in row {}: {error}",
-                                            row.row_number
-                                        ),
-                                    )
-                                })?;
-                                row.previous_col = col;
-                                (addr, false)
+                            if addr.col() <= row.previous_col {
+                                return Err(invalid_worksheet(
+                                    part,
+                                    format!(
+                                        "cell {addr} is out of order or duplicated (previous column {})",
+                                        row.previous_col
+                                    ),
+                                ));
                             }
+                            row.previous_col = addr.col();
+                            (addr, true)
+                        } else {
+                            let col = row
+                                .previous_col
+                                .checked_add(1)
+                                .ok_or_else(|| invalid_worksheet(part, "cell column overflow"))?;
+                            if col > MAX_COLS {
+                                return Err(invalid_worksheet(
+                                    part,
+                                    format!(
+                                        "inferred column {col} in row {} exceeds {MAX_COLS}",
+                                        row.row_number
+                                    ),
+                                ));
+                            }
+                            let addr = CellAddr::new(row.row_number, col).map_err(|error| {
+                                invalid_worksheet(
+                                    part,
+                                    format!(
+                                        "invalid inferred cell address in row {}: {error}",
+                                        row.row_number
+                                    ),
+                                )
+                            })?;
+                            row.previous_col = col;
+                            (addr, false)
                         };
                         let builder = CellBuilder {
                             addr,
@@ -932,11 +921,11 @@ pub(crate) fn scan_worksheet_xml(
             | Event::PI(_)
             | Event::Text(_)
             | Event::CData(_)
-            | Event::GeneralRef(_) => Ok(()),
+            | Event::GeneralRef(_)
+            | Event::Eof => Ok(()),
             Event::DocType(_) => Err(OoxmlError::DtdForbidden {
                 part: part.to_owned(),
             }),
-            Event::Eof => Ok(()),
         }
     })?;
 
@@ -998,10 +987,10 @@ fn patch_worksheet_with_layout(
         // array anchors may be replaced/cleared by the spill-aware API. The
         // public direct patcher keeps rejecting all complex formula cells.
         let baseline_kind = change.baseline.and_then(Cell::formula).map(Formula::kind);
-        let shared_member_conversion =
-            allow_document_conversions && baseline_kind.is_some_and(|kind| kind.is_shared());
-        let dynamic_anchor_conversion =
-            allow_document_conversions && baseline_kind.is_some_and(|kind| kind.is_dynamic_array());
+        let shared_member_conversion = allow_document_conversions
+            && baseline_kind.is_some_and(teburu_core::FormulaKind::is_shared);
+        let dynamic_anchor_conversion = allow_document_conversions
+            && baseline_kind.is_some_and(teburu_core::FormulaKind::is_dynamic_array);
         let complex_conversion_allowed = shared_member_conversion || dynamic_anchor_conversion;
         // Reject edits targeting unsupported complex formula ownership even if
         // the caller bypassed core document validation.
@@ -1216,16 +1205,14 @@ fn patch_worksheet_with_layout(
                 edits.replace_utf8(sheet_data.start, sheet_data.end, &replacement);
             } else {
                 for row_number in missing_row_cells.keys() {
-                    let anchor = layout
-                        .rows
-                        .range((*row_number + 1)..)
-                        .next()
-                        .map(|(_, row)| row.start)
-                        .unwrap_or_else(|| {
+                    let anchor = layout.rows.range((*row_number + 1)..).next().map_or_else(
+                        || {
                             sheet_data
                                 .other_child_start
                                 .unwrap_or(sheet_data.end_tag_start.unwrap_or(sheet_data.end))
-                        });
+                        },
+                        |(_, row)| row.start,
+                    );
                     // Find the newly generated row XML for this row in order.
                     let row_prefix_local = sheet_data
                         .prefix
@@ -1599,7 +1586,7 @@ pub(crate) fn resolve_worksheet_parts(
 ) -> OoxmlResult<BTreeMap<SheetId, teburu_core::PartName>> {
     let workbook_payload = package
         .part(workbook_part)
-        .map(|part| part.payload())
+        .map(teburu_core::PackagePart::payload)
         .ok_or_else(|| OoxmlError::PartNotFound {
             name: workbook_part.to_string(),
         })?;
@@ -1708,7 +1695,7 @@ pub(crate) fn resolve_worksheet_parts(
     })?;
     let rels_payload = package
         .part(&rels_part)
-        .map(|part| part.payload())
+        .map(teburu_core::PackagePart::payload)
         .ok_or_else(|| OoxmlError::PartNotFound {
             name: rels_part.to_string(),
         })?;

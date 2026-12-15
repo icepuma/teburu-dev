@@ -974,5 +974,4 @@ pub fn locale_tag(locale: &Locale) -> &'static str {
     locale.id().tag()
 }
 
-#[allow(dead_code)]
 fn _assert_env_trait_object_safe(_: &mut dyn CalcEnvironment) {}

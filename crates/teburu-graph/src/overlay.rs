@@ -213,7 +213,7 @@ impl CellComputationState {
         if self
             .computed_value
             .as_ref()
-            .is_some_and(|value| value.is_error())
+            .is_some_and(ScalarComputationValue::is_error)
         {
             self.flags.insert(ComputationFlag::Error);
         }

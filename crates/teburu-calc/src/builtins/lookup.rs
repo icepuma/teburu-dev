@@ -333,14 +333,10 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
             let mut best: Option<usize> = None;
             for (index, candidate) in values.iter().enumerate() {
                 ctx.consume_fuel(1)?;
-                match compare_lookup(candidate, &lookup_value) {
-                    Some(Ordering::Equal) => {
-                        best = Some(index);
-                    }
-                    Some(Ordering::Less) => {
-                        best = Some(index);
-                    }
-                    _ => {}
+                if let Some(Ordering::Equal | Ordering::Less) =
+                    compare_lookup(candidate, &lookup_value)
+                {
+                    best = Some(index);
                 }
             }
             match best {
@@ -352,10 +348,10 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
             let mut best: Option<usize> = None;
             for (index, candidate) in values.iter().enumerate() {
                 ctx.consume_fuel(1)?;
-                match compare_lookup(candidate, &lookup_value) {
-                    Some(Ordering::Equal) => best = Some(index),
-                    Some(Ordering::Greater) => best = Some(index),
-                    _ => {}
+                if let Some(Ordering::Equal | Ordering::Greater) =
+                    compare_lookup(candidate, &lookup_value)
+                {
+                    best = Some(index);
                 }
             }
             match best {
@@ -502,9 +498,8 @@ fn xlookup_not_found(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Fun
 fn approx_lookup_row(first_column: &[Value], lookup: &Value) -> Option<usize> {
     let mut best = None;
     for (index, candidate) in first_column.iter().enumerate() {
-        match compare_lookup(candidate, lookup) {
-            Some(Ordering::Equal) | Some(Ordering::Less) => best = Some(index),
-            _ => {}
+        if let Some(Ordering::Equal | Ordering::Less) = compare_lookup(candidate, lookup) {
+            best = Some(index);
         }
     }
     best
@@ -599,10 +594,8 @@ fn fn_hlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
 fn approx_lookup_index(values: &[Value], lookup: &Value) -> Option<usize> {
     let mut best = None;
     for (index, candidate) in values.iter().enumerate() {
-        match compare_lookup(candidate, lookup) {
-            Some(Ordering::Equal) => best = Some(index),
-            Some(Ordering::Less) => best = Some(index),
-            _ => {}
+        if let Some(Ordering::Equal | Ordering::Less) = compare_lookup(candidate, lookup) {
+            best = Some(index);
         }
     }
     best

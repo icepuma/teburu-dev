@@ -101,8 +101,7 @@ pub(crate) fn patch_workbook_calc_pr(
                         return Err(OoxmlError::InvalidWorkbook {
                             part: part.to_owned(),
                             detail: format!(
-                                "expected <workbook> in a SpreadsheetML namespace, found <{raw_name}> with namespace {:?}",
-                                namespace
+                                "expected <workbook> in a SpreadsheetML namespace, found <{raw_name}> with namespace {namespace:?}"
                             ),
                         });
                     }
@@ -479,7 +478,6 @@ pub(crate) fn remove_calc_chain(
     Ok(removed)
 }
 
-#[allow(clippy::type_complexity)]
 fn collect_direct_child_removals<F>(
     part: &str,
     xml: &[u8],
@@ -521,8 +519,7 @@ where
                             part,
                             root_local,
                             format!(
-                                "expected <{root_local}> in namespace {root_namespace}, found <{raw_name}> with namespace {:?}",
-                                namespace
+                                "expected <{root_local}> in namespace {root_namespace}, found <{raw_name}> with namespace {namespace:?}"
                             ),
                         ));
                     }

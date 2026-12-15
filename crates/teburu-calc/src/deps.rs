@@ -700,16 +700,15 @@ pub fn extract_result_dependencies(
     result: &crate::BindResult,
     mode: DependencyMode,
 ) -> DependencySet {
-    match result.bound.as_ref() {
-        Some(bound) => extract_dependencies_with_mode(bound, mode),
-        None => {
-            let mut diagnostics = result.diagnostics.clone();
-            diagnostics.sort();
-            diagnostics.dedup();
-            DependencySet {
-                dependencies: Vec::new(),
-                diagnostics,
-            }
+    if let Some(bound) = result.bound.as_ref() {
+        extract_dependencies_with_mode(bound, mode)
+    } else {
+        let mut diagnostics = result.diagnostics.clone();
+        diagnostics.sort();
+        diagnostics.dedup();
+        DependencySet {
+            dependencies: Vec::new(),
+            diagnostics,
         }
     }
 }

@@ -1163,8 +1163,7 @@ impl HttpRequestSpec {
         let rest = self
             .url
             .split_once("://")
-            .map(|(_, rest)| rest)
-            .unwrap_or(&self.url);
+            .map_or(self.url.as_str(), |(_, rest)| rest);
         rest.split(['/', '?', '#']).next().unwrap_or(rest)
     }
 }

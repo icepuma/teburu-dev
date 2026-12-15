@@ -38,6 +38,10 @@ pub(crate) fn to_js_serializable<T: Serialize + ?Sized>(value: &T) -> Result<JsV
 }
 
 /// Converts a JSON-compatible value into a JS value.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as a JSON conversion adapter in and_then chains"
+)]
 pub(crate) fn json_to_js(value: JsonValue) -> Result<JsValue, WasmError> {
     to_js_serializable(&value)
 }

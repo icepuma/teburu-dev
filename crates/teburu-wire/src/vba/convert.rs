@@ -166,7 +166,7 @@ pub fn vba_value_to_dto(value: &teburu_vba::Value) -> Result<VbaValueDto, Runtim
         teburu_vba::Value::Object(value) => VbaValueDto::Object {
             description: value
                 .as_ref()
-                .map_or_else(|| "Nothing".to_string(), |object| object.describe()),
+                .map_or_else(|| "Nothing".to_string(), teburu_vba::ObjectRef::describe),
         },
         teburu_vba::Value::Array(array) => {
             let array = array
@@ -1953,7 +1953,9 @@ fn journal_request_matches_outcome(
             VbaInteractionRequestDto::Prompt { .. },
             VbaJournalOutcomeDto::Denied { .. }
         ) | (
-            VbaInteractionRequestDto::Prompt { .. },
+            VbaInteractionRequestDto::Prompt { .. }
+                | VbaInteractionRequestDto::Message { .. }
+                | VbaInteractionRequestDto::Capability { .. },
             VbaJournalOutcomeDto::Cancelled
         ) | (
             VbaInteractionRequestDto::Prompt { .. },
@@ -1966,9 +1968,6 @@ fn journal_request_matches_outcome(
             VbaJournalOutcomeDto::Denied { .. }
         ) | (
             VbaInteractionRequestDto::Message { .. },
-            VbaJournalOutcomeDto::Cancelled
-        ) | (
-            VbaInteractionRequestDto::Message { .. },
             VbaJournalOutcomeDto::Timeout { .. }
         ) | (
             VbaInteractionRequestDto::Capability { .. },
@@ -1976,9 +1975,6 @@ fn journal_request_matches_outcome(
         ) | (
             VbaInteractionRequestDto::Capability { .. },
             VbaJournalOutcomeDto::Denied { .. }
-        ) | (
-            VbaInteractionRequestDto::Capability { .. },
-            VbaJournalOutcomeDto::Cancelled
         ) | (
             VbaInteractionRequestDto::Capability { .. },
             VbaJournalOutcomeDto::Timeout { .. }

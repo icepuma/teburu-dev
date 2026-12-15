@@ -18,35 +18,31 @@ struct PromptWorkflow {
 
 impl Workflow for PromptWorkflow {
     fn step(&mut self, ctx: &mut WorkflowContext<'_>) -> WorkflowStep {
-        match self.stage {
-            0 => {
-                self.stage = 1;
-                ctx.emit_message(MessageEvent::info("starting prompt").with_title("Prompt"));
-                WorkflowStep::request_input(InputRequest::new(
-                    "ask_name",
-                    InputSpec::prompt("full_name", "Enter your name")
-                        .with_constraints(BindingConstraints::new().with_min_length(1)),
-                ))
-            }
-            _ => {
-                if ctx.was_declined("ask_name") {
-                    return WorkflowStep::Failed {
-                        code: Some("USER_DECLINED".to_owned()),
-                        message: "user declined the prompt".to_owned(),
-                    };
-                }
-                let value = ctx
-                    .input("ask_name")
-                    .map(|response| response.value.clone())
-                    .unwrap_or(InputValue::Empty);
-                let name = match value {
-                    InputValue::Text(text) => text,
-                    other => other.kind_name().to_owned(),
+        if self.stage == 0 {
+            self.stage = 1;
+            ctx.emit_message(MessageEvent::info("starting prompt").with_title("Prompt"));
+            WorkflowStep::request_input(InputRequest::new(
+                "ask_name",
+                InputSpec::prompt("full_name", "Enter your name")
+                    .with_constraints(BindingConstraints::new().with_min_length(1)),
+            ))
+        } else {
+            if ctx.was_declined("ask_name") {
+                return WorkflowStep::Failed {
+                    code: Some("USER_DECLINED".to_owned()),
+                    message: "user declined the prompt".to_owned(),
                 };
-                ctx.set_output("greeting", OutputValue::Text(format!("Hello, {name}")));
-                ctx.emit_message(MessageEvent::info("done").with_title("Prompt"));
-                WorkflowStep::completed()
             }
+            let value = ctx
+                .input("ask_name")
+                .map_or(InputValue::Empty, |response| response.value.clone());
+            let name = match value {
+                InputValue::Text(text) => text,
+                other => other.kind_name().to_owned(),
+            };
+            ctx.set_output("greeting", OutputValue::Text(format!("Hello, {name}")));
+            ctx.emit_message(MessageEvent::info("done").with_title("Prompt"));
+            WorkflowStep::completed()
         }
     }
 }
@@ -1001,7 +997,8 @@ fn workflow_registration_and_run_errors_are_typed() {
     )
     .expect("register");
     assert_eq!(
-        rt.declared_inputs("with_specs").map(|specs| specs.len()),
+        rt.declared_inputs("with_specs")
+            .map(<[teburu_runtime::InputSpec]>::len),
         Some(1)
     );
     assert_eq!(rt.workflows(), vec!["with_specs"]);
@@ -1269,13 +1266,6 @@ fn capability_response_validation_limits_redirects_and_atomicity() {
 
 #[test]
 fn network_request_count_limit_is_enforced() {
-    let doc = quote_workbook().build_document();
-    let mut rt = runtime_with(
-        doc,
-        quote_manifest(),
-        RuntimeOptions::new()
-            .with_limits(teburu_core::limits::Limits::default().with_max_network_requests(1)),
-    );
     struct TwoHttpWorkflow {
         stage: u8,
     }
@@ -1299,6 +1289,13 @@ fn network_request_count_limit_is_enforced() {
             }
         }
     }
+    let doc = quote_workbook().build_document();
+    let mut rt = runtime_with(
+        doc,
+        quote_manifest(),
+        RuntimeOptions::new()
+            .with_limits(teburu_core::limits::Limits::default().with_max_network_requests(1)),
+    );
     rt.register_workflow_simple("two", || Box::new(TwoHttpWorkflow { stage: 0 }))
         .expect("register");
     let error = rt.run_workflow("two").expect_err("network limit");

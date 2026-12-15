@@ -1128,7 +1128,10 @@ fn check_fixed_shape_bounds(
 ///
 /// Returns a typed [`ConversionError`] for shape/type/constraint/date/limit
 /// violations.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 pub fn convert_input_to_cells(
     value: &InputValue,
     ty: &BindingType,

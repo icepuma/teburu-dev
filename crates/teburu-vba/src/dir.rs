@@ -356,7 +356,7 @@ fn parse_dir_raw(
                     &mut reader,
                     record_offset,
                     "PROJECTSYSKIND",
-                )?)
+                )?);
             }
             0x004A => {
                 info.compat_version = Some(read_fixed_u32(
@@ -885,14 +885,14 @@ impl TextDecoder {
         self.mbcs(&text.mbcs, text.offset, warnings)
     }
 
-    fn raw_bytes(&self, raw: RawBytes, warnings: &mut Vec<VbaWarning>) -> VbaResult<String> {
+    fn raw_bytes(&self, raw: &RawBytes, warnings: &mut Vec<VbaWarning>) -> VbaResult<String> {
         self.mbcs(&raw.bytes, raw.offset, warnings)
     }
 }
 
-fn parse_libid(raw: String) -> Libid {
+fn parse_libid(raw: &str) -> Libid {
     let mut parsed = Libid {
-        raw: raw.clone(),
+        raw: raw.to_owned(),
         guid: None,
         major: None,
         minor: None,
@@ -900,7 +900,7 @@ fn parse_libid(raw: String) -> Libid {
         path: None,
         reg_name: None,
     };
-    let body = raw.strip_prefix("*\\").unwrap_or(&raw);
+    let body = raw.strip_prefix("*\\").unwrap_or(raw);
     if let Some(hash_index) = body.find('#') {
         let head = &body[..hash_index];
         if let Some(open) = head.find('{')
@@ -969,31 +969,31 @@ fn decode_reference(
     let libid = raw
         .libid
         .map(|raw| {
-            let text = decoder.raw_bytes(raw, warnings)?;
-            Ok::<_, VbaError>(parse_libid(text))
+            let text = decoder.raw_bytes(&raw, warnings)?;
+            Ok::<_, VbaError>(parse_libid(&text))
         })
         .transpose()?;
     let libid_extended = raw
         .libid_extended
         .map(|raw| {
-            let text = decoder.raw_bytes(raw, warnings)?;
-            Ok::<_, VbaError>(parse_libid(text))
+            let text = decoder.raw_bytes(&raw, warnings)?;
+            Ok::<_, VbaError>(parse_libid(&text))
         })
         .transpose()?;
     let libid_original = raw
         .libid_original
         .map(|raw| {
-            let text = decoder.raw_bytes(raw, warnings)?;
-            Ok::<_, VbaError>(parse_libid(text))
+            let text = decoder.raw_bytes(&raw, warnings)?;
+            Ok::<_, VbaError>(parse_libid(&text))
         })
         .transpose()?;
     let project_path_absolute = raw
         .project_absolute
-        .map(|raw| decoder.raw_bytes(raw, warnings))
+        .map(|raw| decoder.raw_bytes(&raw, warnings))
         .transpose()?;
     let project_path_relative = raw
         .project_relative
-        .map(|raw| decoder.raw_bytes(raw, warnings))
+        .map(|raw| decoder.raw_bytes(&raw, warnings))
         .transpose()?;
     Ok(Reference {
         kind: raw.kind.unwrap_or(ReferenceKind::Registered),
@@ -1023,19 +1023,18 @@ fn decode_reference(
 /// [`VbaError::UnsupportedCodepage`] when the code page cannot be decoded.
 pub fn parse_dir_stream(data: &[u8], warnings: &mut Vec<VbaWarning>) -> VbaResult<DirStream> {
     let (raw_info, raw_references, raw_modules) = parse_dir_raw(data, warnings)?;
-    let (codepage, codepage_present) = match raw_info.codepage {
-        Some(codepage) => (codepage, true),
-        None => {
-            push_warning(
-                warnings,
-                VbaWarning::new(
-                    "vba.dir.missing_codepage",
-                    "PROJECTCODEPAGE record missing; assuming code page 1252",
-                    None,
-                ),
-            );
-            (1252, false)
-        }
+    let (codepage, codepage_present) = if let Some(codepage) = raw_info.codepage {
+        (codepage, true)
+    } else {
+        push_warning(
+            warnings,
+            VbaWarning::new(
+                "vba.dir.missing_codepage",
+                "PROJECTCODEPAGE record missing; assuming code page 1252",
+                None,
+            ),
+        );
+        (1252, false)
     };
     let _encoding = encoding_for(codepage)?;
     let decoder = TextDecoder { codepage };
@@ -1102,33 +1101,31 @@ pub fn parse_dir_stream(data: &[u8], warnings: &mut Vec<VbaWarning>) -> VbaResul
             .map(|text| decoder.text(text, warnings))
             .transpose()?
             .filter(|text| !text.is_empty());
-        let text_offset = match raw.text_offset {
-            Some(offset) => offset,
-            None => {
-                push_warning(
-                    warnings,
-                    VbaWarning::new(
-                        "vba.dir.missing_module_offset",
-                        "MODULEOFFSET missing; assuming source offset 0",
-                        Some(module_offset),
-                    ),
-                );
-                0
-            }
+        let text_offset = if let Some(offset) = raw.text_offset {
+            offset
+        } else {
+            push_warning(
+                warnings,
+                VbaWarning::new(
+                    "vba.dir.missing_module_offset",
+                    "MODULEOFFSET missing; assuming source offset 0",
+                    Some(module_offset),
+                ),
+            );
+            0
         };
-        let module_type = match raw.module_type {
-            Some(module_type) => module_type,
-            None => {
-                push_warning(
-                    warnings,
-                    VbaWarning::new(
-                        "vba.dir.missing_module_type",
-                        "MODULETYPE missing; module kind will be inferred",
-                        Some(module_offset),
-                    ),
-                );
-                DirModuleType::Unknown
-            }
+        let module_type = if let Some(module_type) = raw.module_type {
+            module_type
+        } else {
+            push_warning(
+                warnings,
+                VbaWarning::new(
+                    "vba.dir.missing_module_type",
+                    "MODULETYPE missing; module kind will be inferred",
+                    Some(module_offset),
+                ),
+            );
+            DirModuleType::Unknown
         };
         modules.push(DirModule {
             name,
@@ -1157,8 +1154,7 @@ mod tests {
     #[test]
     fn parses_libid_components() {
         let libid = parse_libid(
-            "*\\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\\Windows\\stdole2.tlb#OLE Automation"
-                .to_string(),
+            "*\\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\\Windows\\stdole2.tlb#OLE Automation",
         );
         assert_eq!(
             libid.guid.as_deref(),

@@ -822,9 +822,7 @@ impl ser::Serializer for KeySerializer {
         if value == 0.0 {
             return Ok("0".to_owned());
         }
-        Ok(JsonNumber::from_f64(value)
-            .map(|number| number.to_string())
-            .unwrap_or_else(|| "0".to_owned()))
+        Ok(JsonNumber::from_f64(value).map_or_else(|| "0".to_owned(), |number| number.to_string()))
     }
 
     fn serialize_char(self, value: char) -> Result<Self::Ok, Self::Error> {

@@ -51,6 +51,12 @@ fn correct_password_executes_and_wrong_or_missing_rejects() {
 
 #[test]
 fn password_verifier_trait_and_ensure_executable_with_verifier() {
+    struct AlwaysReject;
+    impl ProjectPasswordVerifier for AlwaysReject {
+        fn verify_password(&self, _project: &VbaProject, _password: &str) -> bool {
+            false
+        }
+    }
     let (_, project) = protected_project("open sesame");
     let verifier = MsOvbaPasswordVerifier;
     assert!(verifier.verify_password(&project, "open sesame"));
@@ -71,12 +77,6 @@ fn password_verifier_trait_and_ensure_executable_with_verifier() {
             .is_err()
     );
     // Custom host verifier hook still works.
-    struct AlwaysReject;
-    impl ProjectPasswordVerifier for AlwaysReject {
-        fn verify_password(&self, _project: &VbaProject, _password: &str) -> bool {
-            false
-        }
-    }
     assert!(
         project
             .ensure_executable_with_verifier(Some("open sesame"), Some(&AlwaysReject))

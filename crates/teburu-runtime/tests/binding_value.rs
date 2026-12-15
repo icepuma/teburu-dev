@@ -281,7 +281,7 @@ fn formula_protected_input_rejected_unless_overwrite_allowed() {
         .with_overwrite_policy(OverwritePolicy::AllowFormulaOverwrite),
     );
     let diagnostics = validate_manifest(&allowed, &workbook);
-    assert!(!diagnostics.iter().any(|d| d.is_error()));
+    assert!(!diagnostics.iter().any(teburu_core::Diagnostic::is_error));
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn overlap_and_blank_output_warnings() {
             .iter()
             .any(|d| d.code == codes::BIND_OUTPUT_SANITY && d.is_warning())
     );
-    assert!(!diagnostics.iter().any(|d| d.is_error()));
+    assert!(!diagnostics.iter().any(teburu_core::Diagnostic::is_error));
 }
 
 #[test]

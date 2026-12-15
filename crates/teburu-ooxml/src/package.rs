@@ -25,7 +25,7 @@ pub struct VbaProjectView<'a> {
     metadata: VbaProjectMetadata,
 }
 
-impl<'a> VbaProjectView<'a> {
+impl VbaProjectView<'_> {
     /// Returns the canonical part name.
     #[must_use]
     pub const fn name(&self) -> &PartName {

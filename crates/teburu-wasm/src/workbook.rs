@@ -86,6 +86,10 @@ impl WorkbookHandle {
 
     /// Restores a workbook from bundle bytes in `"json"` or `"zip"` format.
     #[wasm_bindgen(js_name = "fromBundleBytes")]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen export accepts Option<String> for a JS optional string"
+    )]
     pub fn from_bundle_bytes(
         bytes: &[u8],
         format: Option<String>,
@@ -106,6 +110,10 @@ impl WorkbookHandle {
 
     /// Restores a workbook from an NDJSON directory map (`{path: Uint8Array}`).
     #[wasm_bindgen(js_name = "fromBundleNdjson")]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen export accepts owned JsValue"
+    )]
     pub fn from_bundle_ndjson(entries: JsValue) -> Result<WorkbookHandle, JsValue> {
         let result = (|| -> Result<WorkbookHandle, WasmError> {
             let map = js_byte_map_to_btree(&entries)?;
@@ -203,7 +211,7 @@ impl WorkbookHandle {
             "readiness": self.document.emission_readiness().as_str(),
             "hasVbaProject": self.document.package().vba_project_bytes().is_some(),
             "evaluated": self.evaluation.is_some(),
-            "evaluatedCells": self.evaluation.as_ref().map_or(0, |evaluation| evaluation.len()),
+            "evaluatedCells": self.evaluation.as_ref().map_or(0, teburu::teburu_calc::WorkbookEvaluation::len),
         });
         json_to_js(value).map_err(|error| error.to_js())
     }
@@ -451,10 +459,7 @@ impl WorkbookHandle {
                 .graph
                 .as_ref()
                 .ok_or_else(|| WasmError::invalid_state("graph is unavailable"))?;
-            Ok(graph
-                .node(&node_id)
-                .map(node_json)
-                .unwrap_or(JsonValue::Null))
+            Ok(graph.node(&node_id).map_or(JsonValue::Null, node_json))
         })();
         result.and_then(json_to_js).map_err(|error| error.to_js())
     }
@@ -471,8 +476,7 @@ impl WorkbookHandle {
                 .ok_or_else(|| WasmError::invalid_state("graph is unavailable"))?;
             Ok(graph
                 .cell_node_by_name(sheet, addr)
-                .map(node_json)
-                .unwrap_or(JsonValue::Null))
+                .map_or(JsonValue::Null, node_json))
         })();
         result.and_then(json_to_js).map_err(|error| error.to_js())
     }
@@ -480,25 +484,25 @@ impl WorkbookHandle {
     /// Direct precedents of a node id.
     #[wasm_bindgen(js_name = "directPrecedents")]
     pub fn direct_precedents(&mut self, id: &str) -> Result<JsValue, JsValue> {
-        self.node_traversal_json(id, |graph, node| graph.direct_precedents(node))
+        self.node_traversal_json(id, teburu::prelude::WorkbookGraph::direct_precedents)
     }
 
     /// Direct dependents of a node id.
     #[wasm_bindgen(js_name = "directDependents")]
     pub fn direct_dependents(&mut self, id: &str) -> Result<JsValue, JsValue> {
-        self.node_traversal_json(id, |graph, node| graph.direct_dependents(node))
+        self.node_traversal_json(id, teburu::prelude::WorkbookGraph::direct_dependents)
     }
 
     /// Transitive precedents of a node id.
     #[wasm_bindgen(js_name = "transitivePrecedents")]
     pub fn transitive_precedents(&mut self, id: &str) -> Result<JsValue, JsValue> {
-        self.node_traversal_json(id, |graph, node| graph.transitive_precedents(node))
+        self.node_traversal_json(id, teburu::prelude::WorkbookGraph::transitive_precedents)
     }
 
     /// Transitive dependents of a node id.
     #[wasm_bindgen(js_name = "transitiveDependents")]
     pub fn transitive_dependents(&mut self, id: &str) -> Result<JsValue, JsValue> {
-        self.node_traversal_json(id, |graph, node| graph.transitive_dependents(node))
+        self.node_traversal_json(id, teburu::prelude::WorkbookGraph::transitive_dependents)
     }
 
     /// Impact set for a list of node ids.
@@ -589,6 +593,10 @@ impl WorkbookHandle {
 
     /// Exports bundle bytes in `"json"` or `"zip"` format.
     #[wasm_bindgen(js_name = "exportBundleBytes")]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen export accepts Option<String> for a JS optional string"
+    )]
     pub fn export_bundle_bytes(&self, format: Option<String>) -> Result<Vec<u8>, JsValue> {
         match format.as_deref().unwrap_or("json") {
             "json" => self.export_bundle_json_bytes(),
@@ -920,7 +928,7 @@ fn capabilities_json(workbook: &WorkbookHandle) -> Result<JsonValue, WasmError> 
             "hasCustomXml": caps.has_custom_xml,
             "hasActiveX": caps.has_active_x,
             "hasWebExtensions": caps.has_web_extensions,
-            "opaqueParts": caps.opaque_parts.iter().map(|part| part.as_str()).collect::<Vec<_>>(),
+            "opaqueParts": caps.opaque_parts.iter().map(teburu::teburu_core::PartName::as_str).collect::<Vec<_>>(),
             "opaquePartCount": caps.opaque_part_count(),
             "hasOpaqueParts": caps.has_opaque_parts(),
         });

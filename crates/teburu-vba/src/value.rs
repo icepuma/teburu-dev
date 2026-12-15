@@ -763,6 +763,10 @@ impl VbaArray {
     /// # Errors
     ///
     /// Returns [`ValueError`] for invalid indices or failed coercion.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public API accepts owned Value for ergonomic callers"
+    )]
     pub fn set(&mut self, indices: &[i32], value: Value) -> Result<(), ValueError> {
         let converted = value.coerce_to(&self.base_type)?;
         self.set_raw(indices, converted)
@@ -964,9 +968,8 @@ impl Value {
     #[must_use]
     pub fn type_name(&self) -> String {
         match self {
-            Self::Empty => "Empty".to_string(),
+            Self::Empty | Self::Missing => "Empty".to_string(),
             Self::Null => "Null".to_string(),
-            Self::Missing => "Empty".to_string(),
             Self::Bool(_) => "Boolean".to_string(),
             Self::Byte(_) => "Byte".to_string(),
             Self::Integer(_) => "Integer".to_string(),
@@ -998,9 +1001,8 @@ impl Value {
     #[must_use]
     pub fn var_type(&self) -> i32 {
         match self {
-            Self::Empty => 0,
+            Self::Empty | Self::Missing => 0,
             Self::Null => 1,
-            Self::Missing => 0,
             Self::Bool(_) => 11,
             Self::Byte(_) => 17,
             Self::Integer(_) => 2,
@@ -1023,9 +1025,8 @@ impl Value {
     #[must_use]
     pub fn vba_type(&self) -> VbaType {
         match self {
-            Self::Empty => VbaType::Variant,
+            Self::Empty | Self::Missing | Self::Error(_) => VbaType::Variant,
             Self::Null => VbaType::Null,
-            Self::Missing => VbaType::Variant,
             Self::Bool(_) => VbaType::Boolean,
             Self::Byte(_) => VbaType::Byte,
             Self::Integer(_) => VbaType::Integer,
@@ -1038,7 +1039,6 @@ impl Value {
             Self::Decimal(_) => VbaType::Decimal,
             Self::Date(_) => VbaType::Date,
             Self::String(_) => VbaType::String,
-            Self::Error(_) => VbaType::Variant,
             Self::Object(_) => VbaType::Object,
             Self::Array(array) => VbaType::Array(Box::new(array.borrow().base_type.clone())),
             Self::Udt(udt) => VbaType::UserDefined(udt.borrow().type_name.clone()),
@@ -1133,10 +1133,9 @@ impl Value {
             Self::Byte(value) => Ok(*value != 0),
             Self::Integer(value) => Ok(*value != 0),
             Self::Long(value) => Ok(*value != 0),
-            Self::LongLong(value) | Self::LongPtr(value) => Ok(*value != 0),
+            Self::LongLong(value) | Self::LongPtr(value) | Self::Currency(value) => Ok(*value != 0),
             Self::Single(value) => Ok(*value != 0.0),
             Self::Double(value) | Self::Date(value) => Ok(*value != 0.0),
-            Self::Currency(value) => Ok(*value != 0),
             Self::Decimal(value) => Ok(value.coefficient != 0),
             Self::String(text) => {
                 let trimmed = text.trim();
@@ -1180,10 +1179,9 @@ impl Value {
             Self::Long(value) => Ok(f64::from(*value)),
             Self::LongLong(value) | Self::LongPtr(value) => Ok(*value as f64),
             Self::Single(value) => Ok(f64::from(*value)),
-            Self::Double(value) => Ok(*value),
+            Self::Double(value) | Self::Date(value) => Ok(*value),
             Self::Currency(value) => Ok(*value as f64 / 10_000.0),
             Self::Decimal(value) => Ok(value.to_f64()),
-            Self::Date(value) => Ok(*value),
             Self::String(text) => parse_numeric_string(text.trim()),
             Self::Error(_) => Err(ValueError::type_mismatch(
                 "error value cannot be used as a number",
@@ -1308,8 +1306,7 @@ impl Value {
                     }
                     Self::Currency(value) => Decimal::new(i128::from(*value), 4),
                     Self::Single(value) => Decimal::parse(&format!("{}", *value as f64))?,
-                    Self::Double(value) => Decimal::parse(&format!("{value}"))?,
-                    Self::Date(value) => Decimal::parse(&format!("{value}"))?,
+                    Self::Double(value) | Self::Date(value) => Decimal::parse(&format!("{value}"))?,
                     Self::Error(_) => {
                         return Err(ValueError::type_mismatch(
                             "error value cannot be converted to Decimal",
@@ -1370,13 +1367,11 @@ impl Value {
             Self::Byte(value) => Numeric::Byte(*value),
             Self::Integer(value) => Numeric::Integer(*value),
             Self::Long(value) => Numeric::Long(*value),
-            Self::LongLong(value) => Numeric::LongLong(*value),
-            Self::LongPtr(value) => Numeric::LongLong(*value),
+            Self::LongLong(value) | Self::LongPtr(value) => Numeric::LongLong(*value),
             Self::Single(value) => Numeric::Single(*value),
-            Self::Double(value) => Numeric::Double(*value),
+            Self::Double(value) | Self::Date(value) => Numeric::Double(*value),
             Self::Currency(value) => Numeric::Currency(*value),
             Self::Decimal(value) => Numeric::Decimal(*value),
-            Self::Date(value) => Numeric::Double(*value),
             Self::String(text) => {
                 let parsed = parse_numeric_string(text.trim())?;
                 if text.contains(['.', 'e', 'E']) {
@@ -1481,13 +1476,13 @@ impl Value {
         compare: OptionCompare,
     ) -> Result<Value, ValueError> {
         match op {
-            BinaryOp::Add => arithmetic(self, right, ArithmeticOp::Add),
-            BinaryOp::Sub => arithmetic(self, right, ArithmeticOp::Sub),
-            BinaryOp::Mul => arithmetic(self, right, ArithmeticOp::Mul),
-            BinaryOp::Div => arithmetic(self, right, ArithmeticOp::Div),
-            BinaryOp::IntDiv => arithmetic(self, right, ArithmeticOp::IntDiv),
-            BinaryOp::Mod => arithmetic(self, right, ArithmeticOp::Mod),
-            BinaryOp::Pow => arithmetic(self, right, ArithmeticOp::Pow),
+            BinaryOp::Add => arithmetic(self, right, &ArithmeticOp::Add),
+            BinaryOp::Sub => arithmetic(self, right, &ArithmeticOp::Sub),
+            BinaryOp::Mul => arithmetic(self, right, &ArithmeticOp::Mul),
+            BinaryOp::Div => arithmetic(self, right, &ArithmeticOp::Div),
+            BinaryOp::IntDiv => arithmetic(self, right, &ArithmeticOp::IntDiv),
+            BinaryOp::Mod => arithmetic(self, right, &ArithmeticOp::Mod),
+            BinaryOp::Pow => arithmetic(self, right, &ArithmeticOp::Pow),
             BinaryOp::Concat => concat_values(self, right),
             BinaryOp::Eq => compare_values(self, right, Comparison::Eq, compare),
             BinaryOp::Ne => compare_values(self, right, Comparison::Ne, compare),
@@ -1728,7 +1723,7 @@ enum ArithmeticOp {
     Pow,
 }
 
-fn arithmetic(left: &Value, right: &Value, op: ArithmeticOp) -> Result<Value, ValueError> {
+fn arithmetic(left: &Value, right: &Value, op: &ArithmeticOp) -> Result<Value, ValueError> {
     if matches!(left, Value::Null) || matches!(right, Value::Null) {
         return Ok(Value::Null);
     }
@@ -1810,7 +1805,7 @@ fn integer_math_operand(numeric: Numeric) -> Result<i64, ValueError> {
 fn integer_arithmetic(
     left: Numeric,
     right: Numeric,
-    op: ArithmeticOp,
+    op: &ArithmeticOp,
 ) -> Result<Value, ValueError> {
     let left_is_bool = left.is_bool();
     let right_is_bool = right.is_bool();
@@ -1847,7 +1842,7 @@ fn integer_arithmetic(
     Ok(value)
 }
 
-fn float_arithmetic(left: Numeric, right: Numeric, op: ArithmeticOp) -> Result<Value, ValueError> {
+fn float_arithmetic(left: Numeric, right: Numeric, op: &ArithmeticOp) -> Result<Value, ValueError> {
     if (matches!(left, Numeric::Currency(_)) || matches!(right, Numeric::Currency(_)))
         && matches!(op, ArithmeticOp::Add | ArithmeticOp::Sub)
         && matches!(left, Numeric::Currency(_))
@@ -2256,8 +2251,7 @@ fn logical_null(left: &Value, right: &Value, op: LogicalOp) -> Result<Value, Val
             _ => None,
         },
         LogicalOp::Imp => match (a, b) {
-            (Some(false), _) => Some(true),
-            (_, Some(true)) => Some(true),
+            (Some(false), _) | (_, Some(true)) => Some(true),
             (Some(true), Some(false)) => Some(false),
             _ => None,
         },

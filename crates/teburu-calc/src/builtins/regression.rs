@@ -189,7 +189,6 @@ fn extract_fit_data(
         match y_value {
             Value::Number(number) if number.is_finite() => y.push(number),
             Value::Number(_) => return Err(ExcelError::Num.into()),
-            Value::Empty | Value::Missing | Value::Text(_) | Value::Bool(_) => continue,
             _ => continue,
         }
         for (index, value) in x_row.into_iter().enumerate() {

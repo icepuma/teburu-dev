@@ -102,7 +102,10 @@ impl Fixture {
             .expect("defined name added");
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature mirrors the underlying API/protocol shape"
+    )]
     fn add_table(
         &mut self,
         id: u32,
@@ -823,7 +826,8 @@ fn collect_refs<'a>(expr: &'a BoundExpr, out: &mut Vec<&'a BoundReference>) {
         BoundExprKind::Reference(reference) => out.push(reference),
         BoundExprKind::Unary { operand, .. }
         | BoundExprKind::Percent(operand)
-        | BoundExprKind::ImplicitIntersection(operand) => collect_refs(operand, out),
+        | BoundExprKind::ImplicitIntersection(operand)
+        | BoundExprKind::Spill { operand, .. } => collect_refs(operand, out),
         BoundExprKind::Binary { left, right, .. } => {
             collect_refs(left, out);
             collect_refs(right, out);
@@ -843,7 +847,6 @@ fn collect_refs<'a>(expr: &'a BoundExpr, out: &mut Vec<&'a BoundReference>) {
                 }
             }
         }
-        BoundExprKind::Spill { operand, .. } => collect_refs(operand, out),
         BoundExprKind::Let { bindings, body } => {
             for binding in bindings {
                 collect_refs(&binding.value, out);
@@ -1483,8 +1486,8 @@ fn collect_function_names(expr: &BoundExpr, out: &mut Vec<String>) {
         }
         BoundExprKind::Unary { operand, .. }
         | BoundExprKind::Percent(operand)
-        | BoundExprKind::ImplicitIntersection(operand) => collect_function_names(operand, out),
-        BoundExprKind::Spill { operand, .. } => collect_function_names(operand, out),
+        | BoundExprKind::ImplicitIntersection(operand)
+        | BoundExprKind::Spill { operand, .. } => collect_function_names(operand, out),
         BoundExprKind::Let { bindings, body } => {
             for binding in bindings {
                 collect_function_names(&binding.value, out);
@@ -1561,8 +1564,8 @@ fn collect_functions<'a>(expr: &'a BoundExpr, out: &mut Vec<&'a teburu_calc::ir:
         }
         BoundExprKind::Unary { operand, .. }
         | BoundExprKind::Percent(operand)
-        | BoundExprKind::ImplicitIntersection(operand) => collect_functions(operand, out),
-        BoundExprKind::Spill { operand, .. } => collect_functions(operand, out),
+        | BoundExprKind::ImplicitIntersection(operand)
+        | BoundExprKind::Spill { operand, .. } => collect_functions(operand, out),
         BoundExprKind::Let { bindings, body } => {
             for binding in bindings {
                 collect_functions(&binding.value, out);
@@ -1752,7 +1755,7 @@ fn opaque_and_malformed_formulas_are_classified_with_spans() {
         .expect("parse diagnostic");
     match &parse_diag.primary {
         teburu_core::diagnostic::DiagnosticLocation::FormulaSpan { start, end, .. } => {
-            assert!(start < end)
+            assert!(start < end);
         }
         other => panic!("expected formula span, found {other:?}"),
     }

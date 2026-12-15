@@ -516,6 +516,23 @@ fn typed_decode_helpers_and_limits() {
 
 #[test]
 fn writer_matches_string_and_handles_errors() {
+    struct FailingWriter {
+        remaining: usize,
+    }
+    impl io::Write for FailingWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.remaining == 0 {
+                return Err(io::Error::other("full"));
+            }
+            let count = buf.len().min(self.remaining);
+            self.remaining -= count;
+            Ok(count)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
     let mut map = JsonMap::new();
     map.insert("long".to_owned(), JsonValue::String("a".repeat(5000)));
     map.insert(
@@ -540,23 +557,6 @@ fn writer_matches_string_and_handles_errors() {
         parse_default(&canonical)
     );
 
-    struct FailingWriter {
-        remaining: usize,
-    }
-    impl io::Write for FailingWriter {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            if self.remaining == 0 {
-                return Err(io::Error::other("full"));
-            }
-            let count = buf.len().min(self.remaining);
-            self.remaining -= count;
-            Ok(count)
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
     let mut failing = FailingWriter { remaining: 10 };
     assert!(write_canonical(&value, &mut failing).is_err());
 }

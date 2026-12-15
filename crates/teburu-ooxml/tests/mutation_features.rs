@@ -74,7 +74,9 @@ fn fixture_with_sheet_xml(body: &str) -> Vec<u8> {
 }
 
 fn part_payload<'a>(package: &'a teburu_core::Package, name: &str) -> Option<&'a [u8]> {
-    package.part_by_name(name).map(|part| part.payload())
+    package
+        .part_by_name(name)
+        .map(teburu_core::PackagePart::payload)
 }
 
 // ---------------------------------------------------------------------------
@@ -294,7 +296,7 @@ fn write_computed_mode_writes_all_scalar_cache_types_and_dates_with_style() {
     assert_eq!(
         reimported
             .cell(&sid2, addr("A1"))
-            .and_then(|c| c.style_index()),
+            .and_then(teburu_core::Cell::style_index),
         Some(0)
     );
     assert_eq!(

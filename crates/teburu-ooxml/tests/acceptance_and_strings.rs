@@ -911,47 +911,44 @@ fn seeded_fuzz_transactional_mutations_validate_reimport_or_fail_typed() {
                 }
             }
         }
-        match tx.commit() {
-            Ok(outcome) => {
-                assert_eq!(outcome.revision, doc.revision(), "iteration {iteration}");
-                let emitted = emit_document(&doc, EmitOptions::default(), &limits)
-                    .unwrap_or_else(|error| panic!("iteration {iteration}: emit {error}"));
-                let validation = validate_bytes(&emitted.bytes, &limits);
-                assert!(
-                    validation.is_valid(),
-                    "iteration {iteration}: invalid emitted bytes: {:#?}",
-                    validation.errors()
-                );
-                let reimported = read_package(&emitted.bytes, &limits).expect("reimport");
-                assert!(
-                    import_workbook(&reimported, &limits).is_ok(),
-                    "iteration {iteration}: reimport"
-                );
-                assert_eq!(
-                    emit_document(
-                        &reimported.into_document(&limits).expect("doc"),
-                        EmitOptions::default(),
-                        &limits
-                    )
-                    .expect("reemit")
+        if let Ok(outcome) = tx.commit() {
+            assert_eq!(outcome.revision, doc.revision(), "iteration {iteration}");
+            let emitted = emit_document(&doc, EmitOptions::default(), &limits)
+                .unwrap_or_else(|error| panic!("iteration {iteration}: emit {error}"));
+            let validation = validate_bytes(&emitted.bytes, &limits);
+            assert!(
+                validation.is_valid(),
+                "iteration {iteration}: invalid emitted bytes: {:#?}",
+                validation.errors()
+            );
+            let reimported = read_package(&emitted.bytes, &limits).expect("reimport");
+            assert!(
+                import_workbook(&reimported, &limits).is_ok(),
+                "iteration {iteration}: reimport"
+            );
+            assert_eq!(
+                emit_document(
+                    &reimported.into_document(&limits).expect("doc"),
+                    EmitOptions::default(),
+                    &limits
+                )
+                .expect("reemit")
+                .bytes,
+                emitted.bytes,
+                "iteration {iteration}: F0 idempotence"
+            );
+        } else {
+            assert_eq!(
+                doc, before,
+                "iteration {iteration}: failed tx must roll back"
+            );
+            assert_eq!(
+                emit_document(&doc, EmitOptions::default(), &limits)
+                    .expect("F0")
                     .bytes,
-                    emitted.bytes,
-                    "iteration {iteration}: F0 idempotence"
-                );
-            }
-            Err(_) => {
-                assert_eq!(
-                    doc, before,
-                    "iteration {iteration}: failed tx must roll back"
-                );
-                assert_eq!(
-                    emit_document(&doc, EmitOptions::default(), &limits)
-                        .expect("F0")
-                        .bytes,
-                    bytes,
-                    "iteration {iteration}: archive untouched"
-                );
-            }
+                bytes,
+                "iteration {iteration}: archive untouched"
+            );
         }
     }
 }
@@ -1066,9 +1063,8 @@ fn seeded_wild_corpus_mutations_are_bounded_typed_and_never_panic() {
             }
         };
         // Wild macros are never executed or rewritten here (parse-only).
-        let mut doc = match package.clone().into_document(&limits) {
-            Ok(doc) => doc,
-            Err(_) => continue,
+        let Ok(mut doc) = package.clone().into_document(&limits) else {
+            continue;
         };
         let baseline_bytes = emit_document(&doc, EmitOptions::default(), &limits)
             .expect("wild F0")

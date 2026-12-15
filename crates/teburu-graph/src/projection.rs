@@ -511,10 +511,10 @@ impl<'a> RefWalker<'a> {
         if let Some(qualifier) = name.qualifier.as_ref() {
             if let Some(workbook_name) = qualifier.workbook.as_ref() {
                 let spec = external_range_spec(
-                    workbook_name.clone(),
-                    sheet_range_text(&qualifier.sheets),
+                    workbook_name,
+                    &sheet_range_text(&qualifier.sheets),
                     None,
-                    Some(name.text.clone()),
+                    Some(name.text.as_str()),
                 );
                 self.push_range(spec, ReferenceKind::External, ReferenceMarker::Static);
                 return;
@@ -645,7 +645,7 @@ impl<'a> RefWalker<'a> {
         };
         if matches!(base.as_str(), "INDIRECT" | "OFFSET") {
             self.extraction.dynamic_functions.insert(base.clone());
-            let spec = dynamic_spec(&base, call_expr.to_string());
+            let spec = dynamic_spec(&base, &call_expr.to_string());
             self.push_range(spec, ReferenceKind::Dynamic, ReferenceMarker::Dynamic);
         }
         if is_volatile_function(&base) {
@@ -840,7 +840,7 @@ fn put_bounds_properties(properties: &mut BTreeMap<String, GraphValue>, bounds: 
 }
 
 fn single_sheet_range_spec(
-    sheet_key_name: String,
+    sheet_key_name: &str,
     sheet_id: Option<SheetId>,
     bounds: RangeBounds,
     resolution: ResolutionStatus,
@@ -848,13 +848,13 @@ fn single_sheet_range_spec(
     let form = bounds.canonical_form();
     let key = RangeKey::new(
         form,
-        RangeSheetScope::Single(sheet_key_name.clone()),
+        RangeSheetScope::Single(sheet_key_name.to_owned()),
         Some(bounds),
         None,
     );
     let display = format!("{sheet_key_name}!{}", bounds.to_a1());
     let mut properties = BTreeMap::new();
-    put_str(&mut properties, "sheet", &sheet_key_name);
+    put_str(&mut properties, "sheet", sheet_key_name);
     if let Some(sheet_id) = &sheet_id {
         put_str(&mut properties, "sheet_id", sheet_id.as_str());
     }
@@ -934,18 +934,18 @@ fn three_d_range_spec(
 }
 
 fn external_range_spec(
-    workbook: String,
-    sheets: String,
+    workbook: &str,
+    sheets: &str,
     bounds: Option<RangeBounds>,
-    name: Option<String>,
+    name: Option<&str>,
 ) -> RangeSpec {
-    let normalized_name = name.as_ref().map(|name| name.to_lowercase());
+    let normalized_name = name.map(str::to_lowercase);
     let detail = normalized_name.as_ref().map(|name| format!("name:{name}"));
     let key = RangeKey::new(
         RangeForm::External,
         RangeSheetScope::External {
-            workbook: workbook.clone(),
-            sheets: sheets.clone(),
+            workbook: workbook.to_owned(),
+            sheets: sheets.to_owned(),
         },
         bounds,
         detail,
@@ -957,8 +957,8 @@ fn external_range_spec(
     };
     let display = format!("[{workbook}]{sheets}!{body}");
     let mut properties = BTreeMap::new();
-    put_str(&mut properties, "workbook", &workbook);
-    put_str(&mut properties, "sheets", &sheets);
+    put_str(&mut properties, "workbook", workbook);
+    put_str(&mut properties, "sheets", sheets);
     if let Some(bounds) = bounds {
         put_bounds_properties(&mut properties, bounds);
     }
@@ -966,7 +966,7 @@ fn external_range_spec(
         put_str(&mut properties, "name", name);
     }
     RangeSpec::new(key, display, ResolutionStatus::External, properties)
-        .with_external_target(Some(workbook))
+        .with_external_target(Some(workbook.to_owned()))
 }
 
 fn build_ref_range_spec(
@@ -979,8 +979,8 @@ fn build_ref_range_spec(
         Some(qualifier) => {
             if let Some(workbook) = qualifier.workbook.as_ref() {
                 return external_range_spec(
-                    workbook.clone(),
-                    sheet_range_text(&qualifier.sheets),
+                    workbook,
+                    &sheet_range_text(&qualifier.sheets),
                     Some(bounds),
                     None,
                 );
@@ -989,14 +989,14 @@ fn build_ref_range_spec(
                 SheetRange::Single(sheet_name) => {
                     if let Some(meta) = index.sheet_meta_by_folded(sheet_name) {
                         single_sheet_range_spec(
-                            meta.name.clone(),
+                            &meta.name,
                             Some(meta.id.clone()),
                             bounds,
                             ResolutionStatus::Resolved,
                         )
                     } else {
                         single_sheet_range_spec(
-                            sheet_name.to_lowercase(),
+                            &sheet_name.to_lowercase(),
                             None,
                             bounds,
                             ResolutionStatus::Unresolved,
@@ -1007,7 +1007,7 @@ fn build_ref_range_spec(
             }
         }
         None => single_sheet_range_spec(
-            current.name.clone(),
+            &current.name,
             Some(current.id.clone()),
             bounds,
             ResolutionStatus::Resolved,
@@ -1024,17 +1024,16 @@ fn unresolved_name_spec(
     let folded = name.to_lowercase();
     match qualifier {
         Some(qualifier) if qualifier.workbook.is_some() => external_range_spec(
-            qualifier.workbook.clone().unwrap_or_default(),
-            sheet_range_text(&qualifier.sheets),
+            qualifier.workbook.as_deref().unwrap_or_default(),
+            &sheet_range_text(&qualifier.sheets),
             None,
-            Some(folded),
+            Some(&folded),
         ),
         Some(qualifier) => match &qualifier.sheets {
             SheetRange::Single(sheet_name) => {
                 let scope_name = index
                     .sheet_meta_by_folded(sheet_name)
-                    .map(|meta| meta.name.clone())
-                    .unwrap_or_else(|| sheet_name.to_lowercase());
+                    .map_or_else(|| sheet_name.to_lowercase(), |meta| meta.name.clone());
                 let key = RangeKey::new(
                     RangeForm::UnresolvedName,
                     RangeSheetScope::Single(scope_name.clone()),
@@ -1050,12 +1049,10 @@ fn unresolved_name_spec(
             SheetRange::Range { first, last } => {
                 let start_name = index
                     .sheet_meta_by_folded(first)
-                    .map(|meta| meta.name.clone())
-                    .unwrap_or_else(|| first.to_lowercase());
+                    .map_or_else(|| first.to_lowercase(), |meta| meta.name.clone());
                 let end_name = index
                     .sheet_meta_by_folded(last)
-                    .map(|meta| meta.name.clone())
-                    .unwrap_or_else(|| last.to_lowercase());
+                    .map_or_else(|| last.to_lowercase(), |meta| meta.name.clone());
                 let key = RangeKey::new(
                     RangeForm::UnresolvedName,
                     RangeSheetScope::ThreeD {
@@ -1089,17 +1086,17 @@ fn unresolved_name_spec(
     }
 }
 
-fn dynamic_spec(function: &str, call: String) -> RangeSpec {
+fn dynamic_spec(function: &str, call: &str) -> RangeSpec {
     let key = RangeKey::new(
         RangeForm::Dynamic,
         RangeSheetScope::None,
         None,
-        Some(call.clone()),
+        Some(call.to_owned()),
     );
     let mut properties = BTreeMap::new();
     put_str(&mut properties, "dynamic_function", function);
-    put_str(&mut properties, "call", &call);
-    let display = call.clone();
+    put_str(&mut properties, "call", call);
+    let display = call.to_owned();
     RangeSpec::new(key, display, ResolutionStatus::Dynamic, properties)
 }
 
@@ -1140,96 +1137,94 @@ fn structured_spec(
         specifier: reference.specifier.clone(),
     });
 
-    match table {
-        Some(table) => {
-            let sheet_meta = index.sheet_meta(table.sheet());
-            let canonical_text = print_structured_reference(&StructuredReference {
-                table: Some(table.name().to_owned()),
-                specifier: reference.specifier.clone(),
-            });
-            let key_detail = format!("{canonical_text}{anchor_suffix}");
-            let scope_name = sheet_meta
-                .map(|meta| meta.name.clone())
-                .unwrap_or_else(|| table.sheet().as_str().to_owned());
-            let key = RangeKey::new(
-                RangeForm::Structured,
-                RangeSheetScope::Single(scope_name.clone()),
-                None,
-                Some(key_detail),
-            );
-            let resolved_bounds = resolve_structured_bounds(table, &reference.specifier, anchor);
-            let resolution = if resolved_bounds.is_ok() && sheet_meta.is_some() {
-                ResolutionStatus::Resolved
-            } else {
-                ResolutionStatus::Unresolved
-            };
-            let mut properties = BTreeMap::new();
-            put_str(&mut properties, "sheet", &scope_name);
-            if let Some(meta) = sheet_meta {
-                put_str(&mut properties, "sheet_id", meta.id.as_str());
-            }
-            put_u32_int(&mut properties, "table_id", table.id());
-            put_str(&mut properties, "table", table.name());
-            put_str(&mut properties, "specifier", &specifier_only);
-            put_str(&mut properties, "structured", &canonical_text);
-            if uses_this_row {
-                match anchor {
-                    Some(addr) => put_u32_int(&mut properties, "anchor_row", addr.row()),
-                    None => {
-                        properties.insert("anchor_row".to_owned(), GraphValue::Null);
-                    }
-                }
-            }
-            let mut resolved_range = None;
-            match resolved_bounds {
-                Ok(bounds) => {
-                    if let Some(meta) = sheet_meta {
-                        put_bounds_properties(&mut properties, bounds);
-                        resolved_range = Some(ResolvedRange {
-                            sheet_ids: vec![meta.id.clone()],
-                            bounds,
-                        });
-                    }
-                }
-                Err(reason) => {
-                    put_str(&mut properties, "resolution_reason", reason);
-                }
-            }
-            RangeSpec::new(key, canonical_text, resolution, properties)
-                .with_resolved(resolved_range)
-                .with_structured_table(Some(ids::table_node_id(&index.workbook_id, table.name())))
+    if let Some(table) = table {
+        let sheet_meta = index.sheet_meta(table.sheet());
+        let canonical_text = print_structured_reference(&StructuredReference {
+            table: Some(table.name().to_owned()),
+            specifier: reference.specifier.clone(),
+        });
+        let key_detail = format!("{canonical_text}{anchor_suffix}");
+        let scope_name = sheet_meta.map_or_else(
+            || table.sheet().as_str().to_owned(),
+            |meta| meta.name.clone(),
+        );
+        let key = RangeKey::new(
+            RangeForm::Structured,
+            RangeSheetScope::Single(scope_name.clone()),
+            None,
+            Some(key_detail),
+        );
+        let resolved_bounds = resolve_structured_bounds(table, &reference.specifier, anchor);
+        let resolution = if resolved_bounds.is_ok() && sheet_meta.is_some() {
+            ResolutionStatus::Resolved
+        } else {
+            ResolutionStatus::Unresolved
+        };
+        let mut properties = BTreeMap::new();
+        put_str(&mut properties, "sheet", &scope_name);
+        if let Some(meta) = sheet_meta {
+            put_str(&mut properties, "sheet_id", meta.id.as_str());
         }
-        None => {
-            let canonical_text = print_structured_reference(reference);
-            let key_detail = format!("{canonical_text}{anchor_suffix}");
-            let key = RangeKey::new(
-                RangeForm::Structured,
-                RangeSheetScope::None,
-                None,
-                Some(key_detail),
-            );
-            let mut properties = BTreeMap::new();
-            if let Some(table_name) = &reference.table {
-                put_str(&mut properties, "table", &table_name.to_lowercase());
-            }
-            put_str(&mut properties, "specifier", &specifier_only);
-            put_str(&mut properties, "structured", &canonical_text);
-            if uses_this_row {
-                match anchor {
-                    Some(addr) => put_u32_int(&mut properties, "anchor_row", addr.row()),
-                    None => {
-                        properties.insert("anchor_row".to_owned(), GraphValue::Null);
-                    }
+        put_u32_int(&mut properties, "table_id", table.id());
+        put_str(&mut properties, "table", table.name());
+        put_str(&mut properties, "specifier", &specifier_only);
+        put_str(&mut properties, "structured", &canonical_text);
+        if uses_this_row {
+            match anchor {
+                Some(addr) => put_u32_int(&mut properties, "anchor_row", addr.row()),
+                None => {
+                    properties.insert("anchor_row".to_owned(), GraphValue::Null);
                 }
             }
-            put_str(&mut properties, "resolution_reason", "table not found");
-            RangeSpec::new(
-                key,
-                canonical_text,
-                ResolutionStatus::Unresolved,
-                properties,
-            )
         }
+        let mut resolved_range = None;
+        match resolved_bounds {
+            Ok(bounds) => {
+                if let Some(meta) = sheet_meta {
+                    put_bounds_properties(&mut properties, bounds);
+                    resolved_range = Some(ResolvedRange {
+                        sheet_ids: vec![meta.id.clone()],
+                        bounds,
+                    });
+                }
+            }
+            Err(reason) => {
+                put_str(&mut properties, "resolution_reason", reason);
+            }
+        }
+        RangeSpec::new(key, canonical_text, resolution, properties)
+            .with_resolved(resolved_range)
+            .with_structured_table(Some(ids::table_node_id(&index.workbook_id, table.name())))
+    } else {
+        let canonical_text = print_structured_reference(reference);
+        let key_detail = format!("{canonical_text}{anchor_suffix}");
+        let key = RangeKey::new(
+            RangeForm::Structured,
+            RangeSheetScope::None,
+            None,
+            Some(key_detail),
+        );
+        let mut properties = BTreeMap::new();
+        if let Some(table_name) = &reference.table {
+            put_str(&mut properties, "table", &table_name.to_lowercase());
+        }
+        put_str(&mut properties, "specifier", &specifier_only);
+        put_str(&mut properties, "structured", &canonical_text);
+        if uses_this_row {
+            match anchor {
+                Some(addr) => put_u32_int(&mut properties, "anchor_row", addr.row()),
+                None => {
+                    properties.insert("anchor_row".to_owned(), GraphValue::Null);
+                }
+            }
+        }
+        put_str(&mut properties, "resolution_reason", "table not found");
+        RangeSpec::new(
+            key,
+            canonical_text,
+            ResolutionStatus::Unresolved,
+            properties,
+        )
     }
 }
 
@@ -1512,7 +1507,7 @@ fn cell_node_properties(
                         put_str(&mut properties, "formula_range", &range.to_string());
                     }
                 }
-                FormulaKind::Array { range } => {
+                FormulaKind::Array { range } | FormulaKind::DynamicArray { range } => {
                     if let Some(range) = range {
                         put_str(&mut properties, "formula_range", &range.to_string());
                     }
@@ -1527,11 +1522,6 @@ fn cell_node_properties(
                     }
                     put_bool(&mut properties, "formula_data_table_2d", two_dimensional);
                     put_bool(&mut properties, "formula_data_table_row_input", row_input);
-                }
-                FormulaKind::DynamicArray { range } => {
-                    if let Some(range) = range {
-                        put_str(&mut properties, "formula_range", &range.to_string());
-                    }
                 }
             }
         }
@@ -1662,7 +1652,7 @@ impl GraphAssembler {
         (node_id, false)
     }
 
-    fn intern_range(&mut self, spec: RangeSpec) -> (NodeId, String, bool) {
+    fn intern_range(&mut self, spec: &RangeSpec) -> (NodeId, String, bool) {
         let node_id = ids::range_node_id(&self.workbook_id, &spec.key);
         let label = spec.label.clone();
         if !self.nodes.contains_key(&node_id) {
@@ -1709,7 +1699,7 @@ impl GraphAssembler {
 
 fn assemble_refs(
     assembler: &mut GraphAssembler,
-    source: NodeId,
+    source: &NodeId,
     edge_kind: EdgeKind,
     refs: Vec<ExtractedRef>,
     location: &DiagnosticLocation,
@@ -1719,7 +1709,7 @@ fn assemble_refs(
         let (target, label, external_undeclared) = match extracted.target {
             RefTarget::DefinedNameNode(node_id) => (node_id, String::new(), false),
             RefTarget::Range(spec) => {
-                let (node_id, label, undeclared) = assembler.intern_range(*spec);
+                let (node_id, label, undeclared) = assembler.intern_range(&spec);
                 (node_id, label, undeclared)
             }
         };
@@ -2133,12 +2123,12 @@ fn build_projection_parts(workbook: &Workbook, revision: Revision) -> GraphBuild
         };
         let bounds = RangeBounds::cells(start.addr(), end.addr());
         let spec = single_sheet_range_spec(
-            sheet_meta.name.clone(),
+            &sheet_meta.name,
             Some(sheet_meta.id.clone()),
             bounds,
             ResolutionStatus::Resolved,
         );
-        let (region_node, _, _) = assembler.intern_range(spec);
+        let (region_node, _, _) = assembler.intern_range(&spec);
         assembler.add_edge(
             table_node_id,
             region_node,
@@ -2160,12 +2150,12 @@ fn build_projection_parts(workbook: &Workbook, revision: Revision) -> GraphBuild
             };
             let column_bounds = RangeBounds::cells(column_addr, bottom_addr);
             let spec = single_sheet_range_spec(
-                sheet_meta.name.clone(),
+                &sheet_meta.name,
                 Some(sheet_meta.id.clone()),
                 column_bounds,
                 ResolutionStatus::Resolved,
             );
-            let (column_range_node, _, _) = assembler.intern_range(spec);
+            let (column_range_node, _, _) = assembler.intern_range(&spec);
             let column_node_id =
                 ids::table_column_node_id(workbook.id(), table.name(), column.name());
             assembler.add_edge(
@@ -2199,7 +2189,7 @@ fn build_projection_parts(workbook: &Workbook, revision: Revision) -> GraphBuild
                 let volatile_functions = extraction.volatile_functions.clone();
                 assemble_refs(
                     &mut assembler,
-                    node_id.clone(),
+                    &node_id,
                     EdgeKind::Defines,
                     extraction.refs,
                     &location,
@@ -2281,7 +2271,7 @@ fn build_projection_parts(workbook: &Workbook, revision: Revision) -> GraphBuild
                     let has_volatile = !volatile_functions.is_empty();
                     assemble_refs(
                         &mut assembler,
-                        cell_node_id.clone(),
+                        &cell_node_id,
                         EdgeKind::References,
                         extraction.refs,
                         &location,
@@ -2334,8 +2324,7 @@ fn build_projection_parts(workbook: &Workbook, revision: Revision) -> GraphBuild
                             "TB-GRAPH-FORMULA-OPAQUE",
                             DiagnosticCategory::Graph,
                             format!(
-                                "formula text on {} could not be parsed to static references: {error}",
-                                location
+                                "formula text on {location} could not be parsed to static references: {error}"
                             ),
                             location,
                         )
@@ -2472,15 +2461,12 @@ fn put_scalar_value_properties(
     value_key: &str,
     value: Option<&ScalarComputationValue>,
 ) {
-    match value {
-        Some(value) => {
-            put_str(properties, kind_key, value.kind_str());
-            properties.insert(value_key.to_owned(), graph_value_for_scalar(value));
-        }
-        None => {
-            put_str(properties, kind_key, "empty");
-            properties.insert(value_key.to_owned(), GraphValue::Null);
-        }
+    if let Some(value) = value {
+        put_str(properties, kind_key, value.kind_str());
+        properties.insert(value_key.to_owned(), graph_value_for_scalar(value));
+    } else {
+        put_str(properties, kind_key, "empty");
+        properties.insert(value_key.to_owned(), GraphValue::Null);
     }
 }
 
@@ -2634,14 +2620,14 @@ fn apply_computation_overlay_to_assembler(
         }
         let bounds = RangeBounds::from_range_ref(spill.bounds);
         let spec = single_sheet_range_spec(
-            sheet_name.clone(),
+            &sheet_name,
             Some(spill.sheet_id.clone()),
             bounds,
             ResolutionStatus::Resolved,
         );
         let range_id = ids::range_node_id(&assembler.workbook_id, &spec.key);
         let existed = assembler.nodes.contains_key(&range_id);
-        let (range_node, _, _) = assembler.intern_range(spec);
+        let (range_node, _, _) = assembler.intern_range(&spec);
         mark_overlay_node_if_new(assembler, &range_node, existed);
         let mut edge_props = BTreeMap::new();
         put_str(&mut edge_props, "spill_role", "range");
@@ -2799,14 +2785,14 @@ fn apply_computation_overlay_to_assembler(
         for (index, dependency) in edges.iter().enumerate() {
             let bounds = RangeBounds::from_range_ref(dependency.bounds);
             let spec = single_sheet_range_spec(
-                dependency.target_sheet_name.clone(),
+                &dependency.target_sheet_name,
                 Some(dependency.target_sheet_id.clone()),
                 bounds,
                 ResolutionStatus::Resolved,
             );
             let range_id = ids::range_node_id(&assembler.workbook_id, &spec.key);
             let existed = assembler.nodes.contains_key(&range_id);
-            let (range_node, _, _) = assembler.intern_range(spec);
+            let (range_node, _, _) = assembler.intern_range(&spec);
             mark_overlay_node_if_new(assembler, &range_node, existed);
             let reference_kind = if bounds.is_single_cell() {
                 ReferenceKind::Cell

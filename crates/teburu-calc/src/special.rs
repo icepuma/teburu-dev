@@ -42,13 +42,6 @@ const MAX_ITERATIONS: usize = 1000;
 /// domain in their worksheet wrappers.
 #[must_use]
 pub fn ln_gamma(x: f64) -> f64 {
-    if !x.is_finite() || x <= 0.0 {
-        return f64::NAN;
-    }
-    if x < 0.5 {
-        // Reflection: Gamma(x) Gamma(1-x) = pi / sin(pi x).
-        return LN_PI - (PI * x).sin().abs().ln() - ln_gamma(1.0 - x);
-    }
     const COEFFICIENTS: [f64; 9] = [
         0.999_999_999_999_809_9,
         676.520_368_121_885_1,
@@ -60,6 +53,13 @@ pub fn ln_gamma(x: f64) -> f64 {
         9.984_369_578_019_572e-6,
         1.505_632_735_149_312e-7,
     ];
+    if !x.is_finite() || x <= 0.0 {
+        return f64::NAN;
+    }
+    if x < 0.5 {
+        // Reflection: Gamma(x) Gamma(1-x) = pi / sin(pi x).
+        return LN_PI - (PI * x).sin().abs().ln() - ln_gamma(1.0 - x);
+    }
     let z = x - 1.0;
     let mut series = COEFFICIENTS[0];
     for (offset, coefficient) in COEFFICIENTS.iter().enumerate().skip(1) {

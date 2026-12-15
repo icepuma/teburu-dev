@@ -586,7 +586,7 @@ impl RangeKey {
     pub fn canonical_string(&self) -> String {
         let bounds = self
             .bounds
-            .map_or_else(|| "-".to_owned(), |value| value.to_a1());
+            .map_or_else(|| "-".to_owned(), RangeBounds::to_a1);
         let detail = self.detail.as_deref().unwrap_or("-");
         format!(
             "{}|{}|{}|{}",

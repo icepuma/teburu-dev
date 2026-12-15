@@ -730,9 +730,7 @@ impl Package {
     /// Returns whether a part with a parsed/normalized name exists.
     #[must_use]
     pub fn contains_name(&self, name: &str) -> bool {
-        PartName::new(name)
-            .map(|parsed| self.index.contains_key(&parsed))
-            .unwrap_or(false)
+        PartName::new(name).is_ok_and(|parsed| self.index.contains_key(&parsed))
     }
 
     /// Returns the part index in package order.

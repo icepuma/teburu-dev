@@ -38,7 +38,7 @@ fn runtime_from_workbook_revision_and_base_immutability() {
         .cell(addr("A1"))
         .expect("A1")
         .value()
-        .and_then(|v| v.as_number());
+        .and_then(teburu_core::CellValue::as_number);
     assert_eq!(base_a1, Some(2.0));
     assert!(rt.overlay_cells().count() == 1);
 
@@ -758,5 +758,4 @@ fn runtime_construction_from_workbook_revision_and_injected_environment() {
     let _ = CivilDate::new(2000, 1, 1).expect("date");
 }
 
-#[allow(dead_code)]
 fn _assert_document_type(_: WorkbookDocument) {}

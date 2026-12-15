@@ -465,8 +465,7 @@ fn collect_aggregate_numbers(
                     match cell {
                         Value::Error(error) => return Err(error.into()),
                         Value::Number(number) => numbers.push(number),
-                        Value::Text(_) | Value::Bool(_) | Value::Empty | Value::Missing => {}
-                        Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => {}
+                        _ => {}
                     }
                 }
             }
@@ -759,10 +758,7 @@ fn fn_sumproduct(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Functio
                 match cell {
                     Value::Error(error) => return Err((*error).into()),
                     Value::Number(number) => product *= number,
-                    Value::Bool(_) | Value::Text(_) | Value::Empty | Value::Missing => {
-                        product = 0.0;
-                    }
-                    Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => {
+                    _ => {
                         product = 0.0;
                     }
                 }
@@ -809,8 +805,7 @@ fn fn_sumif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
             match sum_cell {
                 Value::Error(error) => return Err((*error).into()),
                 Value::Number(number) => total += number,
-                Value::Bool(_) | Value::Text(_) | Value::Empty | Value::Missing => {}
-                Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => {}
+                _ => {}
             }
         }
     }
@@ -2438,7 +2433,6 @@ fn count_non_empty_with_options(
                 }
             }
             Value::Empty | Value::Missing => {}
-            Value::Error(_) => count += 1,
             _ => count += 1,
         }
     }
@@ -2471,7 +2465,7 @@ fn variance(values: &[f64], sample: bool) -> Option<f64> {
 
 fn sorted(values: &[f64]) -> Vec<f64> {
     let mut sorted = values.to_vec();
-    sorted.sort_by(|left, right| left.total_cmp(right));
+    sorted.sort_by(f64::total_cmp);
     sorted
 }
 
@@ -2542,8 +2536,7 @@ fn aggregate_result(
 ) -> Result<Value, ExcelError> {
     let result = match kind {
         AggregateKind::Average => mean(values).ok_or(ExcelError::Div0)?,
-        AggregateKind::Count => values.len() as f64,
-        AggregateKind::CountA => values.len() as f64,
+        AggregateKind::Count | AggregateKind::CountA => values.len() as f64,
         AggregateKind::Max => {
             if values.is_empty() {
                 0.0
@@ -2800,7 +2793,10 @@ fn consume_matrix_fuel(ctx: &mut dyn FunctionContext, operations: usize) -> Func
     Ok(())
 }
 
-#[allow(clippy::needless_range_loop)]
+#[expect(
+    clippy::needless_range_loop,
+    reason = "index loop keeps row/column coordinates explicit"
+)]
 fn fn_mdeterm(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let (rows, cols, mut matrix) = matrix_from_arg(ctx, args, 0)?;
     if rows != cols {
@@ -2844,7 +2840,10 @@ fn fn_mdeterm(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     }
 }
 
-#[allow(clippy::needless_range_loop)]
+#[expect(
+    clippy::needless_range_loop,
+    reason = "index loop keeps row/column coordinates explicit"
+)]
 fn fn_minverse(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let (rows, cols, matrix) = matrix_from_arg(ctx, args, 0)?;
     if rows != cols {
@@ -2906,7 +2905,10 @@ fn fn_minverse(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionR
     Ok(Value::Array(result))
 }
 
-#[allow(clippy::needless_range_loop)]
+#[expect(
+    clippy::needless_range_loop,
+    reason = "index loop keeps row/column coordinates explicit"
+)]
 fn fn_mmult(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let (rows_a, cols_a, a) = matrix_from_arg(ctx, args, 0)?;
     let (rows_b, cols_b, b) = matrix_from_arg(ctx, args, 1)?;

@@ -783,8 +783,7 @@ pub fn workload_catalog() -> Vec<WorkloadInfo> {
 pub fn run_benchmarks(mode: RunMode, filter: Option<&str>) -> Result<BenchReport, BenchError> {
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0);
+        .map_or(0, |duration| duration.as_secs());
     let mut results = Vec::new();
     for spec in catalog() {
         if let Some(filter) = filter
@@ -843,7 +842,7 @@ fn run_workload(spec: &WorkloadSpec, mode: RunMode) -> Result<WorkloadResult, Be
         let elapsed = start.elapsed();
         elapsed_samples.push(elapsed.as_secs_f64() * 1000.0 / iterations as f64);
     }
-    elapsed_samples.sort_by(|a, b| a.total_cmp(b));
+    elapsed_samples.sort_by(f64::total_cmp);
     let min_ms = elapsed_samples.first().copied().unwrap_or(0.0);
     let median_ms = percentile(&elapsed_samples, 0.5);
     let p95_ms = percentile(&elapsed_samples, 0.95);
@@ -1269,23 +1268,20 @@ fn prepare_wild_large_import_emit(quick: bool) -> Result<Prepared, String> {
             let mut failed = 0u64;
             let mut digest = 0u64;
             for bytes in &files {
-                match ImportedWorkbook::from_bytes(bytes) {
-                    Ok(imported) => {
-                        let graph = imported.graph();
-                        digest ^= (graph.node_count() as u64)
-                            .wrapping_mul(1_000_003)
-                            .wrapping_add(graph.edge_count() as u64);
-                        ok_graph += 1;
-                        if let Ok(emitted) = imported.emit()
-                            && emitted.report.f0_byte_identical
-                        {
-                            ok_emit += 1;
-                        }
+                if let Ok(imported) = ImportedWorkbook::from_bytes(bytes) {
+                    let graph = imported.graph();
+                    digest ^= (graph.node_count() as u64)
+                        .wrapping_mul(1_000_003)
+                        .wrapping_add(graph.edge_count() as u64);
+                    ok_graph += 1;
+                    if let Ok(emitted) = imported.emit()
+                        && emitted.report.f0_byte_identical
+                    {
+                        ok_emit += 1;
                     }
-                    Err(_) => {
-                        failed += 1;
-                        digest ^= 0x9e37_79b9;
-                    }
+                } else {
+                    failed += 1;
+                    digest ^= 0x9e37_79b9;
                 }
             }
             Ok(digest ^ (ok_graph << 40) ^ (ok_emit << 20) ^ failed ^ file_count)
@@ -1362,23 +1358,20 @@ fn prepare_wild_demo(quick: bool) -> Result<Prepared, String> {
             let mut failed = 0u64;
             let mut digest = 0u64;
             for bytes in &files {
-                match ImportedWorkbook::from_bytes(bytes) {
-                    Ok(imported) => {
-                        let graph = imported.graph();
-                        digest ^= (graph.node_count() as u64)
-                            .wrapping_mul(1_000_003)
-                            .wrapping_add(graph.edge_count() as u64);
-                        ok_graph += 1;
-                        if let Ok(emitted) = imported.emit()
-                            && emitted.report.f0_byte_identical
-                        {
-                            ok_emit += 1;
-                        }
+                if let Ok(imported) = ImportedWorkbook::from_bytes(bytes) {
+                    let graph = imported.graph();
+                    digest ^= (graph.node_count() as u64)
+                        .wrapping_mul(1_000_003)
+                        .wrapping_add(graph.edge_count() as u64);
+                    ok_graph += 1;
+                    if let Ok(emitted) = imported.emit()
+                        && emitted.report.f0_byte_identical
+                    {
+                        ok_emit += 1;
                     }
-                    Err(_) => {
-                        failed += 1;
-                        digest ^= 0x9e37_79b9;
-                    }
+                } else {
+                    failed += 1;
+                    digest ^= 0x9e37_79b9;
                 }
             }
             Ok(digest ^ (ok_graph << 40) ^ (ok_emit << 20) ^ failed ^ file_count)

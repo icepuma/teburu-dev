@@ -1268,7 +1268,7 @@ fn complex_formula_fixture_edit_of_unrelated_cell_preserves_formula_xml_and_reim
     assert_eq!(
         grid.cell(addr("B1"))
             .and_then(|cell| cell.formula())
-            .map(|formula| formula.kind()),
+            .map(teburu_core::Formula::kind),
         Some(teburu_core::FormulaKind::shared(
             0,
             Some(addr("B1")),
@@ -1278,7 +1278,7 @@ fn complex_formula_fixture_edit_of_unrelated_cell_preserves_formula_xml_and_reim
     assert_eq!(
         grid.cell(addr("C1"))
             .and_then(|cell| cell.formula())
-            .map(|formula| formula.kind()),
+            .map(teburu_core::Formula::kind),
         Some(teburu_core::FormulaKind::array(Some(
             teburu_core::RangeRef::parse_a1("C1:D2").expect("range")
         )))
@@ -1286,7 +1286,7 @@ fn complex_formula_fixture_edit_of_unrelated_cell_preserves_formula_xml_and_reim
     assert_eq!(
         grid.cell(addr("E1"))
             .and_then(|cell| cell.formula())
-            .map(|formula| formula.kind()),
+            .map(teburu_core::Formula::kind),
         Some(teburu_core::FormulaKind::data_table(
             Some(teburu_core::RangeRef::parse_a1("E1:F2").expect("range")),
             true,
@@ -1296,13 +1296,14 @@ fn complex_formula_fixture_edit_of_unrelated_cell_preserves_formula_xml_and_reim
     assert_eq!(
         grid.cell(addr("G1"))
             .and_then(|cell| cell.formula())
-            .map(|formula| formula.kind()),
+            .map(teburu_core::Formula::kind),
         Some(teburu_core::FormulaKind::dynamic_array(Some(
             teburu_core::RangeRef::parse_a1("G1:G3").expect("range")
         )))
     );
     assert_eq!(
-        grid.cell(addr("G1")).and_then(|cell| cell.metadata_cm()),
+        grid.cell(addr("G1"))
+            .and_then(teburu_core::Cell::metadata_cm),
         Some(1)
     );
     let after_summary = summarize_package(&reimported, &limits).expect("after summary");

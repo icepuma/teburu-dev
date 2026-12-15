@@ -367,7 +367,6 @@ pub(crate) fn weekday_name_for_locale(
 }
 
 fn month_from_name(name: &str) -> Option<u32> {
-    let lower = name.trim().trim_end_matches('.').to_ascii_lowercase();
     const FULL: [&str; 12] = [
         "january",
         "february",
@@ -382,6 +381,7 @@ fn month_from_name(name: &str) -> Option<u32> {
         "november",
         "december",
     ];
+    let lower = name.trim().trim_end_matches('.').to_ascii_lowercase();
     for (index, month) in FULL.iter().enumerate() {
         let abbrev = &month[..3];
         if lower == *month || lower == abbrev {

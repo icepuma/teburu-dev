@@ -118,7 +118,11 @@ fn features_shared_rich_and_inline_strings_import_and_validate() {
         grid.cell(addr("D1")).and_then(|c| c.value()),
         Some(&CellValue::text(" inline "))
     );
-    assert_eq!(grid.cell(addr("D1")).and_then(|c| c.style_index()), Some(0));
+    assert_eq!(
+        grid.cell(addr("D1"))
+            .and_then(teburu_core::Cell::style_index),
+        Some(0)
+    );
     assert!(package.package().contains_name("xl/sharedStrings.xml"));
     assert!(package.package().contains_name("xl/styles.xml"));
 }
@@ -206,7 +210,7 @@ fn features_all_formula_forms_and_metadata_skeleton() {
     assert_eq!(
         grid.cell(addr("B2"))
             .and_then(|cell| cell.formula())
-            .map(|f| f.kind()),
+            .map(teburu_core::Formula::kind),
         Some(FormulaKind::array(Some(
             RangeRef::parse_a1("B2:C3").expect("range")
         )))
@@ -214,7 +218,7 @@ fn features_all_formula_forms_and_metadata_skeleton() {
     assert_eq!(
         grid.cell(addr("C2"))
             .and_then(|cell| cell.formula())
-            .map(|f| f.kind()),
+            .map(teburu_core::Formula::kind),
         Some(FormulaKind::data_table(
             Some(RangeRef::parse_a1("C2:D3").expect("range")),
             true,
@@ -224,13 +228,14 @@ fn features_all_formula_forms_and_metadata_skeleton() {
     assert_eq!(
         grid.cell(addr("D2"))
             .and_then(|cell| cell.formula())
-            .map(|f| f.kind()),
+            .map(teburu_core::Formula::kind),
         Some(FormulaKind::dynamic_array(Some(
             RangeRef::parse_a1("D2:D4").expect("range")
         )))
     );
     assert_eq!(
-        grid.cell(addr("D2")).and_then(|cell| cell.metadata_cm()),
+        grid.cell(addr("D2"))
+            .and_then(teburu_core::Cell::metadata_cm),
         Some(1)
     );
     let document = import_document(&package, &Limits::default()).expect("document");
@@ -305,7 +310,7 @@ fn features_tables_defined_names_external_links_and_calc_settings() {
     assert_eq!(
         table.columns()[2]
             .calculated_column_formula()
-            .map(|formula| formula.raw_text()),
+            .map(teburu_core::Formula::raw_text),
         Some("[@Qty]*[@Price]")
     );
     assert_eq!(workbook.defined_names().len(), 3);

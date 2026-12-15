@@ -423,10 +423,10 @@ mod tests {
             ("max_input_bytes", |l| l.max_input_bytes = 0),
             ("max_network_requests", |l| l.max_network_requests = 0),
             ("max_network_request_bytes", |l| {
-                l.max_network_request_bytes = 0
+                l.max_network_request_bytes = 0;
             }),
             ("max_network_response_bytes", |l| {
-                l.max_network_response_bytes = 0
+                l.max_network_response_bytes = 0;
             }),
             ("max_file_bytes", |l| l.max_file_bytes = 0),
             ("max_vfs_total_bytes", |l| l.max_vfs_total_bytes = 0),

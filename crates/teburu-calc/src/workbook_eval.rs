@@ -235,8 +235,7 @@ impl<'a> WorkbookEvaluator<'a> {
                 .sheet(sheet_id)
                 .and_then(|sheet| sheet.cell(addr))
                 .and_then(|cell| cell.value())
-                .map(Value::from)
-                .unwrap_or(Value::Empty)
+                .map_or(Value::Empty, Value::from)
         };
         let sheet_name = self
             .workbook

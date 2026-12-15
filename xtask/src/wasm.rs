@@ -117,7 +117,7 @@ struct PackSize {
 }
 
 fn file_len(path: &PathBuf) -> u64 {
-    fs::metadata(path).map(|meta| meta.len()).unwrap_or(0)
+    fs::metadata(path).map_or(0, |meta| meta.len())
 }
 
 fn compress_len(path: &Path, tool: &str, args: &[&str]) -> Option<u64> {

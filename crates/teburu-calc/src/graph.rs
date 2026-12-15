@@ -438,8 +438,7 @@ impl CalcGraph {
     pub fn dependencies_of(&self, node_id: CalcNodeId) -> &[Dependency] {
         self.dependency_lists
             .get(node_id)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+            .map_or(&[][..], Vec::as_slice)
     }
 
     /// Returns direct provider node ids that `node_id` depends on.
@@ -554,7 +553,7 @@ impl CalcGraph {
         if !self
             .dynamic_refs
             .get(node_id)
-            .is_some_and(|refs| refs.is_empty())
+            .is_some_and(std::collections::BTreeSet::is_empty)
         {
             self.dynamic_nodes.insert(node_id);
         }
@@ -758,16 +757,8 @@ impl CalcGraph {
         let mut node_dependencies: Vec<BTreeSet<CalcNodeId>> = vec![BTreeSet::new(); count];
         for (node, node_deps) in node_dependencies.iter_mut().enumerate().take(count) {
             let mut providers = BTreeSet::new();
-            let static_iter = self
-                .static_rects
-                .get(node)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
-            let dynamic_iter = self
-                .dynamic_rects
-                .get(node)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
+            let static_iter = self.static_rects.get(node).map_or(&[][..], Vec::as_slice);
+            let dynamic_iter = self.dynamic_rects.get(node).map_or(&[][..], Vec::as_slice);
             for (sheet_id, rect) in static_iter.iter().chain(dynamic_iter.iter()) {
                 self.anchor_index.query(sheet_id, *rect, &mut providers);
                 for (&provider, bounds) in &self.spill_bounds {

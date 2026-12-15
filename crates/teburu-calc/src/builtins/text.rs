@@ -763,9 +763,10 @@ fn fn_value(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
             Err(error) => Value::Error(error),
         },
         Value::Empty | Value::Missing => Value::Number(0.0),
-        Value::Bool(_) => Value::Error(ExcelError::Value),
+        Value::Bool(_) | Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => {
+            Value::Error(ExcelError::Value)
+        }
         Value::Error(error) => Value::Error(*error),
-        Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => Value::Error(ExcelError::Value),
     })
 }
 
@@ -1228,20 +1229,17 @@ fn split_text(
     let mut remaining = text;
     loop {
         let found = find_next_delimiter(remaining, delimiters, case_insensitive);
-        match found {
-            Some((position, length)) => {
-                let piece = &remaining[..position];
-                if !ignore_empty || !piece.is_empty() {
-                    result.push(piece.to_owned());
-                }
-                remaining = &remaining[position + length..];
+        if let Some((position, length)) = found {
+            let piece = &remaining[..position];
+            if !ignore_empty || !piece.is_empty() {
+                result.push(piece.to_owned());
             }
-            None => {
-                if !ignore_empty || !remaining.is_empty() {
-                    result.push(remaining.to_owned());
-                }
-                break;
+            remaining = &remaining[position + length..];
+        } else {
+            if !ignore_empty || !remaining.is_empty() {
+                result.push(remaining.to_owned());
             }
+            break;
         }
     }
     if result.is_empty() {
@@ -1319,7 +1317,7 @@ fn before_or_after(
 ) -> FunctionResult<Value> {
     let text = arg_text(ctx, args, 0)?;
     let delimiters = delimiter_list(ctx, args, 1)?;
-    if delimiters.is_empty() || delimiters.iter().any(|delimiter| delimiter.is_empty()) {
+    if delimiters.is_empty() || delimiters.iter().any(std::string::String::is_empty) {
         return Err(ExcelError::Value.into());
     }
     let instance = arg_number_or(ctx, args, 2, 1.0)?;
@@ -1356,25 +1354,21 @@ fn before_or_after(
             .and_then(|offset| positions.len().checked_sub(offset));
         index.and_then(|index| positions.get(index).copied())
     };
-    match selected {
-        Some((position, length)) => {
-            if before {
-                Ok(Value::Text(text[..position].to_owned()))
+    if let Some((position, length)) = selected {
+        if before {
+            Ok(Value::Text(text[..position].to_owned()))
+        } else {
+            Ok(Value::Text(text[position + length..].to_owned()))
+        }
+    } else {
+        if match_end && instance > 0 && usize::try_from(instance).is_ok_and(|i| i == count + 1) {
+            return if before {
+                Ok(Value::Text(text))
             } else {
-                Ok(Value::Text(text[position + length..].to_owned()))
-            }
+                Ok(Value::Text(String::new()))
+            };
         }
-        None => {
-            if match_end && instance > 0 && usize::try_from(instance).is_ok_and(|i| i == count + 1)
-            {
-                return if before {
-                    Ok(Value::Text(text))
-                } else {
-                    Ok(Value::Text(String::new()))
-                };
-            }
-            Ok(not_found)
-        }
+        Ok(not_found)
     }
 }
 
@@ -1530,6 +1524,10 @@ fn fn_arraytotext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Functi
 // Regex functions (bounded in-house engine)
 // ---------------------------------------------------------------------------
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as a map_err adapter over owned error values"
+)]
 fn map_regex_error(error: RegexError) -> FunctionError {
     match error {
         RegexError::Syntax(_) => ExcelError::Value.into(),
@@ -1882,8 +1880,7 @@ fn fn_replaceb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionR
         .enumerate()
         .skip(start_char)
         .find(|(_, offset)| **offset >= end_offset)
-        .map(|(index, _)| index)
-        .unwrap_or(chars.len());
+        .map_or(chars.len(), |(index, _)| index);
     let mut result = String::new();
     if let Some(prefix) = chars.get(..start_char) {
         result.extend(prefix.iter());
@@ -1925,10 +1922,7 @@ fn byte_find(
     }
     let find_chars: Vec<char> = find_text.chars().collect();
     if wildcard {
-        let lowered: Vec<char> = within_chars
-            .iter()
-            .map(|ch| ch.to_ascii_lowercase())
-            .collect();
+        let lowered: Vec<char> = within_chars.iter().map(char::to_ascii_lowercase).collect();
         for position in start_char..=within_chars.len() {
             if wildcard_prefix_matches(find_text, &lowered[position..]) {
                 return Ok(Value::Number((offsets[position] + 1) as f64));

@@ -434,10 +434,10 @@ fn parse_places(
 }
 
 fn format_radix(mut value: u64, radix: u32) -> String {
+    const DIGITS: &[u8] = b"0123456789ABCDEF";
     if value == 0 {
         return "0".to_owned();
     }
-    const DIGITS: &[u8] = b"0123456789ABCDEF";
     let mut chars = Vec::new();
     while value > 0 {
         let digit = (value % u64::from(radix)) as usize;
@@ -458,9 +458,7 @@ fn format_base_result(
         let masked = signed_bits_value(value, bits);
         let text = format_radix(masked, radix);
         let width = match radix {
-            2 => 10,
-            8 => 10,
-            16 => 10,
+            2 | 8 | 16 => 10,
             _ => return Err(ExcelError::Num),
         };
         let padded = format!("{text:0>width$}");
@@ -1327,7 +1325,7 @@ fn complex_from_scalar(value: &Value, locale: &Locale) -> FunctionResult<Complex
 
 fn im_sum(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let values = collect_complex_values(ctx, args)?;
-    let suffix = values.first().map(|value| value.suffix).unwrap_or('i');
+    let suffix = values.first().map_or('i', |value| value.suffix);
     let mut total = Complex::new(0.0, 0.0, suffix);
     for value in values {
         total = total.add(value);
@@ -1337,7 +1335,7 @@ fn im_sum(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult
 
 fn im_product(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let values = collect_complex_values(ctx, args)?;
-    let suffix = values.first().map(|value| value.suffix).unwrap_or('i');
+    let suffix = values.first().map_or('i', |value| value.suffix);
     let mut total = Complex::new(1.0, 0.0, suffix);
     for value in values {
         total = total.mul(value);

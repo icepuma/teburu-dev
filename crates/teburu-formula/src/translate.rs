@@ -263,8 +263,7 @@ fn shift_ast_expr(expr: &Expr, row_delta: i64, col_delta: i64) -> Result<Expr, T
                 abs: row.abs,
             })
         }
-        ExprKind::Name(_) => expr.kind.clone(),
-        ExprKind::StructuredRef(_) => expr.kind.clone(),
+        ExprKind::Name(_) | ExprKind::StructuredRef(_) => expr.kind.clone(),
         ExprKind::Unary { op, operand } => ExprKind::Unary {
             op: *op,
             operand: Box::new(shift_ast_expr(operand, row_delta, col_delta)?),

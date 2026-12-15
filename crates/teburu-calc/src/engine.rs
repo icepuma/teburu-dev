@@ -1044,7 +1044,7 @@ impl<'a> WorkbookSession<'a> {
                 .graph
                 .nodes()
                 .iter()
-                .map(|node| node.cell_key())
+                .map(super::graph::CalcNode::cell_key)
                 .collect();
             let dirty_anchor_keys: BTreeSet<CellKey> = self
                 .evaluation
@@ -1628,8 +1628,7 @@ fn run_iterative_scc(
                 sheet_name.clone(),
                 Some(*addr),
                 format!(
-                    "iterative calculation oscillates for SCC starting at {} after {} iterations",
-                    addr, iterations
+                    "iterative calculation oscillates for SCC starting at {addr} after {iterations} iterations"
                 ),
             );
         } else if !converged {
@@ -1639,8 +1638,7 @@ fn run_iterative_scc(
                 sheet_name.clone(),
                 Some(*addr),
                 format!(
-                    "iterative calculation reached iterateCount={} without converging (max change {last_max_change:.6})",
-                    iterate_count
+                    "iterative calculation reached iterateCount={iterate_count} without converging (max change {last_max_change:.6})"
                 ),
             );
         }
@@ -1718,8 +1716,8 @@ fn filter_diagnostics_at(
         DiagnosticLocation::Cell {
             sheet: Some(sheet),
             cell,
-        } => !targets.contains(&(sheet.clone(), *cell)),
-        DiagnosticLocation::FormulaSpan {
+        }
+        | DiagnosticLocation::FormulaSpan {
             sheet: Some(sheet),
             cell: Some(cell),
             ..
@@ -1763,7 +1761,10 @@ fn expand_changed_with_spills(
     expanded
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 fn build_trace(
     mut cells: BTreeMap<CellKey, CellTrace>,
     mut truncated: bool,
@@ -2121,7 +2122,7 @@ impl WorkbookEvaluation {
     /// Returns whether the evaluation contains any error-valued cells.
     #[must_use]
     pub fn has_errors(&self) -> bool {
-        self.values.values().any(|value| value.is_error())
+        self.values.values().any(super::value::Value::is_error)
     }
 
     /// Returns the first error value for `addr` on `sheet_id`, if any.

@@ -103,7 +103,10 @@ impl Fixture {
             .expect("defined name added");
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature mirrors the underlying API/protocol shape"
+    )]
     pub(crate) fn add_table(
         &mut self,
         id: u32,

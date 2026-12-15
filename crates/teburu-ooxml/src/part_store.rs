@@ -90,12 +90,12 @@ impl PartEntry {
                 .metadata
                 .extra
                 .as_ref()
-                .map_or(0, |bytes| bytes.capacity())
+                .map_or(0, std::vec::Vec::capacity)
             + self
                 .metadata
                 .comment
                 .as_ref()
-                .map_or(0, |bytes| bytes.capacity())
+                .map_or(0, std::vec::Vec::capacity)
     }
 }
 
@@ -436,7 +436,7 @@ impl PartStore {
             + self
                 .archive_comment
                 .as_ref()
-                .map_or(0, |comment| comment.capacity())
+                .map_or(0, std::vec::Vec::capacity)
     }
 
     /// Returns the metadata/bookkeeping portion of
@@ -661,7 +661,7 @@ fn validate_limits(limits: &Limits) -> OoxmlResult<()> {
     })
 }
 
-#[allow(deprecated)]
+#[expect(deprecated, reason = "required for this code shape")]
 fn zip_method_code(method: zip::CompressionMethod) -> u16 {
     match method {
         zip::CompressionMethod::Stored => 0,
@@ -671,6 +671,10 @@ fn zip_method_code(method: zip::CompressionMethod) -> u16 {
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as a map_err adapter over owned error values"
+)]
 fn map_zip_error(context: &str, error: zip::result::ZipError) -> OoxmlError {
     OoxmlError::InvalidArchive {
         detail: format!("{context}: {error}"),

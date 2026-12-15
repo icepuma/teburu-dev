@@ -164,9 +164,9 @@ impl VbaProject {
 
         let protection = decode_protection(
             project_text.id.as_deref(),
-            project_text.cmg.clone(),
-            project_text.dpb.clone(),
-            project_text.gc.clone(),
+            project_text.cmg.as_deref(),
+            project_text.dpb.as_deref(),
+            project_text.gc.as_deref(),
         );
 
         let mut total_decompressed = u64::try_from(dir_decompressed.len()).unwrap_or(u64::MAX);

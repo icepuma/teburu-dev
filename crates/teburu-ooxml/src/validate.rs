@@ -2108,8 +2108,8 @@ pub fn tokenize_xml(xml: &[u8]) -> OoxmlResult<Vec<XmlToken>> {
                     .ok_or_else(|| xml_error_at(offset, "unterminated processing instruction"))?;
                 let end = close + 2;
                 let inner = &xml[offset + 2..close];
-                let is_declaration = inner.starts_with(b"xml")
-                    && inner.get(3).is_none_or(|byte| byte.is_ascii_whitespace());
+                let is_declaration =
+                    inner.starts_with(b"xml") && inner.get(3).is_none_or(u8::is_ascii_whitespace);
                 let kind = if is_declaration {
                     XmlTokenKind::Declaration
                 } else {
@@ -2131,8 +2131,7 @@ pub fn tokenize_xml(xml: &[u8]) -> OoxmlResult<Vec<XmlToken>> {
                 let trimmed_end = inner
                     .iter()
                     .rposition(|byte| !byte.is_ascii_whitespace())
-                    .map(|index| index + 1)
-                    .unwrap_or(0);
+                    .map_or(0, |index| index + 1);
                 let trimmed = &inner[..trimmed_end];
                 let kind = if trimmed.starts_with(b"/") {
                     XmlTokenKind::EndTag
@@ -2270,10 +2269,7 @@ fn span_for_tokens(tokens: &[XmlToken], range: &Range<usize>) -> Range<usize> {
     let position = if range.start == 0 {
         0
     } else {
-        tokens
-            .get(range.start - 1)
-            .map(|token| token.end)
-            .unwrap_or(0)
+        tokens.get(range.start - 1).map_or(0, |token| token.end)
     };
     position..position
 }
@@ -2315,6 +2311,13 @@ pub fn diff_xml_tokens_with_options(
     after: &[u8],
     options: &XmlDiffLimits,
 ) -> OoxmlResult<XmlTokenDiff> {
+    #[derive(Clone, Copy)]
+    enum Op {
+        Equal,
+        Delete(usize),
+        Insert(usize),
+    }
+
     let before_tokens = tokenize_xml(before)?;
     let after_tokens = tokenize_xml(after)?;
     let n = before_tokens.len();
@@ -2355,13 +2358,6 @@ pub fn diff_xml_tokens_with_options(
             };
             table[i * width + j] = value;
         }
-    }
-
-    #[derive(Clone, Copy)]
-    enum Op {
-        Equal,
-        Delete(usize),
-        Insert(usize),
     }
 
     let mut ops = Vec::with_capacity(n + m);

@@ -66,8 +66,7 @@ pub(crate) fn verify_synthetic(root: &Path) -> Result<(), Vec<String>> {
         let actual_sha = sha256_hex(&bytes);
         if recorded_sha != Some(actual_sha.as_str()) {
             errors.push(format!(
-                "{name}: sha256 mismatch (manifest {:?}, actual {actual_sha})",
-                recorded_sha
+                "{name}: sha256 mismatch (manifest {recorded_sha:?}, actual {actual_sha})"
             ));
         }
     }

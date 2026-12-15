@@ -447,13 +447,12 @@ pub enum Value {
 impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Empty, Self::Empty) => true,
+            (Self::Empty, Self::Empty) | (Self::Missing, Self::Missing) => true,
             (Self::Number(left), Self::Number(right)) => left == right,
             (Self::Text(left), Self::Text(right)) => left == right,
             (Self::Bool(left), Self::Bool(right)) => left == right,
             (Self::Error(left), Self::Error(right)) => left == right,
             (Self::Array(left), Self::Array(right)) => left == right,
-            (Self::Missing, Self::Missing) => true,
             (Self::Reference(left), Self::Reference(right)) => left == right,
             (Self::Lambda(left), Self::Lambda(right)) => left == right,
             _ => false,
@@ -696,7 +695,7 @@ pub fn excel_error_from_literal(literal: ErrorLiteral) -> ExcelError {
         ErrorLiteral::Div0 => ExcelError::Div0,
         ErrorLiteral::NA => ExcelError::Na,
         ErrorLiteral::Value => ExcelError::Value,
-        ErrorLiteral::Ref => ExcelError::Ref,
+        ErrorLiteral::Ref | ErrorLiteral::External => ExcelError::Ref,
         ErrorLiteral::Name => ExcelError::Name,
         ErrorLiteral::Num => ExcelError::Num,
         ErrorLiteral::Null => ExcelError::Null,
@@ -708,7 +707,6 @@ pub fn excel_error_from_literal(literal: ErrorLiteral) -> ExcelError {
         ErrorLiteral::Unknown => ExcelError::Unknown,
         ErrorLiteral::Busy => ExcelError::Busy,
         ErrorLiteral::GettingData => ExcelError::GettingData,
-        ErrorLiteral::External => ExcelError::Ref,
         ErrorLiteral::Python => ExcelError::Python,
     }
 }

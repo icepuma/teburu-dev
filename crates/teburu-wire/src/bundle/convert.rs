@@ -1419,7 +1419,7 @@ pub(crate) fn computation_to_dto(
                 rows: anchor.rows,
                 cols: anchor.cols,
                 status: anchor.status.clone(),
-                obstructed_by: anchor.obstructed_by.map(|addr| addr.to_a1()),
+                obstructed_by: anchor.obstructed_by.map(teburu_core::CellAddr::to_a1),
                 child_count: anchor.child_count,
             });
         let (spill_owner_sheet_id, spill_owner_address) = match &state.spill_owner {
@@ -1489,7 +1489,7 @@ pub(crate) fn computation_to_dto(
                 rows: spill.rows,
                 cols: spill.cols,
                 status: spill.status.clone(),
-                obstructed_by: spill.obstructed_by.map(|addr| addr.to_a1()),
+                obstructed_by: spill.obstructed_by.map(teburu_core::CellAddr::to_a1),
                 children,
             })
         })

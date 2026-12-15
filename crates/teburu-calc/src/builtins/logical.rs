@@ -315,7 +315,6 @@ fn collect_logicals(
                         Value::Error(error) => return Err(error.into()),
                         Value::Bool(boolean) => logicals.push(boolean),
                         Value::Number(number) => logicals.push(number != 0.0),
-                        Value::Empty | Value::Text(_) => {}
                         _ => {}
                     }
                 }
@@ -326,17 +325,15 @@ fn collect_logicals(
                         Value::Error(error) => return Err((*error).into()),
                         Value::Bool(boolean) => logicals.push(*boolean),
                         Value::Number(number) => logicals.push(*number != 0.0),
-                        Value::Empty | Value::Text(_) => {}
                         _ => {}
                     }
                 }
             }
-            Value::Empty => {}
+            Value::Empty | Value::Missing | Value::Lambda(_) => {}
             Value::Bool(boolean) => logicals.push(*boolean),
             Value::Number(number) => logicals.push(*number != 0.0),
             Value::Text(_) => logicals.push(coerce_to_bool(&value)?),
             Value::Error(error) => return Err((*error).into()),
-            Value::Missing | Value::Lambda(_) => {}
         }
     }
     if logicals.is_empty() {
@@ -449,9 +446,8 @@ fn fn_type(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResul
         Value::Text(_) => 2.0,
         Value::Bool(_) => 4.0,
         Value::Error(_) => 16.0,
-        Value::Array(_) => 64.0,
+        Value::Array(_) | Value::Reference(_) => 64.0,
         Value::Lambda(_) => 128.0,
-        Value::Reference(_) => 64.0,
     };
     Ok(Value::Number(code))
 }
@@ -583,7 +579,7 @@ fn cell_top_left(
 
 fn cell_scalar_value(
     ctx: &mut dyn FunctionContext,
-    cell: (teburu_core::ids::SheetId, teburu_core::address::CellAddr),
+    cell: &(teburu_core::ids::SheetId, teburu_core::address::CellAddr),
 ) -> FunctionResult<Value> {
     let value = ctx.cell_value(&cell.0, cell.1)?;
     Ok(match value {
@@ -614,12 +610,12 @@ fn fn_cell(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResul
             None => Err(ExcelError::Value.into()),
         },
         "contents" => match target {
-            Some(cell) => cell_scalar_value(ctx, cell),
+            Some(cell) => cell_scalar_value(ctx, &cell),
             None => Err(ExcelError::Value.into()),
         },
         "type" => match target {
             Some(cell) => {
-                let value = cell_scalar_value(ctx, cell)?;
+                let value = cell_scalar_value(ctx, &cell)?;
                 let kind = match value {
                     Value::Empty | Value::Missing => "b",
                     Value::Text(_) => "l",
@@ -642,8 +638,7 @@ fn fn_cell(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResul
                 .unwrap_or_else(|| "G".to_owned());
             Ok(Value::Text(format))
         }
-        "color" => Ok(Value::Number(0.0)),
-        "parentheses" => Ok(Value::Number(0.0)),
+        "color" | "parentheses" => Ok(Value::Number(0.0)),
         "prefix" => Ok(Value::Text(String::new())),
         "protect" => Ok(Value::Number(1.0)),
         "width" => Ok(Value::Number(8.0)),

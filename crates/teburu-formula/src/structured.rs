@@ -423,16 +423,13 @@ fn parse_compound(inner: &str, offset: usize) -> Result<StructuredSpecifier, Par
             let colon_pos = pos;
             pos += 1;
             skip_ascii_spaces(inner, &mut pos);
-            let start_column = match component {
-                StructuredCompoundItem::Column(column) => column,
-                _ => {
-                    return Err(structured_error(
-                        "column range start must be a column",
-                        offset + colon_pos,
-                        offset + colon_pos + 1,
-                        0,
-                    ));
-                }
+            let StructuredCompoundItem::Column(start_column) = component else {
+                return Err(structured_error(
+                    "column range start must be a column",
+                    offset + colon_pos,
+                    offset + colon_pos + 1,
+                    0,
+                ));
             };
             if pos >= len || !inner[pos..].starts_with('[') {
                 return Err(structured_error(
@@ -450,16 +447,13 @@ fn parse_compound(inner: &str, offset: usize) -> Result<StructuredSpecifier, Par
                 )
             })?;
             let end_component = parse_compound_component(&inner[pos..range_end], offset + pos)?;
-            let end_column = match end_component {
-                StructuredCompoundItem::Column(column) => column,
-                _ => {
-                    return Err(structured_error(
-                        "column range end must be a column",
-                        offset + pos,
-                        offset + range_end,
-                        0,
-                    ));
-                }
+            let StructuredCompoundItem::Column(end_column) = end_component else {
+                return Err(structured_error(
+                    "column range end must be a column",
+                    offset + pos,
+                    offset + range_end,
+                    0,
+                ));
             };
             component = StructuredCompoundItem::ColumnRange {
                 start: start_column,

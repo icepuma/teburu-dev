@@ -678,6 +678,28 @@ fn registry_metadata_aliases_duplicate_detection_and_custom_functions() {
 
 #[test]
 fn custom_closure_factory_and_lazy_argument_registration_evaluate_end_to_end() {
+    struct MyFactory;
+    impl FunctionFactory for MyFactory {
+        fn create(&self) -> Vec<teburu_calc::FunctionDefinition> {
+            vec![teburu_calc::FunctionDefinition::new(
+                FunctionMetadata::new("FACTORYFN", 0, Some(0), FunctionCategory::UserDefined)
+                    .with_origin(FunctionOrigin::Custom),
+                std::sync::Arc::new(FactoryFn),
+            )]
+        }
+    }
+    #[derive(Debug)]
+    struct FactoryFn;
+    impl teburu_calc::Function for FactoryFn {
+        fn call(
+            &self,
+            _ctx: &mut dyn FunctionContext,
+            _args: &[CallArg<'_>],
+        ) -> teburu_calc::FunctionResult<Value> {
+            Ok(Value::Text("from-factory".to_owned()))
+        }
+    }
+
     let mut fixture = Fixture::new(&["Sheet1"]);
     fixture.set_number("Sheet1", "A1", 20.0);
     let mut registry = FunctionRegistry::with_builtins();
@@ -712,27 +734,6 @@ fn custom_closure_factory_and_lazy_argument_registration_evaluate_end_to_end() {
         )
         .expect("lazy custom registered");
 
-    struct MyFactory;
-    impl FunctionFactory for MyFactory {
-        fn create(&self) -> Vec<teburu_calc::FunctionDefinition> {
-            vec![teburu_calc::FunctionDefinition::new(
-                FunctionMetadata::new("FACTORYFN", 0, Some(0), FunctionCategory::UserDefined)
-                    .with_origin(FunctionOrigin::Custom),
-                std::sync::Arc::new(FactoryFn),
-            )]
-        }
-    }
-    #[derive(Debug)]
-    struct FactoryFn;
-    impl teburu_calc::Function for FactoryFn {
-        fn call(
-            &self,
-            _ctx: &mut dyn FunctionContext,
-            _args: &[CallArg<'_>],
-        ) -> teburu_calc::FunctionResult<Value> {
-            Ok(Value::Text("from-factory".to_owned()))
-        }
-    }
     registry.register_factory(&MyFactory).expect("factory");
 
     let limits = Limits::default();

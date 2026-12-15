@@ -1898,7 +1898,7 @@ fn render_workbook(
         }
         out.push_str(&format!(
             r#" r:id="{}"/>"#,
-            xml_escape_attr(sheet_rel_ids.get(index).map(String::as_str).unwrap_or(""))
+            xml_escape_attr(sheet_rel_ids.get(index).map_or("", String::as_str))
         ));
     }
     out.push_str("</sheets>");
@@ -2219,11 +2219,7 @@ fn render_sheet_xml(
         if !sheet.hyperlinks.is_empty() {
             out.push_str("<hyperlinks>");
             for (index, hyperlink) in sheet.hyperlinks.iter().enumerate() {
-                let rel_id = ids
-                    .hyperlink_rel_ids
-                    .get(index)
-                    .map(String::as_str)
-                    .unwrap_or("");
+                let rel_id = ids.hyperlink_rel_ids.get(index).map_or("", String::as_str);
                 out.push_str(&format!(
                     r#"<hyperlink ref="{}" r:id="{}"/>"#,
                     xml_escape_attr(&hyperlink.addr),

@@ -239,7 +239,7 @@ fn vba_raw_value_to_json(value: &Value) -> JsonValue {
             "description": teburu::teburu_vba::vba_error_description(*number),
         }),
         Value::Object(object) => json!({
-            "object": object.as_ref().map_or_else(|| "Nothing".to_owned(), |object| object.describe()),
+            "object": object.as_ref().map_or_else(|| "Nothing".to_owned(), teburu::teburu_vba::ObjectRef::describe),
         }),
         Value::Array(array) => match array.try_borrow() {
             Ok(array) => {
@@ -1370,8 +1370,7 @@ impl VbaSessionHandle {
         let value = self
             .session
             .pending()
-            .map(pending_interaction_json)
-            .unwrap_or(JsonValue::Null);
+            .map_or(JsonValue::Null, pending_interaction_json);
         json_to_js(value).map_err(|error| error.to_js())
     }
 
@@ -2187,8 +2186,7 @@ fn vba_capability_result_from_json(value: &JsonValue) -> Result<CapabilityResult
         "environment" | "environment_lookup" => Ok(CapabilityResult::Environment(
             object
                 .get("value")
-                .map(|value| value.as_str().map(ToOwned::to_owned))
-                .unwrap_or(None),
+                .and_then(|value| value.as_str().map(ToOwned::to_owned)),
         )),
         "clipboard" => {
             let bytes = object

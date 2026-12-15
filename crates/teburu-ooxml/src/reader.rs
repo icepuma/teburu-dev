@@ -322,7 +322,7 @@ fn parse_archive(bytes: &[u8], limits: &Limits) -> OoxmlResult<RawArchive> {
     })
 }
 
-#[allow(deprecated)]
+#[expect(deprecated, reason = "required for this code shape")]
 fn zip_method_code(method: zip::CompressionMethod) -> u16 {
     match method {
         zip::CompressionMethod::Stored => 0,
@@ -528,14 +528,13 @@ fn build_package(
                 count: overrides.len(),
             });
         }
-        match overrides.pop() {
-            Some(part) => part,
-            None => {
-                if root_relationships.is_none() {
-                    return Err(OoxmlError::MissingRootRelationships);
-                }
-                return Err(OoxmlError::MissingWorkbookPart);
+        if let Some(part) = overrides.pop() {
+            part
+        } else {
+            if root_relationships.is_none() {
+                return Err(OoxmlError::MissingRootRelationships);
             }
+            return Err(OoxmlError::MissingWorkbookPart);
         }
     };
 
@@ -632,6 +631,10 @@ fn build_package(
     ))
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as a map_err adapter over owned error values"
+)]
 fn map_zip_error(context: &str, error: zip::result::ZipError) -> OoxmlError {
     OoxmlError::InvalidArchive {
         detail: format!("{context}: {error}"),

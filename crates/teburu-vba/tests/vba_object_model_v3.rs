@@ -46,6 +46,10 @@ fn run_with_workbook(
     (value, interpreter)
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "test helper takes owned Value for concise assertions"
+)]
 fn text(value: Value) -> String {
     value.to_vba_string().expect("string")
 }

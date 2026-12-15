@@ -331,32 +331,29 @@ fn parse_row_number(
     last_row: u32,
 ) -> OoxmlResult<u32> {
     let value = attribute_local_value(part, element, "r", position)?;
-    let row = match value {
-        Some(text) => {
-            let trimmed = text.trim();
-            let row = trimmed
-                .parse::<u32>()
-                .map_err(|_| invalid_worksheet(part, format!("invalid row number {trimmed:?}")))?;
-            if row == 0 || row > MAX_ROWS {
-                return Err(invalid_worksheet(
-                    part,
-                    format!("row number {row} is out of bounds (1..={MAX_ROWS})"),
-                ));
-            }
-            row
+    let row = if let Some(text) = value {
+        let trimmed = text.trim();
+        let row = trimmed
+            .parse::<u32>()
+            .map_err(|_| invalid_worksheet(part, format!("invalid row number {trimmed:?}")))?;
+        if row == 0 || row > MAX_ROWS {
+            return Err(invalid_worksheet(
+                part,
+                format!("row number {row} is out of bounds (1..={MAX_ROWS})"),
+            ));
         }
-        None => {
-            let row = last_row.checked_add(1).ok_or_else(|| {
-                invalid_worksheet(part, "row number overflow while inferring sequential row")
-            })?;
-            if row > MAX_ROWS {
-                return Err(invalid_worksheet(
-                    part,
-                    format!("inferred row number {row} is out of bounds (1..={MAX_ROWS})"),
-                ));
-            }
-            row
+        row
+    } else {
+        let row = last_row.checked_add(1).ok_or_else(|| {
+            invalid_worksheet(part, "row number overflow while inferring sequential row")
+        })?;
+        if row > MAX_ROWS {
+            return Err(invalid_worksheet(
+                part,
+                format!("inferred row number {row} is out of bounds (1..={MAX_ROWS})"),
+            ));
         }
+        row
     };
     if row <= last_row {
         return Err(invalid_worksheet(
@@ -374,52 +371,49 @@ fn parse_cell_address(
     row: u32,
     previous_col: u32,
 ) -> OoxmlResult<(CellAddr, u32)> {
-    match attribute_local_value(part, element, "r", position)? {
-        Some(text) => {
-            let trimmed = text.trim();
-            let addr = CellAddr::parse_a1(trimmed).map_err(|error| {
-                invalid_worksheet(
-                    part,
-                    format!("invalid cell reference {trimmed:?} in row {row}: {error}"),
-                )
-            })?;
-            if addr.row() != row {
-                return Err(invalid_worksheet(
-                    part,
-                    format!("cell {addr} does not belong to enclosing row {row}"),
-                ));
-            }
-            if addr.col() <= previous_col {
-                return Err(invalid_worksheet(
-                    part,
-                    format!(
-                        "cell {addr} is out of order or duplicated (previous column {previous_col})"
-                    ),
-                ));
-            }
-            Ok((addr, addr.col()))
+    if let Some(text) = attribute_local_value(part, element, "r", position)? {
+        let trimmed = text.trim();
+        let addr = CellAddr::parse_a1(trimmed).map_err(|error| {
+            invalid_worksheet(
+                part,
+                format!("invalid cell reference {trimmed:?} in row {row}: {error}"),
+            )
+        })?;
+        if addr.row() != row {
+            return Err(invalid_worksheet(
+                part,
+                format!("cell {addr} does not belong to enclosing row {row}"),
+            ));
         }
-        None => {
-            let col = previous_col.checked_add(1).ok_or_else(|| {
-                invalid_worksheet(
-                    part,
-                    "column number overflow while inferring sequential cell",
-                )
-            })?;
-            if col > MAX_COLS {
-                return Err(invalid_worksheet(
-                    part,
-                    format!("inferred column {col} in row {row} exceeds {MAX_COLS}"),
-                ));
-            }
-            let addr = CellAddr::new(row, col).map_err(|error| {
-                invalid_worksheet(
-                    part,
-                    format!("invalid inferred cell address at row {row}, column {col}: {error}"),
-                )
-            })?;
-            Ok((addr, col))
+        if addr.col() <= previous_col {
+            return Err(invalid_worksheet(
+                part,
+                format!(
+                    "cell {addr} is out of order or duplicated (previous column {previous_col})"
+                ),
+            ));
         }
+        Ok((addr, addr.col()))
+    } else {
+        let col = previous_col.checked_add(1).ok_or_else(|| {
+            invalid_worksheet(
+                part,
+                "column number overflow while inferring sequential cell",
+            )
+        })?;
+        if col > MAX_COLS {
+            return Err(invalid_worksheet(
+                part,
+                format!("inferred column {col} in row {row} exceeds {MAX_COLS}"),
+            ));
+        }
+        let addr = CellAddr::new(row, col).map_err(|error| {
+            invalid_worksheet(
+                part,
+                format!("invalid inferred cell address at row {row}, column {col}: {error}"),
+            )
+        })?;
+        Ok((addr, col))
     }
 }
 
@@ -495,7 +489,6 @@ fn parse_formula_kind(
         .as_deref()
         .and_then(|value| RangeRef::parse_a1(value.trim()).ok());
     let kind = match formula_type.as_deref().map(str::trim) {
-        None | Some("normal") => FormulaKind::Normal,
         Some("shared") => {
             let index_text = attribute_local_value(part, element, "si", position)?
                 .ok_or_else(|| invalid_cell(part, addr, "shared formula is missing si"))?;
@@ -524,10 +517,9 @@ fn parse_formula_kind(
             };
             FormulaKind::data_table(range, two_dimensional, row_input)
         }
-        Some("dynamic") | Some("dynamicArray") => FormulaKind::dynamic_array(range),
-        // Unknown future formula types retain their raw formula text as normal
-        // formulas rather than being dropped.
-        Some(_) => FormulaKind::Normal,
+        Some("dynamic" | "dynamicArray") => FormulaKind::dynamic_array(range),
+        // Normal and unknown future formula types retain their raw formula text.
+        _ => FormulaKind::Normal,
     };
     Ok((kind, range))
 }
@@ -550,7 +542,10 @@ fn record_shared_group(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 fn finish_cell(
     state: CellState,
     part: &str,

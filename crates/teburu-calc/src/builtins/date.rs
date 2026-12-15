@@ -744,9 +744,10 @@ fn parse_date_serial_with_text(
         }
         Value::Text(text) => parse_date_text(text, system, locale),
         Value::Empty | Value::Missing => Ok(0.0),
-        Value::Bool(_) => Err(ExcelError::Value),
+        Value::Bool(_) | Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => {
+            Err(ExcelError::Value)
+        }
         Value::Error(error) => Err(*error),
-        Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => Err(ExcelError::Value),
     }
 }
 

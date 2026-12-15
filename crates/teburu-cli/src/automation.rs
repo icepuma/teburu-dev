@@ -100,7 +100,7 @@ impl AutomationPlan {
                     })?;
                 let domain = dto
                     .to_input_value_with_limits(&RuntimeWireLimits::DEFAULT)
-                    .map_err(|error| wire_error("automation", error))?;
+                    .map_err(|error| wire_error("automation", &error))?;
                 plan.inputs.insert(key.to_owned(), domain);
             }
         }
@@ -115,7 +115,7 @@ impl AutomationPlan {
                     })?;
                 let domain = dto
                     .to_result()
-                    .map_err(|error| wire_error("automation", error))?;
+                    .map_err(|error| wire_error("automation", &error))?;
                 plan.capabilities.insert(key.to_owned(), domain);
             }
         }
@@ -145,7 +145,7 @@ impl AutomationPlan {
     }
 }
 
-fn wire_error(category: &'static str, error: RuntimeWireError) -> CliError {
+fn wire_error(category: &'static str, error: &RuntimeWireError) -> CliError {
     CliError::new(category, error.to_string())
 }
 

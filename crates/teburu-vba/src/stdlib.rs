@@ -289,6 +289,10 @@ pub(crate) fn is_builtin_type(lower_name: &str) -> bool {
 
 /// VBA intrinsic constants (deterministic fixed values).
 #[must_use]
+#[expect(
+    clippy::match_same_arms,
+    reason = "intrinsic constants are grouped by VBA/Excel constant family for readability"
+)]
 pub(crate) fn intrinsic_constant(lower_name: &str) -> Option<Value> {
     Some(match lower_name {
         "vbcrlf" => Value::String("\r\n".to_string()),
@@ -505,7 +509,7 @@ fn compare_mode_from_value(
 ) -> Result<bool, RuntimeError> {
     // Returns `true` for text (case-insensitive) comparison.
     match value {
-        None | Some(Value::Missing) | Some(Value::Empty) => Ok(matches!(
+        None | Some(Value::Missing | Value::Empty) => Ok(matches!(
             default,
             crate::module::OptionCompare::Text | crate::module::OptionCompare::Database
         )),
@@ -532,7 +536,10 @@ fn unsupported(code: &'static str, feature: &str, detail: impl Into<String>) -> 
 }
 
 /// Dispatches a builtin function call.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "long validation/dispatch flow is clearer kept together"
+)]
 pub(crate) fn dispatch_builtin(
     interp: &mut Interpreter,
     original: &str,
@@ -544,18 +551,18 @@ pub(crate) fn dispatch_builtin(
     let _ = span;
     let result = match lower {
         // ---- conversion/type/info ----------------------------------------
-        "cbool" => convert_value(&args, VbaType::Boolean)?,
-        "cbyte" => convert_value(&args, VbaType::Byte)?,
-        "ccur" => convert_value(&args, VbaType::Currency)?,
-        "cdate" | "cvdate" => convert_value(&args, VbaType::Date)?,
-        "cdbl" => convert_value(&args, VbaType::Double)?,
-        "cdec" => convert_value(&args, VbaType::Decimal)?,
-        "cint" => convert_value(&args, VbaType::Integer)?,
-        "clng" => convert_value(&args, VbaType::Long)?,
-        "clnglng" => convert_value(&args, VbaType::LongLong)?,
-        "clngptr" => convert_value(&args, VbaType::LongPtr)?,
-        "csng" => convert_value(&args, VbaType::Single)?,
-        "cstr" => convert_value(&args, VbaType::String)?,
+        "cbool" => convert_value(&args, &VbaType::Boolean)?,
+        "cbyte" => convert_value(&args, &VbaType::Byte)?,
+        "ccur" => convert_value(&args, &VbaType::Currency)?,
+        "cdate" | "cvdate" => convert_value(&args, &VbaType::Date)?,
+        "cdbl" => convert_value(&args, &VbaType::Double)?,
+        "cdec" => convert_value(&args, &VbaType::Decimal)?,
+        "cint" => convert_value(&args, &VbaType::Integer)?,
+        "clng" => convert_value(&args, &VbaType::Long)?,
+        "clnglng" => convert_value(&args, &VbaType::LongLong)?,
+        "clngptr" => convert_value(&args, &VbaType::LongPtr)?,
+        "csng" => convert_value(&args, &VbaType::Single)?,
+        "cstr" => convert_value(&args, &VbaType::String)?,
         "cvar" => {
             require_args(&args, 1, 1)?;
             arg_required(&args, 0)?.clone()
@@ -608,8 +615,8 @@ pub(crate) fn dispatch_builtin(
             | Value::Single(_)
             | Value::Double(_)
             | Value::Currency(_)
-            | Value::Decimal(_) => true,
-            Value::Empty => true,
+            | Value::Decimal(_)
+            | Value::Empty => true,
             Value::String(text) => {
                 let trimmed = text.trim();
                 !trimmed.is_empty() && trimmed.parse::<f64>().is_ok_and(f64::is_finite)
@@ -740,23 +747,20 @@ pub(crate) fn dispatch_builtin(
                         return Err(vba(error_number::INVALID_CALL, "Chr code must be 0..255"));
                     }
                     char::from_u32(code as u32)
-                        .map(|ch| ch.to_string())
-                        .unwrap_or_else(|| "\u{FFFD}".to_string())
+                        .map_or_else(|| "\u{FFFD}".to_string(), |ch| ch.to_string())
                 }
                 "chrb" => {
                     let byte = (code & 0xFF) as u8;
                     let codepage = code_page_for(interp);
                     if codepage == 65001 {
                         char::from_u32(u32::from(byte))
-                            .map(|ch| ch.to_string())
-                            .unwrap_or_else(|| "\u{FFFD}".to_string())
+                            .map_or_else(|| "\u{FFFD}".to_string(), |ch| ch.to_string())
                     } else {
                         decode_codepage(&[byte], codepage)?
                     }
                 }
                 _ => char::from_u32(code as u32)
-                    .map(|ch| ch.to_string())
-                    .unwrap_or_else(|| "\u{FFFD}".to_string()),
+                    .map_or_else(|| "\u{FFFD}".to_string(), |ch| ch.to_string()),
             };
             Value::String(text)
         }
@@ -813,7 +817,7 @@ pub(crate) fn dispatch_builtin(
                 }
             }
         }
-        "space" => {
+        "space" | "spc" => {
             require_args(&args, 1, 1)?;
             let count = to_i64(arg_required(&args, 0)?, 0, i64::from(i32::MAX))? as usize;
             if count > interp.limits.max_string_bytes {
@@ -1034,8 +1038,6 @@ pub(crate) fn dispatch_builtin(
             Value::Long(color as i32)
         }
         "qbcolor" => {
-            require_args(&args, 1, 1)?;
-            let index = to_i64(arg_required(&args, 0)?, 0, 15)? as usize;
             const PALETTE: [(u8, u8, u8); 16] = [
                 (0, 0, 0),
                 (0x80, 0, 0),
@@ -1054,6 +1056,8 @@ pub(crate) fn dispatch_builtin(
                 (0, 0xFF, 0xFF),
                 (0xFF, 0xFF, 0xFF),
             ];
+            require_args(&args, 1, 1)?;
+            let index = to_i64(arg_required(&args, 0)?, 0, 15)? as usize;
             let (r, g, b) = PALETTE[index];
             Value::Long(i32::from(b) << 16 | i32::from(g) << 8 | i32::from(r))
         }
@@ -1213,17 +1217,6 @@ pub(crate) fn dispatch_builtin(
             let line = interp.err_line();
             Value::Long(i32::try_from(line).unwrap_or(i32::MAX))
         }
-        "spc" => {
-            require_args(&args, 1, 1)?;
-            let count = to_i64(arg_required(&args, 0)?, 0, i64::from(i32::MAX))? as usize;
-            if count > interp.limits.max_string_bytes {
-                return Err(RuntimeError::StringLimitExceeded {
-                    bytes: count,
-                    limit: interp.limits.max_string_bytes,
-                });
-            }
-            Value::String(" ".repeat(count))
-        }
         "tab" => {
             require_args(&args, 1, 1)?;
             let column = to_i64(arg_required(&args, 0)?, 0, i64::from(i32::MAX))?;
@@ -1266,10 +1259,10 @@ pub(crate) fn dispatch_builtin(
     Ok(result)
 }
 
-fn convert_value(args: &[Value], ty: VbaType) -> Result<Value, RuntimeError> {
+fn convert_value(args: &[Value], ty: &VbaType) -> Result<Value, RuntimeError> {
     require_args(args, 1, 1)?;
     let value = arg_required(args, 0)?;
-    Ok(value.coerce_to(&ty)?)
+    Ok(value.coerce_to(ty)?)
 }
 
 fn bool_result(
@@ -1346,10 +1339,7 @@ fn val_parse(text: &str) -> f64 {
     }
     let lower = trimmed.to_ascii_lowercase();
     if let Some(rest) = lower.strip_prefix("&h") {
-        let digits: String = rest
-            .chars()
-            .take_while(|ch| ch.is_ascii_hexdigit())
-            .collect();
+        let digits: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
         return u64::from_str_radix(&digits, 16).map_or(0.0, |v| v as f64);
     }
     if let Some(rest) = lower.strip_prefix("&o") {
@@ -1361,7 +1351,7 @@ fn val_parse(text: &str) -> f64 {
     }
     let mut collected = String::new();
     let mut chars = trimmed.chars().peekable();
-    if matches!(chars.peek(), Some('+') | Some('-')) {
+    if matches!(chars.peek(), Some('+' | '-')) {
         collected.push(chars.next().expect("peeked"));
     }
     let mut seen_dot = false;
@@ -1379,7 +1369,7 @@ fn val_parse(text: &str) -> f64 {
             lookahead.next();
             let next = lookahead.peek().copied();
             let valid = match next {
-                Some('+') | Some('-') => lookahead.nth(1).is_some_and(|c| c.is_ascii_digit()),
+                Some('+' | '-') => lookahead.nth(1).is_some_and(|c| c.is_ascii_digit()),
                 Some(c) => c.is_ascii_digit(),
                 None => false,
             };
@@ -1389,7 +1379,7 @@ fn val_parse(text: &str) -> f64 {
             seen_exp = true;
             collected.push('e');
             chars.next();
-            if matches!(chars.peek(), Some('+') | Some('-')) {
+            if matches!(chars.peek(), Some('+' | '-')) {
                 collected.push(chars.next().expect("peeked"));
             }
         } else {
@@ -2898,7 +2888,7 @@ fn tokenize_format_section(pattern: &str, section: &str) -> Result<Vec<NumToken>
             }
             'E' | 'e' => {
                 let next = chars.get(index + 1).copied();
-                if matches!(next, Some('+') | Some('-')) {
+                if matches!(next, Some('+' | '-')) {
                     tokens.push(NumToken::Exp(ch, next == Some('+')));
                     index += 2;
                 } else {
@@ -2995,11 +2985,10 @@ fn parse_numeric_section(
     let mut prefix = String::new();
     for token in &tokens[..start] {
         match token {
-            NumToken::Char(ch) => prefix.push(*ch),
+            NumToken::Char(ch) | NumToken::Digit(ch) => prefix.push(*ch),
             NumToken::Percent => prefix.push('%'),
             NumToken::Comma => prefix.push(','),
             NumToken::Dot => prefix.push('.'),
-            NumToken::Digit(ch) => prefix.push(*ch),
             NumToken::Exp(ch, plus) => {
                 prefix.push(*ch);
                 prefix.push(if *plus { '+' } else { '-' });
@@ -3028,11 +3017,10 @@ fn parse_numeric_section(
             }
         } else {
             match token {
-                NumToken::Char(ch) => suffix.push(*ch),
+                NumToken::Char(ch) | NumToken::Digit(ch) => suffix.push(*ch),
                 NumToken::Percent => suffix.push('%'),
                 NumToken::Comma => suffix.push(','),
                 NumToken::Dot => suffix.push('.'),
-                NumToken::Digit(ch) => suffix.push(*ch),
                 NumToken::Exp(ch, plus) => {
                     suffix.push(*ch);
                     suffix.push(if *plus { '+' } else { '-' });
@@ -3263,7 +3251,7 @@ fn format_fixed_localized(
     value: f64,
     digits: usize,
 ) -> String {
-    let fixed = format!("{:.prec$}", value, prec = digits);
+    let fixed = format!("{value:.digits$}");
     let (int_part, frac_part) = match fixed.split_once('.') {
         Some((a, b)) => (a.to_string(), b.to_string()),
         None => (fixed, String::new()),
@@ -3403,7 +3391,7 @@ fn format_numeric_pattern(
         );
         let negative_exp = exponent < 0;
         let exp_abs = exponent.unsigned_abs();
-        let mut exp_text = format!("{exp_abs:0width$}", width = exponent_digits);
+        let mut exp_text = format!("{exp_abs:0exponent_digits$}");
         let exp_sign = if negative_exp {
             "-"
         } else if plus_sign {
@@ -3473,7 +3461,7 @@ fn build_numeric_body(
     } else {
         (value * factor).round_ties_even() / factor
     };
-    let formatted = format!("{rounded:.prec$}", prec = max_frac);
+    let formatted = format!("{rounded:.max_frac$}");
     let (int_digits_raw, frac_digits_raw) = match formatted.split_once('.') {
         Some((a, b)) => (a.to_string(), b.to_string()),
         None => (formatted, String::new()),

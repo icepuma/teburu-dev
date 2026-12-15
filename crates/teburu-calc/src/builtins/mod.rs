@@ -117,7 +117,6 @@ use crate::value::Value;
     feature = "format",
     feature = "web"
 ))]
-#[allow(unused_imports)]
 pub(crate) use crate::helpers::{
     arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
     lift_unary, number_value, reference_populated_values, trunc_i64, value_to_array,
@@ -190,7 +189,10 @@ pub fn register_all(registry: &mut FunctionRegistry) -> Result<(), RegistryError
 /// deterministic and lists the enabled family modules plus `format` when the
 /// format feature is active.
 #[must_use]
-#[allow(unused_mut, clippy::vec_init_then_push)]
+#[expect(
+    clippy::vec_init_then_push,
+    reason = "feature-gated pushes keep the family list explicit"
+)]
 pub fn enabled_families() -> Vec<&'static str> {
     let mut families = Vec::new();
     #[cfg(feature = "logical")]
@@ -265,7 +267,6 @@ pub(crate) fn meta(
     feature = "format",
     feature = "web"
 ))]
-#[allow(dead_code)]
 pub(crate) fn register_native(
     registry: &mut FunctionRegistry,
     metadata: FunctionMetadata,
@@ -292,7 +293,6 @@ pub(crate) fn register_native(
     feature = "format",
     feature = "web"
 ))]
-#[allow(dead_code)]
 pub(crate) fn reference_aggregation_metadata(
     name: &str,
     min_args: usize,
@@ -320,7 +320,6 @@ pub(crate) fn reference_aggregation_metadata(
     feature = "format",
     feature = "web"
 ))]
-#[allow(dead_code)]
 pub(crate) fn volatile_metadata(
     name: &str,
     min_args: usize,
