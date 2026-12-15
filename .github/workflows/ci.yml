@@ -34,6 +34,8 @@ jobs:
         run: cargo run --locked --package xtask -- deps check
       - name: Check worksheet-function inventory and dashboard
         run: cargo run --locked --package xtask -- functions check
+      - name: Check synthetic conformance evidence and parity-register coverage
+        run: cargo run --locked --package xtask -- conformance check
       - name: Check VBA coverage inventories and dashboards
         run: cargo run --locked --package teburu-vba --bin vba-inventory -- check
       - name: Check schema docs and manifest example

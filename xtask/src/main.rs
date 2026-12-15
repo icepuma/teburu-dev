@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 mod bench;
 mod checks;
+mod conformance;
 mod fixtures;
 mod functions;
 mod wasm;
@@ -263,6 +264,7 @@ fn main() -> ExitCode {
             let rest: Vec<String> = rest.iter().map(|value| (*value).to_owned()).collect();
             wasm::size(&root, &rest)
         }
+        ["conformance", "check"] => conformance::check(&root),
         ["functions", "check"] => functions::check(&root),
         ["functions", "dashboard"] => functions::dashboard(&root, false),
         ["functions", "dashboard", "--check"] => functions::dashboard(&root, true),
@@ -285,7 +287,7 @@ fn main() -> ExitCode {
         },
         [] | ["--help" | "-h"] => {
             println!(
-                "usage: cargo xtask <ci | deps check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] [--check] [--record-baseline] [--baseline <json>] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
+                "usage: cargo xtask <ci | deps check | conformance check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] [--check] [--record-baseline] [--baseline <json>] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
             );
             ExitCode::SUCCESS
         }

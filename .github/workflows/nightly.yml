@@ -190,10 +190,11 @@ jobs:
           python-version: "3.12"
       - name: Wild-corpus hash/integrity verification
         run: python3 fixtures/wild/verify_demo_set_1.py
-      - name: Dependency-direction, function, and VBA coverage gates
+      - name: Dependency-direction, function, conformance, and VBA coverage gates
         run: |
           cargo run --locked --package xtask -- deps check
           cargo run --locked --package xtask -- functions check
+          cargo run --locked --package xtask -- conformance check
           cargo run --locked --package teburu-vba --bin vba-inventory -- check
       - name: Synthetic conformance + wild parse-only matrix tests
         run: |
