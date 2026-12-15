@@ -162,9 +162,9 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 - [x] **M3-11** Implement namespace-aware lookup/insertion helpers for transitional + strict SpreadsheetML with arbitrary prefixes, schema-order child insertion, and opaque `extLst` handling.
 - [x] **M3-12** Implement the surgical patch primitive: replace/set/remove/add a cell and add a row in correct order while preserving all unrelated bytes and attributes; no full-sheet reserialization.
 - [x] **M3-13** Implement cell XML encoding/decoding: types `n`/`s`/`str`/`inlineStr`/`b`/`e`/`d`, rich/shared strings, formula forms (normal/shared/array/dataTable/dynamic), cached `<v>`, style `s`, metadata `cm`/`vm`, XML escaping, and edge cases.
-- [ ] **M3-14** Implement shared-strings support: read plain/rich/phonetic runs, resolve indices, define the policy for new strings (prefer inline strings or safe append with `count`/`uniqueCount` updates); existing shared-string XML is never lossily rewritten.
-- [ ] **M3-15** Implement shared-formula mapping on import (master, `si`, members, `ref`) and expansion via the M4 translator; define safe mutation of a member (convert/normalize or fail closed) with synthetic fixtures.
-- [ ] **M3-16** Handle array, data-table, and dynamic-array formulas: detect forms, preserve attributes, classify arbitrary edits as read-only vs safely editable, and identify related metadata parts (`metadata.xml`, `cm`/`vm`).
+- [x] **M3-14** Implement shared-strings support: read plain/rich/phonetic runs, resolve indices, define the policy for new strings (prefer inline strings or safe append with `count`/`uniqueCount` updates); existing shared-string XML is never lossily rewritten.
+- [x] **M3-15** Implement shared-formula mapping on import (master, `si`, members, `ref`) and expansion via the M4 translator; define safe mutation of a member (convert/normalize or fail closed) with synthetic fixtures.
+- [x] **M3-16** Handle array, data-table, and dynamic-array formulas: detect forms, preserve attributes, classify arbitrary edits as read-only vs safely editable, and identify related metadata parts (`metadata.xml`, `cm`/`vm`).
 - [x] **M3-17** Implement spec-justified calculation-metadata updates: remove/update `calcChain.xml` safely, set `fullCalcOnLoad`/`forceFullCalc` only when needed, preserve calculation mode and iterative settings; validate structurally and document deferred Excel checks.
 - [x] **M3-18** Implement the streaming worksheet parser: dimension, `sheetData` rows/cells, merged cells, columns, table relationships, opaque extensions; reject duplicate/out-of-order definitions per policy and populate sparse model cells.
 
@@ -173,10 +173,10 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 - [x] **M3-19** Implement workbook-part parsing: sheets/metadata/visibility/relationship IDs, defined names (workbook/sheet scope, hidden, built-ins such as `_xlnm.*`), `calcPr`, `date1904`, external references, function groups; preserve unknown elements.
 - [x] **M3-20** Implement table parsing: columns, header/totals rows, calculated-column formulas, structured-reference metadata, relationships, and preservation of unmodeled table XML.
 - [x] **M3-21** Implement cached-value decoding for all cell types (number, string, bool, error, ISO date, formula string) including empty cache vs zero; preserve original caches while uncalculated.
-- [ ] **M3-22** Implement formula text normalization: strip leading `=`, map `_xlfn`/`_xlws`/`_xlpm` prefixes for parsing, preserve raw formula text for round-trip, and normalize array-constant separators only in canonical output.
+- [x] **M3-22** Implement formula text normalization: strip leading `=`, map `_xlfn`/`_xlws`/`_xlpm` prefixes for parsing, preserve raw formula text for round-trip, and normalize array-constant separators only in canonical output.
 - [x] **M3-23** Handle all sheet kinds (worksheet, chart sheet, dialog sheet, macro sheet, very-hidden sheets) without misparsing; preserve and report unsupported sheet kinds.
 - [x] **M3-24** Implement the opaque-feature registry/report so callers can see which detected features are modeled, preserved-only, or block edits (drawings, charts, pivot tables, slicers, comments/threaded comments, CF/DV, hyperlinks, connections, query tables, custom XML, web extensions, etc.).
-- [ ] **M3-25** Expose the raw `vbaProject.bin` part read-only to `teburu-vba` with size/hash/protection metadata; guarantee the OOXML layer never rewrites it and emission copies it byte-for-byte.
+- [x] **M3-25** Expose the raw `vbaProject.bin` part read-only to `teburu-vba` with size/hash/protection metadata; guarantee the OOXML layer never rewrites it and emission copies it byte-for-byte.
 
 ### M3.4 Synthetic corpus, validation, and deferred acceptance
 
@@ -350,20 +350,20 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
 ### M8.1 Mutation semantics
 
-- [ ] **M8-01** Specify and implement the transactional document mutation API: set formula, set value, clear cell, apply computed-result overlay, commit/rollback, revision bump, and typed errors for unsupported targets (spill-owned cells, array/data-table formulas, shared-member conflicts).
-- [ ] **M8-02** Implement edit tracking against the package baseline: changed cells/parts, deterministic ordering, and no-op detection so untouched cells never cause XML changes; distinguish runtime input overlays from committed edits.
-- [ ] **M8-03** Enforce edit guardrails: signed/IRM/encrypted workbooks refuse edits by default, macro/template files keep their format/content type/extensions, unsupported structural changes fail before any state mutation.
-- [ ] **M8-04** Add mutation property/fuzz tests on generated synthetic workbooks: random edit sequences re-import to intended semantics, invalid operations leave state/archive untouched, no panics.
+- [x] **M8-01** Specify and implement the transactional document mutation API: set formula, set value, clear cell, apply computed-result overlay, commit/rollback, revision bump, and typed errors for unsupported targets (spill-owned cells, array/data-table formulas, shared-member conflicts).
+- [x] **M8-02** Implement edit tracking against the package baseline: changed cells/parts, deterministic ordering, and no-op detection so untouched cells never cause XML changes; distinguish runtime input overlays from committed edits.
+- [x] **M8-03** Enforce edit guardrails: signed/IRM/encrypted workbooks refuse edits by default, macro/template files keep their format/content type/extensions, unsupported structural changes fail before any state mutation.
+- [x] **M8-04** Add mutation property/fuzz tests on generated synthetic workbooks: random edit sequences re-import to intended semantics, invalid operations leave state/archive untouched, no panics.
 
 ### M8.2 Formula, value, and XML emission
 
-- [ ] **M8-05** Integrate the canonical formula printer with emission: `_xlfn`/`_xlws` prefixes for post-2007 functions, Excel-valid syntax, array/structured refs, XML escaping, and length/feature limits; golden XML tests.
+- [x] **M8-05** Integrate the canonical formula printer with emission: `_xlfn`/`_xlws` prefixes for post-2007 functions, Excel-valid syntax, array/structured refs, XML escaping, and length/feature limits; golden XML tests.
 - [x] **M8-06** Implement cell value emission: correct `t`/`<v>` for numbers, strings, booleans, errors, and empty cells; formula cached-string rules; inline vs appended shared strings; style/metadata attributes preserved; tests.
 - [x] **M8-07** Integrate the worksheet patcher: apply adds/updates/removes in sorted order, preserve unrelated tokens, handle row/cell insertion and dimension updates, and fail closed on unprovable layouts.
-- [ ] **M8-08** Implement shared-formula member edits safely (convert member or update shared structures) with synthetic fixtures, structural validation, and re-import equivalence tests; refuse unsafe cases.
-- [ ] **M8-09** Implement dynamic-array/spill mutation rules: anchor edits recalculate owned cells, stale spill children are removed/updated safely or refused, and `cm`/`vm`/metadata handling is validated structurally; without real-Excel validation, default to fail-closed/preserve-recalc for unproven cached spill writes.
+- [x] **M8-08** Implement shared-formula member edits safely (convert member or update shared structures) with synthetic fixtures, structural validation, and re-import equivalence tests; refuse unsafe cases.
+- [x] **M8-09** Implement dynamic-array/spill mutation rules: anchor edits recalculate owned cells, stale spill children are removed/updated safely or refused, and `cm`/`vm`/metadata handling is validated structurally; without real-Excel validation, default to fail-closed/preserve-recalc for unproven cached spill writes.
 - [x] **M8-10** Implement calculation metadata patching: safe `calcChain` removal/update, `fullCalcOnLoad`/`forceFullCalc` policy, preservation of calc mode/iterative settings and unrelated workbook XML.
-- [ ] **M8-11** Implement cached-result export modes (proposed: preserve original caches + mark for recalculation as default; optional write-computed-caches mode gated by confidence), verify encodings via structural validators/re-import, and document unverified desktop-Excel behavior explicitly.
+- [x] **M8-11** Implement cached-result export modes (proposed: preserve original caches + mark for recalculation as default; optional write-computed-caches mode gated by confidence), verify encodings via structural validators/re-import, and document unverified desktop-Excel behavior explicitly.
 - [x] **M8-12** Integrate the package writer: raw-copy untouched entries and metadata, regenerate only modified parts, preserve entry order/ZIP64/comments, optimize F0, and ensure no package entry is lost.
 - [x] **M8-13** Verify macro/template preservation with synthetic `.xlsm/.xltm/.xltx` packages: content types/parts remain valid, `vbaProject.bin` bytes/hash and CFB structure are untouched, rewrite is impossible; structural validators and deferred Excel checks recorded.
 - [x] **M8-14** Verify unmodeled in-sheet features survive patch edits: `extLst`, comments relationships, drawings, CF/DV, hyperlinks, merged cells, tables, auto-filters, sparklines, etc.; token/byte comparisons in tests.
@@ -371,10 +371,10 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
 ### M8.3 Verification and acceptance
 
-- [ ] **M8-16** Add re-import idempotence tests: emit → import produces the expected semantic graph/formulas/values for every mutation mode across the synthetic fixture corpus; property tests for generated edits.
-- [ ] **M8-17** Build the structural acceptance suite for edited synthetic and wild-corpus fixtures across categories (plain, shared formulas, dynamic arrays/spills, tables/names, strict OOXML, synthetic/wild macro-enabled/template packages, pivots/charts, comments/extLst, unknown extensions): own validators, untouched-token checks, re-import equivalence; wild macros stay disabled.
+- [x] **M8-16** Add re-import idempotence tests: emit → import produces the expected semantic graph/formulas/values for every mutation mode across the synthetic fixture corpus; property tests for generated edits.
+- [x] **M8-17** Build the structural acceptance suite for edited synthetic and wild-corpus fixtures across categories (plain, shared formulas, dynamic arrays/spills, tables/names, strict OOXML, synthetic/wild macro-enabled/template packages, pivots/charts, comments/extLst, unknown extensions): own validators, untouched-token checks, re-import equivalence; wild macros stay disabled.
 - [x] **M8-18** Maintain the **deferred Excel acceptance pack** for emission: edited fixtures + no-repair/recalc/feature-preservation checklist + optional later automation, clearly marked unexecuted and linked from the unverified-parity register.
-- [ ] **M8-19** Add patch-safety property/fuzz tests under limits: random edits never produce malformed XML/OPC or drop entries; failures are typed and transactional; fuzz re-import and validators, including seeded mutations of wild-corpus packages.
+- [x] **M8-19** Add patch-safety property/fuzz tests under limits: random edits never produce malformed XML/OPC or drop entries; failures are typed and transactional; fuzz re-import and validators, including seeded mutations of wild-corpus packages.
 - [ ] **M8-20** Benchmark patch/emit on large synthetic and wild-corpus workbooks; ensure only dirty parts/cells are parsed/rewritten; record memory and latency budgets vs M0.
 - [x] **M8-21** Document the fidelity contract, verification status, mutation modes, unsupported edits, and recovery/error guidance in the user guide.
 
