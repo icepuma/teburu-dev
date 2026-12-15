@@ -14,9 +14,9 @@ Once the first release tag (`vX.Y.Z`) exists, the same job runs
 `cargo-semver-checks` against that tag as the baseline and fails on any
 breaking API change that is not accompanied by a major/minor version bump per
 the policy in [GOVERNANCE.md](GOVERNANCE.md) and [RELEASE.md](RELEASE.md).
-Pre-1.0 (no `v*` tag yet), the snapshot is still recorded and the semver
-comparison prints an explicit skip message rather than passing a missing
-baseline.
+Until the `v1.0.0` tag is pushed (no `v*` tag exists yet), the snapshot is
+still recorded and the semver comparison prints an explicit skip message rather
+than passing a missing baseline.
 
 ## Running locally
 
@@ -36,8 +36,8 @@ PUBLIC_API_UPDATE=1 bash scripts/semver_gate.sh
 The baseline for a release is the previous `v*` tag reachable from `HEAD`. When
 adding public items, prefer additive changes and `#[non_exhaustive]` on public
 enums/structs per the Rust API Guidelines; update [MIGRATION.md](MIGRATION.md)
-and [CHANGELOG.md](../CHANGELOG.md) when a pre-1.0 breaking change is
-intentional. See [API-REVIEW.md](API-REVIEW.md) for the M12-09 guideline review,
+and [CHANGELOG.md](../CHANGELOG.md) when a breaking change is intentional
+before 1.0. See [API-REVIEW.md](API-REVIEW.md) for the M12-09 guideline review,
 thread-safety/ownership contract, and extension-trait policy.
 
 ## M12-10 release API/supply-chain checks

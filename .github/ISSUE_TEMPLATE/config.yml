@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Architecture plan and scope
-    url: https://github.com/icepuma/teburu-dev/blob/main/docs/plan/README.md
+    url: https://github.com/icepuma/teburu-dev/blob/main/docs/README.md
     about: Read the architecture, scope, fidelity contract, and delivery plan before opening an issue.
   - name: Security vulnerability reporting
     url: https://github.com/icepuma/teburu-dev/security/advisories/new

@@ -1,0 +1,48 @@
+# Teburu
+
+> From-scratch Rust library/runtime and browser TypeScript/WASM engine for lossless OOXML Excel workbooks, formula evaluation, typed workbook runtimes, sandboxed VBA, and portable workbook bundles. AGPL-3.0-or-later; source: https://github.com/icepuma/teburu-dev
+
+Teburu 1.0.0 is prepared and dry-run verified. Real desktop Excel/VBA acceptance is unexecuted and tracked in `docs/UNVERIFIED-PARITY.md`. Registry publication is pending owner credentials and trusted-publishing setup.
+
+## Start here
+
+- [Documentation index](docs/README.md): full index grouped by tutorials, how-to guides, reference, explanation, validation, and project process
+- [Root README](README.md): overview, status, quick start, and key links
+- [Agent guide](AGENTS.md): repository map, commands, hard rules, style, and documentation rules for coding agents
+- [Contributing guide](CONTRIBUTING.md): setup, checks, code rules, commits, and pull requests
+- [Architecture](docs/ARCHITECTURE.md): crate layers, boundaries, and data flow
+
+## Guides
+
+- [Native Rust embedding](crates/teburu/RUST-EMBEDDING.md): workbook runtime, bindings, suspend/resume, VBA, bundles, emission, limits
+- [Browser TypeScript/WASM](docs/WASM.md): API classes, errors, callbacks, Worker protocol, packaging, sizes, e2e
+- [CLI](docs/CLI.md): validate, run, explain, info, emit, and bundle commands
+- [Runtime and bindings](docs/RUNTIME.md): manifests, typed values, input/capability requests, validation, error attribution
+- [VBA runtime](docs/VBA.md): language/object-model coverage, events, forms, capabilities, invocation, protected projects
+- [Fidelity contract](docs/FIDELITY.md): F0/F1/F2/F3 guarantees, fail-closed edit rules, recovery
+- [Example webservice](crates/teburu-webservice/README.md): example HTTP wrapper and AGPL source offer
+
+## Reference
+
+- [Schema index](docs/schema/README.md): bundle-v1, graph-v1, runtime-v1, vba-v1, webservice-v1 and JSON Schemas
+- [Error codes](docs/ERROR-CODES.md), [resource limits](docs/RESOURCE-LIMITS.md), [public API and semver](docs/API.md)
+- [Worksheet functions](docs/functions/README.md), [coverage dashboard](docs/functions/dashboard.md), [authoring guide](docs/functions/AUTHORING.md)
+- [VBA reference](docs/vba/): language coverage, runtime library, object model, capabilities, diagnostics, events, invocation
+- [Testkit](docs/TESTKIT.md), [xtask automation](docs/XTASK.md), [coverage](docs/COVERAGE.md), [dependencies](docs/DEPENDENCIES.md)
+- [WASM package README](packages/teburu-wasm/README.md)
+
+## Design, validation, and release
+
+- [Architecture and delivery plan](docs/plan/README.md), [delivery checklist](docs/plan/CHECKLIST.md), [ADRs](docs/adr/README.md)
+- [Product brief](docs/PRODUCT.md), [FAQ](docs/FAQ.md), [prior art](docs/plan/PRIOR-ART.md), [governance](docs/GOVERNANCE.md)
+- [Conformance](docs/CONFORMANCE.md), [stress campaign](docs/STRESS.md), [performance](docs/PERFORMANCE.md), [benchmark report](docs/benchmarks/REPORT.md)
+- [Unverified parity](docs/UNVERIFIED-PARITY.md), [deferred Excel/VBA acceptance](docs/EXCEL-ACCEPTANCE.md), [threat model](docs/THREAT-MODEL.md)
+- [Release procedure](docs/RELEASE.md), [1.0 release notes](docs/RELEASE-NOTES-1.0.md), [readiness audit](docs/READINESS.md), [roadmap](docs/ROADMAP.md), [maintenance](docs/MAINTENANCE.md)
+
+## Development
+
+- Full local gate: `cargo run --locked -p xtask -- ci`
+- WASM package gate: `cd packages/teburu-wasm && bun run ci`
+- Test suite: `cargo nextest run --workspace --all-features --profile ci --locked`; doctests: `cargo test --workspace --all-features --doc --locked`
+- Format/lint: `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`
+- Hard rules: no `unsafe` in logic crates, deterministic logic crates with no ambient I/O, typed errors and limits for untrusted input, no DB/storage adapters, no prior-art engine wrapping, never auto-run wild macros, no `#[ignore]` tests

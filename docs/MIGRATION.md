@@ -1,6 +1,6 @@
-# Migration and compatibility guide (pre-1.0 → 1.0)
+# Migration and compatibility guide
 
-Teburu is pre-1.0 (`0.x`): Rust/TS APIs may change between minor versions with changelog/migration notes. Data/schema formats carry explicit versions and fail-closed decode/migration policies; see the per-format docs.
+Teburu 1.0.0 freezes the public Rust API, the `@teburu/wasm` TypeScript API, and the `*.v1` wire schemas. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
 
 ## Schema and data compatibility
 
@@ -12,7 +12,7 @@ Teburu is pre-1.0 (`0.x`): Rust/TS APIs may change between minor versions with c
 | Runtime/binding/request/report wire (`docs/schema/runtime-v1.md`) | `teburu.runtime.*.v1` | Manifest/protocol/session/report schema ids/versions; ordered manifest migrations; newer version refusal | Unknown fields rejected, canonical JSON, limits; runtime manifest structural validation + migration hook; Rust builders remain source of truth |
 | VBA wire schemas ([`docs/schema/vba-v1.md`](schema/vba-v1.md)) | `teburu.vba.*.v1` | Same fail-closed versioned policy | Unknown/newer versions rejected; session snapshots/requests round-trip |
 | Function/VBA coverage inventories | Checked-in JSON + dashboards | Schema validated by `xtask functions check` / `vba-inventory check`; regeneration required on changes | Invalid/missing source/status/reason/duplicate entries fail CI |
-| WASM/TS package (`@teburu/wasm`) | 0.x aligned with crates | Hand-written `index.d.ts` + generated `.d.ts` sync compile-checked; breaking changes in changelog | JS errors are stable objects (`code`/`message`/`details`); runtime wire DTOs follow runtime-v1 policy |
+| WASM/TS package (`@teburu/wasm`) | 1.0.0 aligned with crates | Semver; hand-written `index.d.ts` + generated `.d.ts` sync compile-checked; breaking changes require a major release | JS errors are stable objects (`code`/`message`/`details`); runtime wire DTOs follow runtime-v1 policy |
 
 ## Pre-1.0 changes and migration notes
 
@@ -34,4 +34,4 @@ Teburu is pre-1.0 (`0.x`): Rust/TS APIs may change between minor versions with c
 
 ## 1.0 stability commitments
 
-At 1.0: semver for published crates/npm; public API snapshots/semver checks and TS declaration checks gate releases; schema version policy remains fail-closed/newer-refused/downgrade-unsupported; `no_std`/WIT and native non-Rust FFI remain post-1.0/out-of-scope; structural F3 edits remain post-1.0 (unsupported operations fail closed).
+In 1.0 and later: semver applies to published crates and the npm package; public API snapshots, semver checks, and TypeScript declaration checks gate releases; schema version policy remains fail-closed/newer-refused/downgrade-unsupported; `no_std`/WIT and native non-Rust FFI remain post-1.0/out-of-scope; structural F3 edits remain post-1.0 (unsupported operations fail closed).

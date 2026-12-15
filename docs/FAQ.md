@@ -18,7 +18,7 @@ Yes: `@teburu/wasm` exposes `Workbook`, `WorkbookRuntime`, `VbaProject`, and `Vb
 
 ### Is there a native C/C++/Python/Java FFI?
 
-No native non-Rust FFI/C ABI bindings are in 1.0 scope. Native embedding is via the Rust API (`teburu` facade); browser embedding is TypeScript/WASM; optional CLI and an example-only thin webservice wrapper are provided/planned.
+No native non-Rust FFI/C ABI bindings are in 1.0 scope. Native embedding is via the Rust API (`teburu` facade); browser embedding is TypeScript/WASM; an optional CLI and an example-only HTTP wrapper are included in the repository.
 
 ### How do I run VBA macros? Do they auto-run?
 
@@ -50,7 +50,7 @@ Yes, host custom functions register via the metadata-driven `FunctionRegistry` i
 
 ### What are the performance guarantees?
 
-“Wicked fast” is a release gate (ADR-0012), but numeric baselines are still being calibrated; see [PERFORMANCE.md](PERFORMANCE.md) for targets, measurement plan, and follow-ups. Design favors incremental dirty-subgraph work, compact storage, raw-copy/span patching, streaming codecs, and speed/size WASM profiles. No benchmark numbers are claimed until measured.
+“Wicked fast” is a release gate (ADR-0012). Measured baselines, targets, and known deviations are in [PERFORMANCE.md](PERFORMANCE.md) and the [benchmark report](benchmarks/REPORT.md). Design favors incremental dirty-subgraph work, compact storage, raw-copy/span patching, streaming codecs, and speed/size WASM profiles.
 
 ### How is licensing handled for a network service?
 
@@ -62,4 +62,4 @@ Privately via GitHub vulnerability reporting per [SECURITY.md](../SECURITY.md); 
 
 ### Why are some features/fixes deferred?
 
-Teburu is pre-1.0 and delivered in reviewed slices with explicit checklists/parity/acceptance registers. Deferred/unimplemented items are marked fail-closed or not-started rather than silently stubbed; see [CHANGELOG.md](../CHANGELOG.md), [MIGRATION.md](MIGRATION.md), and `docs/plan/CHECKLIST.md`.
+Teburu 1.0 is delivered with explicit scope, parity, and acceptance registers. Deferred or unsupported behavior is marked fail-closed or not-started rather than silently stubbed; see [CHANGELOG.md](../CHANGELOG.md), [MIGRATION.md](MIGRATION.md), [ROADMAP.md](ROADMAP.md), and [docs/plan/CHECKLIST.md](plan/CHECKLIST.md).

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Teburu is **pre-1.0** and under active development. Security fixes are made on the `main` branch and, once releases exist, on the latest published pre-1.0 release line. Older pre-release snapshots, forks, and unmaintained branches are not supported.
+Teburu 1.0 is the supported release line. Security fixes are made on the `main` branch and backported to the latest published 1.0.x release line. Older pre-1.0 snapshots, forks, and unmaintained branches are not supported.
 
 ## Reporting a vulnerability
 
@@ -62,7 +62,7 @@ If you are unsure whether a test is within scope, ask privately first via the re
 
 ## Related documents
 
-- [Architecture and delivery plan](docs/plan/README.md)
-- [Threat model task and risk register](docs/plan/CHECKLIST.md) (`M0-14`)
+- [Documentation index](docs/README.md)
+- [Threat model and abuse cases](docs/THREAT-MODEL.md)
 - [VBA sandbox ADRs](docs/adr/0007-vba-sandbox-and-coverage.md) and [VBA capability sandbox](docs/adr/0014-vba-capability-sandbox.md)
 - [Wild-corpus governance](docs/adr/0010-wild-corpus-governance.md)

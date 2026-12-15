@@ -11,17 +11,15 @@ Teburu 1.0 is maintained on a best-effort basis by volunteer maintainers. There 
 - **Security vulnerabilities:** **do not open a public issue.** Use GitHub private vulnerability reporting as described in [SECURITY.md](SECURITY.md).
 - **Code of conduct concerns:** follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
-Before opening an issue, search existing issues and read the planning docs so reports are aligned with current scope.
+Before opening an issue, search existing issues and read the [documentation index](docs/README.md) so reports match current scope.
 
 ## Documentation
 
-- [Architecture and delivery plan](docs/plan/README.md) — scope, fidelity contract, runtime/VBA/export design, milestones, risks.
-- [Detailed delivery checklist](docs/plan/CHECKLIST.md) — tasks and exit gates across M0–M12.
-- [Prior art](docs/plan/PRIOR-ART.md) — comparable projects and lessons.
-- [Wild-corpus notes](docs/plan/WILD-CORPUS.md) and [demo-set-1 dataset](fixtures/wild/demo-set-1/README.md).
-- [Architecture Decision Records](docs/adr/README.md) — accepted design decisions.
+- [Documentation index](docs/README.md) — guides, reference, design notes, validation, and release status.
 - [Contributing guide](CONTRIBUTING.md) — build, test, and commit conventions.
-- [Documentation index](../README.md) — product brief, FAQ, runtime/VBA/WASM/CLI/export guides, error codes, governance, threat model, and parity/acceptance registers.
+- [Architecture Decision Records](docs/adr/README.md) — accepted design decisions.
+- [1.0 readiness audit](docs/READINESS.md) and [release procedure](docs/RELEASE.md) — release status and process.
+- [Unverified parity](docs/UNVERIFIED-PARITY.md) — behavior awaiting real Excel/VBA acceptance.
 
 ## Support and deprecation
 

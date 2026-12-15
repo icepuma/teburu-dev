@@ -1,8 +1,10 @@
 # Teburu — Architecture & Delivery Plan
 
-> **Status:** Draft v0.5 · 2026-12-14  
-> **Companion docs:** [CHECKLIST.md](./CHECKLIST.md) — exhaustive phased execution checklist · [PRIOR-ART.md](./PRIOR-ART.md) — comparable libraries and lessons · [WILD-CORPUS.md](./WILD-CORPUS.md) — wild-corpus candidates. First fetched dataset: `fixtures/wild/demo-set-1/` (93 pinned files from 9 projects).  
-> **Confirmed in review:** the name is **teburu**; repository URL is **https://github.com/icepuma/teburu-dev** (from `git remote`); license is **AGPL-3.0-or-later**; a webservice is only an **optional example** for now (AGPL source availability via the git repository URL); targets are an **in-process native Rust runtime embedded in apps** (no native FFI bindings) and a **browser TypeScript/WASM package**; **OOXML only** for now; **all VBA runtime layers (V1–V3)** are 1.0 scope; **everything that fits the WASM execution model is supported** — OS-specific VBA (Win32/DLL `Declare`, arbitrary COM/ActiveX, shell/process/registry, UI automation) is unsupported, while **files/network/environment/clipboard/UI interactions are emulated or sandboxed through explicit host capabilities** (virtual filesystem, host-mediated network transport, input/capability requests); **every input — cell inputs, macro arguments, prompts, form fields, host-dependent values — is exposed as an input and can be filled via API**; **all inputs/outputs and formula/model error detection** are runtime features; **DB access/storage adapters are out of scope** — the graph/workbook bundle only needs a lossless, portable export/import format; **performance is a first-class, release-gating requirement (“wicked fast”)**; **teburu is a complete from-scratch rewrite** — prior-art engines/runtimes are reference material, benchmark baselines, and fixture sources only, never dependencies or copied code; validation uses **our own validators first**, synthetic fixtures, and a curated **wild corpus** (no Excel oracle for now). Decisions marked *proposed* become final when accepted in milestone **M0** and recorded as ADRs in `docs/adr/`.
+> **Status:** 1.0 baseline specification. Implementation status and verification evidence are tracked in [CHECKLIST.md](./CHECKLIST.md) and [READINESS.md](../READINESS.md).
+>
+> **Companion docs:** [CHECKLIST.md](./CHECKLIST.md) · [PRIOR-ART.md](./PRIOR-ART.md) · [WILD-CORPUS.md](./WILD-CORPUS.md) · [demo-set-1](../../fixtures/wild/demo-set-1/README.md)
+>
+> **Scope summary:** `teburu` · <https://github.com/icepuma/teburu-dev> · AGPL-3.0-or-later. Native in-process Rust runtime (no native FFI) and browser TypeScript/WASM package; OOXML only. VBA runtime layers V1–V3 are in 1.0 scope with OS-specific calls unsupported and files/network/environment/clipboard/UI/host objects sandboxed through explicit host capabilities. Every input is exposed through the typed API. Export/import is lossless `WorkbookBundle` data only; there is no database access or storage adapter. Performance is release-gating, and the implementation is from scratch: prior-art engines are reference, benchmark, and fixture sources only. Validation uses own validators, synthetic fixtures, and a curated wild corpus, with no Excel oracle. See [PRODUCT.md](../PRODUCT.md), [GOVERNANCE.md](../GOVERNANCE.md), and [docs/adr/](../adr/README.md) for the authoritative decisions.
 
 ---
 
@@ -393,7 +395,9 @@ Milestones are sequenced by dependency, not calendar dates. Main sequence: `M0 �
 
 ---
 
-## 5. Decision register (proposed, to be accepted in M0)
+## 5. Decision register (accepted; recorded as ADRs)
+
+These decisions were accepted in M0 and recorded in [docs/adr/](../adr/README.md). The table retains the original rationale and rejected alternatives.
 
 | ID | Decision | Rationale | Rejected alternative |
 |---|---|---|---|
@@ -444,11 +448,11 @@ Milestones are sequenced by dependency, not calendar dates. Main sequence: `M0 �
 
 ## 7. Decisions and open questions
 
-### Confirmed in this revision (v0.5)
+### Confirmed scope
 
 - **Name and repository:** `teburu`; repository URL `https://github.com/icepuma/teburu-dev` (verified from `git remote`).
 - **License and webservice:** `AGPL-3.0-or-later` (Cargo/npm; AGPL-compatible dependencies only). A reference HTTP wrapper is an **example only**, not a 1.0-gating deliverable; AGPL §13 source availability is exposed via the git repository URL in docs/templates and the example wrapper.
-- **Embedding targets:** native Rust library/runtime embedded in apps — **Rust API only, no native FFI/C ABI** — and browser TypeScript/WASM. MCU/`no_std` is not a 1.0 target. Publishing targets are not fixed yet; GitHub Actions and evergreen browsers are planning defaults.
+- **Embedding targets:** native Rust library/runtime embedded in apps — **Rust API only, no native FFI/C ABI** — and browser TypeScript/WASM. MCU/`no_std` is not a 1.0 target. Published targets are crates.io and npm, with GitHub Actions and evergreen browsers as supported environments.
 - **Workbook-as-runtime use case:** plug in a workbook, bind inputs/outputs, feed inputs, read outputs, reset/what-if, and detect formula/reference/binding/runtime errors.
 - **Every input is an API input:** cell/range inputs, macro/workflow arguments, `InputBox`/`MsgBox` responses, UserForm fields, and host capability/file values are exposed as typed inputs/requests fillable through the API; messages are outputs/events. No blocking library-rendered UI.
 - **VBA (all layers V1–V3, 1.0):** everything that fits the WASM execution model is supported. Full language/runtime-library inventory, Excel object bridge/events, broader workbook automation, forms, and sandboxed file/network capabilities are in scope. OS-specific Win32/DLL `Declare`, arbitrary COM/ActiveX, shell/process/registry, and UI automation are unsupported; files/network/environment/clipboard/UI/host objects go through explicit host capabilities (virtual filesystem, host-mediated HTTP(S) transport, input/capability requests, allowlisted factories). `vbaProject.bin` stays read-only; password-protected projects run only when the host supplies the password; never auto-run.
@@ -462,9 +466,9 @@ Milestones are sequenced by dependency, not calendar dates. Main sequence: `M0 �
 
 No blocking decisions remain. The M0 spike and performance baseline data have been folded back into [PERFORMANCE.md](../PERFORMANCE.md) and [benchmarks/REPORT.md](../benchmarks/REPORT.md) (`baseline.json`, `teburu-bench`, `xtask bench`):
 
-- **Calibrated budgets:** native baseline targets are frozen in `docs/PERFORMANCE.md` (interactive runtime median ≤10 ms/p95 ≤25 ms; single-edit dirty-subgraph ≤5 ms with ≥90% fewer evaluated cells; import/graph ≤100 ms per MB; F0 ≤1 ms overhead; patched emit ≤15 ms; JSON/NDJSON ≥50 MB/s export and ≥30 MB/s import; VBA parse ≤20 ms, 100k loop ≤50 ms, resume ≤5 ms; WASM size targets per pack — core raw ≤2 MB/gzip ≤800 KB, full+VBA raw ≤8 MB/gzip ≤3 MB; browser startup ≤200 ms). Initial quick/full benchmark thresholds are recorded in `baseline.json` and enforced by the CI `bench-smoke` job; deviations are explicitly tracked rather than waived.
-- **Known deviations / optimization follow-ups:** 100k-formula full recalc and lookup/criteria hot paths (owner: calc/performance work in M6-19/M12-08); property-graph build throughput on larger workbooks and 1M-cell memory/RSS profiling (owner: OOXML/graph + performance in M3-31/M12-08); ZIP/container and 10 MB bundle codec scaling (owner: wire/performance in M7-12/M12-08); per-feature-pack WASM trimming, browser timing/memory harness, and WASM size deviation (owner: browser/WASM in M11-18/M11-19).
-- **Optional product/process follow-ups:** expanding the wild corpus with domains/workbook types the owner wants (owner: project owner + corpus maintainer, tracked under M12-06); choosing crates.io/npm publishing timing (owner: project owner, tracked under M1-16/M11-23); validating AGPL source-offer wording with counsel (owner: project owner, tracked under M12-01/M12-11).
+- **Calibrated budgets:** native baseline targets are frozen in `docs/PERFORMANCE.md` (interactive runtime median ≤10 ms/p95 ≤25 ms; single-edit dirty-subgraph ≤5 ms with ≥90% fewer evaluated cells; import/graph ≤100 ms per MB; F0 ≤1 ms overhead; patched emit ≤15 ms; JSON/NDJSON ≥50 MB/s export and ≥30 MB/s import; VBA parse ≤20 ms, 100k loop ≤50 ms, resume ≤5 ms; WASM size targets per pack — core raw ≤2 MB/gzip ≤800 KB, full+VBA raw ≤8 MB/gzip ≤3 MB; browser startup ≤200 ms). Initial quick/full benchmark thresholds are recorded in `baseline.json` and enforced by the CI `bench-smoke` job; remaining 1.0 deviations are accepted under waiver W1 in [READINESS.md](../READINESS.md) and tracked in [ROADMAP.md](../ROADMAP.md).
+- **Known deviations / optimization follow-ups:** 100k-formula full recalc; property-graph build throughput on larger workbooks and 1M-cell memory/RSS profiling; ZIP/container and 10 MB bundle codec scaling; per-feature-pack WASM trimming, browser timing/memory harness, and WASM size deviations. These are accepted for 1.0 under waiver W1 in [READINESS.md](../READINESS.md) and tracked in [ROADMAP.md](../ROADMAP.md) and M12-08.
+- **Optional product/process follow-ups:** expanding the wild corpus with additional workbook types (tracked under M12-06); enabling crates.io/npm publication with owner credentials and trusted publishing (tracked under M12-16); legal review of AGPL source-offer wording (tracked under M12-01/M12-11).
 
 ---
 
@@ -474,6 +478,6 @@ No blocking decisions remain. The M0 spike and performance baseline data have be
 - **Functions:** Microsoft’s official Excel function reference for the function inventory/signatures; documentation-derived synthetic fixtures and independent references for semantics; Excel remains the compatibility target.
 - **VBA:** MS-OVBA (Office VBA File Format Structure), MS-CFB (Compound File Binary), the VBA language specification/reference, and Excel object-model documentation; synthetic macro-project fixtures; wild macro-enabled workbooks parse-only unless explicitly invoked in the sandbox; real Excel VBA acceptance deferred.
 - **Wild corpus:** public internet Excel files with provenance/terms records, hashes, PII/malware screening, and redistribution policy; used for robustness/round-trip validation only, not as a semantic oracle.
-- **Persistence/interchange:** bundle schema specs in `docs/schema/` (created in M2), binding-manifest and input-request schemas (M9), canonical JSON rules, RFC 8949 if/when CBOR is added, SHA-256 content addressing.
+- **Persistence/interchange:** bundle, graph, runtime, VBA, and webservice schema specs in `docs/schema/`, binding-manifest and input-request JSON Schemas, canonical JSON rules, RFC 8949 if/when CBOR is added, SHA-256 content addressing.
 - **License:** AGPL-3.0-or-later (GNU Affero General Public License v3.0 or later) and AGPL-compatible dependency license review.
 - **Rust quality:** Rust API Guidelines, Cargo/workspace conventions, RustSec advisories, `cargo-deny`, rustdoc/clippy guidance, WebAssembly and `wasm-bindgen` guidance as current at implementation time.

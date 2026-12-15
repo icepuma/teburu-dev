@@ -1,6 +1,6 @@
 # Contributing to Teburu
 
-Thanks for your interest in Teburu. Please read the [architecture and delivery plan](docs/plan/README.md), the [delivery checklist](docs/plan/CHECKLIST.md), and the [accepted ADRs](docs/adr/README.md) before proposing significant changes.
+Thanks for your interest in Teburu. Start with the [documentation index](docs/README.md), then read the [architecture overview](docs/ARCHITECTURE.md), the [architecture and delivery plan](docs/plan/README.md), the [delivery checklist](docs/plan/CHECKLIST.md), and the [accepted ADRs](docs/adr/README.md) before proposing significant changes. Coding agents should also read [AGENTS.md](AGENTS.md).
 
 - Repository: <https://github.com/icepuma/teburu-dev>
 - License: **AGPL-3.0-or-later** (see `LICENSE`)
@@ -45,8 +45,8 @@ Code rules:
 Run the same commands CI uses:
 
 ```sh
-cargo nextest run --workspace --all-features --profile ci
-cargo test --workspace --all-features --doc
+cargo nextest run --workspace --all-features --profile ci --locked
+cargo test --workspace --all-features --doc --locked
 ```
 
 `nextest` does not run doctests, so doctests are a separate required step. Follow the test layout in `CHECKLIST.md` (`M1-10`): unit tests in-module, integration tests under `tests/`, compile-fail tests where warranted, and fixtures loaded through `teburu-testkit`. Every untrusted-input parser needs limit/error tests and fuzzing or property tests where applicable.
@@ -145,9 +145,11 @@ Do **not** open public issues for vulnerabilities. Follow [SECURITY.md](SECURITY
 
 ## Documentation and support
 
-- Plan and roadmap: [docs/plan/README.md](docs/plan/README.md)
-- Checklist: [docs/plan/CHECKLIST.md](docs/plan/CHECKLIST.md)
+- Full documentation index: [docs/README.md](docs/README.md)
+- Agent operations and Rust style: [AGENTS.md](AGENTS.md)
 - Support and questions: [SUPPORT.md](SUPPORT.md)
+
+Documentation changes follow the rules in [docs/README.md#documentation-maintenance](docs/README.md#documentation-maintenance).
 
 ## Definition of Done
 

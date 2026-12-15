@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please check the [architecture and delivery plan](https://github.com/icepuma/teburu-dev/blob/main/docs/plan/README.md), [checklist](https://github.com/icepuma/teburu-dev/blob/main/docs/plan/CHECKLIST.md), and [ADRs](https://github.com/icepuma/teburu-dev/blob/main/docs/adr/README.md) first. Scope items such as MCU/`no_std`, native FFI, `.xlsb`/`.xls`, F3 structural edits, OS-specific VBA calls, real-Excel validation, and database/storage adapters are currently out of 1.0 scope unless explicitly reconsidered.
+        Please check the [documentation index](https://github.com/icepuma/teburu-dev/blob/main/docs/README.md), [architecture and delivery plan](https://github.com/icepuma/teburu-dev/blob/main/docs/plan/README.md), [checklist](https://github.com/icepuma/teburu-dev/blob/main/docs/plan/CHECKLIST.md), and [ADRs](https://github.com/icepuma/teburu-dev/blob/main/docs/adr/README.md) first. Scope items such as MCU/`no_std`, native FFI, `.xlsb`/`.xls`, F3 structural edits, OS-specific VBA calls, real-Excel validation, and database/storage adapters are currently out of 1.0 scope unless explicitly reconsidered.
   - type: textarea
     id: problem
     attributes:
