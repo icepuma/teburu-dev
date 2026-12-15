@@ -2,165 +2,123 @@ package cuenv
 
 let t = tasks
 
-ci: pipelines: release: #Pipeline & {
-	when:        {tag: ["v*"], manual: {dry_run: {description: "Build, verify and attest without publishing", type: "boolean", default: "true"}}}
-	concurrency: {group: "release-${{ github.ref }}", cancelInProgress: false}
-	provider: github: {name: "Release", file: "release"}
-	tasks: [t.verify, t.artifacts, t."github-release", t."publish-crates", t."publish-npm"]
-}
+// Release builds are part of the required CI check on the PR.
+_isRelease: "contains(fromJSON(needs.changes.outputs.plan), 'release')"
 
-tasks: "verify": #Job & {
-	command: "cargo"
-	args:    ["fmt", "--all", "--", "--check"]
+tasks: "release-cli": #Job & {
+	dependsOn: [t.changes]
+	command:   "cargo"
+	args:      ["build", "--release", "--locked", "-p", "teburu-cli", "--bin", "teburu", "--target", "${{ matrix.target }}", "--target-dir", "target"]
 	ci: github: {
-		jobName:        "release verification and dry-run gates"
-		timeoutMinutes: 60
-		permissions:    {contents: "read"}
-		checkout:       {fetchDepth: 0}
-		steps: before: [_buildEnv,
-			_stable & {with: {components: "rustfmt, clippy"}},
-			_rustCache & {with: {key: "release-verify"}},
-			_nextest,
-			_python,
-			{name: "Version, tag, license, and source-offer alignment", run: #"""
-				TAG=""
-				if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; fi
-				if [ -n "$TAG" ]; then
-				  python3 scripts/release_artifacts.py check --tag "$TAG"
-				else
-				  python3 scripts/release_artifacts.py check
-				fi
-				"""#},
+		if:      _isRelease
+		jobName: "Release CLI (${{ matrix.target }})"
+		permissions: contents: "read"
+		timeoutMinutes: 45
+		matrix: {
+			failFast: false
+			runsOn:   "${{ matrix.os }}"
+			include: [
+				{os: "ubuntu-24.04", target: "x86_64-unknown-linux-musl"},
+				{os: "ubuntu-24.04-arm", target: "aarch64-unknown-linux-musl"},
+				{os: "macos-15-intel", target: "x86_64-apple-darwin"},
+				{os: "macos-15", target: "aarch64-apple-darwin"},
+				{os: "windows-2025", target: "x86_64-pc-windows-msvc"},
+				{os: "windows-11-arm", target: "aarch64-pc-windows-msvc"},
+			]
+		}
+		steps: before: [
+			_buildEnv, _stable & {with: targets: "${{ matrix.target }}"}, _python,
+			{if: "runner.os == 'Linux'", run: "sudo apt-get update && sudo apt-get install -y musl-tools"},
 		]
 		steps: after: [
-			{run: "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings"},
-			{run: "cargo nextest run --workspace --all-features --profile ci --locked"},
-			{run: "cargo test --workspace --all-features --doc --locked"},
-			{run: #"""
-				cargo run --locked --package xtask -- deps check
-				cargo run --locked --package xtask -- functions check
-				cargo run --locked --package teburu-vba --bin vba-inventory -- check
-				python3 fixtures/wild/verify_demo_set_1.py
-				"""#},
-			_deny,
-			{name: "Ordered crate publish dry-run (all publishable crates)", run: "cargo publish --dry-run --workspace --locked"},
-			{name: "Docs.rs-style rustdoc build", env: {RUSTDOCFLAGS: "-D warnings"}, run: "cargo doc --workspace --all-features --no-deps --locked"},
+			{name: "Test extracted CLI", run: "python scripts/release_cli.py ${{ matrix.target }}"},
+			_upload & {with: {name: "candidate-${{ matrix.target }}", path: "dist/"}},
 		]
 	}
 }
 
-tasks: "artifacts": #Job & {
-	dependsOn: [t.verify]
-	command:   "bun"
-	args:      ["install", "--cwd", "packages/teburu-wasm", "--frozen-lockfile"]
+tasks: "release-packages": #Job & {
+	dependsOn: [t.changes]
+	command:   "cargo"
+	args:      ["publish", "--dry-run", "--workspace", "--locked"]
 	ci: github: {
-		jobName:        "build release artifacts, SBOM, checksums, attestation"
+		if:      _isRelease
+		jobName: "Check Rust packages without uploading"
+		permissions: contents: "read"
 		timeoutMinutes: 60
-		permissions:    {contents: "read", "id-token": "write", attestations: "write"}
-		checkout:       {fetchDepth: 0}
-		steps: before: [_buildEnv,
-			_wasmRust,
-			_rustCache & {with: {key: "release-artifacts"}},
-			_wasmPack,
-			_python,
-			_bun,
-			_binaryen,
+		checkout: fetchDepth: 0
+		steps: before: [_buildEnv, _stable, _python,
+			{run: "python3 fixtures/wild/verify_demo_set_1.py"},
 		]
 		steps: after: [
-			{name: "Build and smoke the WASM/npm package", run: #"""
-				bun run build
-				bun run verify
-				"""#, workingDirectory: "packages/teburu-wasm"},
-			{name: "Assemble source archive, npm tarball, SBOM, notices, checksums", run: #"""
-				VERSION="$(python3 -c "import json; print(json.load(open('packages/teburu-wasm/package.json'))['version'])")"
-				TAG=""
-				if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; fi
-				mkdir -p dist
-				git archive --format=tar.gz --prefix="teburu-${VERSION}/" -o "dist/teburu-${VERSION}-source.tar.gz" HEAD
-				(cd packages/teburu-wasm && bun pm pack --ignore-scripts --destination ../../dist)
-				if [ -n "$TAG" ]; then
-				  python3 scripts/release_artifacts.py all --output-dir dist --tag "$TAG"
-				else
-				  python3 scripts/release_artifacts.py all --output-dir dist
-				fi
-				ls -l dist
-				"""#},
-			{name: "Attest build provenance for release artifacts", uses: "actions/attest-build-provenance@v4.2.2", with: {"subject-path": "dist/*"}},
-			{uses: "actions/upload-artifact@v7.0.2", with: {name: "release-artifacts", path: "dist/", "if-no-files-found": "error"}},
+			{name: "Check release documentation", env: {RUSTDOCFLAGS: "-D warnings"}, run: "cargo doc --workspace --all-features --no-deps --locked"},
 		]
 	}
 }
 
-tasks: "github-release": #Job & {
-	dependsOn: [t.artifacts]
+tasks: "release-artifacts": #Job & {
+	dependsOn: [t.changes, t."release-cli", t."release-packages", t."wasm-package"]
 	command:   "python3"
-	args:      ["scripts/release_artifacts.py", "check"]
+	args:      ["scripts/release.py", "assemble"]
 	ci: github: {
-		jobName:        "publish GitHub release (non-dry-run tag only)"
+		if:      _isRelease
+		jobName: "Assemble tested release files"
+		permissions: contents: "read"
 		timeoutMinutes: 20
-		permissions:    {contents: "write", "id-token": "write", attestations: "write"}
-		if:             "github.ref_type == 'tag' && inputs.dry_run != true"
-		steps: before: [_buildEnv,
-			{uses: "actions/download-artifact@v8.0.2", with: {name: "release-artifacts", path: "dist"}},
+		outputs:        ["artifact"]
+		steps: before: [
+			_python, _stable,
+			_download & {with: {pattern: "candidate-*", "merge-multiple": "true", path: "dist"}},
+			{run: "cp LICENSE packages/teburu-wasm/LICENSE"},
 		]
 		steps: after: [
-			{name: "Create GitHub release with checksums, SBOM, notices, provenance", env: {GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}, run: #"""
-				gh release create "${GITHUB_REF_NAME}" dist/* \
-				  --title "Teburu ${GITHUB_REF_NAME}" \
-				  --generate-notes \
-				  --verify-tag
-				"""#},
+			{uses: "actions/upload-artifact@v7.0.2", with: {
+				name:                "${{ steps.release-artifacts.outputs.artifact }}"
+				path:                "dist/"
+				"if-no-files-found": "error"
+				overwrite:           "true"
+			}},
 		]
 	}
 }
 
-tasks: "publish-crates": #Job & {
-	dependsOn: [t.artifacts]
-	command:   "python3"
-	args:      ["scripts/release_artifacts.py", "check"]
-	ci: github: {
-		jobName:        "publish crates in dependency order (opt-in)"
-		timeoutMinutes: 60
-		permissions:    {contents: "read", "id-token": "write"}
-		if:             "github.ref_type == 'tag' && inputs.dry_run != true && vars.TEBURU_ENABLE_CRATE_PUBLISH == 'true'"
-		steps: before: [_buildEnv,
-			_stable,
-		]
-		steps: after: [
-			{name: "Publish crates in documented order", env: {CARGO_REGISTRY_TOKEN: "${{ secrets.CARGO_REGISTRY_TOKEN }}"}, run: #"""
-				set -euo pipefail
-				for crate in teburu-core teburu-formula teburu-graph teburu-calc teburu-functions teburu-runtime teburu-vba teburu-wire teburu-ooxml teburu-testkit teburu teburu-cli teburu-wasm; do
-				  echo "publishing $crate"
-				  cargo publish --locked -p "$crate"
-				done
-				"""#},
-		]
-	}
+// Only the merged commit can publish. No build steps run with write access.
+ci: pipelines: release: #Pipeline & {
+	when: pullRequest: {branches: ["main"], types: ["closed"]}
+	concurrency: {group: "publish-${{ github.event.pull_request.number }}", cancelInProgress: false}
+	provider: github: {name: "Publish", file: "release"}
+	tasks: [t.publish]
 }
 
-tasks: "publish-npm": #Job & {
-	dependsOn: [t.artifacts]
-	command:   "python3"
-	args:      ["scripts/release_artifacts.py", "check"]
+_publishNpm: "vars.TEBURU_ENABLE_NPM_PUBLISH == 'true'"
+
+tasks: publish: #Job & {
+	command: "python3"
+	args:    ["scripts/release.py", "restore"]
+	env: GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
 	ci: github: {
-		jobName:        "publish npm package with provenance (opt-in)"
+		if: "github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release/')"
+		checkout: ref: "${{ github.event.pull_request.merge_commit_sha }}"
+		jobName:        "Publish verified release PR artifacts"
+		permissions:    {actions: "read", contents: "write", "id-token": "write", attestations: "write"}
 		timeoutMinutes: 30
-		permissions:    {contents: "read", "id-token": "write"}
-		if:             "github.ref_type == 'tag' && inputs.dry_run != true && vars.TEBURU_ENABLE_NPM_PUBLISH == 'true'"
-		steps: before: [_buildEnv,
-			_bun,
-			{uses: "actions/setup-node@v7.2.0", with: {"node-version": "22", "registry-url": "https://registry.npmjs.org"}},
-			{uses: "actions/download-artifact@v8.0.2", with: {name: "release-artifacts", path: "dist"}},
-		]
+		outputs:        ["tag"]
+		steps: before: [_python]
 		steps: after: [
-			{name: "Publish tarball with provenance", env: {NODE_AUTH_TOKEN: "${{ secrets.NPM_TOKEN }}"}, run: "npm publish dist/teburu-wasm-*.tgz --provenance --access public"},
-			{name: "Post-publish registry smoke", run: #"""
-				VERSION="$(python3 -c "import json; print(json.load(open('packages/teburu-wasm/package.json'))['version'])")"
-				bun packages/teburu-wasm/scripts/registry-smoke.ts "$VERSION"
+			{name: "Attest verified release files", uses: "actions/attest-build-provenance@v4.2.2", with: {"subject-path": "dist/*"}},
+			{name: "Create tag and GitHub release", env: {
+				GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+				TAG:      "${{ steps.publish.outputs.tag }}"
+			}, run: #"""
+				gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$(git rev-parse HEAD)"
+				gh release create "$TAG" dist/* --verify-tag \
+				  --title "Teburu $TAG" --generate-notes \
+				  --notes "Desktop Excel and VBA acceptance tests remain unexecuted. See docs/UNVERIFIED-PARITY.md in the source archive."
 				"""#},
-			{name: "Record rollback note", run: #"""
-				echo "If post-publish smoke fails, deprecate/unpublish per docs/RELEASE.md rollback procedure and publish a patch release." >> "$GITHUB_STEP_SUMMARY"
-				"""#},
+			_bun & {if: _publishNpm},
+			{if: _publishNpm, uses: "actions/setup-node@v7.2.0", with: {"node-version": "24", "registry-url": "https://registry.npmjs.org"}},
+			{if: _publishNpm, name: "Publish the tested npm tarball", env: {NODE_AUTH_TOKEN: "${{ secrets.NPM_TOKEN }}"}, run: "npm publish dist/teburu-wasm-*.tgz --ignore-scripts --provenance --access public"},
+			{if: _publishNpm, name: "Check published npm package", env: {TAG: "${{ steps.publish.outputs.tag }}"}, run: #"bun packages/teburu-wasm/scripts/registry-smoke.ts "${TAG#v}""#},
 		]
 	}
 }

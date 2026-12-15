@@ -6,7 +6,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from ci_changes import ALL, JOBS, plan, select, verify
+from ci_changes import ALL, JOBS, RELEASE, plan, select, verify
 
 
 class ChangesTest(unittest.TestCase):
@@ -53,10 +53,11 @@ class ChangesTest(unittest.TestCase):
             (["metadata", "wasm-package"], browser),
             (["coverage"], {"coverage"}),
             (sorted(ALL), JOBS),
+            (sorted(ALL | {"release"}), JOBS | RELEASE),
         ]:
             with self.subTest(selected=selected):
                 results = {job: {"result": "success" if job in required else "skipped"}
-                           for job in JOBS}
+                           for job in JOBS | RELEASE}
                 results["changes"] = {"result": "success", "outputs": {"plan": json.dumps(selected)}}
                 verify(results)
                 for job in required | {"changes"}:
@@ -72,7 +73,7 @@ class ChangesTest(unittest.TestCase):
             self.assertEqual(select(["AGENTS.md", path]), ALL)
 
     def test_unplanned_or_missing_job_fails(self):
-        results = {job: {"result": "skipped"} for job in JOBS}
+        results = {job: {"result": "skipped"} for job in JOBS | RELEASE}
         results["changes"] = {"result": "success", "outputs": {"plan": "[]"}}
         results["playwright"]["result"] = "success"
         with self.assertRaises(SystemExit):

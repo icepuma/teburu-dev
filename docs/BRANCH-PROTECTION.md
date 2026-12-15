@@ -19,6 +19,7 @@ is skipped. It also rejects missing results and unexpected jobs.
 
 | Change | Additional work |
 |---|---|
+| Same-repository `release/vX.Y.Z` PR into main | Full suite, six native CLI packages, Cargo dry run and [release files](RELEASE.md) |
 | Listed prose files and issue templates | None |
 | Browser package or worker example | WASM packs, size limits, package checks and browser tests |
 | Generated TypeScript schema | Browser and repository checks |

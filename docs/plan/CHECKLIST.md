@@ -12,6 +12,13 @@
 
 ## Follow-up verification
 
+**M1-16 and M11-23** — The [cuenv release jobs](../../jobs_release.cue)
+now build the native archives and collect the tested npm package in PR CI.
+The merge workflow verifies and publishes the same files. This replaces
+the tag and manual triggers described in earlier evidence. Local tests
+cover Apple Silicon packaging and [simulated promotion](../../scripts/test_release.py).
+The hosted matrix and live publication remain unexecuted. crates.io is deferred.
+
 **M1-13 and M11-19** — The [CI pipeline](../../jobs_ci.cue) runs repository
 checks, WASM core, the other three WASM packs and Node tests in parallel. Playwright and the
 size check reuse the [build artifacts](../BRANCH-PROTECTION.md#required-status-check).

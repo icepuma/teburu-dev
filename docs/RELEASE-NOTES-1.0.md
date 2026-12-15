@@ -1,8 +1,8 @@
 # Teburu 1.0.0 release notes
 
-**Status:** 1.0.0 release notes (2026-12-15). The tag and registry publication
-are performed by the release workflow in [docs/RELEASE.md](RELEASE.md) after
-owner credentials/trusted-publishing configuration; the release dry-run,
+**Status:** 1.0.0 release notes (2026-12-15). The [release workflow](RELEASE.md)
+creates the tag and publishes the tested files on merge. npm is optional.
+Publication to crates.io is deferred. The earlier dry run,
 artifacts, SBOM, source offer, checksums, and explicit residual-risk waivers are
 recorded in [docs/READINESS.md](READINESS.md).
 

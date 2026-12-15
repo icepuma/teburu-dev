@@ -105,6 +105,7 @@ for import, rejection and preservation tests. Run `cargo run --locked -p xtask -
 - [Unverified parity register](UNVERIFIED-PARITY.md) — implemented behavior awaiting real Excel/VBA checks.
 - [Deferred Excel/VBA acceptance pack](EXCEL-ACCEPTANCE.md) and [VBA acceptance pack](vba/excel-acceptance-vba.md).
 - [Performance budgets](PERFORMANCE.md) and [measured benchmark report](benchmarks/REPORT.md).
+- [Prepare a release PR and publish the tested files](RELEASE.md).
 - [1.0 readiness audit](READINESS.md) — gate evidence matrix and explicit waivers.
 - [1.0 release notes](RELEASE-NOTES-1.0.md) and [CHANGELOG](../CHANGELOG.md).
 - [Post-1.0 roadmap](ROADMAP.md) and [maintenance workflow](MAINTENANCE.md).

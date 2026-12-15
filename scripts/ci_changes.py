@@ -10,6 +10,7 @@ NATIVE = {"nextest", "msrv", "coverage", "bench-smoke", "clippy", "feature-matri
 BROWSER = {"wasm-variants", "wasm-package", "wasm-node", "wasm-size", "playwright"}
 JOBS = NATIVE | BROWSER | {"validation"}
 ALL = NATIVE | {"metadata", "wasm-package"}
+RELEASE = {"release-cli", "release-packages", "release-artifacts"}
 PROSE = {
     "AGENTS.md", "CHANGELOG.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md",
     "SECURITY.md", "SUPPORT.md", "llms.txt", "docs/ARCHITECTURE.md",
@@ -50,6 +51,15 @@ def plan():
     if os.getenv("GITHUB_EVENT_NAME") not in {"pull_request", "merge_group", "push"}:
         return ALL
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    pr = event.get("pull_request", {})
+    head = pr.get("head", {})
+    if (head.get("ref", "").startswith("release/")
+            and (head.get("repo") or {}).get("full_name") == os.environ.get("GITHUB_REPOSITORY")
+            and pr["base"].get("ref") == "main"):
+        from release import release_tag
+        from release_artifacts import ROOT, check
+        check(ROOT, release_tag(pr, os.environ["GITHUB_REPOSITORY"]))
+        return ALL | {"release"}
     base = (event.get("pull_request", {}).get("base", {}).get("sha")
             or event.get("merge_group", {}).get("base_sha") or event.get("before"))
     # Compare the checked-out merge result to its base. A shallow checkout can
@@ -66,17 +76,21 @@ def plan():
 
 
 def verify(results):
-    if set(results) != JOBS | {"changes"} or results["changes"]["result"] != "success":
+    if set(results) != JOBS | RELEASE | {"changes"} or results["changes"]["result"] != "success":
         raise SystemExit("Missing CI results or failed change detection")
     selected = json.loads(results["changes"]["outputs"]["plan"])
-    if not isinstance(selected, list) or not set(selected) <= ALL:
+    if not isinstance(selected, list) or not set(selected) <= ALL | {"release"}:
         raise SystemExit("Unknown CI job")
     expected = set(selected) & NATIVE
     if "wasm-package" in selected:
         expected.update(BROWSER)
     if "metadata" in selected or "wasm-package" in selected:
         expected.add("validation")
-    for job in sorted(JOBS):
+    if "release" in selected:
+        if set(selected) != ALL | {"release"}:
+            raise SystemExit("Release PR requires full CI")
+        expected.update(RELEASE)
+    for job in sorted(JOBS | RELEASE):
         wanted = "success" if job in expected else "skipped"
         actual = results[job]["result"]
         if actual != wanted:

@@ -96,6 +96,11 @@ console.log('packed ESM smoke OK');
     encoding: 'utf8',
   });
   process.stdout.write(result);
+  const output = process.env.TEBURU_PACK_OUTPUT;
+  if (output) {
+    fs.mkdirSync(output, { recursive: true });
+    fs.copyFileSync(tarball, path.join(output, tarballName));
+  }
   console.log(
     `[teburu-wasm] bun pack OK: ${tarballName} (${fs.statSync(tarball).size} bytes, ${entries.length} entries)`,
   );

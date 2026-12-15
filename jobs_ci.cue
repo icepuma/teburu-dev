@@ -6,7 +6,7 @@ ci: pipelines: ci: #Pipeline & {
 	when:        {branch: ["main"], pullRequest: {branches: ["**"]}, manual: true, mergeGroup: true}
 	concurrency: {group: "ci-${{ github.workflow }}-${{ github.ref }}", cancelInProgress: true}
 	provider: github: {name: "CI", file: "ci"}
-	tasks: [t.changes, t.validation, t."wasm-variants", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver", t.checks]
+	tasks: [t.changes, t.validation, t."wasm-variants", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver", t."release-cli", t."release-packages", t."release-artifacts", t.checks]
 }
 
 tasks: changes: #Job & {
@@ -33,13 +33,13 @@ tasks: changes: #Job & {
 					"""#
 			},
 			{name: "Check generated workflows", run: "cuenv sync ci --check"},
-			{run: "python3 -m unittest discover -s scripts -p test_ci_changes.py"},
+			{run: "python3 -m unittest discover -s scripts -p 'test_*.py'"},
 		]
 	}
 }
 
 tasks: checks: #Job & {
-	dependsOn: [t.changes, t.validation, t."wasm-variants", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver"]
+	dependsOn: [t.changes, t.validation, t."wasm-variants", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver", t."release-cli", t."release-packages", t."release-artifacts"]
 	command:   "python3"
 	args:      ["scripts/ci_changes.py", "--check"]
 	env: JOB_RESULTS: "${{ toJSON(needs) }}"
@@ -158,8 +158,9 @@ tasks: "wasm-package": #PackBuild & {
 		jobName: "Build and verify full WASM package"
 		steps: after: [
 			_installBunDeps,
-			{name: "Verify full package", run: "bun run verify", workingDirectory: "packages/teburu-wasm"},
+			{name: "Verify full package", run: "bun run verify", env: {TEBURU_PACK_OUTPUT: "${{ runner.temp }}/npm"}, workingDirectory: "packages/teburu-wasm"},
 			{name: "Verify npm package license", run: "cmp LICENSE packages/teburu-wasm/LICENSE"},
+			_upload & {if: _isRelease, with: {name: "candidate-npm", path: "${{ runner.temp }}/npm/*.tgz"}},
 			// Include the generated demo and bundle so Playwright tests the same build.
 			_upload & {
 				with: {

@@ -53,7 +53,8 @@ cargo run --locked -p xtask -- stress check
 cargo run --locked -p xtask -- fixtures verify
 cargo run --locked -p xtask -- bench --quick --check
 cargo run --locked -p xtask -- wasm size --check
-python3 scripts/release_artifacts.py check --tag v1.0.0
+python3 scripts/release_artifacts.py check
+python3 -m unittest discover -s scripts
 bash scripts/semver_gate.sh
 ```
 
@@ -100,7 +101,7 @@ Published crates must compile from their packaged `.crate` contents. Files embed
 - Do not wrap, vendor, or copy prior-art spreadsheet engines.
 - Never auto-run macros from wild workbooks. Wild fixtures are robustness/round-trip data only, never a semantic oracle.
 - Do not add `#[ignore]` tests; `xtask stress check` rejects them in `crates/` and `xtask/src/`.
-- Keep AGPL-3.0-or-later metadata, license files, and source-offer URLs. Do not publish crates/npm packages or push release tags without an explicit owner request.
+- Keep AGPL-3.0-or-later metadata, license files, and source-offer URLs. The command `cargo xtask release prepare X.Y.Z` commits, pushes and opens a draft PR. Merging a release PR publishes the tested files. Require an explicit owner request for these actions or for direct publication.
 - Do not weaken gates or mark unexecuted checks as passed. Real Excel/VBA acceptance is currently unexecuted; keep that disclosure accurate.
 
 ## Rust style

@@ -6,6 +6,7 @@ the repository root as `cargo run --locked --package xtask -- <command>` (or
 
 | Command | Purpose |
 |---|---|
+| `xtask release prepare X.Y.Z` | Create the release branch, update versions and changelog, commit, push and open a draft [release PR](RELEASE.md). |
 | `xtask ci` | Local CI-equivalent sequence: fmt, dependency rules, function inventory, conformance check, stress check, VBA coverage, schema check, fixtures verify, clippy `-D warnings`, nextest, doctests, rustdoc `-D warnings`, benchmark smoke, and export round-trip smoke. |
 | `xtask deps check` | Enforces workspace crate dependency direction rules (`crates/teburu-*` and `xtask`). |
 | `xtask schema check` | Verifies `docs/schema/{bundle-v1,graph-v1,runtime-v1,vba-v1}.md` against the code schema IDs/versions, checks README schema links, and validates the checked-in WASM manifest example. |

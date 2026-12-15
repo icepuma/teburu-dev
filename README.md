@@ -11,7 +11,7 @@ Teburu does not wrap or copy existing spreadsheet engines. Its formula evaluator
 
 ## Status
 
-Version 1.0.0. The Rust API, wire schemas, CLI, and `@teburu/wasm` package are frozen for 1.0; see the [1.0 release notes](docs/RELEASE-NOTES-1.0.md) and [readiness audit](docs/READINESS.md). Registry publication is pending repository owner credentials and trusted-publishing setup; release dry-runs and artifacts are verified locally and in CI.
+Version 1.0.0. The Rust API, wire schemas, CLI, and `@teburu/wasm` package are frozen for 1.0; see the [1.0 release notes](docs/RELEASE-NOTES-1.0.md) and [readiness audit](docs/READINESS.md). The [release PR](docs/RELEASE.md) builds CLI archives for Windows, Linux and macOS. Publication to crates.io is deferred. npm publication is optional.
 
 Real desktop Excel and VBA acceptance has not been executed. Behaviors implemented from specifications and synthetic fixtures remain tracked as unverified in [docs/UNVERIFIED-PARITY.md](docs/UNVERIFIED-PARITY.md). Wild-corpus macros are parsed read-only and never run automatically.
 

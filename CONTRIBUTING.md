@@ -47,12 +47,13 @@ cuenv t wasm   # Install locked Bun dependencies and run the package checks
 Edit the CUE files at the repository root. [ci.cue](ci.cue) defines shared
 steps and action pins. [jobs_ci.cue](jobs_ci.cue), [jobs_nightly.cue](jobs_nightly.cue)
 and [jobs_release.cue](jobs_release.cue) define the three pipelines.
+A [release PR](docs/RELEASE.md) runs the full suite and builds the release files. Merge only to publish.
 Regenerate the workflows and include the YAML changes in the same commit.
 
 ```sh
 cuenv sync ci
 cuenv sync ci --check
-python3 -m unittest discover -s scripts -p test_ci_changes.py
+python3 -m unittest discover -s scripts
 actionlint
 ```
 

@@ -11,6 +11,8 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+- Build and test CLI archives for Linux, macOS and Windows on release PRs. Publish the tested files on merge. Defer crates.io publication.
+
 - Added function and field sort vectors to `GROUPBY` and `PIVOTBY`. Pivot headers preserve field types on separate rows.
 - Corrected actual/actual year lengths across New Year for `YEARFRAC` and financial functions.
 - Added safe range merges, linked note shapes and table column total settings on the VBA memory host.

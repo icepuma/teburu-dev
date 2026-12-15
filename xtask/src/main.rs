@@ -213,6 +213,20 @@ fn main() -> ExitCode {
         .collect::<Vec<_>>()
         .as_slice()
     {
+        ["release", "prepare", version] => {
+            match std::process::Command::new("python3")
+                .args(["scripts/prepare_release.py", version])
+                .current_dir(root)
+                .status()
+            {
+                Ok(status) if status.success() => ExitCode::SUCCESS,
+                Ok(_) => ExitCode::FAILURE,
+                Err(error) => {
+                    eprintln!("cannot start release preparation: {error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         ["fixtures", "verify"] => fixtures::verify(&root),
         ["fixtures", "verify-synthetic"] => match fixtures::verify_synthetic(&root) {
             Ok(()) => ExitCode::SUCCESS,
@@ -289,7 +303,7 @@ fn main() -> ExitCode {
         },
         [] | ["--help" | "-h"] => {
             println!(
-                "usage: cargo xtask <ci | deps check | conformance check | stress check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] [--check] [--record-baseline] [--baseline <json>] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
+                "usage: cargo xtask <release prepare X.Y.Z | ci | deps check | conformance check | stress check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] [--check] [--record-baseline] [--baseline <json>] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
             );
             ExitCode::SUCCESS
         }

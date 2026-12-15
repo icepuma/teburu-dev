@@ -126,7 +126,7 @@ jobs:
         CUENV_VERSION: 0.89.0
     - name: Check generated workflows
       run: cuenv sync ci --check
-    - run: python3 -m unittest discover -s scripts -p test_ci_changes.py
+    - run: python3 -m unittest discover -s scripts -p 'test_*.py'
     - name: changes
       id: changes
       run: python3 scripts/ci_changes.py
@@ -155,6 +155,9 @@ jobs:
     - coverage
     - feature-matrix
     - api-semver
+    - release-cli
+    - release-packages
+    - release-artifacts
     if: always()
     timeout-minutes: 5
     steps:
@@ -434,6 +437,157 @@ jobs:
         GITHUB_ACTOR: ${{ github.actor }}
         GITHUB_REF_TYPE: ${{ github.ref_type }}
         GITHUB_REF_NAME: ${{ github.ref_name }}
+  release-artifacts:
+    permissions:
+      contents: read
+    name: Assemble tested release files
+    runs-on: ubuntu-latest
+    needs:
+    - changes
+    - release-cli
+    - release-packages
+    - wasm-package
+    if: contains(fromJSON(needs.changes.outputs.plan), 'release')
+    outputs:
+      artifact: ${{ steps.release-artifacts.outputs.artifact }}
+    timeout-minutes: 20
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 1
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      with:
+        toolchain: 1.100.1
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        merge-multiple: 'true'
+        path: dist
+        pattern: candidate-*
+    - run: cp LICENSE packages/teburu-wasm/LICENSE
+    - name: release-artifacts
+      id: release-artifacts
+      run: python3 scripts/release.py assemble
+      working-directory: .
+      env:
+        GITHUB_ACTOR: ${{ github.actor }}
+        GITHUB_REF_TYPE: ${{ github.ref_type }}
+        GITHUB_REF_NAME: ${{ github.ref_name }}
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        if-no-files-found: error
+        name: ${{ steps.release-artifacts.outputs.artifact }}
+        overwrite: 'true'
+        path: dist/
+  release-cli:
+    permissions:
+      contents: read
+    name: Release CLI (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    needs:
+    - changes
+    if: contains(fromJSON(needs.changes.outputs.plan), 'release')
+    strategy:
+      matrix:
+        include:
+        - os: ubuntu-24.04
+          target: x86_64-unknown-linux-musl
+        - os: ubuntu-24.04-arm
+          target: aarch64-unknown-linux-musl
+        - os: macos-15-intel
+          target: x86_64-apple-darwin
+        - os: macos-15
+          target: aarch64-apple-darwin
+        - os: windows-2025
+          target: x86_64-pc-windows-msvc
+        - os: windows-11-arm
+          target: aarch64-pc-windows-msvc
+      fail-fast: false
+    timeout-minutes: 45
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 1
+    - name: Set Cargo build options
+      run: |-
+        {
+          echo "CARGO_TERM_COLOR=always"
+          echo "CARGO_INCREMENTAL=0"
+          echo "RUST_BACKTRACE=1"
+        } >> "$GITHUB_ENV"
+      shell: bash
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      with:
+        targets: ${{ matrix.target }}
+        toolchain: 1.100.1
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+    - if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install -y musl-tools
+    - name: release-cli
+      run: cargo build --release --locked -p teburu-cli --bin teburu --target ${{ matrix.target }} --target-dir target
+      working-directory: .
+      env:
+        GITHUB_ACTOR: ${{ github.actor }}
+        GITHUB_REF_TYPE: ${{ github.ref_type }}
+        GITHUB_REF_NAME: ${{ github.ref_name }}
+    - name: Test extracted CLI
+      run: python scripts/release_cli.py ${{ matrix.target }}
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        if-no-files-found: error
+        name: candidate-${{ matrix.target }}
+        overwrite: 'true'
+        path: dist/
+        retention-days: '7'
+  release-packages:
+    permissions:
+      contents: read
+    name: Check Rust packages without uploading
+    runs-on: ubuntu-latest
+    needs:
+    - changes
+    if: contains(fromJSON(needs.changes.outputs.plan), 'release')
+    timeout-minutes: 60
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Set Cargo build options
+      run: |-
+        {
+          echo "CARGO_TERM_COLOR=always"
+          echo "CARGO_INCREMENTAL=0"
+          echo "RUST_BACKTRACE=1"
+        } >> "$GITHUB_ENV"
+      shell: bash
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      with:
+        toolchain: 1.100.1
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+    - run: python3 fixtures/wild/verify_demo_set_1.py
+    - name: release-packages
+      run: cargo publish --dry-run --workspace --locked
+      working-directory: .
+      env:
+        GITHUB_ACTOR: ${{ github.actor }}
+        GITHUB_REF_TYPE: ${{ github.ref_type }}
+        GITHUB_REF_NAME: ${{ github.ref_name }}
+    - name: Check release documentation
+      run: cargo doc --workspace --all-features --no-deps --locked
+      env:
+        RUSTDOCFLAGS: -D warnings
   validation:
     permissions:
       contents: read
@@ -620,8 +774,18 @@ jobs:
     - name: Verify full package
       run: bun run verify
       working-directory: packages/teburu-wasm
+      env:
+        TEBURU_PACK_OUTPUT: ${{ runner.temp }}/npm
     - name: Verify npm package license
       run: cmp LICENSE packages/teburu-wasm/LICENSE
+    - if: contains(fromJSON(needs.changes.outputs.plan), 'release')
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        if-no-files-found: error
+        name: candidate-npm
+        overwrite: 'true'
+        path: ${{ runner.temp }}/npm/*.tgz
+        retention-days: '7'
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         if-no-files-found: error

@@ -5,6 +5,11 @@
 release dry-run prerequisites (M12-15), and explicit owner waivers for any
 documented deviation.
 
+The evidence below covers the original release process. The
+[release PR workflow](RELEASE.md) replaces the manual and tag builds.
+Its six-platform CI run and live publication remain unverified.
+The crates.io publication switch in the earlier evidence is no longer active.
+
 ## Gate evidence matrix
 
 | Gate | Status | Evidence |
