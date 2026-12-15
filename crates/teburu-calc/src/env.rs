@@ -206,6 +206,24 @@ impl CalcEnvironment for MockEnvironment {
     }
 }
 
+impl<T: CalcEnvironment + ?Sized> CalcEnvironment for &mut T {
+    fn now(&self) -> (CivilDate, CivilTime) {
+        (**self).now()
+    }
+
+    fn locale(&self) -> &Locale {
+        (**self).locale()
+    }
+
+    fn next_random(&mut self) -> f64 {
+        (**self).next_random()
+    }
+
+    fn capability(&self, name: &str) -> Option<String> {
+        (**self).capability(name)
+    }
+}
+
 /// Deterministic evaluation fuel/step counter.
 ///
 /// Each recalculated expression node and metered function loop consumes steps.

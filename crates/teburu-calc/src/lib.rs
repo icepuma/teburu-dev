@@ -2,10 +2,12 @@
 //! translation, evaluation semantics, and the metadata-driven function ABI for
 //! Teburu's calculation pipeline.
 //!
-//! This crate implements both the front-end binding slice (M4-09..M4-18 under
-//! ADR-0004/ADR-0016) and the first calculation-engine slice (M5-01..M5-04,
-//! M5-07, M5-11, M5-15, M5-18..M5-21, M5-24, M5-26 pilot subset, M5-29 under
-//! ADR-0004/ADR-0013/ADR-0015):
+//! This crate implements the front-end binding slice (M4-09..M4-18 under
+//! ADR-0004/ADR-0016) and the calculation-engine slices (M5 under
+//! ADR-0004/ADR-0013/ADR-0015), including dynamic arrays/spills, dynamic
+//! references, the dependency graph/scheduler, incremental recalculation,
+//! iterative circular calculation, bounded traces, and the expanded pilot
+//! function set:
 //!
 //! - runtime values/references/bounded arrays/lambda closures ([`value`]);
 //! - Excel-like coercions with injected locale, numeric text parsing, and
@@ -20,8 +22,16 @@
 //! - pilot built-in functions across logical/info, math, text, date,
 //!   lookup/reference, and lambda helper families ([`builtins`]);
 //! - bound-IR evaluator with lazy arguments, lexical `LET`/`LAMBDA` closures,
-//!   recursive cell evaluation, memoization, cycle detection, and resource
-//!   limits ([`eval`]);
+//!   recursive cell evaluation, memoization, cycle detection/iterative
+//!   overrides, spill materialization, dynamic-reference resolution, and
+//!   resource limits ([`eval`]);
+//! - dynamic-array spill metadata/ownership ([`spill`]) and bounded evaluation
+//!   traces ([`trace`]);
+//! - deterministic calculation dependency graph, reverse range index, SCC
+//!   detection, and topological scheduling ([`graph`]);
+//! - incremental workbook session/builder API with edits, overlays,
+//!   revision/epoch tracking, full vs incremental recalculation, and
+//!   deterministic stabilization ([`engine`]);
 //! - deterministic workbook evaluation with runtime overlays ([`workbook_eval`]).
 //!
 //! # Modules
@@ -48,6 +58,13 @@
 //! - [`criteria`] — reusable [`Criteria`] matching and wildcard helpers.
 //! - [`builtins`] — pilot built-in function set registration.
 //! - [`eval`] — [`Evaluator`] for bound IR/formulas/cells.
+//! - [`spill`] — [`SpillInfo`], [`SpillStatus`], spill layout/ownership.
+//! - [`trace`] — bounded precedent/dynamic/spill/cycle trace records and
+//!   [`DynamicEdge`] values.
+//! - [`graph`] — [`CalcGraph`], range indexes, [`CalcSchedule`], and SCCs.
+//! - [`engine`] — [`WorkbookSession`] / [`IncrementalWorkbookEngine`],
+//!   [`EngineOptions`], [`CellEdit`], [`RecalcResult`], and
+//!   [`IterativeReport`].
 //! - [`workbook_eval`] — [`WorkbookEvaluator`] and [`WorkbookEvaluation`].
 //! - [`error`] — typed [`EvalError`], [`FunctionError`], and stable diagnostic
 //!   codes.
@@ -55,19 +72,32 @@
 //! # Implemented vs. deferred in this slice
 //!
 //! Implemented: runtime values/coercions/operators, environment/fuel/limits,
-//! function registry/ABI and authoring helpers, pilot built-in function set,
-//! `LET`/`LAMBDA` closures with higher-order helpers, bound-IR/raw/AST
-//! evaluation, recursive workbook evaluation with names/ranges/tables/cycles,
+//! function registry/ABI and authoring helpers, expanded pilot built-in
+//! function set (including `FILTER`, `SORT`, `SORTBY`, `UNIQUE`, `SEQUENCE`,
+//! `RANDARRAY`, `XMATCH`, `INDIRECT`, `OFFSET`, `ADDRESS`, `AREAS`, `SHEET`,
+//! `SHEETS`, `FORMULATEXT`, `TIME`, `WEEKDAY`, `WEEKNUM`), `LET`/`LAMBDA`
+//! closures with higher-order helpers, bound-IR/raw/AST evaluation, recursive
+//! workbook evaluation with names/ranges/tables, dynamic-array spill
+//! materialization and `A1#` spill ranges, dynamic reference dependency
+//! updates, deterministic graph/scheduler and incremental session
+//! recalculation, iterative circular calculation, bounded evaluation traces,
 //! and runtime overlays.
 //!
-//! Deferred/document gaps: full M6 function catalog; number-format engine for
-//! `TEXT`/`DOLLAR`/`FIXED` (only General number-to-text is implemented);
-//! dynamic references (`INDIRECT`/`OFFSET`); spill materialization and `#`
-//! spill-range evaluation; iterative circular calculation; locale date/currency
-//! text parsing intricacies; exact Unicode/collation parity; and incremental
-//! dirty-subgraph recalculation. Behavior is derived from documentation and
+//! Deferred/document gaps and unverified Excel-parity assumptions:
+//! full M6 function catalog; number-format engine for `TEXT`/`DOLLAR`/`FIXED`
+//! (only General number-to-text is implemented); R1C1 reference text in
+//! `INDIRECT` (`a1=FALSE` returns `#REF!`; parser R1C1 support is out of
+//! scope); locale date/currency text parsing intricacies; exact
+//! Unicode/collation parity (for example `UNIQUE` text equality and sorting are
+//! case-insensitive/deterministic approximations); `XMATCH` binary search
+//! modes are evaluated as deterministic linear scans; iterative calculation
+//! uses deterministic Gauss-Seidel sweeps in node order (no real Excel oracle);
+//! and overlapping spill precedence is decided by deterministic calculation
+//! order. Excel error values remain values while engine diagnostics are
+//! reported separately. Behavior is derived from public documentation and
 //! synthetic fixtures with no real Excel oracle; ambiguous corners are tracked
-//! as unverified Excel parity (see [`coerce`] and [`operators`] docs).
+//! as unverified Excel parity (see [`coerce`], [`operators`], [`spill`],
+//! [`engine`], and [`builtins`] docs).
 //!
 //! # Binding policy summary
 //!
@@ -124,6 +154,57 @@
 //! assert_eq!(translated.canonical, "B2+$B$2");
 //! assert_eq!(translated.with_equals, "=B2+$B$2");
 //! ```
+//!
+//! # Example: incremental workbook session with a spill
+//!
+//! ```
+//! use teburu_calc::value::Value;
+//! use teburu_calc::{
+//!     EngineOptions, FunctionRegistry, Limits, MockEnvironment, workbook_session_builder,
+//! };
+//! use teburu_core::address::CellAddr;
+//! use teburu_core::ids::{SheetId, WorkbookId};
+//! use teburu_core::sheet::Sheet;
+//! use teburu_core::value::CellValue;
+//! use teburu_core::workbook::Workbook;
+//!
+//! let workbook_id = WorkbookId::derive(&[b"session-doc-example"]);
+//! let sheet_id = SheetId::derive_for_workbook(&workbook_id, "Sheet1");
+//! let mut workbook = Workbook::new(workbook_id);
+//! workbook
+//!     .add_sheet(Sheet::from_name(sheet_id.clone(), "Sheet1", teburu_core::sheet::SheetKind::Worksheet).expect("sheet"))
+//!     .expect("sheet added");
+//! let addr = |a1: &str| CellAddr::parse_a1(a1).expect("address");
+//! workbook
+//!     .sheet_mut(&sheet_id)
+//!     .expect("sheet")
+//!     .data_mut()
+//!     .set_value(addr("B1"), CellValue::Number(3.0));
+//! workbook
+//!     .sheet_mut(&sheet_id)
+//!     .expect("sheet")
+//!     .data_mut()
+//!     .insert(
+//!         addr("A1"),
+//!         teburu_core::sheet::Cell::from_formula(teburu_core::sheet::Formula::normal("=SEQUENCE(B1)")),
+//!     );
+//! let registry = FunctionRegistry::with_builtins();
+//! let limits = Limits::default();
+//! let mut environment = MockEnvironment::default();
+//! let mut session = workbook_session_builder(workbook)
+//!     .with_registry(&registry)
+//!     .with_environment(&mut environment)
+//!     .with_limits(&limits)
+//!     .with_options(EngineOptions::default())
+//!     .build();
+//! let first = session.recalculate().expect("recalc");
+//! assert_eq!(first.value(&sheet_id, addr("A3")), Some(&Value::Number(3.0)));
+//! session
+//!     .set_cell_value(&sheet_id, addr("B1"), CellValue::Number(1.0))
+//!     .expect("edit");
+//! let second = session.recalculate().expect("recalc");
+//! assert_eq!(second.value(&sheet_id, addr("A3")), None);
+//! ```
 
 #![forbid(unsafe_code)]
 
@@ -132,14 +213,18 @@ pub mod builtins;
 pub mod coerce;
 pub mod criteria;
 pub mod deps;
+pub mod engine;
 pub mod env;
 pub mod error;
 pub mod eval;
 pub mod functions;
+pub mod graph;
 pub mod helpers;
 pub mod ir;
 pub mod operators;
 pub mod registry;
+pub mod spill;
+pub mod trace;
 pub mod translate;
 pub mod value;
 pub mod workbook_eval;
@@ -158,10 +243,18 @@ pub use deps::{
     Dependency, DependencyKind, DependencyMode, DependencySet, extract_dependencies,
     extract_dependencies_with_mode, extract_result_dependencies,
 };
+pub use engine::{
+    CellEdit, DEFAULT_MAX_DYNAMIC_EDGES, DEFAULT_MAX_DYNAMIC_PASSES, DEFAULT_MAX_SPILL_CELLS,
+    DEFAULT_MAX_STABILIZATION_PASSES, DEFAULT_MAX_TRACE_ENTRIES, EngineError, EngineOptions,
+    IncrementalWorkbookEngine, IterativeReport, RecalcResult, RecalcStats, WorkbookSession,
+    WorkbookSessionBuilder, evaluate_workbook_with_options, workbook_session_builder,
+};
 pub use env::{CalcEnvironment, Fuel, MockEnvironment};
 pub use error::{
-    DIAG_ARRAY_LIMIT, DIAG_CYCLE, DIAG_FUEL_EXHAUSTED, DIAG_FUNCTION_ARITY, DIAG_RECURSION_LIMIT,
-    DIAG_UNSUPPORTED, EvalError, FunctionError, FunctionResult,
+    DIAG_ARRAY_LIMIT, DIAG_CYCLE, DIAG_DYNAMIC_PASS_LIMIT, DIAG_FUEL_EXHAUSTED,
+    DIAG_FUNCTION_ARITY, DIAG_ITERATIVE_MAX_ITERATIONS, DIAG_ITERATIVE_OSCILLATION,
+    DIAG_RECURSION_LIMIT, DIAG_SPILL_LIMIT, DIAG_SPILL_NOT_SPILLED, DIAG_SPILL_OBSTRUCTED,
+    DIAG_STABILIZATION_LIMIT, DIAG_UNSUPPORTED, EvalError, FunctionError, FunctionResult,
 };
 pub use eval::{
     CellKey, Evaluation, Evaluator, evaluate_formula, evaluate_formula_ast, evaluate_formula_at,
@@ -170,6 +263,9 @@ pub use functions::{
     BASELINE_FUNCTIONS, CAPABILITY_FUNCTIONS, FunctionOrigin, FunctionResolver, VOLATILE_FUNCTIONS,
     canonical_function_name, is_capability_function, is_dynamic_function,
     is_known_builtin_function, is_volatile_function,
+};
+pub use graph::{
+    CalcGraph, CalcNode, CalcNodeId, CalcSchedule, CycleScc, ScheduleGroup, build_calc_graph,
 };
 pub use ir::{
     BoundArray, BoundExpr, BoundExprKind, BoundFormula, BoundName, BoundReference,
@@ -184,7 +280,11 @@ pub use registry::{
     FunctionDefinition, FunctionFactory, FunctionMetadata, FunctionRegistry, RegisteredFunction,
     RegistryError, Volatility,
 };
+pub use spill::{SpillInfo, SpillStatus};
 pub use teburu_core::limits::Limits;
+pub use trace::{
+    CellTrace, CycleTrace, DynamicEdge, DynamicReferenceTrace, EvaluationTrace, PrecedentTrace,
+};
 pub use translate::{
     BoundTranslateResult, TranslateResult, TranslateStatus, TranslatedFormula, TranslationError,
     TranslationErrorKind, expand_shared_formula, translate_ast, translate_bound_expr,

@@ -8,53 +8,106 @@
 //! overlays can be supplied to model what-if inputs without mutating the
 //! workbook.
 //!
-//! Dynamic arrays are currently computed as bounded array values at the anchor
-//! cell but are not spilled into neighbouring cells; iterative recalculation
-//! for circular references is not enabled (cycles yield `#REF!` plus a
-//! `TB-CALC-CYCLE` diagnostic). These are documented follow-ups.
+//! Dynamic-array results are materialized into spill anchors and owned spill
+//! children with obstruction (`#SPILL!`), `A1#` spill-range resolution, and
+//! deterministic stabilization passes. Circular references follow workbook
+//! iterative-calculation settings (`iterate`, `iterateCount`, `iterateDelta`);
+//! non-iterative cycles yield `#REF!` plus a `TB-CALC-CYCLE` diagnostic.
+//! Bounded evaluation traces, dynamic edges, and iterative reports are exposed
+//! on [`WorkbookEvaluation`].
 
 use std::collections::BTreeMap;
 
-use teburu_core::address::CellAddr;
-use teburu_core::diagnostic::Diagnostic;
+use teburu_core::address::{CellAddr, RangeRef};
+use teburu_core::diagnostic::{Diagnostic, DiagnosticLocation};
 use teburu_core::ids::SheetId;
 use teburu_core::limits::Limits;
 use teburu_core::workbook::Workbook;
 
-use crate::binder::bind_workbook;
+use crate::engine::{EngineOptions, IterativeReport, evaluate_workbook_full};
 use crate::env::CalcEnvironment;
 use crate::error::EvalError;
-use crate::eval::{CellKey, Evaluation, Evaluator, PreboundCell, bind_options_for};
+use crate::eval::{CellKey, Evaluation};
 use crate::registry::FunctionRegistry;
+use crate::spill::SpillInfo;
+use crate::trace::{DynamicEdge, EvaluationTrace};
 use crate::value::Value;
 
 /// Results of evaluating all formula cells in a workbook.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct WorkbookEvaluation {
-    /// Computed formula-cell values keyed by deterministic `(sheet, address)`.
+    /// Computed cell values keyed by deterministic `(sheet, address)`. This
+    /// includes formula anchors (scalar top-left values for spilled dynamic
+    /// arrays, `#SPILL!` for obstructed spills) and owned spill child cells.
     pub values: BTreeMap<CellKey, Value>,
     /// Deterministically sorted and deduplicated binding + runtime diagnostics.
     pub diagnostics: Vec<Diagnostic>,
+    /// Spill metadata keyed by anchor cell.
+    pub spills: BTreeMap<CellKey, SpillInfo>,
+    /// Owned spill child cell -> anchor cell mapping.
+    pub spill_owners: BTreeMap<CellKey, CellKey>,
+    /// Bounded per-cell/cycle/dynamic/spill trace.
+    pub trace: EvaluationTrace,
+    /// Resolved dynamic dependency edges (deterministic order).
+    pub dynamic_edges: Vec<DynamicEdge>,
+    /// Iterative-calculation SCC reports.
+    pub iterative: Vec<IterativeReport>,
 }
 
 impl WorkbookEvaluation {
-    /// Returns the computed formula value for a cell, if the cell holds a
-    /// formula.
+    /// Returns the computed cell value for a formula cell or spill child.
     #[must_use]
     pub fn formula_value(&self, sheet_id: &SheetId, addr: CellAddr) -> Option<&Value> {
         self.values.get(&(sheet_id.clone(), addr))
     }
 
-    /// Returns the number of evaluated formula cells.
+    /// Returns the computed cell value for a cell (formula anchor or spill
+    /// child), if present.
+    #[must_use]
+    pub fn cell_value(&self, sheet_id: &SheetId, addr: CellAddr) -> Option<&Value> {
+        self.values.get(&(sheet_id.clone(), addr))
+    }
+
+    /// Returns the number of computed cells (formula anchors + spill children).
     #[must_use]
     pub fn len(&self) -> usize {
         self.values.len()
     }
 
-    /// Returns whether no formula cells were evaluated.
+    /// Returns whether no cells were evaluated.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
+    }
+
+    /// Returns spill metadata for an anchor cell, if the cell produced an array.
+    #[must_use]
+    pub fn spill_info(&self, sheet_id: &SheetId, anchor: CellAddr) -> Option<&SpillInfo> {
+        self.spills.get(&(sheet_id.clone(), anchor))
+    }
+
+    /// Returns the anchor owning `addr` when `addr` is an owned spill child.
+    #[must_use]
+    pub fn spill_owner(&self, sheet_id: &SheetId, addr: CellAddr) -> Option<&CellKey> {
+        self.spill_owners.get(&(sheet_id.clone(), addr))
+    }
+
+    /// Returns the spilled range bounds for an anchor when it spilled
+    /// successfully.
+    #[must_use]
+    pub fn spill_range(&self, sheet_id: &SheetId, anchor: CellAddr) -> Option<RangeRef> {
+        let info = self.spills.get(&(sheet_id.clone(), anchor))?;
+        info.is_spilled().then_some(info.bounds)
+    }
+
+    /// Returns dynamic edges resolved for `sheet_id`/`addr`.
+    #[must_use]
+    pub fn dynamic_edges_for(&self, sheet_id: &SheetId, addr: CellAddr) -> Vec<&DynamicEdge> {
+        let key = (sheet_id.clone(), addr);
+        self.dynamic_edges
+            .iter()
+            .filter(|edge| edge.dependent == key)
+            .collect()
     }
 }
 
@@ -66,6 +119,7 @@ pub struct WorkbookEvaluator<'a> {
     environment: &'a mut dyn CalcEnvironment,
     limits: &'a Limits,
     overlays: BTreeMap<CellKey, Value>,
+    options: EngineOptions,
 }
 
 impl std::fmt::Debug for WorkbookEvaluator<'_> {
@@ -73,6 +127,7 @@ impl std::fmt::Debug for WorkbookEvaluator<'_> {
         formatter
             .debug_struct("WorkbookEvaluator")
             .field("overlay_count", &self.overlays.len())
+            .field("options", &self.options)
             .finish()
     }
 }
@@ -92,7 +147,22 @@ impl<'a> WorkbookEvaluator<'a> {
             environment,
             limits,
             overlays: BTreeMap::new(),
+            options: EngineOptions::default(),
         }
+    }
+
+    /// Sets engine options (dynamic/spill pass budgets, spill budget, tracing
+    /// cap, and dynamic-edge cap) for subsequent evaluations.
+    #[must_use]
+    pub fn with_options(mut self, options: EngineOptions) -> Self {
+        self.options = options;
+        self
+    }
+
+    /// Returns the configured engine options.
+    #[must_use]
+    pub const fn options(&self) -> &EngineOptions {
+        &self.options
     }
 
     /// Sets one runtime input/overlay value for a cell.
@@ -123,48 +193,21 @@ impl<'a> WorkbookEvaluator<'a> {
     /// Returns [`EvalError`] when a resource limit (fuel, array cells,
     /// recursion depth) is exhausted.
     pub fn evaluate_all(&mut self) -> Result<WorkbookEvaluation, EvalError> {
-        let options = bind_options_for(self.registry, self.limits, None);
-        let bound = bind_workbook(self.workbook, &options);
-        let mut diagnostics = bound.diagnostics.clone();
-        let mut prebound = BTreeMap::new();
-        let mut order = Vec::new();
-        for entry in bound.formulas {
-            let key = (entry.sheet_id.clone(), entry.address);
-            order.push(key.clone());
-            match entry.result.bound {
-                Some(formula) => {
-                    prebound.insert(key, PreboundCell::Bound(Box::new(formula)));
-                }
-                None => {
-                    prebound.insert(key, PreboundCell::Opaque);
-                }
-            }
-        }
-        let overlays = self.overlays.clone();
-        let mut evaluator = Evaluator::new(
+        evaluate_workbook_full(
             self.workbook,
             self.registry,
             &mut *self.environment,
             self.limits,
+            &self.overlays,
+            &self.options,
         )
-        .with_prebound(&prebound);
-        evaluator.set_overlays(overlays);
-        let mut values = BTreeMap::new();
-        for (sheet_id, addr) in order {
-            let value = evaluator.evaluate_cell_value(&sheet_id, addr)?;
-            values.insert((sheet_id, addr), value);
-        }
-        diagnostics.extend(evaluator.take_all_diagnostics());
-        diagnostics.sort();
-        diagnostics.dedup();
-        Ok(WorkbookEvaluation {
-            values,
-            diagnostics,
-        })
     }
 
-    /// Evaluates one cell (value, overlay, or formula) without computing all
-    /// formulas.
+    /// Evaluates one cell (value, overlay, formula anchor, or spill child)
+    /// with full workbook context so spill layout, iterative calculation, and
+    /// dynamic references are resolved consistently.
+    ///
+    /// Diagnostics are filtered to the requested cell.
     ///
     /// # Errors
     ///
@@ -174,15 +217,59 @@ impl<'a> WorkbookEvaluator<'a> {
         sheet_id: &SheetId,
         addr: CellAddr,
     ) -> Result<Evaluation, EvalError> {
-        let overlays = self.overlays.clone();
-        let mut evaluator = Evaluator::new(
+        let out = evaluate_workbook_full(
             self.workbook,
             self.registry,
             &mut *self.environment,
             self.limits,
-        );
-        evaluator.set_overlays(overlays);
-        evaluator.evaluate_cell(sheet_id, addr)
+            &self.overlays,
+            &self.options,
+        )?;
+        let key = (sheet_id.clone(), addr);
+        let value = if let Some(value) = self.overlays.get(&key) {
+            value.clone()
+        } else if let Some(value) = out.values.get(&key) {
+            value.clone()
+        } else {
+            self.workbook
+                .sheet(sheet_id)
+                .and_then(|sheet| sheet.cell(addr))
+                .and_then(|cell| cell.value())
+                .map(Value::from)
+                .unwrap_or(Value::Empty)
+        };
+        let sheet_name = self
+            .workbook
+            .sheet(sheet_id)
+            .map(|sheet| sheet.name().as_str().to_owned());
+        let diagnostics = out
+            .diagnostics
+            .into_iter()
+            .filter(|diagnostic| diagnostic_matches_cell(diagnostic, sheet_name.as_deref(), addr))
+            .collect();
+        Ok(Evaluation { value, diagnostics })
+    }
+}
+
+fn diagnostic_matches_cell(
+    diagnostic: &Diagnostic,
+    sheet_name: Option<&str>,
+    addr: CellAddr,
+) -> bool {
+    let sheet_matches = |sheet: &Option<String>| match (sheet.as_deref(), sheet_name) {
+        (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+        (None, _) => true,
+        (Some(_), None) => false,
+    };
+    match &diagnostic.primary {
+        DiagnosticLocation::Cell { sheet, cell } => sheet_matches(sheet) && *cell == addr,
+        DiagnosticLocation::FormulaSpan { sheet, cell, .. } => {
+            sheet_matches(sheet) && *cell == Some(addr)
+        }
+        DiagnosticLocation::Sheet { sheet } => {
+            sheet_name.is_some_and(|name| sheet.eq_ignore_ascii_case(name))
+        }
+        _ => false,
     }
 }
 

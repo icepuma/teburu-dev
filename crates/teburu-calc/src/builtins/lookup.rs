@@ -1,20 +1,32 @@
 //! Lookup and reference pilot functions.
+//!
+//! `INDIRECT` resolves A1-style reference text (cell/range/whole-column/row,
+//! sheet-qualified, and defined names referring to references); invalid text
+//! yields `#REF!` and R1C1 text (`a1=FALSE`) is intentionally unsupported and
+//! yields `#REF!`. `OFFSET` shifts/resizes a single-area reference (non-reference
+//! arguments yield `#VALUE!`; out-of-grid or non-positive sizes yield `#REF!`).
+//! Both record resolved dynamic references for dependency tracking and bounded
+//! tracing. `XMATCH` supports exact, wildcard, next-smaller, next-larger,
+//! reverse, and ascending/descending search modes; binary-search modes are
+//! approximated with deterministic linear scans (documented unverified parity).
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
+use teburu_core::address::{CellAddr, CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use teburu_core::value::ExcelError;
 
 use crate::error::FunctionResult;
 use crate::operators::compare_text;
 use crate::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
-    RegistryError,
+    RegistryError, Volatility,
 };
-use crate::value::{Array, Value};
+use crate::value::{Array, Reference, Value};
 
 use super::{
-    arg_bool_or, arg_number, arg_number_or, arg_value, is_missing_slot, meta, register_native,
-    trunc_i64, value_to_array,
+    arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot, meta,
+    register_native, trunc_i64, value_to_array,
 };
 use crate::criteria::wildcard_match;
 
@@ -67,6 +79,60 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
         meta("LOOKUP", 2, Some(3), cat).with_array_behavior(ArrayBehavior::ArrayAware),
         "LOOKUP",
         fn_lookup,
+    )?;
+    register_native(
+        registry,
+        meta("XMATCH", 2, Some(4), cat).with_array_behavior(ArrayBehavior::ArrayAware),
+        "XMATCH",
+        fn_xmatch,
+    )?;
+    register_native(
+        registry,
+        meta("INDIRECT", 1, Some(2), cat)
+            .with_arg_mode(ArgMode::Value)
+            .with_array_behavior(ArrayBehavior::ArrayAware)
+            .with_volatility(Volatility::Volatile),
+        "INDIRECT",
+        fn_indirect,
+    )?;
+    register_native(
+        registry,
+        meta("OFFSET", 3, Some(5), cat)
+            .with_arg_mode(ArgMode::Reference)
+            .with_array_behavior(ArrayBehavior::ArrayAware)
+            .with_volatility(Volatility::Volatile),
+        "OFFSET",
+        fn_offset,
+    )?;
+    register_native(
+        registry,
+        meta("ADDRESS", 2, Some(5), cat).with_array_behavior(ArrayBehavior::ArrayAware),
+        "ADDRESS",
+        fn_address,
+    )?;
+    register_native(
+        registry,
+        meta("AREAS", 1, Some(1), cat).with_arg_mode(ArgMode::Reference),
+        "AREAS",
+        fn_areas,
+    )?;
+    register_native(
+        registry,
+        meta("SHEET", 0, Some(1), cat).with_arg_mode(ArgMode::Reference),
+        "SHEET",
+        fn_sheet,
+    )?;
+    register_native(
+        registry,
+        meta("SHEETS", 0, Some(1), cat).with_arg_mode(ArgMode::Reference),
+        "SHEETS",
+        fn_sheets,
+    )?;
+    register_native(
+        registry,
+        meta("FORMULATEXT", 1, Some(1), cat).with_arg_mode(ArgMode::Reference),
+        "FORMULATEXT",
+        fn_formulatext,
     )?;
     Ok(())
 }
@@ -585,5 +651,358 @@ fn fn_lookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
             Some(value) => Ok(value.clone()),
             None => Err(ExcelError::Na.into()),
         }
+    }
+}
+
+fn fn_xmatch(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let lookup_value = arg_value(ctx, args, 0)?;
+    if let Value::Error(error) = lookup_value {
+        return Err(error.into());
+    }
+    let lookup_raw = arg_value(ctx, args, 1)?;
+    let lookup_array = array_from_value(ctx, &lookup_raw)?;
+    if lookup_array.rows() > 1 && lookup_array.cols() > 1 {
+        return Err(ExcelError::Value.into());
+    }
+    let (lookup_values, _) = vector_from_array(&lookup_array)?;
+    let match_mode = trunc_i64(arg_number_or(ctx, args, 2, 0.0)?).ok_or(ExcelError::Value)?;
+    let search_mode = trunc_i64(arg_number_or(ctx, args, 3, 1.0)?).ok_or(ExcelError::Value)?;
+    if !matches!(match_mode, -1..=2) || !matches!(search_mode, -2 | -1 | 1 | 2) {
+        return Err(ExcelError::Value.into());
+    }
+    let wildcard = match_mode == 2;
+    let exact_only = match_mode == 0 || match_mode == 2;
+    let reverse = search_mode == -1 || search_mode == -2;
+    let mut found: Option<usize> = None;
+    let mut best_smaller: Option<(usize, Value)> = None;
+    let mut best_larger: Option<(usize, Value)> = None;
+    let indices: Vec<usize> = if reverse {
+        (0..lookup_values.len()).rev().collect()
+    } else {
+        (0..lookup_values.len()).collect()
+    };
+    for index in indices {
+        ctx.consume_fuel(1)?;
+        let candidate = &lookup_values[index];
+        if lookup_equal(&lookup_value, candidate, wildcard)? {
+            found = Some(index);
+            break;
+        }
+        if !exact_only && let Some(ordering) = compare_lookup(candidate, &lookup_value) {
+            match ordering {
+                Ordering::Less => {
+                    if best_smaller
+                        .as_ref()
+                        .and_then(|(_, current)| compare_lookup(candidate, current))
+                        == Some(Ordering::Greater)
+                        || best_smaller.is_none()
+                    {
+                        best_smaller = Some((index, candidate.clone()));
+                    }
+                }
+                Ordering::Greater => {
+                    if best_larger
+                        .as_ref()
+                        .and_then(|(_, current)| compare_lookup(candidate, current))
+                        == Some(Ordering::Less)
+                        || best_larger.is_none()
+                    {
+                        best_larger = Some((index, candidate.clone()));
+                    }
+                }
+                Ordering::Equal => {}
+            }
+        }
+    }
+    let index = if let Some(index) = found {
+        index
+    } else if match_mode == -1 {
+        match best_smaller {
+            Some((index, _)) => index,
+            None => return Err(ExcelError::Na.into()),
+        }
+    } else if match_mode == 1 {
+        match best_larger {
+            Some((index, _)) => index,
+            None => return Err(ExcelError::Na.into()),
+        }
+    } else {
+        return Err(ExcelError::Na.into());
+    };
+    Ok(Value::Number((index + 1) as f64))
+}
+
+fn fn_indirect(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let raw_text = arg_value(ctx, args, 0)?;
+    if let Value::Error(error) = raw_text {
+        return Err(error.into());
+    }
+    let locale = ctx.locale().clone();
+    let text = crate::coerce::coerce_to_text(&raw_text, &locale)?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(ExcelError::Ref.into());
+    }
+    let a1 = arg_bool_or(ctx, args, 1, true)?;
+    if !a1 {
+        // R1C1 reference text is intentionally outside this parser slice.
+        return Err(ExcelError::Ref.into());
+    }
+    let resolved = ctx.resolve_reference_text(trimmed)?;
+    match resolved {
+        Value::Reference(reference) => {
+            ctx.record_dynamic_reference("INDIRECT", &reference);
+            Ok(Value::Reference(reference))
+        }
+        Value::Error(error) => Err(error.into()),
+        _ => Err(ExcelError::Ref.into()),
+    }
+}
+
+fn fn_offset(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let raw_reference = arg_raw(ctx, args, 0)?;
+    if let Value::Error(error) = raw_reference {
+        return Err(error.into());
+    }
+    let Value::Reference(reference) = raw_reference else {
+        return Err(ExcelError::Value.into());
+    };
+    let Some(base) = reference.single_area() else {
+        return Err(ExcelError::Value.into());
+    };
+    let row_offset = trunc_i64(arg_number(ctx, args, 1)?).ok_or(ExcelError::Value)?;
+    let col_offset = trunc_i64(arg_number(ctx, args, 2)?).ok_or(ExcelError::Value)?;
+    let base_rows = i64::from(base.bounds.row_count());
+    let base_cols = i64::from(base.bounds.col_count());
+    let height = if is_missing_slot(args, 3) {
+        base_rows
+    } else {
+        trunc_i64(arg_number(ctx, args, 3)?).ok_or(ExcelError::Value)?
+    };
+    let width = if is_missing_slot(args, 4) {
+        base_cols
+    } else {
+        trunc_i64(arg_number(ctx, args, 4)?).ok_or(ExcelError::Value)?
+    };
+    if height <= 0 || width <= 0 {
+        return Err(ExcelError::Ref.into());
+    }
+    let top_row = i128::from(base.top_left().row()) + i128::from(row_offset);
+    let left_col = i128::from(base.top_left().col()) + i128::from(col_offset);
+    let bottom_row = top_row + i128::from(height) - 1;
+    let right_col = left_col + i128::from(width) - 1;
+    if top_row < 1
+        || left_col < 1
+        || bottom_row > i128::from(MAX_ROWS)
+        || right_col > i128::from(MAX_COLS)
+    {
+        return Err(ExcelError::Ref.into());
+    }
+    let top_row = u32::try_from(top_row).map_err(|_| ExcelError::Ref)?;
+    let left_col = u32::try_from(left_col).map_err(|_| ExcelError::Ref)?;
+    let bottom_row = u32::try_from(bottom_row).map_err(|_| ExcelError::Ref)?;
+    let right_col = u32::try_from(right_col).map_err(|_| ExcelError::Ref)?;
+    let top = CellAddr::new(top_row, left_col).map_err(|_| ExcelError::Ref)?;
+    let bottom = CellAddr::new(bottom_row, right_col).map_err(|_| ExcelError::Ref)?;
+    let bounds = if top == bottom {
+        RangeRef::single(CellRef::new(top))
+    } else {
+        RangeRef::from_addrs(top, bottom).map_err(|_| ExcelError::Ref)?
+    };
+    let result = Reference::single(base.sheet_id.clone(), base.sheet_name.clone(), bounds);
+    ctx.record_dynamic_reference("OFFSET", &result);
+    Ok(Value::Reference(result))
+}
+
+fn sheet_needs_quotes(sheet: &str) -> bool {
+    let mut chars = sheet.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if first.is_ascii_digit() {
+        return true;
+    }
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return true;
+    }
+    !sheet
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '.')
+}
+
+fn quote_sheet_name(sheet: &str) -> String {
+    if !sheet_needs_quotes(sheet) {
+        return sheet.to_owned();
+    }
+    let quote = '\'';
+    let mut result = String::with_capacity(sheet.len() + 2);
+    result.push(quote);
+    for ch in sheet.chars() {
+        if ch == quote {
+            result.push(quote);
+        }
+        result.push(ch);
+    }
+    result.push(quote);
+    result
+}
+
+fn fn_address(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let row_number = arg_number(ctx, args, 0)?;
+    let column_number = arg_number(ctx, args, 1)?;
+    let abs_number = arg_number_or(ctx, args, 2, 1.0)?;
+    let a1 = arg_bool_or(ctx, args, 3, true)?;
+    let Some(row) = trunc_i64(row_number) else {
+        return Err(ExcelError::Value.into());
+    };
+    let Some(col) = trunc_i64(column_number) else {
+        return Err(ExcelError::Value.into());
+    };
+    let Some(abs_num) = trunc_i64(abs_number) else {
+        return Err(ExcelError::Value.into());
+    };
+    if !(1..=i64::from(MAX_ROWS)).contains(&row)
+        || !(1..=i64::from(MAX_COLS)).contains(&col)
+        || !(1..=4).contains(&abs_num)
+    {
+        return Err(ExcelError::Value.into());
+    }
+    let row = u32::try_from(row).map_err(|_| ExcelError::Value)?;
+    let col = u32::try_from(col).map_err(|_| ExcelError::Value)?;
+    let addr = CellAddr::new(row, col).map_err(|_| ExcelError::Value)?;
+    let row_absolute = abs_num == 1 || abs_num == 2;
+    let col_absolute = abs_num == 1 || abs_num == 3;
+    let address = if a1 {
+        CellRef::with_absolute(addr, col_absolute, row_absolute).to_a1()
+    } else {
+        let row_part = if row_absolute {
+            format!("R{row}")
+        } else {
+            format!("R[{row}]")
+        };
+        let col_part = if col_absolute {
+            format!("C{col}")
+        } else {
+            format!("C[{col}]")
+        };
+        format!("{row_part}{col_part}")
+    };
+    let result = if args.len() > 4 && !is_missing_slot(args, 4) {
+        let sheet = arg_text(ctx, args, 4)?;
+        if sheet.is_empty() {
+            address
+        } else {
+            format!("{}!{}", quote_sheet_name(&sheet), address)
+        }
+    } else {
+        address
+    };
+    Ok(Value::Text(result))
+}
+
+fn fn_areas(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let raw = arg_raw(ctx, args, 0)?;
+    match raw {
+        Value::Error(error) => Err(error.into()),
+        Value::Reference(reference) => {
+            if reference.is_empty() {
+                Err(ExcelError::Ref.into())
+            } else {
+                Ok(Value::Number(reference.areas().len() as f64))
+            }
+        }
+        _ => Err(ExcelError::Value.into()),
+    }
+}
+
+fn sheet_position(
+    ctx: &dyn FunctionContext,
+    sheet_id: &teburu_core::ids::SheetId,
+) -> Option<usize> {
+    ctx.workbook()
+        .sheets()
+        .iter()
+        .position(|sheet| sheet.id() == sheet_id)
+        .map(|index| index + 1)
+}
+
+fn fn_sheet(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    if args.is_empty() || is_missing_slot(args, 0) {
+        return match sheet_position(ctx, ctx.current_sheet_id()) {
+            Some(position) => Ok(Value::Number(position as f64)),
+            None => Err(ExcelError::Ref.into()),
+        };
+    }
+    let raw = arg_raw(ctx, args, 0)?;
+    match raw {
+        Value::Error(error) => Err(error.into()),
+        Value::Reference(reference) => {
+            let Some(area) = reference.first_area() else {
+                return Err(ExcelError::Ref.into());
+            };
+            match sheet_position(ctx, &area.sheet_id) {
+                Some(position) => Ok(Value::Number(position as f64)),
+                None => Err(ExcelError::Ref.into()),
+            }
+        }
+        Value::Text(name) => {
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                return Err(ExcelError::Value.into());
+            }
+            match ctx
+                .workbook()
+                .sheets()
+                .iter()
+                .position(|sheet| sheet.name().as_str().eq_ignore_ascii_case(trimmed))
+            {
+                Some(index) => Ok(Value::Number((index + 1) as f64)),
+                None => Err(ExcelError::Na.into()),
+            }
+        }
+        Value::Empty | Value::Missing => match sheet_position(ctx, ctx.current_sheet_id()) {
+            Some(position) => Ok(Value::Number(position as f64)),
+            None => Err(ExcelError::Ref.into()),
+        },
+        _ => Err(ExcelError::Value.into()),
+    }
+}
+
+fn fn_sheets(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    if args.is_empty() || is_missing_slot(args, 0) {
+        return Ok(Value::Number(ctx.workbook().sheets().len() as f64));
+    }
+    let raw = arg_raw(ctx, args, 0)?;
+    match raw {
+        Value::Error(error) => Err(error.into()),
+        Value::Reference(reference) => {
+            if reference.is_empty() {
+                return Err(ExcelError::Ref.into());
+            }
+            let mut sheets = BTreeSet::new();
+            for area in reference.areas() {
+                sheets.insert(area.sheet_id.clone());
+            }
+            Ok(Value::Number(sheets.len() as f64))
+        }
+        _ => Err(ExcelError::Value.into()),
+    }
+}
+
+fn fn_formulatext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let raw = arg_raw(ctx, args, 0)?;
+    match raw {
+        Value::Error(error) => Err(error.into()),
+        Value::Reference(reference) => {
+            let Some(area) = reference.single_area() else {
+                return Err(ExcelError::Value.into());
+            };
+            let addr = area.top_left();
+            match ctx.formula_text(&area.sheet_id, addr) {
+                Some(text) => Ok(Value::Text(text)),
+                None => Err(ExcelError::Na.into()),
+            }
+        }
+        _ => Err(ExcelError::Value.into()),
     }
 }

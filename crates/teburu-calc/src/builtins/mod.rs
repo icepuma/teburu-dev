@@ -21,17 +21,25 @@
 //!   `TEXTJOIN`, `VALUE`, `EXACT`.
 //! - **Date**: `DATE`, `YEAR`, `MONTH`, `DAY`, `TODAY`, `NOW`, `EDATE`,
 //!   `EOMONTH`.
-//! - **Lookup/reference**: `CHOOSE`, `INDEX`, `MATCH`, `XLOOKUP`, `VLOOKUP`,
-//!   `HLOOKUP`, `LOOKUP`.
+//! - **Lookup/reference**: `CHOOSE`, `INDEX`, `MATCH`, `XMATCH`, `XLOOKUP`,
+//!   `VLOOKUP`, `HLOOKUP`, `LOOKUP`, `INDIRECT`, `OFFSET`, `ADDRESS`, `AREAS`,
+//!   `SHEET`, `SHEETS`, `FORMULATEXT`.
+//! - **Dynamic arrays**: `FILTER`, `SORT`, `SORTBY`, `UNIQUE`, `SEQUENCE`,
+//!   `RANDARRAY`.
+//! - **Date/time**: `DATE`, `YEAR`, `MONTH`, `DAY`, `TIME`, `TODAY`, `NOW`,
+//!   `EDATE`, `EOMONTH`, `WEEKDAY`, `WEEKNUM`.
 //! - **Lambdas/higher-order**: `LET`/`LAMBDA` special forms (bound IR),
 //!   `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, `MAKEARRAY`.
 //!
 //! Later M6 waves add the remaining catalog (statistical, financial, dynamic
-//! array reshaping/filtering, dynamic reference functions such as `INDIRECT`/
-//! `OFFSET`, number-format `TEXT`, etc.). `LET` and `LAMBDA` are bound as
-//! dedicated IR nodes by the binder and evaluated by the evaluator rather than
-//! registered as ordinary functions.
+//! array reshaping beyond the pilot set, number-format `TEXT`, etc.).
+//! `LET` and `LAMBDA` are bound as dedicated IR nodes by the binder and
+//! evaluated by the evaluator rather than registered as ordinary functions.
+//! `INDIRECT` currently supports A1-style reference text (including
+//! sheet-qualified references, ranges, and defined names); R1C1 text
+//! (`a1=FALSE`) returns `#REF!` and is outside this parser slice.
 
+mod array;
 mod date;
 mod lambda;
 mod logical;
@@ -65,6 +73,7 @@ pub fn register_all(registry: &mut FunctionRegistry) -> Result<(), RegistryError
     date::register(registry)?;
     lookup::register(registry)?;
     lambda::register(registry)?;
+    array::register(registry)?;
     Ok(())
 }
 

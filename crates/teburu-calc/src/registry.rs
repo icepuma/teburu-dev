@@ -41,6 +41,7 @@ use std::sync::Arc;
 use teburu_core::address::CellAddr;
 use teburu_core::date::DateSystem;
 use teburu_core::ids::SheetId;
+use teburu_core::value::ExcelError;
 use teburu_core::workbook::Workbook;
 
 use crate::builtins as builtins_module;
@@ -501,6 +502,50 @@ pub trait FunctionContext {
 
     /// Returns the configured maximum array cell budget.
     fn max_array_cells(&self) -> u64;
+
+    /// Records a resolved dynamic reference (used by `INDIRECT`/`OFFSET`) for
+    /// dependency tracking and bounded tracing.
+    ///
+    /// The default implementation ignores the call so existing custom
+    /// [`FunctionContext`] implementations remain source compatible.
+    fn record_dynamic_reference(&mut self, function: &str, reference: &Reference) {
+        let _ = (function, reference);
+    }
+
+    /// Resolves reference text for `INDIRECT` (A1 syntax, sheet-qualified
+    /// references, ranges, and defined names).
+    ///
+    /// Returns [`Value::Reference`] when `text` resolves to a reference and an
+    /// error value (`#REF!`/`#NAME?`/...) otherwise. The default implementation
+    /// always returns `#REF!`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EvalError`] when resource limits are exhausted while binding
+    /// or evaluating the textual reference.
+    fn resolve_reference_text(&mut self, text: &str) -> Result<Value, EvalError> {
+        let _ = text;
+        Ok(Value::Error(ExcelError::Ref))
+    }
+
+    /// Returns populated cell coordinates inside `reference` in deterministic
+    /// sheet/row-major order.
+    ///
+    /// The evaluator overrides this to include spill children and runtime
+    /// overlays in addition to stored workbook cells so sparse aggregations see
+    /// dynamic-array results without materializing whole columns.
+    fn populated_cells_in_reference(&self, reference: &Reference) -> Vec<(SheetId, CellAddr)> {
+        let workbook = self.workbook();
+        let mut targets = Vec::new();
+        for area in reference.areas() {
+            if let Some(sheet) = workbook.sheet(&area.sheet_id) {
+                for (addr, _) in sheet.data().iter_range(area.bounds) {
+                    targets.push((area.sheet_id.clone(), addr));
+                }
+            }
+        }
+        targets
+    }
 }
 
 /// Object-safe interface implemented by every worksheet function.

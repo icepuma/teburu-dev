@@ -31,6 +31,22 @@ pub const DIAG_CYCLE: &str = "TB-CALC-CYCLE";
 pub const DIAG_FUNCTION_ARITY: &str = "TB-CALC-FUNCTION-ARITY";
 /// Stable diagnostic code for an unsupported/opaque runtime construct.
 pub const DIAG_UNSUPPORTED: &str = "TB-CALC-UNSUPPORTED";
+/// Stable diagnostic code for a dynamic-array spill blocked by an obstruction.
+pub const DIAG_SPILL_OBSTRUCTED: &str = "TB-CALC-SPILL-OBSTRUCTED";
+/// Stable diagnostic code for a spill blocked by the configured spill-cell budget.
+pub const DIAG_SPILL_LIMIT: &str = "TB-CALC-SPILL-LIMIT";
+/// Stable diagnostic code for a `#` spill reference whose anchor does not spill.
+pub const DIAG_SPILL_NOT_SPILLED: &str = "TB-CALC-SPILL-NOT-SPILLED";
+/// Stable diagnostic code for exhausting the bounded dynamic-reference passes.
+pub const DIAG_DYNAMIC_PASS_LIMIT: &str = "TB-CALC-DYNAMIC-PASS-LIMIT";
+/// Stable diagnostic code for exhausting the bounded spill/dependency
+/// stabilization passes.
+pub const DIAG_STABILIZATION_LIMIT: &str = "TB-CALC-STABILIZATION-LIMIT";
+/// Stable diagnostic code for an iterative-calculation SCC that did not
+/// converge within `iterateCount`.
+pub const DIAG_ITERATIVE_MAX_ITERATIONS: &str = "TB-CALC-ITERATIVE-MAX-ITERATIONS";
+/// Stable diagnostic code for an oscillating iterative-calculation SCC.
+pub const DIAG_ITERATIVE_OSCILLATION: &str = "TB-CALC-ITERATIVE-OSCILLATION";
 
 /// Typed evaluation budget error.
 ///

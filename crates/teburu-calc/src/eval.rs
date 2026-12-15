@@ -31,7 +31,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use teburu_core::address::{CellAddr, CellRef, RangeRef};
+use teburu_core::address::{CellAddr, CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use teburu_core::date::DateSystem;
 use teburu_core::diagnostic::{Diagnostic, DiagnosticCategory, DiagnosticLocation, Severity};
 use teburu_core::ids::SheetId;
@@ -47,7 +47,10 @@ use crate::binder::{
 };
 use crate::coerce::Locale;
 use crate::env::{CalcEnvironment, Fuel};
-use crate::error::{DIAG_CYCLE, DIAG_FUNCTION_ARITY, DIAG_UNSUPPORTED, EvalError, FunctionError};
+use crate::error::{
+    DIAG_CYCLE, DIAG_FUNCTION_ARITY, DIAG_SPILL_LIMIT, DIAG_SPILL_NOT_SPILLED,
+    DIAG_SPILL_OBSTRUCTED, DIAG_UNSUPPORTED, EvalError, FunctionError,
+};
 use crate::ir::{
     BoundExpr, BoundExprKind, BoundFormula, BoundName, BoundReference, BoundStructuredReference,
     CallTarget, DefinedNameDefinition, DefinedNameTarget, FormulaContext, FunctionSymbol, LocalId,
@@ -55,6 +58,8 @@ use crate::ir::{
 };
 use crate::operators::{apply_binary, apply_percent, apply_unary};
 use crate::registry::{CallArg, FunctionContext, FunctionMetadata, FunctionRegistry};
+use crate::spill::{SpillInfo, SpillState, SpillStatus};
+use crate::trace::{CellTrace, DynamicReferenceTrace, PrecedentTrace};
 use crate::value::{
     Array, ArrayError, LambdaClosure, Reference, Value, excel_error_from_literal, normalize_range,
 };
@@ -125,6 +130,23 @@ pub struct Evaluator<'a> {
     overlays: BTreeMap<CellKey, Value>,
     prebound: Option<&'a BTreeMap<CellKey, PreboundCell>>,
     diagnostics: Vec<Diagnostic>,
+    spill_enabled: bool,
+    spill_budget: u64,
+    spill_anchors: BTreeMap<CellKey, SpillInfo>,
+    spill_child_values: BTreeMap<CellKey, Value>,
+    spill_child_owner: BTreeMap<CellKey, CellKey>,
+    known_spill_owner: BTreeMap<CellKey, CellKey>,
+    cycle_overrides: BTreeMap<CellKey, Value>,
+    trace_enabled: bool,
+    max_trace_entries: usize,
+    trace_cells: BTreeMap<CellKey, CellTrace>,
+    trace_truncated: bool,
+    trace_stack: Vec<CellKey>,
+    dynamic_references: BTreeMap<CellKey, BTreeSet<DynamicReferenceTrace>>,
+    max_dynamic_edges: usize,
+    dynamic_truncated: bool,
+    evaluated_formula_cells: BTreeSet<CellKey>,
+    reference_resolution_depth: u32,
 }
 
 impl std::fmt::Debug for Evaluator<'_> {
@@ -179,7 +201,121 @@ impl<'a> Evaluator<'a> {
             overlays: BTreeMap::new(),
             prebound: None,
             diagnostics: Vec::new(),
+            spill_enabled: false,
+            spill_budget: limits.max_array_cells,
+            spill_anchors: BTreeMap::new(),
+            spill_child_values: BTreeMap::new(),
+            spill_child_owner: BTreeMap::new(),
+            known_spill_owner: BTreeMap::new(),
+            cycle_overrides: BTreeMap::new(),
+            trace_enabled: false,
+            max_trace_entries: 256,
+            trace_cells: BTreeMap::new(),
+            trace_truncated: false,
+            trace_stack: Vec::new(),
+            dynamic_references: BTreeMap::new(),
+            max_dynamic_edges: 1024,
+            dynamic_truncated: false,
+            evaluated_formula_cells: BTreeSet::new(),
+            reference_resolution_depth: 0,
         }
+    }
+
+    pub(crate) fn set_spill_enabled(&mut self, enabled: bool) {
+        self.spill_enabled = enabled;
+    }
+
+    pub(crate) fn set_spill_budget(&mut self, budget: u64) {
+        self.spill_budget = budget;
+    }
+
+    pub(crate) fn set_tracing(&mut self, enabled: bool, max_entries: usize) {
+        self.trace_enabled = enabled;
+        self.max_trace_entries = max_entries;
+    }
+
+    pub(crate) fn set_max_dynamic_edges(&mut self, max_edges: usize) {
+        self.max_dynamic_edges = max_edges;
+    }
+
+    pub(crate) fn seed_cache(&mut self, values: BTreeMap<CellKey, Value>) {
+        self.cell_cache.extend(values);
+    }
+
+    pub(crate) fn set_known_spill_owners(&mut self, owners: BTreeMap<CellKey, CellKey>) {
+        self.known_spill_owner = owners;
+    }
+
+    pub(crate) fn seed_spill_state(&mut self, state: SpillState) {
+        self.spill_anchors = state.anchors;
+        self.spill_child_values = state.child_values;
+        self.spill_child_owner = state.child_owner;
+    }
+
+    pub(crate) fn set_cycle_overrides(&mut self, overrides: BTreeMap<CellKey, Value>) {
+        self.cycle_overrides = overrides;
+    }
+
+    pub(crate) fn set_cycle_override_value(&mut self, key: CellKey, value: Value) {
+        self.cycle_overrides.insert(key, value);
+    }
+
+    pub(crate) fn seed_cycle_value(&mut self, key: CellKey, value: Value) {
+        self.cycle_overrides.insert(key.clone(), value.clone());
+        self.cell_cache.insert(key, value);
+    }
+
+    pub(crate) fn spill_anchors(&self) -> &BTreeMap<CellKey, SpillInfo> {
+        &self.spill_anchors
+    }
+
+    pub(crate) fn spill_child_values(&self) -> &BTreeMap<CellKey, Value> {
+        &self.spill_child_values
+    }
+
+    pub(crate) fn spill_child_owner(&self) -> &BTreeMap<CellKey, CellKey> {
+        &self.spill_child_owner
+    }
+
+    pub(crate) fn dynamic_references(&self) -> &BTreeMap<CellKey, BTreeSet<DynamicReferenceTrace>> {
+        &self.dynamic_references
+    }
+
+    pub(crate) fn dynamic_truncated(&self) -> bool {
+        self.dynamic_truncated
+    }
+
+    pub(crate) fn take_trace_cells(&mut self) -> BTreeMap<CellKey, CellTrace> {
+        std::mem::take(&mut self.trace_cells)
+    }
+
+    pub(crate) fn trace_truncated(&self) -> bool {
+        self.trace_truncated
+    }
+
+    pub(crate) fn evaluated_formula_cells(&self) -> &BTreeSet<CellKey> {
+        &self.evaluated_formula_cells
+    }
+
+    pub(crate) fn add_diagnostic_at(
+        &mut self,
+        code: &str,
+        severity: Severity,
+        sheet_name: String,
+        anchor: Option<CellAddr>,
+        message: impl Into<String>,
+    ) {
+        let location = match anchor {
+            Some(addr) => DiagnosticLocation::sheet_cell(sheet_name, addr),
+            None => DiagnosticLocation::sheet(sheet_name),
+        };
+        self.diagnostics.push(Diagnostic::new(
+            code,
+            severity,
+            DiagnosticCategory::Calculation,
+            message,
+            location,
+        ));
     }
 
     /// Installs pre-bound formulas for cell evaluation (used by workbook
@@ -421,6 +557,10 @@ impl<'a> Evaluator<'a> {
         if let Some(entry) = prebound_entry {
             return match entry {
                 PreboundCell::Bound(bound) => {
+                    self.evaluated_formula_cells.insert(key.clone());
+                    if self.spill_enabled {
+                        self.clear_spill_for_anchor(&key);
+                    }
                     let saved = self.replace_context(
                         bound.sheet_id.clone(),
                         bound.sheet_name.clone(),
@@ -428,15 +568,22 @@ impl<'a> Evaluator<'a> {
                         bound.context,
                         Vec::new(),
                     );
-                    let result = self.eval_bound_root(bound);
-                    let result = match result {
-                        Ok(value) => self.deref_final(value),
-                        Err(error) => Err(error),
-                    };
+                    self.trace_stack.push(key.clone());
+                    let raw_result = self.eval_bound_root(bound);
+                    let processed = self.finish_formula_value(
+                        &key,
+                        bound.context,
+                        bound.sheet_name.as_str(),
+                        raw_result,
+                    );
+                    self.trace_stack.pop();
                     self.restore_context(saved);
-                    result
+                    processed
                 }
-                PreboundCell::Opaque => Ok(Value::Error(ExcelError::Value)),
+                PreboundCell::Opaque => {
+                    self.evaluated_formula_cells.insert(key);
+                    Ok(Value::Error(ExcelError::Value))
+                }
             };
         }
         let options = self.bind_options(Some(addr));
@@ -446,8 +593,13 @@ impl<'a> Evaluator<'a> {
         } = result;
         self.diagnostics.extend(diagnostics);
         let Some(bound) = bound else {
+            self.evaluated_formula_cells.insert(key);
             return Ok(Value::Error(ExcelError::Value));
         };
+        self.evaluated_formula_cells.insert(key.clone());
+        if self.spill_enabled {
+            self.clear_spill_for_anchor(&key);
+        }
         let saved = self.replace_context(
             bound.sheet_id.clone(),
             bound.sheet_name.clone(),
@@ -455,13 +607,370 @@ impl<'a> Evaluator<'a> {
             bound.context,
             Vec::new(),
         );
+        self.trace_stack.push(key.clone());
         let raw_result = self.eval_bound_root(&bound);
-        let result = match raw_result {
-            Ok(value) => self.deref_final(value),
-            Err(error) => Err(error),
-        };
+        let processed =
+            self.finish_formula_value(&key, bound.context, bound.sheet_name.as_str(), raw_result);
+        self.trace_stack.pop();
         self.restore_context(saved);
-        result
+        processed
+    }
+
+    fn finish_formula_value(
+        &mut self,
+        key: &CellKey,
+        context: FormulaContext,
+        sheet_name: &str,
+        raw_result: Result<Value, EvalError>,
+    ) -> Result<Value, EvalError> {
+        let value = raw_result?;
+        let value = self.deref_final(value)?;
+        if self.spill_enabled && context == FormulaContext::DynamicArray {
+            self.materialize_spill(key, sheet_name, value)
+        } else {
+            Ok(value)
+        }
+    }
+
+    fn current_trace_key(&self) -> Option<CellKey> {
+        if let Some(key) = self.trace_stack.last() {
+            return Some(key.clone());
+        }
+        self.current_anchor
+            .map(|anchor| (self.current_sheet_id.clone(), anchor))
+    }
+
+    fn trace_push_precedent(&mut self, precedent: PrecedentTrace) {
+        if !self.trace_enabled || self.max_trace_entries == 0 {
+            return;
+        }
+        let Some(key) = self.current_trace_key() else {
+            return;
+        };
+        let limit = self.max_trace_entries;
+        if !self.trace_cells.contains_key(&key) && self.trace_cells.len() >= limit {
+            self.trace_truncated = true;
+            return;
+        }
+        let trace = self.trace_cells.entry(key).or_default();
+        if trace.precedents.len() >= limit {
+            trace.truncated = true;
+            self.trace_truncated = true;
+            return;
+        }
+        if !trace.precedents.contains(&precedent) {
+            trace.precedents.push(precedent);
+        }
+    }
+
+    fn trace_push_dynamic(&mut self, reference: DynamicReferenceTrace) {
+        if !self.trace_enabled || self.max_trace_entries == 0 {
+            return;
+        }
+        let Some(key) = self.current_trace_key() else {
+            return;
+        };
+        let limit = self.max_trace_entries;
+        if !self.trace_cells.contains_key(&key) && self.trace_cells.len() >= limit {
+            self.trace_truncated = true;
+            return;
+        }
+        let trace = self.trace_cells.entry(key).or_default();
+        if trace.dynamic_references.len() >= limit {
+            trace.truncated = true;
+            self.trace_truncated = true;
+            return;
+        }
+        if !trace.dynamic_references.contains(&reference) {
+            trace.dynamic_references.push(reference);
+        }
+    }
+
+    fn trace_push_spill_reference(&mut self, anchor: CellKey) {
+        if !self.trace_enabled || self.max_trace_entries == 0 {
+            return;
+        }
+        let Some(key) = self.current_trace_key() else {
+            return;
+        };
+        let limit = self.max_trace_entries;
+        if !self.trace_cells.contains_key(&key) && self.trace_cells.len() >= limit {
+            self.trace_truncated = true;
+            return;
+        }
+        let trace = self.trace_cells.entry(key).or_default();
+        if trace.spill_references.len() >= limit {
+            trace.truncated = true;
+            self.trace_truncated = true;
+            return;
+        }
+        if !trace.spill_references.contains(&anchor) {
+            trace.spill_references.push(anchor);
+        }
+    }
+
+    fn trace_set_spill_owner(&mut self, owner: CellKey) {
+        if !self.trace_enabled || self.max_trace_entries == 0 {
+            return;
+        }
+        let Some(key) = self.current_trace_key() else {
+            return;
+        };
+        if key == owner {
+            return;
+        }
+        let limit = self.max_trace_entries;
+        if !self.trace_cells.contains_key(&key) && self.trace_cells.len() >= limit {
+            self.trace_truncated = true;
+            return;
+        }
+        if let Some(trace) = self.trace_cells.get_mut(&key) {
+            trace.spill_owner = Some(owner);
+        }
+    }
+
+    fn record_precedent_of_reference(&mut self, reference: &Reference) {
+        for area in reference.areas() {
+            self.trace_push_precedent(PrecedentTrace {
+                sheet_id: area.sheet_id.clone(),
+                sheet_name: area.sheet_name.clone(),
+                bounds: area.bounds,
+            });
+        }
+    }
+
+    fn record_precedent_cell(&mut self, sheet_id: &SheetId, addr: CellAddr) {
+        if !self.trace_enabled || self.max_trace_entries == 0 {
+            return;
+        }
+        let Some(caller) = self.trace_stack.last().cloned() else {
+            return;
+        };
+        let key = (sheet_id.clone(), addr);
+        if caller == key {
+            return;
+        }
+        let Some(sheet_name) = self
+            .workbook
+            .sheet(sheet_id)
+            .map(|sheet| sheet.name().as_str().to_owned())
+        else {
+            return;
+        };
+        let bounds = RangeRef::single(CellRef::new(addr));
+        self.trace_push_precedent(PrecedentTrace {
+            sheet_id: sheet_id.clone(),
+            sheet_name,
+            bounds,
+        });
+    }
+
+    fn clear_spill_for_anchor(&mut self, anchor: &CellKey) {
+        let had_info = self.spill_anchors.remove(anchor).is_some();
+        let children: Vec<CellKey> = self
+            .spill_child_owner
+            .iter()
+            .filter(|(_, owner)| *owner == anchor)
+            .map(|(child, _)| child.clone())
+            .collect();
+        if had_info || !children.is_empty() {
+            for child in children {
+                self.spill_child_owner.remove(&child);
+                self.spill_child_values.remove(&child);
+            }
+        }
+    }
+
+    fn spill_obstruction(&self, sheet_id: &SheetId, addr: CellAddr) -> Option<CellAddr> {
+        let key = (sheet_id.clone(), addr);
+        if self.overlays.contains_key(&key) {
+            return Some(addr);
+        }
+        if self.spill_child_owner.contains_key(&key) {
+            return Some(addr);
+        }
+        if let Some(cell) = self
+            .workbook
+            .sheet(sheet_id)
+            .and_then(|sheet| sheet.cell(addr))
+        {
+            match cell.content() {
+                CellContent::Formula(_) => return Some(addr),
+                CellContent::Value(value)
+                    if !matches!(value, teburu_core::value::CellValue::Empty) =>
+                {
+                    return Some(addr);
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    fn materialize_spill(
+        &mut self,
+        key: &CellKey,
+        sheet_name: &str,
+        value: Value,
+    ) -> Result<Value, EvalError> {
+        let Value::Array(array) = value else {
+            return Ok(value);
+        };
+        let anchor = key.1;
+        let rows = u32::try_from(array.rows()).unwrap_or(u32::MAX);
+        let cols = u32::try_from(array.cols()).unwrap_or(u32::MAX);
+        let anchor_bounds = RangeRef::single(CellRef::new(anchor));
+        let end_row_u64 = u64::from(anchor.row())
+            .saturating_add(u64::from(rows))
+            .saturating_sub(1);
+        let end_col_u64 = u64::from(anchor.col())
+            .saturating_add(u64::from(cols))
+            .saturating_sub(1);
+        if end_row_u64 > u64::from(MAX_ROWS) || end_col_u64 > u64::from(MAX_COLS) {
+            let info = SpillInfo {
+                sheet_id: key.0.clone(),
+                sheet_name: sheet_name.to_owned(),
+                anchor,
+                bounds: anchor_bounds,
+                rows,
+                cols,
+                status: SpillStatus::Obstructed,
+                obstructed_by: None,
+            };
+            self.spill_anchors.insert(key.clone(), info);
+            self.push_diag(
+                DIAG_SPILL_OBSTRUCTED,
+                Severity::Error,
+                format!(
+                    "spill range at {} ({}x{}) extends beyond worksheet bounds",
+                    anchor, rows, cols
+                ),
+            );
+            return Ok(Value::Error(ExcelError::Spill));
+        }
+        let end_row = u32::try_from(end_row_u64).unwrap_or(MAX_ROWS);
+        let end_col = u32::try_from(end_col_u64).unwrap_or(MAX_COLS);
+        let Some(end_addr) = CellAddr::new(end_row, end_col).ok() else {
+            return Ok(Value::Error(ExcelError::Spill));
+        };
+        let bounds = if rows == 1 && cols == 1 {
+            anchor_bounds
+        } else {
+            match RangeRef::from_addrs(anchor, end_addr) {
+                Ok(bounds) => bounds,
+                Err(_) => anchor_bounds,
+            }
+        };
+        let mut obstruction: Option<CellAddr> = None;
+        'outer: for row in anchor.row()..=end_row {
+            for col in anchor.col()..=end_col {
+                if row == anchor.row() && col == anchor.col() {
+                    continue;
+                }
+                let Ok(addr) = CellAddr::new(row, col) else {
+                    obstruction = Some(anchor);
+                    break 'outer;
+                };
+                if let Some(obs) = self.spill_obstruction(&key.0, addr) {
+                    obstruction = Some(obs);
+                    break 'outer;
+                }
+            }
+        }
+        if let Some(obstructed_by) = obstruction {
+            let info = SpillInfo {
+                sheet_id: key.0.clone(),
+                sheet_name: sheet_name.to_owned(),
+                anchor,
+                bounds,
+                rows,
+                cols,
+                status: SpillStatus::Obstructed,
+                obstructed_by: Some(obstructed_by),
+            };
+            self.spill_anchors.insert(key.clone(), info);
+            self.push_diag(
+                DIAG_SPILL_OBSTRUCTED,
+                Severity::Error,
+                format!(
+                    "spill range at {} is obstructed by cell {}",
+                    anchor, obstructed_by
+                ),
+            );
+            return Ok(Value::Error(ExcelError::Spill));
+        }
+        let children = u64::from(rows)
+            .saturating_mul(u64::from(cols))
+            .saturating_sub(1);
+        if (self.spill_child_owner.len() as u64).saturating_add(children) > self.spill_budget {
+            let info = SpillInfo {
+                sheet_id: key.0.clone(),
+                sheet_name: sheet_name.to_owned(),
+                anchor,
+                bounds,
+                rows,
+                cols,
+                status: SpillStatus::LimitExceeded,
+                obstructed_by: None,
+            };
+            self.spill_anchors.insert(key.clone(), info);
+            self.push_diag(
+                DIAG_SPILL_LIMIT,
+                Severity::Error,
+                format!(
+                    "spill at {} requires {children} child cells beyond the configured spill budget",
+                    anchor
+                ),
+            );
+            return Ok(Value::Error(ExcelError::Spill));
+        }
+        let anchor_value = array.get(0, 0).cloned().unwrap_or(Value::Empty);
+        for row in 0..array.rows() {
+            for col in 0..array.cols() {
+                if row == 0 && col == 0 {
+                    continue;
+                }
+                let Ok(row_delta) = u32::try_from(row) else {
+                    continue;
+                };
+                let Ok(col_delta) = u32::try_from(col) else {
+                    continue;
+                };
+                let Some(child_row) = anchor.row().checked_add(row_delta) else {
+                    continue;
+                };
+                let Some(child_col) = anchor.col().checked_add(col_delta) else {
+                    continue;
+                };
+                let Ok(child_addr) = CellAddr::new(child_row, child_col) else {
+                    continue;
+                };
+                let child_key = (key.0.clone(), child_addr);
+                let child_value = array.get(row, col).cloned().unwrap_or(Value::Empty);
+                self.cache_remove(&child_key);
+                self.spill_child_owner
+                    .insert(child_key.clone(), key.clone());
+                self.spill_child_values.insert(child_key, child_value);
+            }
+        }
+        self.spill_anchors.insert(
+            key.clone(),
+            SpillInfo {
+                sheet_id: key.0.clone(),
+                sheet_name: sheet_name.to_owned(),
+                anchor,
+                bounds,
+                rows,
+                cols,
+                status: SpillStatus::Spilled,
+                obstructed_by: None,
+            },
+        );
+        Ok(anchor_value)
+    }
+
+    fn cache_remove(&mut self, key: &CellKey) {
+        self.cell_cache.remove(key);
     }
 
     fn eval_cell_inner(&mut self, sheet_id: &SheetId, addr: CellAddr) -> Result<Value, EvalError> {
@@ -469,9 +978,42 @@ impl<'a> Evaluator<'a> {
         if let Some(value) = self.overlays.get(&key) {
             return Ok(value.clone());
         }
-        if let Some(value) = self.cell_cache.get(&key) {
+        if let Some(value) = self.cycle_overrides.get(&key) {
             self.fuel.consume(1)?;
             return Ok(value.clone());
+        }
+        if let Some(value) = self.spill_child_values.get(&key).cloned() {
+            self.fuel.consume(1)?;
+            self.record_precedent_cell(sheet_id, addr);
+            if let Some(owner) = self.spill_child_owner.get(&key).cloned() {
+                self.trace_set_spill_owner(owner);
+            }
+            return Ok(value);
+        }
+        if let Some(value) = self.cell_cache.get(&key).cloned() {
+            self.fuel.consume(1)?;
+            if self.cycle_overrides.contains_key(&key) {
+                return Ok(value);
+            }
+            self.record_precedent_cell(sheet_id, addr);
+            return Ok(value);
+        }
+        if let Some(owner) = self.known_spill_owner.get(&key).cloned()
+            && owner != key
+            && !self.cell_stack_set.contains(&owner)
+        {
+            let _ = self.eval_cell_inner(&owner.0, owner.1)?;
+            if let Some(value) = self.spill_child_values.get(&key).cloned() {
+                self.fuel.consume(1)?;
+                self.record_precedent_cell(sheet_id, addr);
+                self.trace_set_spill_owner(owner);
+                return Ok(value);
+            }
+            if let Some(value) = self.cell_cache.get(&key).cloned() {
+                self.fuel.consume(1)?;
+                self.record_precedent_cell(sheet_id, addr);
+                return Ok(value);
+            }
         }
         if self.cell_stack_set.contains(&key) {
             let message = format!(
@@ -491,6 +1033,7 @@ impl<'a> Evaluator<'a> {
             });
         }
         self.fuel.consume(1)?;
+        self.record_precedent_cell(sheet_id, addr);
         let cell = self
             .workbook
             .sheet(sheet_id)
@@ -507,7 +1050,9 @@ impl<'a> Evaluator<'a> {
                 result?
             }
         };
-        self.cell_cache.insert(key, value.clone());
+        if !self.cycle_overrides.contains_key(&key) {
+            self.cell_cache.insert(key, value.clone());
+        }
         Ok(value)
     }
 
@@ -596,9 +1141,19 @@ impl<'a> Evaluator<'a> {
             BoundExprKind::Boolean(boolean) => Ok(Value::Bool(*boolean)),
             BoundExprKind::Error(literal) => Ok(Value::Error(excel_error_from_literal(*literal))),
             BoundExprKind::Missing => Ok(Value::Missing),
-            BoundExprKind::Reference(reference) => Ok(self.resolve_reference(reference)),
+            BoundExprKind::Reference(reference) => {
+                let value = self.resolve_reference(reference);
+                if let Value::Reference(resolved) = &value {
+                    self.record_precedent_of_reference(resolved);
+                }
+                Ok(value)
+            }
             BoundExprKind::StructuredReference(structured) => {
-                Ok(self.resolve_structured_reference(structured))
+                let value = self.resolve_structured_reference(structured);
+                if let Value::Reference(resolved) = &value {
+                    self.record_precedent_of_reference(resolved);
+                }
+                Ok(value)
             }
             BoundExprKind::Name(name) => self.eval_name(name),
             BoundExprKind::LocalRef(local) => Ok(self.eval_local_ref(local)),
@@ -654,8 +1209,72 @@ impl<'a> Evaluator<'a> {
                     self.push_diag(DIAG_SPILL_INVALID, Severity::Error, message);
                     return Ok(Value::Error(ExcelError::Ref));
                 }
-                let value = self.eval_expr(operand)?;
-                self.deref_final(value)
+                let operand_value = self.eval_expr(operand)?;
+                match operand_value {
+                    Value::Error(error) => Ok(Value::Error(error)),
+                    Value::Reference(reference) => {
+                        let Some(area) = reference.single_area() else {
+                            return Ok(Value::Error(ExcelError::Ref));
+                        };
+                        if !area.is_single_cell() {
+                            self.push_diag(
+                                DIAG_SPILL_INVALID,
+                                Severity::Error,
+                                "spill operator requires a single-cell anchor reference",
+                            );
+                            return Ok(Value::Error(ExcelError::Ref));
+                        }
+                        let anchor_key = (area.sheet_id.clone(), area.top_left());
+                        let is_formula = self
+                            .workbook
+                            .sheet(&anchor_key.0)
+                            .and_then(|sheet| sheet.cell(anchor_key.1))
+                            .and_then(|cell| cell.formula())
+                            .is_some();
+                        if !self.spill_anchors.contains_key(&anchor_key)
+                            && is_formula
+                            && !self.cell_stack_set.contains(&anchor_key)
+                        {
+                            let _ = self.eval_cell_inner(&anchor_key.0, anchor_key.1)?;
+                        }
+                        if let Some(info) = self.spill_anchors.get(&anchor_key).cloned() {
+                            self.trace_push_spill_reference(anchor_key);
+                            return match info.status {
+                                SpillStatus::Spilled => Ok(Value::Reference(Reference::single(
+                                    area.sheet_id.clone(),
+                                    area.sheet_name.clone(),
+                                    info.bounds,
+                                ))),
+                                SpillStatus::Obstructed | SpillStatus::LimitExceeded => {
+                                    Ok(Value::Error(ExcelError::Spill))
+                                }
+                            };
+                        }
+                        let anchor_value = self.eval_cell_inner(&anchor_key.0, anchor_key.1)?;
+                        if let Value::Error(error) = anchor_value
+                            && matches!(error, ExcelError::Spill | ExcelError::Calc)
+                        {
+                            return Ok(Value::Error(error));
+                        }
+                        self.push_diag(
+                            DIAG_SPILL_NOT_SPILLED,
+                            Severity::Error,
+                            format!(
+                                "cell {} on sheet {} is not a spilled dynamic array",
+                                anchor_key.1, area.sheet_name
+                            ),
+                        );
+                        Ok(Value::Error(ExcelError::Ref))
+                    }
+                    _ => {
+                        self.push_diag(
+                            DIAG_SPILL_INVALID,
+                            Severity::Error,
+                            "spill operator requires a reference operand",
+                        );
+                        Ok(Value::Error(ExcelError::Ref))
+                    }
+                }
             }
             BoundExprKind::ImplicitIntersection(operand) => {
                 self.eval_implicit_intersection(operand)
@@ -735,7 +1354,11 @@ impl<'a> Evaluator<'a> {
                 ..
             } => match definition {
                 DefinedNameDefinition::Reference { targets, .. } => {
-                    Ok(self.reference_targets_value(targets))
+                    let value = self.reference_targets_value(targets);
+                    if let Value::Reference(reference) = &value {
+                        self.record_precedent_of_reference(reference);
+                    }
+                    Ok(value)
                 }
                 DefinedNameDefinition::Value { .. } => {
                     self.eval_defined_name_value(canonical, scope, refers_to)
@@ -1208,6 +1831,131 @@ impl<'a> Evaluator<'a> {
         self.lambda_depth -= 1;
         result
     }
+
+    pub(crate) fn evaluate_cycle_member(
+        &mut self,
+        sheet_id: &SheetId,
+        addr: CellAddr,
+    ) -> Result<Value, EvalError> {
+        let key = (sheet_id.clone(), addr);
+        if let Some(value) = self.overlays.get(&key) {
+            return Ok(value.clone());
+        }
+        let bound: BoundFormula = {
+            let prebound_entry = self.prebound.and_then(|prebound| prebound.get(&key));
+            match prebound_entry {
+                Some(PreboundCell::Bound(bound)) => (**bound).clone(),
+                Some(PreboundCell::Opaque) | None => {
+                    let raw = self
+                        .workbook
+                        .sheet(sheet_id)
+                        .and_then(|sheet| sheet.cell(addr))
+                        .and_then(|cell| cell.formula())
+                        .map(|formula| formula.raw_text().to_owned());
+                    let Some(raw) = raw else {
+                        return Ok(Value::Empty);
+                    };
+                    let options = self.bind_options(Some(addr));
+                    let result = bind_formula(self.workbook, sheet_id, &raw, &options);
+                    let BindResult {
+                        bound, diagnostics, ..
+                    } = result;
+                    self.diagnostics.extend(diagnostics);
+                    match bound {
+                        Some(bound) => bound,
+                        None => return Ok(Value::Error(ExcelError::Value)),
+                    }
+                }
+            }
+        };
+        self.evaluated_formula_cells.insert(key.clone());
+        let saved = self.replace_context(
+            bound.sheet_id.clone(),
+            bound.sheet_name.clone(),
+            bound.anchor.or(Some(addr)),
+            bound.context,
+            Vec::new(),
+        );
+        self.trace_stack.push(key.clone());
+        let raw_result = self.eval_bound_root(&bound);
+        let processed = match raw_result {
+            Ok(value) => match self.deref_final(value) {
+                Ok(Value::Array(array)) => Ok(array
+                    .get(0, 0)
+                    .cloned()
+                    .unwrap_or(Value::Error(ExcelError::Calc))),
+                Ok(value) => Ok(value),
+                Err(error) => Err(error),
+            },
+            Err(error) => Err(error),
+        };
+        self.trace_stack.pop();
+        self.restore_context(saved);
+        processed
+    }
+
+    fn resolve_reference_text_inner(&mut self, text: &str) -> Result<Value, EvalError> {
+        self.reference_resolution_depth = self.reference_resolution_depth.saturating_add(1);
+        if self.reference_resolution_depth > self.limits.max_formula_depth {
+            self.reference_resolution_depth = self.reference_resolution_depth.saturating_sub(1);
+            return Err(EvalError::RecursionLimitExceeded {
+                limit: self.limits.max_formula_depth,
+            });
+        }
+        let result = self.resolve_reference_text_depth(text);
+        self.reference_resolution_depth = self.reference_resolution_depth.saturating_sub(1);
+        result
+    }
+
+    fn resolve_reference_text_depth(&mut self, text: &str) -> Result<Value, EvalError> {
+        self.fuel.consume(1)?;
+        let sheet_id = self.current_sheet_id.clone();
+        let anchor = self.current_anchor;
+        let options = self.bind_options(anchor);
+        let raw = format!("={text}");
+        let result = bind_formula(self.workbook, &sheet_id, &raw, &options);
+        let Some(bound) = result.bound else {
+            return Ok(Value::Error(ExcelError::Ref));
+        };
+        if !is_reference_like_root(&bound.root) {
+            return Ok(Value::Error(ExcelError::Ref));
+        }
+        let saved = self.replace_context(
+            bound.sheet_id.clone(),
+            bound.sheet_name.clone(),
+            bound.anchor.or(anchor),
+            bound.context,
+            Vec::new(),
+        );
+        let eval_result = self.eval_expr(&bound.root);
+        self.restore_context(saved);
+        match eval_result {
+            Ok(Value::Reference(reference)) => Ok(Value::Reference(reference)),
+            Ok(Value::Error(_)) | Ok(_) => Ok(Value::Error(ExcelError::Ref)),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+fn is_reference_like_root(expr: &BoundExpr) -> bool {
+    match &expr.kind {
+        BoundExprKind::Reference(_)
+        | BoundExprKind::StructuredReference(_)
+        | BoundExprKind::Name(_)
+        | BoundExprKind::Spill { .. }
+        | BoundExprKind::ImplicitIntersection(_) => true,
+        BoundExprKind::Binary { op, .. } => {
+            matches!(op, BinaryOp::Range | BinaryOp::Intersect | BinaryOp::Union)
+        }
+        BoundExprKind::Call { target, .. } => match target {
+            CallTarget::Function(symbol) => {
+                let canonical = crate::functions::canonical_function_name(&symbol.canonical_name);
+                crate::functions::is_dynamic_function(&canonical)
+            }
+            CallTarget::Local(_) | CallTarget::Expression => false,
+        },
+        _ => false,
+    }
 }
 
 fn apply_reference_operator(op: BinaryOp, left: Value, right: Value) -> Value {
@@ -1406,6 +2154,62 @@ impl FunctionContext for Evaluator<'_> {
 
     fn max_array_cells(&self) -> u64 {
         self.limits.max_array_cells
+    }
+
+    fn record_dynamic_reference(&mut self, function: &str, reference: &Reference) {
+        let function_name = function.to_ascii_uppercase();
+        let Some(key) = self.current_trace_key() else {
+            return;
+        };
+        for area in reference.areas() {
+            let trace = DynamicReferenceTrace {
+                function: function_name.clone(),
+                sheet_id: area.sheet_id.clone(),
+                sheet_name: area.sheet_name.clone(),
+                bounds: normalize_range(area.bounds),
+            };
+            let total: usize = self.dynamic_references.values().map(BTreeSet::len).sum();
+            let entry = self.dynamic_references.entry(key.clone()).or_default();
+            if !entry.contains(&trace) {
+                if total >= self.max_dynamic_edges {
+                    self.dynamic_truncated = true;
+                } else {
+                    entry.insert(trace.clone());
+                }
+            }
+            self.trace_push_dynamic(trace);
+        }
+    }
+
+    fn resolve_reference_text(&mut self, text: &str) -> Result<Value, EvalError> {
+        self.resolve_reference_text_inner(text)
+    }
+
+    fn populated_cells_in_reference(&self, reference: &Reference) -> Vec<(SheetId, CellAddr)> {
+        let mut targets = BTreeSet::new();
+        for area in reference.areas() {
+            if let Some(sheet) = self.workbook.sheet(&area.sheet_id) {
+                for (addr, _) in sheet.data().iter_range(area.bounds) {
+                    targets.insert((area.sheet_id.clone(), addr));
+                }
+            }
+            for key in self.spill_child_values.keys() {
+                if key.0 == area.sheet_id && area.bounds.contains(key.1) {
+                    targets.insert(key.clone());
+                }
+            }
+            for key in self.overlays.keys() {
+                if key.0 == area.sheet_id && area.bounds.contains(key.1) {
+                    targets.insert(key.clone());
+                }
+            }
+            for key in self.cycle_overrides.keys() {
+                if key.0 == area.sheet_id && area.bounds.contains(key.1) {
+                    targets.insert(key.clone());
+                }
+            }
+        }
+        targets.into_iter().collect()
     }
 }
 

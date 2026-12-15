@@ -1,4 +1,9 @@
 //! Date pilot functions using core 1900/1904 serial conversions.
+//!
+//! `TIME`, `WEEKDAY`, and `WEEKNUM` follow documented Excel conventions
+//! including the 1900 fictional leap day and 1904 date system; week-number
+//! rules cover return types 1, 2, 11..17, and ISO 8601 (21). Ambiguous
+//! early-1900/system-boundary corners are best-effort unverified parity.
 
 use teburu_core::date::{CivilDate, DateError, DateSystem, days_in_month};
 use teburu_core::value::ExcelError;
@@ -54,6 +59,19 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
         meta("EOMONTH", 2, Some(2), cat),
         "EOMONTH",
         fn_eomonth,
+    )?;
+    register_native(registry, meta("TIME", 3, Some(3), cat), "TIME", fn_time)?;
+    register_native(
+        registry,
+        meta("WEEKDAY", 1, Some(2), cat),
+        "WEEKDAY",
+        fn_weekday,
+    )?;
+    register_native(
+        registry,
+        meta("WEEKNUM", 1, Some(2), cat),
+        "WEEKNUM",
+        fn_weeknum,
     )?;
     Ok(())
 }
@@ -281,4 +299,196 @@ fn fn_edate(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
 
 fn fn_eomonth(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     edate_like(ctx, args, true)
+}
+
+fn fn_time(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let hour = arg_number(ctx, args, 0)?;
+    let minute = arg_number(ctx, args, 1)?;
+    let second = arg_number(ctx, args, 2)?;
+    let Some(hour) = trunc_i64(hour) else {
+        return Ok(Value::Error(ExcelError::Num));
+    };
+    let Some(minute) = trunc_i64(minute) else {
+        return Ok(Value::Error(ExcelError::Num));
+    };
+    let Some(second) = trunc_i64(second) else {
+        return Ok(Value::Error(ExcelError::Num));
+    };
+    if !(0..=32767).contains(&hour)
+        || !(0..=32767).contains(&minute)
+        || !(0..=32767).contains(&second)
+    {
+        return Ok(Value::Error(ExcelError::Num));
+    }
+    let Some(total_seconds) = hour
+        .checked_mul(3600)
+        .and_then(|value| value.checked_add(minute * 60))
+        .and_then(|value| value.checked_add(second))
+    else {
+        return Ok(Value::Error(ExcelError::Num));
+    };
+    let fraction = total_seconds.rem_euclid(86_400) as f64 / 86_400.0;
+    Ok(number_value(fraction))
+}
+
+fn serial_day(system: DateSystem, serial: f64) -> Result<i64, ExcelError> {
+    if !serial.is_finite() || serial < 0.0 {
+        return Err(ExcelError::Num);
+    }
+    let day = serial.floor();
+    if day > system.max_serial() as f64 {
+        return Err(ExcelError::Num);
+    }
+    Ok(day as i64)
+}
+
+/// Returns 0=Sunday .. 6=Saturday for an integer serial day.
+fn weekday_sunday_zero(system: DateSystem, day: i64) -> Result<u8, ExcelError> {
+    if day < 0 || day > system.max_serial() {
+        return Err(ExcelError::Num);
+    }
+    let offset = match system {
+        DateSystem::Date1900 => (day + 6).rem_euclid(7),
+        DateSystem::Date1904 => (day + 5).rem_euclid(7),
+    };
+    u8::try_from(offset).map_err(|_| ExcelError::Num)
+}
+
+fn fn_weekday(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let serial = arg_number(ctx, args, 0)?;
+    let return_type_number = if super::is_missing_slot(args, 1) {
+        1.0
+    } else {
+        arg_number(ctx, args, 1)?
+    };
+    let Some(return_type) = trunc_i64(return_type_number) else {
+        return Ok(Value::Error(ExcelError::Num));
+    };
+    let system = ctx.date_system();
+    let day = match serial_day(system, serial) {
+        Ok(day) => day,
+        Err(error) => return Ok(Value::Error(error)),
+    };
+    let sunday_zero = match weekday_sunday_zero(system, day) {
+        Ok(value) => i64::from(value),
+        Err(error) => return Ok(Value::Error(error)),
+    };
+    let weekday = match return_type {
+        1 | 17 => sunday_zero + 1,
+        2 | 11 => (sunday_zero + 6).rem_euclid(7) + 1,
+        3 => (sunday_zero + 6).rem_euclid(7),
+        12..=16 => {
+            let start_day = return_type - 10;
+            (sunday_zero - start_day).rem_euclid(7) + 1
+        }
+        _ => return Ok(Value::Error(ExcelError::Num)),
+    };
+    Ok(Value::Number(weekday as f64))
+}
+
+fn day_of_year(year: i32, month: u8, day: u8) -> i64 {
+    const CUMULATIVE: [i64; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let index = usize::from(month.saturating_sub(1).min(11));
+    let base = CUMULATIVE.get(index).copied().unwrap_or(0);
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let leap_adjust = if leap && month > 2 { 1 } else { 0 };
+    base + i64::from(day) + leap_adjust
+}
+
+fn is_leap_year(year: i32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+fn jan1_weekday_sun0(system: DateSystem, year: i32) -> Option<i64> {
+    let date = CivilDate::new(year, 1, 1).ok()?;
+    let serial = system.date_to_serial_integer(date).ok()?;
+    let weekday = weekday_sunday_zero(system, serial).ok()?;
+    Some(i64::from(weekday))
+}
+
+fn iso_weeks_in_year(system: DateSystem, year: i32) -> i64 {
+    let Some(jan1_sun0) = jan1_weekday_sun0(system, year) else {
+        return 52;
+    };
+    let jan1_iso = (jan1_sun0 + 6).rem_euclid(7) + 1;
+    if jan1_iso == 4 || (jan1_iso == 3 && is_leap_year(year)) {
+        53
+    } else {
+        52
+    }
+}
+
+fn weeknum_iso(system: DateSystem, year: i32, ordinal: i64, weekday_sun0: i64) -> Option<i64> {
+    let monday0 = (weekday_sun0 + 6).rem_euclid(7);
+    let weekday_iso = monday0 + 1;
+    let week = (ordinal - weekday_iso + 10).div_euclid(7);
+    if week < 1 {
+        if year <= 1 {
+            return Some(1);
+        }
+        return Some(iso_weeks_in_year(system, year - 1));
+    }
+    if week > iso_weeks_in_year(system, year) {
+        return Some(1);
+    }
+    Some(week)
+}
+
+fn weeknum_value(
+    system: DateSystem,
+    year: i32,
+    month: u8,
+    day: u8,
+    weekday_sun0: i64,
+    return_type: i64,
+) -> Option<i64> {
+    let ordinal = day_of_year(year, month, day);
+    if return_type == 21 {
+        return weeknum_iso(system, year, ordinal, weekday_sun0);
+    }
+    let start_day = match return_type {
+        1 | 17 => 0,
+        2 | 11 => 1,
+        12..=16 => return_type - 10,
+        _ => return None,
+    };
+    let jan1 = jan1_weekday_sun0(system, year)?;
+    let offset = (jan1 - start_day).rem_euclid(7);
+    Some((ordinal - 1 + offset).div_euclid(7) + 1)
+}
+
+fn fn_weeknum(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let serial = arg_number(ctx, args, 0)?;
+    let return_type_number = if super::is_missing_slot(args, 1) {
+        1.0
+    } else {
+        arg_number(ctx, args, 1)?
+    };
+    let Some(return_type) = trunc_i64(return_type_number) else {
+        return Ok(Value::Error(ExcelError::Num));
+    };
+    if !matches!(return_type, 1 | 2 | 11..=17 | 21) {
+        return Ok(Value::Error(ExcelError::Num));
+    }
+    let system = ctx.date_system();
+    let day = match serial_day(system, serial) {
+        Ok(day) => day,
+        Err(error) => return Ok(Value::Error(error)),
+    };
+    let weekday_sun0 = match weekday_sunday_zero(system, day) {
+        Ok(value) => i64::from(value),
+        Err(error) => return Ok(Value::Error(error)),
+    };
+    let (year, month, date_day) = if system.is_fake_1900_leap_day(day) {
+        (1900, 2, 29)
+    } else {
+        match system.serial_to_date_integer(day) {
+            Ok(date) => (date.year(), date.month(), date.day()),
+            Err(error) => return Ok(Value::Error(date_error_to_excel(error))),
+        }
+    };
+    match weeknum_value(system, year, month, date_day, weekday_sun0, return_type) {
+        Some(week) => Ok(Value::Number(week as f64)),
+        None => Ok(Value::Error(ExcelError::Num)),
+    }
 }

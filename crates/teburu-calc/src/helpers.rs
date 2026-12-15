@@ -250,18 +250,7 @@ pub fn reference_populated_values(
     ctx: &mut dyn FunctionContext,
     reference: &Reference,
 ) -> Result<Vec<Value>, EvalError> {
-    let targets: Vec<(SheetId, CellAddr)> = {
-        let workbook = ctx.workbook();
-        let mut targets = Vec::new();
-        for area in reference.areas() {
-            if let Some(sheet) = workbook.sheet(&area.sheet_id) {
-                for (addr, _) in sheet.data().iter_range(area.bounds) {
-                    targets.push((area.sheet_id.clone(), addr));
-                }
-            }
-        }
-        targets
-    };
+    let targets: Vec<(SheetId, CellAddr)> = ctx.populated_cells_in_reference(reference);
     let mut values = Vec::with_capacity(targets.len());
     for (sheet_id, addr) in targets {
         ctx.consume_fuel(1)?;
