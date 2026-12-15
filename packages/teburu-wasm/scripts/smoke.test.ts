@@ -17,6 +17,7 @@ import init, {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageDir = path.resolve(here, '..');
+const packageVersion = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')).version;
 const root = path.resolve(packageDir, '../..');
 const fixtures = path.join(root, 'crates/teburu-wasm/tests/fixtures');
 const wasmPath = path.join(packageDir, 'pkg/teburu_wasm_bg.wasm');
@@ -111,7 +112,7 @@ function scalarShape() {
 }
 
 test('facade metadata and manifest helpers', () => {
-  assert.equal(VERSION(), '1.0.0');
+  assert.equal(VERSION(), packageVersion);
   const schema = schemaInfo();
   assert.equal(schema.manifestSchema, 'teburu.runtime.manifest.v1');
   assert.equal(schema.bundleSchema, 'teburu.bundle.v1');

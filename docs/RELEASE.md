@@ -7,10 +7,10 @@ authenticate Git and the GitHub CLI. Review the Unreleased section in
 [CHANGELOG.md](../CHANGELOG.md). Run this command with the intended version.
 
 ```sh
-cargo xtask release prepare 1.1.0
+cargo xtask release prepare 0.1.1
 ```
 
-The command creates `release/v1.1.0`, updates the workspace and npm versions,
+The command creates `release/v0.1.1`, updates the workspace and npm versions,
 internal dependency versions, both Cargo lockfiles and the changelog. It makes
 a signed-off commit, pushes the branch to origin and opens a draft PR.
 You can also prepare the same files and open the PR yourself. Use a branch
@@ -73,6 +73,8 @@ in release notes until reviewed evidence is available. See
 [unverified parity](UNVERIFIED-PARITY.md).
 
 ## Versioning and tags
+
+The first release is `0.1.0`. Use `0.x.y` during development. Document breaking changes before each release. Start the stable semantic versioning policy at `1.0.0`.
 
 - Workspace crates share `[workspace.package] version`; npm `@teburu/wasm` version stays aligned with crate version; changelog and schema versions (`graph-v1`, `bundle-v1`, `runtime-v1`, `vba-v1`) are updated together.
 - Release tags use `vX.Y.Z` on a signed/verified commit on `main`; pre-1.0 releases use `v0.x.y` with migration notes in [CHANGELOG.md](../CHANGELOG.md).

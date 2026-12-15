@@ -5,7 +5,7 @@
 release dry-run prerequisites (M12-15), and explicit owner waivers for any
 documented deviation.
 
-The evidence below covers the original release process. The
+The first release is 0.1.0. The 1.0 references below record the earlier readiness assessment. No 1.0.0 release was published. The
 [release PR workflow](RELEASE.md) replaces the manual and tag builds.
 Its six-platform CI run and live publication remain unverified.
 The crates.io publication switch in the earlier evidence is no longer active.
@@ -41,7 +41,7 @@ The crates.io publication switch in the earlier evidence is no longer active.
 | **G7-03** export/import schema/docs/benchmarks/limits | Met (waiver W1) | `docs/schema/bundle-v1.md`, `bundle-export-import.schema.json`, `docs/benchmarks/REPORT.md`, `docs/PERFORMANCE.md`; 1–5 MB/10 MB scale follow-up under W1 |
 | **G8-01** edited synthetic/wild acceptance/preservation/reimport; deferred Excel recorded | Met | `teburu-ooxml`/`teburu` mutation tests, `docs/STRESS.md`, `docs/EXCEL-ACCEPTANCE.md`, `docs/UNVERIFIED-PARITY.md` |
 | **G8-02** F0 byte-identical; modes/guardrails/transactional; VBA read-only | Met | `docs/FIDELITY.md`, `crates/teburu-ooxml`/`teburu-core`/`teburu-vba` tests |
-| **G8-03** fidelity report/acceptance evidence linked | Met | `docs/FIDELITY.md`, `docs/RELEASE-NOTES-1.0.md`, `docs/EXCEL-ACCEPTANCE.md` |
+| **G8-03** fidelity report/acceptance evidence linked | Met | `docs/FIDELITY.md`, `docs/RELEASE-NOTES-0.1.0.md`, `docs/EXCEL-ACCEPTANCE.md` |
 | **G9-01** runtime typed inputs/outputs/batch/recalc/spill/reset/freshness | Met | `docs/RUNTIME.md`, `crates/teburu-runtime/tests`, `crates/teburu/tests/runtime_facade.rs` |
 | **G9-02** validation/lints/root-cause attribution | Met | `docs/RUNTIME.md`, `crates/teburu-runtime/tests`, `docs/ERROR-CODES.md` |
 | **G9-03** incremental==full; fuzz/bench; Rust API/docs; TS contract | Met (waiver W1) | `teburu-calc`/runtime tests, `docs/benchmarks/REPORT.md`, `docs/API.md`, `crates/teburu/RUST-EMBEDDING.md`, `packages/teburu-wasm/index.d.ts` |
@@ -110,7 +110,7 @@ pushed and no registry publish command was run.
 | ID | Deviation / residual risk | Owner | Disposition |
 |---|---|---|---|
 | **W1** | Documented performance deviations in `docs/benchmarks/REPORT.md`/`docs/PERFORMANCE.md`: projected ~142 ms/100k simple-formula full recalc vs ≤100 ms SLO; property graph build ~2.5 MiB/s and large dense import ~7.3 MiB/s vs 10 MB/s SLO; 1–5 MB workbook / 10 MB bundle-ZIP scale workloads and local prior-art baselines remain follow-ups (the benchmark report now includes an explicit external prior-art context table with comparability caveats); WASM core/full packs exceed original aspirational size targets but meet enforced hard budgets and regression gates. | `@icepuma` (repository owner) | Accepted for 1.0 on 2026-12-15 as explicit release waiver; follow-ups tracked in `docs/ROADMAP.md` and M6-19/M12-08. |
-| **W2** | Real desktop Excel/VBA acceptance remains unexecuted/unverified; all acceptance-pack cases stay `executed: false`/`excel_validated: false`; parity-register items remain open. No Teburu output is labeled Excel-validated. | `@icepuma` (repository owner) | Accepted residual risk recorded in `docs/UNVERIFIED-PARITY.md#owner-risk-acceptance-10` (2026-12-15); disclosure repeated in `docs/RELEASE-NOTES-1.0.md`. |
+| **W2** | Real desktop Excel/VBA acceptance remains unexecuted/unverified; all acceptance-pack cases stay `executed: false`/`excel_validated: false`; parity-register items remain open. No Teburu output is labeled Excel-validated. | `@icepuma` (repository owner) | Accepted residual risk recorded in `docs/UNVERIFIED-PARITY.md#owner-risk-acceptance-10` (2026-12-15); disclosure repeated in `docs/RELEASE-NOTES-0.1.0.md`. |
 | **W3** | Actual crates.io/npm publication requires repository owner credentials/trusted-publishing configuration (`TEBURU_ENABLE_CRATE_PUBLISH`/`TEBURU_ENABLE_NPM_PUBLISH`, tokens/OIDC). | `@icepuma` (repository owner) | Operational prerequisite for M12-16; dry-run and artifact verification complete locally/CI without publishing. |
 
 ## Readiness conclusion
@@ -118,4 +118,4 @@ pushed and no registry publish command was run.
 All G0–G11 gates are met with evidence above, with explicit owner-accepted
 waivers W1–W3. No unresolved P0/P1 defects, security findings, or schema/API
 blockers are open. Release dry-run artifacts and M12-15/M12-16 status are
-recorded in [RELEASE.md](RELEASE.md) and [RELEASE-NOTES-1.0.md](RELEASE-NOTES-1.0.md).
+recorded in [RELEASE.md](RELEASE.md) and [RELEASE-NOTES-0.1.0.md](RELEASE-NOTES-0.1.0.md).

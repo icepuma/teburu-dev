@@ -4,7 +4,7 @@ The `api-semver` CI job records a deterministic `cargo public-api` snapshot for
 the published-facing crates (`teburu-core`, `teburu-formula`, `teburu-graph`,
 `teburu-calc`, `teburu-functions`, `teburu-runtime`, `teburu-vba`,
 `teburu-ooxml`, `teburu-wire`, and `teburu`), compares it against the checked-in
-1.0 snapshot [`docs/api/public-api-1.0.0.txt`](api/public-api-1.0.0.txt), and
+API snapshot [`docs/api/public-api.txt`](api/public-api.txt), and
 uploads it as the `public-api-snapshot` artifact for reviewers. The snapshot is
 generated with pinned `cargo-public-api 0.53.0` and nightly `2026-12-14`; refresh
 it only for an intentional API change with `PUBLIC_API_UPDATE=1 bash
@@ -14,7 +14,7 @@ Once the first release tag (`vX.Y.Z`) exists, the same job runs
 `cargo-semver-checks` against that tag as the baseline and fails on any
 breaking API change that is not accompanied by a major/minor version bump per
 the policy in [GOVERNANCE.md](GOVERNANCE.md) and [RELEASE.md](RELEASE.md).
-Until the `v1.0.0` tag is pushed (no `v*` tag exists yet), the snapshot is
+When there is no previous release tag, the snapshot is
 still recorded and the semver comparison prints an explicit skip message rather
 than passing a missing baseline.
 
@@ -29,7 +29,7 @@ install the subcommands (`cargo install cargo-public-api --version 0.53.0
 # Snapshot + checked-in baseline diff (no tag needed):
 bash scripts/semver_gate.sh
 
-# Intentionally refresh the checked-in 1.0 snapshot:
+# Intentionally refresh the checked-in API snapshot:
 PUBLIC_API_UPDATE=1 bash scripts/semver_gate.sh
 ```
 
@@ -42,7 +42,7 @@ thread-safety/ownership contract, and extension-trait policy.
 
 ## M12-10 release API/supply-chain checks
 
-- **Checked-in 1.0 snapshot:** `docs/api/public-api-1.0.0.txt` (10 published
+- **Checked-in API snapshot:** `docs/api/public-api.txt` (10 published
   crates, all features, simplified public API).
 - **Feature powerset:** `bash scripts/feature_powerset.sh` runs pairwise
   `cargo hack check --feature-powerset --depth 2` for `teburu` (function-family
@@ -97,7 +97,7 @@ API, and `teburu-vba` host/object-model/session APIs. Findings and resolutions:
   `crates/teburu/examples/` covers native service embedding, VBA embedding,
   workflow inputs, and memory profiling. `missing_docs` and
   `missing_debug_implementations` remain warnings to avoid churning internal
-  public modules before the 1.0 snapshot.
+  public modules before the API snapshot.
 
 Verification: `cargo test --locked -p teburu --test api_guidelines`,
 `cargo check --locked --workspace --all-targets --all-features`, and

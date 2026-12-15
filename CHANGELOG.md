@@ -5,11 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The project is licensed under `AGPL-3.0-or-later`. See
-[docs/RELEASE-NOTES-1.0.md](docs/RELEASE-NOTES-1.0.md) for the 1.0 release notes,
+[docs/RELEASE-NOTES-0.1.0.md](docs/RELEASE-NOTES-0.1.0.md) for the 0.1.0 release notes,
 AGPL source-availability statement, validation disclosure, and deferred
 Excel/VBA acceptance items.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-15
 
 - Build and test CLI archives for Linux, macOS and Windows on release PRs. Publish the tested files on merge. Defer crates.io publication.
 
@@ -37,12 +39,10 @@ Excel/VBA acceptance items.
 - Accepted XML Boolean values `true` and `false` in worksheet cells.
 - Added seven Calamine fixtures and verified their import outcomes. Downloads now use the reviewed manifest as the source of expected hashes.
 
-## [1.0.0] - 2026-12-15
-
 ### Added
 
-- 1.0 release readiness (M12-14..M12-18): version 1.0.0 across workspace/npm, Cargo publish metadata enabled for publishable crates (internal bench/webservice/xtask excluded), ordered `cargo publish --dry-run --workspace` packaging/verification, docs.rs-style rustdoc build, reproducible WASM build check (`packages/teburu-wasm/scripts/repro-check.ts`, wired into `bun run verify`), release-readiness audit with explicit owner waivers (`docs/READINESS.md`), post-1.0 roadmap (`docs/ROADMAP.md`), and maintenance workflow (`docs/MAINTENANCE.md`).
-- Release/API hardening (M12-09/M12-10): checked-in 1.0 public API snapshot (`docs/api/public-api-1.0.0.txt`, diffed by `scripts/semver_gate.sh` with pinned cargo-public-api/nightly), Rust API Guidelines review (`docs/API.md`, `#[non_exhaustive]` public errors, ownership/Send+Sync assertions), pairwise feature-powerset gate (`scripts/feature_powerset.sh`), draft 2020-12 JSON Schemas with example validation and TypeScript codegen (`docs/schema/*.schema.json`, `scripts/schema_check.py`, `packages/teburu-wasm/schema.generated.d.ts`), dependency duplicate/license review (`scripts/dependency_review.py`, `docs/DEPENDENCIES.md`), Cargo/npm AGPL metadata gates, coverage table sync check, CLI docs/help check, and updated documentation/release notes (`docs/RELEASE-NOTES-1.0.md`, quickstart/stale-doc fixes, deprecation policy).
+- Initial release preparation (M12-14..M12-18): version 0.1.0 across workspace/npm, Cargo publish metadata enabled for publishable crates (internal bench/webservice/xtask excluded), ordered `cargo publish --dry-run --workspace` packaging/verification, docs.rs-style rustdoc build, reproducible WASM build check (`packages/teburu-wasm/scripts/repro-check.ts`, wired into `bun run verify`), release-readiness audit with explicit owner waivers (`docs/READINESS.md`), post-1.0 roadmap (`docs/ROADMAP.md`), and maintenance workflow (`docs/MAINTENANCE.md`).
+- Release/API hardening (M12-09/M12-10): checked-in public API snapshot (`docs/api/public-api.txt`, diffed by `scripts/semver_gate.sh` with pinned cargo-public-api/nightly), Rust API Guidelines review (`docs/API.md`, `#[non_exhaustive]` public errors, ownership/Send+Sync assertions), pairwise feature-powerset gate (`scripts/feature_powerset.sh`), draft 2020-12 JSON Schemas with example validation and TypeScript codegen (`docs/schema/*.schema.json`, `scripts/schema_check.py`, `packages/teburu-wasm/schema.generated.d.ts`), dependency duplicate/license review (`scripts/dependency_review.py`, `docs/DEPENDENCIES.md`), Cargo/npm AGPL metadata gates, coverage table sync check, CLI docs/help check, and updated documentation/release notes (`docs/RELEASE-NOTES-0.1.0.md`, quickstart/stale-doc fixes, deprecation policy).
 - Architecture, delivery checklist, prior-art research, and wild-corpus planning documents.
 - Pinned wild corpus `demo-set-1` (100 files across 9 upstream projects) with hashes, licenses, and verification scripts.
 - Rust 2024 workspace skeleton for all planned crates, workspace lints, and AGPL-3.0-or-later licensing.

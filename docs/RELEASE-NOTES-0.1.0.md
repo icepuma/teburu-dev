@@ -1,10 +1,13 @@
-# Teburu 1.0.0 release notes
+# Teburu 0.1.0 release notes
 
-**Status:** 1.0.0 release notes (2026-12-15). The [release workflow](RELEASE.md)
+**Status:** 0.1.0 release notes (2026-12-15). The [release workflow](RELEASE.md)
 creates the tag and publishes the tested files on merge. npm is optional.
 Publication to crates.io is deferred. The earlier dry run,
 artifacts, SBOM, source offer, checksums, and explicit residual-risk waivers are
 recorded in [docs/READINESS.md](READINESS.md).
+
+Teburu is in initial development. Public APIs can change during 0.x.
+The stable compatibility policy starts with 1.0.0.
 
 ## License and source availability
 
@@ -32,7 +35,7 @@ carry `AGPL-3.0-or-later` and the repository URL; release artifacts include
   source-offer endpoints.
 - Versioned fail-closed wire schemas (`bundle-v1`, `graph-v1`, `runtime-v1`,
   `vba-v1`), draft 2020-12 JSON Schemas with TypeScript codegen, checked-in
-  1.0 public API snapshot, feature-powerset builds, dependency review, and
+  public API snapshot, feature-powerset builds, dependency review, and
   Cargo/npm AGPL metadata gates.
 
 ## Pre-1.0 migration notes
@@ -82,7 +85,7 @@ and [docs/GOVERNANCE.md](GOVERNANCE.md).
   Miri, ASan/overflow-check jobs, resource-limit tests, and deterministic
   malformed-input tests.
 - **Performance:** measured report in [docs/benchmarks/REPORT.md](benchmarks/REPORT.md).
-  Known deviations at 1.0: 100k-formula full recalc projected ~142 ms vs ≤100 ms
+  Known performance deviations: 100k-formula full recalc projected ~142 ms vs ≤100 ms
   target; graph-build/large-dense-import throughput below the original 10 MB/s
   target; WASM size packs remain slightly over original aspirational budgets
   (tracked in `docs/WASM.md`/`wasm-sizes.json`). Lookup/criteria 50k rows and

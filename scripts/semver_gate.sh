@@ -2,8 +2,8 @@
 # Public API / semver gate.
 #
 # Records a deterministic `cargo public-api` snapshot (uploaded as a CI
-# artifact for reviewers) and verifies it against the checked-in 1.0 API
-# snapshot `docs/api/public-api-1.0.0.txt` (set PUBLIC_API_UPDATE=1 to refresh
+# artifact for reviewers) and verifies it against the checked-in API
+# snapshot `docs/api/public-api.txt` (set PUBLIC_API_UPDATE=1 to refresh
 # intentionally). Once a `v*` release tag exists, also runs
 # `cargo-semver-checks` against that tag. Pre-1.0 (no tag yet) the tag-based
 # comparison is skipped with an explicit message instead of silently passing a
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 out_dir="${PUBLIC_API_DIR:-target/public-api}"
-baseline="${PUBLIC_API_BASELINE:-docs/api/public-api-1.0.0.txt}"
+baseline="${PUBLIC_API_BASELINE:-docs/api/public-api.txt}"
 toolchain="${PUBLIC_API_TOOLCHAIN:-nightly}"
 mkdir -p "$out_dir"
 

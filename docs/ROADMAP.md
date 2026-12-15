@@ -1,8 +1,7 @@
 # Post-1.0 backlog and roadmap
 
 This backlog is groomed for publication after 1.0 (M12-17). Items are ordered
-by expected user impact and risk; none are part of the 1.0 compatibility
-promise unless explicitly stated in [RELEASE-NOTES-1.0.md](RELEASE-NOTES-1.0.md).
+by expected user impact and risk; the [0.1.0 release notes](RELEASE-NOTES-0.1.0.md) describe the current scope.
 Maintenance cadence and triage process are in [MAINTENANCE.md](MAINTENANCE.md).
 
 ## 1. Calculation and performance follow-ups

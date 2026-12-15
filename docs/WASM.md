@@ -1,7 +1,7 @@
 # Teburu browser TypeScript/WASM guide
 
 - **Crate:** `crates/teburu-wasm` (`wasm-bindgen` facade, `cdylib` + `rlib`; no business logic)
-- **npm package:** `packages/teburu-wasm` (`@teburu/wasm`, version aligned with workspace `1.0.0`, AGPL-3.0-or-later)
+- **npm package:** `packages/teburu-wasm` (`@teburu/wasm`, version aligned with workspace `0.1.0`, AGPL-3.0-or-later)
 - **Related:** [ADR-0024](adr/0024-wasm-ts-facade-and-target-matrix.md), [runtime-v1 schema](schema/runtime-v1.md), [vba-v1 schema](schema/vba-v1.md), [bundle-v1 schema](schema/bundle-v1.md), [graph-v1 schema](schema/graph-v1.md), [VBA guide](VBA.md), [unverified parity register](UNVERIFIED-PARITY.md), [plan M11](plan/CHECKLIST.md)
 - **Status:** M11 WASM/browser slice implemented and tested with Bun ESM + `node:worker_threads` Worker protocol tests, `wasm-bindgen-test` (Node), TypeScript 7 compile checks (including all scripts/tests/entrypoints), Bun browser bundling, and Playwright browser e2e in CI against synthetic + selected wild fixtures. Real-Excel/VBA parity remains unverified per `docs/UNVERIFIED-PARITY.md`.
 
@@ -9,7 +9,7 @@
 
 ## 1. Target matrix (M11-01 / M11-24)
 
-| Target | 1.0 status | Notes |
+| Target | Current status | Notes |
 |---|---|---|
 | Native in-process Rust runtime (`teburu` facade) | **Primary** | Rust API only — **no C ABI / non-Rust native FFI bindings**. |
 | Browser TypeScript/WASM (`wasm32-unknown-unknown` + `wasm-bindgen`) | **Primary** | `@teburu/wasm`, `target web` ESM glue + `.d.ts`, opaque handles, `Uint8Array` bytes, Workers recommended for long work. |
@@ -450,7 +450,7 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
   The standalone `bun run test:repro` command builds twice.
   The size job downloads all four packs and the Linux `xtask` executable
   from the same run and runs `xtask wasm size --check`.
-- **npm package:** `packages/teburu-wasm/package.json` (`@teburu/wasm`, version 1.0.0,
+- **npm package:** `packages/teburu-wasm/package.json` (`@teburu/wasm`, version 0.1.0,
   AGPL-3.0-or-later, repository/homepage/bugs to `https://github.com/icepuma/teburu-dev`),
   exports `"."` and `"./worker"`, `types` → `index.d.ts`, `sideEffects: false`, explicit
   `files` allowlist. `bun pm pack` produces a ~3.18 MB tarball containing `index.js`,
@@ -598,7 +598,7 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
 
 ## 12. Versioning and migration
 
-- npm package version is kept aligned with workspace crates (`1.0.0` currently);
+- npm package version is kept aligned with workspace crates (`0.1.0` currently);
   `VERSION()`/`schemaInfo()` expose build and schema identifiers.
 - Wire documents use versioned schema identifiers (`teburu.runtime.manifest.v1`,
   `teburu.runtime.protocol.v1`, `teburu.bundle.v1`, `teburu.graph.v1`). Generated JS glue

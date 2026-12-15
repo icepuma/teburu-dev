@@ -8,6 +8,7 @@ import { Worker } from 'node:worker_threads';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageDir = path.resolve(here, '..');
+const packageVersion = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')).version;
 const root = path.resolve(packageDir, '../..');
 const fixtures = path.join(root, 'crates/teburu-wasm/tests/fixtures');
 const wasmPath = path.join(packageDir, 'pkg/teburu_wasm_bg.wasm');
@@ -88,7 +89,7 @@ test('worker protocol: load/graph/edit/recalc/emit/bundle/runtime/workflows/vba'
     const wasmCopy = fs.readFileSync(wasmPath);
     const wasmBuffer = transferable(wasmCopy);
     const init = await client.call('init', { wasmBytes: wasmBuffer }, [wasmBuffer]);
-    assert.equal(init.version, '1.0.0');
+    assert.equal(init.version, packageVersion);
     assert.equal(wasmBuffer.byteLength, 0); // transferred
     assert.equal((await client.call('init')).initialized, true);
 

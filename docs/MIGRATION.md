@@ -1,6 +1,6 @@
 # Migration and compatibility guide
 
-Teburu 1.0.0 freezes the public Rust API, the `@teburu/wasm` TypeScript API, and the `*.v1` wire schemas. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+Teburu 0.1.0 is in initial development. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
 
 ## Schema and data compatibility
 
@@ -12,7 +12,7 @@ Teburu 1.0.0 freezes the public Rust API, the `@teburu/wasm` TypeScript API, and
 | Runtime/binding/request/report wire (`docs/schema/runtime-v1.md`) | `teburu.runtime.*.v1` | Manifest/protocol/session/report schema ids/versions; ordered manifest migrations; newer version refusal | Unknown fields rejected, canonical JSON, limits; runtime manifest structural validation + migration hook; Rust builders remain source of truth |
 | VBA wire schemas ([`docs/schema/vba-v1.md`](schema/vba-v1.md)) | `teburu.vba.*.v1` | Same fail-closed versioned policy | Unknown/newer versions rejected; session snapshots/requests round-trip |
 | Function/VBA coverage inventories | Checked-in JSON + dashboards | Schema validated by `xtask functions check` / `vba-inventory check`; regeneration required on changes | Invalid/missing source/status/reason/duplicate entries fail CI |
-| WASM/TS package (`@teburu/wasm`) | 1.0.0 aligned with crates | Semver; hand-written `index.d.ts` + generated `.d.ts` sync compile-checked; breaking changes require a major release | JS errors are stable objects (`code`/`message`/`details`); runtime wire DTOs follow runtime-v1 policy |
+| WASM/TS package (`@teburu/wasm`) | 0.1.0 aligned with crates | Hand-written `index.d.ts` + generated `.d.ts` sync compile-checked; breaking changes require a major release after 1.0 | JS errors are stable objects (`code`/`message`/`details`); runtime wire DTOs follow runtime-v1 policy |
 
 ## Pre-1.0 changes and migration notes
 

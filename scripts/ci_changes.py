@@ -33,7 +33,7 @@ def select(paths):
             jobs.add("wasm-package")
         elif path in {"docs/coverage/baseline.json", "docs/COVERAGE.md", "scripts/coverage_gate.py"}:
             jobs.add("coverage")
-        elif path in {"docs/api/public-api-1.0.0.txt", "scripts/semver_gate.sh"}:
+        elif path in {"docs/api/public-api.txt", "scripts/semver_gate.sh"}:
             jobs.add("api-semver")
         elif path == "scripts/feature_powerset.sh":
             jobs.add("feature-matrix")
