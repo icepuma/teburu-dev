@@ -1334,8 +1334,7 @@ fn fn_frequency(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
     indexed.sort_by(|left, right| left.0.total_cmp(&right.0));
     let mut counts = vec![0u64; bins.len() + 1];
     let mut overflow = 0u64;
-    let mut sorted_bins: Vec<f64> = indexed.iter().map(|(bin, _)| *bin).collect();
-    sorted_bins.sort_by(f64::total_cmp);
+    let sorted_bins: Vec<f64> = indexed.iter().map(|(bin, _)| *bin).collect();
     let mut bucket_counts = vec![0u64; sorted_bins.len()];
     for value in &data {
         let mut found = false;
@@ -1353,13 +1352,7 @@ fn fn_frequency(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
     // Map sorted bucket counts back to the first occurrence of each bin value
     // in the original bins order. Duplicate bin upper bounds receive zero for
     // the repeated entries, matching sorted-input behavior.
-    let mut used = vec![false; sorted_bins.len()];
-    for (sorted_index, (bin, original_index)) in indexed.iter().enumerate() {
-        let _ = bin;
-        if used[sorted_index] {
-            continue;
-        }
-        used[sorted_index] = true;
+    for (sorted_index, (_, original_index)) in indexed.iter().enumerate() {
         counts[*original_index] = bucket_counts[sorted_index];
     }
     counts[bins.len()] = overflow;
