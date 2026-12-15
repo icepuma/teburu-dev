@@ -7,6 +7,7 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 ## Planning documents
 
 - [Product brief](docs/PRODUCT.md) and [FAQ](docs/FAQ.md) — personas, journeys, non-goals, and common questions.
+- [Architecture overview](docs/ARCHITECTURE.md) — crate layers, dependency boundaries, import/emit/runtime/VBA/WASM flows, and cross-cutting invariants.
 - [Architecture & delivery plan](docs/plan/README.md) — scope, license/webservice compliance, fidelity/verification contract, runtime bindings + input/capability API, all-layer VBA + sandboxed capabilities, lossless export/import, performance engineering, milestones, risks.
 - [Detailed delivery checklist](docs/plan/CHECKLIST.md) — 335 phased tasks and 45 exit gates across M0–M12.
 - [Accepted ADRs](docs/adr/README.md) — 24 architecture decisions covering lossless OOXML, workspace boundaries, formula/calc ABI, determinism, VBA sandbox/capabilities, AGPL, input API, export/import, performance, from-scratch engine policy, foundation-crate ownership, R1C1 front-end scope, lossless XML span patching, the VBA resumable AST interpreter, calculation semantics, runtime sessions/bindings, and VBA language/runtime semantics.

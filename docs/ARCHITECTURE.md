@@ -1,0 +1,70 @@
+# Architecture overview
+
+Teburu is a layered Rust workspace with a browser/WASM facade, native CLI, and example-only webservice wrapper. The authoritative design rationale is in `docs/adr/` and `docs/plan/README.md`; this page summarizes how the crates fit together.
+
+## Crate dependency layers
+
+```text
+                    teburu-cli      teburu-wasm (cdylib/TS)
+                         \              /
+                          v            v
+                         teburu (facade: workbook/bundle/runtime/vba)
+        ┌──────────────┬──────────────┼───────────────┬───────────────┐
+        v              v              v               v               v
+ teburu-ooxml    teburu-runtime   teburu-wire     teburu-vba      teburu-functions
+        │              │              │               │                │
+        │         ┌────┴────┐         │          ┌────┴────┐           │
+        │         v         v         │          v         v           │
+        │   teburu-graph  teburu-calc ┴──> teburu-graph  teburu-calc  │
+        │         │         │                        │         │      │
+        │         └────┬────┘                        └────┬────┘      │
+        │              v                                  v           │
+        │        teburu-formula <──────────────────── teburu-calc <──┘
+        │              │
+        └──────────────┴───────────────> teburu-core
+```
+
+- **`teburu-core`** — primitive IDs/addresses/values/errors/dates/limits/diagnostics, sparse workbook/sheet/package/document models, `WorkbookDocument` transactional mutation/overlays/edit tracking/guardrails. No I/O or external engine coupling; owns SHA-256 helpers through `sha2`.
+- **`teburu-formula`** — lexer/parser/AST/structured references/canonical printer, shared function-name metadata (`_xlfn`/`_xlws`/`_xlpm`), AST translation and shared-formula expansion. R1C1 is explicitly rejected/unparsed per ADR-0016.
+- **`teburu-graph`** — deterministic projection to `teburu.graph.v1` nodes/edges, indexes, traversals (precedents/dependents/impact), SCC/cycles, topological order, invariants/validation.
+- **`teburu-calc`** — binder/resolved IR/dependency extraction; values/coercions/operators/criteria/locale/format engine/special functions/regex VM; metadata-driven function registry/ABI + built-in family modules; evaluator with lazy args, LET/LAMBDA, spills/dynamic refs/cycles/iterative calc/fuel; deterministic dependency graph/scheduler/incremental workbook sessions and traces. **Does not depend on `teburu-functions`**.
+- **`teburu-functions`** — function-family composition/forwarding features and extension surface over `teburu-calc` (built-ins currently live in `teburu-calc` modules; physical extraction remains a documented follow-up in `docs/functions/README.md`).
+- **`teburu-ooxml`** — hardened OPC/ZIP detect/read/writer, semantic import (sheets/cells/shared strings/formulas/tables/names/external links), lossless raw-span XML patching/emission (calc metadata/calcChain, formula canonicalization), capability/fidelity/opaque-feature detection, own structural validators/semantic diffs/token diff whitelist, deterministic synthetic/adversarial fixture builders. Owns `zip`/`quick-xml`/CRC plumbing.
+- **`teburu-wire`** — `serde_json`/Base64/NDJSON/canonical JSON and versioned DTOs/codecs/migrations: lossless `WorkbookBundle` (`bundle-v1`), runtime manifests/protocol/session/reports (`runtime-v1`), VBA protocol/snapshots/reports/inventories (`vba-v1`). Owns serialization plumbing; domain types stay separate.
+- **`teburu-runtime`** — app-owned binding manifests, typed input/output conversions/date systems, normalized runtime sessions with immutable base + overlays, suspend/resume input/capability request protocols, deterministic `MockHost` capabilities, static validation/lints, post-calc error analysis/root-cause attribution/explanations.
+- **`teburu-vba`** — read-only CFB/MS-OVBA container/metadata/protection/compression parser, span lexer, parser/AST, symbol index, value/type system, resumable AST interpreter (procedures/classes/errors/limits/sandbox denials), runtime library, events/UserForms/forms, sandboxed in-memory VFS/network/env/clipboard/host-object factories, V2/V3 workbook host object model, coverage inventories/dashboards/CLI, runtime bridge/protocol/host integration.
+- **`teburu`** — facade re-exports and high-level convenience orchestration (workbook import/info/graph/evaluate/edit/emit, lossless bundle export/import/restore/emit, runtime creation/JSON helpers/VBA attach/run/events/snapshots). Contains no business logic; Rust API is the primary native target (no native FFI).
+- **`teburu-cli`** — native `teburu` binary: `validate`/`run`/`explain`/`info`/`emit`/`bundle export|import` with JSON automation and deterministic exit codes.
+- **`teburu-wasm` + `packages/teburu-wasm`** — browser TypeScript/WASM facade (`Workbook`, `WorkbookRuntime`, `VbaProject`, `VbaSession`), typed errors/lifecycle, Worker protocol/example, npm package/build scripts, Node/TypeScript/Vite/browser tests.
+- **`teburu-testkit`** — wild-corpus manifest loader/screener, deferred Excel acceptance pack model, test support; no production dependency leaks into shipped crates.
+- **`xtask`** — repository automation: fixture/wild verification, dependency-boundary checks, function inventory/dashboard/scaffold/check, VBA inventory check binary lives in `teburu-vba`.
+
+## Data and control flows
+
+### Import → graph → emit / bundle
+
+1. `teburu-ooxml` detects format/capabilities, reads OPC/ZIP bounded parts, parses SpreadsheetML into `teburu-core` `Package`/`Workbook`/`WorkbookDocument` preserving raw parts/extra metadata/formula forms/metadata flags.
+2. `teburu-graph` projects cells/names/tables/external refs/unresolved dynamic markers into deterministic nodes/edges. Bundle export can include graph records plus raw package parts/blobs and document state.
+3. Pristine/no-op documents emit original archive bytes (F0). Committed edits go through `WorkbookDocument` transactions/guardrails; `teburu-ooxml` patches only targeted byte spans, preserves untouched parts/`vbaProject.bin`, applies formula canonicalization/calc metadata, and returns `EmissionReport` with hashes/warnings.
+4. Bundles serialize via `teburu-wire` to canonical JSON, NDJSON+blobs, or deterministic ZIP; decode/restore validates schema versions/unknown fields/counts/hashes/limits and rejects graph-only emit/missing blobs fail-closed.
+
+### Runtime request/suspend/resume loop
+
+`WorkbookRuntime` holds base document + overlays + manifest + options. Inputs validate/convert/update overlays atomically; recalculation delegates to `teburu-calc`. Workflows/VBA bridge call host capabilities or prompts → session returns `Ok` with `InputRequired`/`CapabilityRequired` and pending requests/messages → host provides validated responses/declines/cancels → session resumes; completed runs commit macro edits transactionally/recalculate; reset restores base. Every input is a typed request; no hidden blocking UI/ambient I/O.
+
+### VBA execution
+
+`teburu-vba` parses CFB/MS-OVBA/project/dir/module source and builds AST/symbol index/interpreter. No auto-run; execution is explicit via `Program`/`VbaSession` or runtime/facade bridge. Interactions/capabilities suspend through typed requests with deterministic journal/snapshot replay; object model operates over `WorkbookHost` (in-memory/core/document-backed). V1–V3 language/runtime/object-model coverage is inventoried in checked-in JSON/dashboards with CI validation.
+
+### Browser/WASM
+
+`teburu-wasm` wraps facade/runtime/VBA APIs as wasm-bindgen classes returning/accepting typed JS values/`Uint8Array`/JSON DTOs; errors map to `TeburuError` objects. Build script runs wasm-bindgen/wasm-opt with speed/size packs; npm package ships ESM glue/`.d.ts`/Worker helper; native/WASM golden vectors verify deterministic parity.
+
+## Cross-cutting invariants
+
+- **No DB/storage adapters**; export/import only.
+- **No ambient I/O/clock/RNG/locale/network/environment/clipboard** in core libraries; host capabilities are explicit/injected/deterministic mocks for tests.
+- **Determinism:** sorted maps/order, injected locale/clock/RNG, canonical JSON/ZIP metadata (fixed Unix attributes/timestamps), stable IDs/ordinals, cross-platform golden tests.
+- **Fail-closed safety:** resource limits, sandbox/OS denials, schema/newer-version rejection, signature/IRM/macro preservation guards, transactional failures leave state/archive untouched.
+- **From-scratch engines + basic plumbing policy** (ADR-0013/0015): no prior-art engine wrapping/copying; plumbing crates owned per concern.
+- **Verification honesty:** own validators/synthetic fixtures/wild-corpus robustness; Excel/VBA acceptance deferred and tracked in `UNVERIFIED-PARITY.md`/`EXCEL-ACCEPTANCE.md`; function/VBA coverage dashboards validated by CI gates.
