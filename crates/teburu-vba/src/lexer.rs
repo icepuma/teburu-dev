@@ -215,6 +215,8 @@ pub enum Keyword {
     Static,
     /// `Step`
     Step,
+    /// `Stop`
+    Stop,
     /// `Sub`
     Sub,
     /// `Then`
@@ -227,6 +229,8 @@ pub enum Keyword {
     Type,
     /// `Until`
     Until,
+    /// `Wend`
+    Wend,
     /// `While`
     While,
     /// `With`
@@ -314,12 +318,14 @@ impl Keyword {
             "set" => Self::Set,
             "static" => Self::Static,
             "step" => Self::Step,
+            "stop" => Self::Stop,
             "sub" => Self::Sub,
             "then" => Self::Then,
             "to" => Self::To,
             "true" => Self::True,
             "type" => Self::Type,
             "until" => Self::Until,
+            "wend" => Self::Wend,
             "while" => Self::While,
             "with" => Self::With,
             "withevents" => Self::WithEvents,
@@ -882,6 +888,28 @@ fn tokenize_inner(source: &str, limits: &LexerLimits) -> LexOutput {
         }
 
         if ch == '#' && !scanner.is_preprocessor_directive() {
+            let rest = &scanner.source[scanner.position + 1..];
+            let digit_len = rest.bytes().take_while(u8::is_ascii_digit).count();
+            let is_file_number = digit_len > 0
+                && rest[digit_len..].chars().next().is_none_or(|after| {
+                    matches!(after, ' ' | '\t' | ',' | ')' | ':' | '\r' | '\n')
+                });
+            if is_file_number {
+                scanner.advance_char();
+                let span = scanner.span_from(start, start_line, start_column);
+                scanner.at_line_start = false;
+                scanner.at_statement_start = false;
+                push_token(
+                    &mut output,
+                    Token {
+                        kind: TokenKind::Hash,
+                        text: "#".to_string(),
+                        span,
+                    },
+                    limits,
+                );
+                continue;
+            }
             scan_date_literal(
                 &mut scanner,
                 start,
