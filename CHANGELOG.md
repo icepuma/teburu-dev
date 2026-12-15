@@ -20,7 +20,8 @@ The project is licensed under `AGPL-3.0-or-later`.
 - Lossless `WorkbookBundle` export/import (`teburu-wire`): canonical single-file JSON, streaming NDJSON + blobs, deterministic ZIP container, graph-only read-only projection, content-addressed blobs, schema/migration framework, and normative `docs/schema/bundle-v1.md`.
 - Formula binder, resolved IR, dependency extraction, and shared-formula translation (`teburu-calc`), plus evaluator core (values/coercions/operators, lazy arguments, function ABI/registry/authoring kit, pilot logical/math/text/date/lookup/lambda functions, workbook evaluation with overlays and cycle detection).
 - Read-only VBA project parser (`teburu-vba`): hardened CFB container access, MS-OVBA compression/decompression, `dir`/`PROJECT`/`PROJECTwm` metadata and protection state, module/procedure metadata, span-carrying lexer, and synthetic `vbaProject.bin`/`.xlsm` fixture builders.
-- Architecture decision records (0001–0017) and contributor/security/governance documentation.
+- Own OOXML structural validators, semantic summary/diff tooling, token-level XML diff whitelisting, deterministic synthetic/adversarial fixture builders, wild-corpus parse-only matrix tests, and a machine-readable unexecuted Excel acceptance pack (`teburu-ooxml`, `teburu-testkit`).
+- Architecture decision records (0001–0018) and contributor/security/governance documentation.
 - Foundation-crate policy (ADR-0015): latest `sha2`, `serde`, `serde_json`, `base64`, `zip`, `quick-xml`, and `crc32fast` replace hand-rolled plumbing; MSRV raised to Rust 1.89.
 
 ### Changed
