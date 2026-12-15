@@ -239,6 +239,43 @@ test('worker protocol: load/graph/edit/recalc/emit/bundle/runtime/workflows/vba'
   }
 });
 
+test('worker failed replacements preserve existing state', async () => {
+  const client = new WorkerClient();
+  try {
+    const wasmCopy = fs.readFileSync(wasmPath);
+    const wasmBuffer = transferable(wasmCopy);
+    await client.call('init', { wasmBytes: wasmBuffer }, [wasmBuffer]);
+
+    await client.call('load', { bytes: transferable(quoteBytes) });
+    const snapshotBefore = await client.call('snapshot');
+    await assertWorkerError(client.call('load', { bytes: Uint8Array.from([1, 2, 3]) }));
+    assert.deepEqual(await client.call('snapshot'), snapshotBefore);
+    await assertWorkerError(client.call('importBundle', { format: 'json', data: '{bad' }));
+    assert.deepEqual(await client.call('snapshot'), snapshotBefore);
+    await assertWorkerError(client.call('importBundle', { format: 'bogus', data: '' }));
+    assert.deepEqual(await client.call('snapshot'), snapshotBefore);
+
+    await client.call('runtimeCreate', { bytes: transferable(quoteBytes), manifest });
+    assert.equal(await client.call('runtimeState'), 'ready');
+    await assertWorkerError(client.call('runtimeCreate', { bytes: Uint8Array.from([1, 2, 3]), manifest }));
+    assert.equal(await client.call('runtimeState'), 'ready');
+    await assertWorkerError(client.call('runtimeFromBundle', { format: 'json', data: '{bad', manifest }));
+    assert.equal(await client.call('runtimeState'), 'ready');
+
+    const vbaBytes = fs.readFileSync(path.join(fixtures, 'macro-vba.bin'));
+    await client.call('vbaLoad', { bytes: transferable(vbaBytes) });
+    await client.call('vbaCreateSession', { options: {} });
+    await assertWorkerError(client.call('vbaLoad', { bytes: Uint8Array.from([1, 2, 3]) }));
+    assert.equal((await client.call('vbaSummary')).name, golden.vba.summary.name);
+    assert.equal((await client.call('vbaRunMacro', { procedure: 'Add', args: [2, 3] })).result.value, 5);
+    await assertWorkerError(client.call('vbaCreateSession', { options: { eventMaxDepth: 'bad' } }));
+    assert.equal((await client.call('vbaRunMacro', { procedure: 'Add', args: [2, 3] })).result.value, 5);
+    await client.call('disposeAll');
+  } finally {
+    await client.close();
+  }
+});
+
 test('worker cancellation via limits and worker termination', async () => {
   const client = new WorkerClient();
   try {

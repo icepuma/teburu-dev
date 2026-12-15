@@ -344,9 +344,11 @@ const ops = {
     return true;
   },
   load(msg) {
+    const next = new Workbook(toBytes(msg.bytes), msg.options ?? null);
+    const result = { info: next.info(), snapshot: next.snapshot() };
     disposeWorkbook();
-    workbook = new Workbook(toBytes(msg.bytes), msg.options ?? null);
-    return { info: workbook.info(), snapshot: workbook.snapshot() };
+    workbook = next;
+    return result;
   },
   info() { return requireWorkbook().info(); },
   capabilities() { return requireWorkbook().capabilities(); },
@@ -389,23 +391,26 @@ const ops = {
     });
   },
   importBundle(msg) {
-    disposeWorkbook();
     const format = msg.format ?? 'json';
+    let next;
     if (format === 'json') {
-      workbook = Workbook.fromBundleJson(typeof msg.data === 'string' ? msg.data : new TextDecoder().decode(toBytes(msg.data)));
+      next = Workbook.fromBundleJson(typeof msg.data === 'string' ? msg.data : new TextDecoder().decode(toBytes(msg.data)));
     } else if (format === 'zip') {
-      workbook = Workbook.fromBundleZip(toBytes(msg.data));
+      next = Workbook.fromBundleZip(toBytes(msg.data));
     } else if (format === 'jsonBytes') {
-      workbook = Workbook.fromBundleBytes(toBytes(msg.data), 'json');
+      next = Workbook.fromBundleBytes(toBytes(msg.data), 'json');
     } else if (format === 'ndjson') {
-      workbook = Workbook.fromBundleNdjson(msg.entries ?? msg.data);
+      next = Workbook.fromBundleNdjson(msg.entries ?? msg.data);
     } else {
       throw Object.assign(new Error(`unknown bundle import format ${format}`), {
         code: 'teburu.invalid_argument',
         details: { format },
       });
     }
-    return { info: workbook.info(), snapshot: workbook.snapshot() };
+    const result = { info: next.info(), snapshot: next.snapshot() };
+    disposeWorkbook();
+    workbook = next;
+    return result;
   },
   workbookVbaProject() {
     const project = requireWorkbook().vbaProject();
@@ -420,19 +425,19 @@ const ops = {
     return { summary: vbaProject.summary() };
   },
   runtimeCreate(msg) {
-    disposeRuntime();
     const rt = WorkbookRuntime.fromBytes(toBytes(msg.bytes), msg.manifest, msg.options ?? null);
     if (msg.registerBuiltinWorkflows !== false) registerBuiltinWorkflows(rt);
-    runtime = rt;
-    return {
-      state: runtime.sessionState(),
-      manifestJson: runtime.manifestJson(),
-      dateSystem: runtime.dateSystem(),
-      workflows: runtime.workflows(),
+    const result = {
+      state: rt.sessionState(),
+      manifestJson: rt.manifestJson(),
+      dateSystem: rt.dateSystem(),
+      workflows: rt.workflows(),
     };
+    disposeRuntime();
+    runtime = rt;
+    return result;
   },
   runtimeFromBundle(msg) {
-    disposeRuntime();
     const manifest = msg.manifest;
     const options = msg.options ?? null;
     const format = msg.format ?? 'json';
@@ -451,8 +456,10 @@ const ops = {
       });
     }
     if (msg.registerBuiltinWorkflows !== false) registerBuiltinWorkflows(rt);
+    const result = { state: rt.sessionState(), manifestJson: rt.manifestJson(), workflows: rt.workflows() };
+    disposeRuntime();
     runtime = rt;
-    return { state: runtime.sessionState(), manifestJson: runtime.manifestJson(), workflows: runtime.workflows() };
+    return result;
   },
   runtimeState() { return requireRuntime().sessionState(); },
   runtimeSnapshot() { return requireRuntime().snapshot(); },
@@ -490,9 +497,11 @@ const ops = {
   runtimeExportSession() { return requireRuntime().exportSession(); },
   runtimeGraph() { return requireRuntime().graph(); },
   vbaLoad(msg) {
+    const next = VbaProject.parse(toBytes(msg.bytes));
+    const result = { summary: next.summary() };
     disposeVbaProject();
-    vbaProject = VbaProject.parse(toBytes(msg.bytes));
-    return { summary: vbaProject.summary() };
+    vbaProject = next;
+    return result;
   },
   vbaLoadFromWorkbook() {
     const project = requireWorkbook().vbaProject();
@@ -514,9 +523,11 @@ const ops = {
   vbaEventProcedures() { return requireVbaProject().eventProcedures(); },
   vbaWarnings() { return requireVbaProject().warnings(); },
   vbaCreateSession(msg) {
+    const next = requireVbaProject().createSession(msg.options ?? null);
+    const result = { state: next.state(), report: next.report() };
     disposeVbaSession();
-    vbaSession = requireVbaProject().createSession(msg.options ?? null);
-    return { state: vbaSession.state(), report: vbaSession.report() };
+    vbaSession = next;
+    return result;
   },
   vbaRunMacro(msg) { return requireVbaSession().runMacro(msg.procedure, msg.args ?? null); },
   vbaInvoke(msg) { return requireVbaSession().invoke(msg.procedure, msg.args ?? null); },
@@ -536,8 +547,6 @@ const ops = {
   vbaDispose() { disposeVbaProject(); return true; },
 };
 
-let pendingInit = null;
-
 async function dispatch(message) {
   const { id, op, ...rest } = message ?? {};
   if (typeof op !== 'string') {
@@ -545,10 +554,6 @@ async function dispatch(message) {
       code: 'teburu.invalid_argument',
       details: {},
     });
-  }
-  if (pendingInit) {
-    await pendingInit;
-    pendingInit = null;
   }
   const handler = ops[op];
   if (!handler) {
