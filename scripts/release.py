@@ -93,9 +93,44 @@ def restore(repo, pr, name, directory, version):
     print(f"Verified {name} from CI run {run}, artifact {item['id']}, {item['digest']}")
 
 
+def restore_crates(repo, number, directory):
+    # The protected environment must run on main. Bind the archives to the
+    # original merged tree even when main contains newer workflow fixes.
+    if not re.fullmatch(r"[1-9][0-9]*", number):
+        fail("expected a release PR number")
+    base = f"repos/{repo}"
+    pr = api(f"{base}/pulls/{number}")
+    tag = release_tag(pr, repo)
+    check(ROOT, tag)
+    commit = pr["merge_commit_sha"]
+    if not pr["merged"] or api(f"{base}/git/ref/tags/{tag}")["object"]["sha"] != commit:
+        fail("release tag must point to the merged PR")
+    merged = api(f"{base}/commits/{commit}")["commit"]
+    if not merged["verification"]["verified"]:
+        fail("release requires a verified merge commit")
+    release = api(f"{base}/releases/tags/{tag}")
+    if release["draft"] or release["tag_name"] != tag:
+        fail("expected a published GitHub release")
+    name = f"release-{number}-{pr['head']['sha']}-{merged['tree']['sha']}"
+    restore(repo, pr, name, directory, tag[1:])
+    digests = {item["name"]: item["digest"] for item in release["assets"]}
+    for crate in CRATES:
+        path = directory / f"{crate}-{tag[1:]}.crate"
+        if digests.get(path.name) != "sha256:" + sha256_file(path):
+            fail(f"{path.name} differs from the published GitHub release")
+    return tag
+
+
 def main(mode):
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     repo = os.environ["GITHUB_REPOSITORY"]
+    if mode == "restore-crates":
+        if os.environ["GITHUB_EVENT_NAME"] != "workflow_dispatch" or os.environ["GITHUB_REF"] != "refs/heads/main":
+            fail("crate publication requires a dispatch on main")
+        tag = restore_crates(repo, event["inputs"]["pr"], ROOT / "dist")
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print(f"tag={tag}", file=output)
+        return
     pr = event["pull_request"]
     tag = release_tag(pr, repo)
     check(ROOT, tag)

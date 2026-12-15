@@ -49,7 +49,7 @@ revision. The final commit can have a different ID with the same Git tree.
 
 ## Publish on merge
 
-[Publish](../.github/workflows/release.yml) runs only for a merged release PR.
+The [Publish workflow](../.github/workflows/release.yml) creates a GitHub release only for a merged release PR.
 The [verification script](../scripts/release.py) checks the merged commit,
 version, latest matching PR CI run, artifact identity, GitHub archive digest,
 file list and individual checksums. Missing or different files stop the job.
@@ -81,6 +81,17 @@ dependency order through the [registry API](https://doc.rust-lang.org/cargo/refe
 It reads each normalized Cargo.toml and includes the README when present.
 It compares the published SHA-256 checksum with the tested file before
 continuing. The benchmark, example web service and xtask stay private.
+
+GitHub assigns the PR merge ref to a closed PR event. After GitHub publication,
+the workflow starts a separate run of `release.yml` on `main` for the
+`crates-io` environment. That run verifies the merged PR, tag and original CI
+archive. It compares all crate checksums with the public GitHub release.
+It cannot create a tag or a GitHub release.
+
+For recovery after a workflow fix, dispatch the crate job from main with the
+original merged PR number. For example, for PR 7, run
+`gh workflow run release.yml --ref main -f pr=7`. This starts live publication.
+The original CI artifact must still be available.
 
 ### First publication of 0.1.0
 

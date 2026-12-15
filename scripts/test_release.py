@@ -114,6 +114,38 @@ class ReleaseTests(unittest.TestCase):
                 release.main("restore")
         api.assert_called_once()
 
+    @patch("release.restore")
+    @patch("release.api")
+    def test_crates_require_tag_and_published_bytes(self, api, restore):
+        tag = f"v{VERSION}"
+        merged = {"commit": {"tree": {"sha": "original"}, "verification": {"verified": True}}}
+        assets = []
+        for crate in CRATES:
+            path = self.root / f"{crate}-{VERSION}.crate"
+            path.write_bytes(b"verified")
+            assets.append({"name": path.name, "digest": "sha256:" + release.sha256_file(path)})
+        published = {"draft": False, "tag_name": tag, "assets": assets}
+        ref = {"object": {"sha": self.pr["merge_commit_sha"]}}
+        api.side_effect = [self.pr, {"object": {"sha": "other"}}]
+        with self.assertRaises(SystemExit):
+            release.restore_crates(REPO, "41", self.root)
+        restore.assert_not_called()
+        api.side_effect = [self.pr, ref, merged, published]
+        self.assertEqual(release.restore_crates(REPO, "41", self.root), tag)
+        restore.assert_called_once_with(REPO, self.pr, f"release-41-{self.head['sha']}-original",
+                                        self.root, VERSION)
+        assets[0]["digest"] = "wrong"
+        api.side_effect = [self.pr, ref, merged, published]
+        with self.assertRaises(SystemExit):
+            release.restore_crates(REPO, "41", self.root)
+
+    @patch.dict("os.environ", GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/pull/41/merge")
+    @patch("release.restore_crates")
+    def test_crate_dispatch_rejects_pr_ref(self, restore):
+        with self.assertRaises(SystemExit):
+            release.main("restore-crates")
+        restore.assert_not_called()
+
     def test_prepare(self):
         for path in ("Cargo.toml", "packages/teburu-wasm/package.json", "CHANGELOG.md"):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -140,8 +172,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertCountEqual(expected, CRATES)
         self.assertIn("scripts/release_crates.py check", ci)
         self.assertNotIn("CRATES_IO_BOOTSTRAP_TOKEN", ci)
-        self.assertIn("needs.publish.outputs.tag == 'v0.1.0'", publish)
-        self.assertIn("needs.publish.outputs.tag != 'v0.1.0'", publish)
+        self.assertIn("steps.publish-crates.outputs.tag == 'v0.1.0'", publish)
+        self.assertIn("steps.publish-crates.outputs.tag != 'v0.1.0'", publish)
         self.assertIn("steps.auth.outputs.token", publish)
-        for command in ("cargo ", "bun pm pack", "workflow_dispatch", "dry_run"):
+        self.assertIn("github.event_name == 'pull_request' && github.event.pull_request.merged == true", publish)
+        self.assertIn("gh workflow run release.yml --ref main", publish)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", publish)
+        self.assertIn("environment: crates-io", publish)
+        self.assertIn("scripts/release.py restore-crates", publish)
+        for command in ("cargo ", "bun pm pack", "dry_run"):
             self.assertNotIn(command, publish)

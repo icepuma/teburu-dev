@@ -8,19 +8,25 @@ on:
     - main
     types:
     - closed
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Merged release PR for crates.io
+        required: true
+        type: string
 concurrency:
-  group: publish-${{ github.event.pull_request.number }}
+  group: publish-${{ github.event_name }}-${{ github.event.pull_request.number || inputs.pr }}
   cancel-in-progress: false
 jobs:
   publish:
     permissions:
-      actions: read
+      actions: write
       attestations: write
       contents: write
       id-token: write
     name: Publish verified release PR artifacts
     runs-on: ubuntu-latest
-    if: github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release/')
+    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release/')
     outputs:
       tag: ${{ steps.publish.outputs.tag }}
     timeout-minutes: 30
@@ -56,6 +62,11 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         TAG: ${{ steps.publish.outputs.tag }}
+    - name: Start crates.io publication on main
+      if: vars.TEBURU_ENABLE_CRATE_PUBLISH == 'true'
+      run: gh workflow run release.yml --ref main -f pr=${{ github.event.pull_request.number }}
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     - if: vars.TEBURU_ENABLE_NPM_PUBLISH == 'true'
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
@@ -80,11 +91,12 @@ jobs:
       actions: read
       contents: read
       id-token: write
+      pull-requests: read
     name: Publish verified Cargo archives
     runs-on: ubuntu-latest
-    needs:
-    - publish
-    if: vars.TEBURU_ENABLE_CRATE_PUBLISH == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.TEBURU_ENABLE_CRATE_PUBLISH == 'true'
+    outputs:
+      tag: ${{ steps.publish-crates.outputs.tag }}
     environment: crates-io
     timeout-minutes: 180
     steps:
@@ -93,12 +105,12 @@ jobs:
       with:
         persist-credentials: false
         fetch-depth: 1
-        ref: ${{ github.event.pull_request.merge_commit_sha }}
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: '3.12'
     - name: publish-crates
-      run: python3 scripts/release.py restore
+      id: publish-crates
+      run: python3 scripts/release.py restore-crates
       working-directory: .
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -106,15 +118,15 @@ jobs:
         GITHUB_REF_TYPE: ${{ github.ref_type }}
         GITHUB_REF_NAME: ${{ github.ref_name }}
     - name: Publish first versions
-      if: needs.publish.outputs.tag == 'v0.1.0'
+      if: steps.publish-crates.outputs.tag == 'v0.1.0'
       run: python3 scripts/release_crates.py publish
       env:
         CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
     - id: auth
-      if: needs.publish.outputs.tag != 'v0.1.0'
+      if: steps.publish-crates.outputs.tag != 'v0.1.0'
       uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
     - name: Publish with trusted publishing
-      if: needs.publish.outputs.tag != 'v0.1.0'
+      if: steps.publish-crates.outputs.tag != 'v0.1.0'
       run: python3 scripts/release_crates.py publish
       env:
         CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
