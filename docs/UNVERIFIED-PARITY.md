@@ -72,6 +72,9 @@ Desktop Excel/VBA acceptance is **unexecuted** for every item below. No output o
 | VBA-008 | Events, forms, object model, capabilities | Workbook/worksheet objects, events, UserForms, resumable input/capability requests, VFS, HTTP(S), clipboard, environment, and host object factories. | **Deferred / in progress** per M10 slices; capabilities are host-mediated fakes only until native/browser adapters land. |
 | VBA-009 | Real Excel VBA acceptance | Deferred acceptance pack for macro execution, object-model mutations, events, and forms. | **Deferred acceptance / unexecuted**. |
 
+| WASM-001 | Browser/WASM parity & sizes | Native golden generator and Node/WASM smoke/browser e2e compare deterministic graph/recalc/edit/bundle/emit/runtime/VBA results; size measurements per feature pack are documented in `docs/WASM.md`. | **Measured snapshot only / no CI size-budget gate yet**; Playwright e2e runs locally against system Chrome (not CI-installed, not Firefox/WebKit); full wild-corpus matrix and all VBA UI flows not e2e-exhaustive. |
+| WASM-002 | Browser limitations | Synchronous host callbacks + explicit suspend/resume requests; full-workbook recalc per runtime call; boundary copies; one active handle per worker class; generated `.d.ts` plus hand-written `index.d.ts` compile-checked; no eval/new Function; no SharedArrayBuffer requirement. | **Follow-ups:** incremental runtime recalc wiring, zero-copy views, richer worker callbacks/custom UDF registration/broader host-object callbacks, browser wasm-bindgen-test, npm provenance release workflow (M11-23), size/performance CI gates (M11-18/19). |
+
 ## Lossless OOXML and export/import
 
 | ID | Area | Chosen behavior / documentation | Risk / status |

@@ -33,6 +33,7 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 | [0021](0021-workbook-runtime-sessions-and-bindings.md) | Workbook runtime sessions, bindings, and suspend/resume protocol | M9-01, M9-29 |
 | [0022](0022-vba-language-and-runtime-semantics.md) | VBA language and runtime-library semantics | M0-09, M10-11–M10-18, M10-33 |
 | [0023](0023-regex-engine-fit.md) | Regex engine fit for REGEXTEST/REGEXEXTRACT/REGEXREPLACE | M6-07 |
+| [0024](0024-wasm-ts-facade-and-target-matrix.md) | WASM/TS facade, target matrix, packaging, and post-1.0 WIT/no_std scope | M11-01, M11-06, M11-24 |
 
 ## Process
 
@@ -44,4 +45,4 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 
 ## Deciders
 
-All ADRs 0001–0023 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
+All ADRs 0001–0024 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
