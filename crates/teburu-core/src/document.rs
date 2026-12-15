@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::address::{AddressError, CellAddr};
+use crate::address::{AddressError, CellAddr, RangeRef};
 use crate::diagnostic::Diagnostic;
 use crate::ids::{Revision, SheetId};
 use crate::limits::{LimitError, Limits};
@@ -27,6 +27,54 @@ use crate::package::Package;
 use crate::sheet::{Cell, Formula, FormulaKind, Sheet, SheetKind};
 use crate::value::CellValue;
 use crate::workbook::{Workbook, WorkbookError};
+
+/// Maximum formula text length accepted by the document mutation API
+/// (matching Excel's 8192-character formula limit; counted in UTF-8 bytes by
+/// the formula front end).
+pub const MAX_FORMULA_TEXT_BYTES: usize = 8192;
+
+/// Edit protection state detected for a workbook.
+///
+/// Signed, IRM-protected, and encrypted workbooks are pass-through-only by
+/// default; mutating them requires explicitly clearing the protection state
+/// and any corresponding fidelity blocker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub enum EditProtection {
+    /// No protection marker detected.
+    #[default]
+    None,
+    /// A package digital signature is present.
+    DigitalSignature,
+    /// An information-rights-management (IRM) protection marker is present.
+    Irm,
+    /// The container/package is encrypted.
+    Encrypted,
+}
+
+impl EditProtection {
+    /// Returns the stable lowercase identifier.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::DigitalSignature => "digital_signature",
+            Self::Irm => "irm",
+            Self::Encrypted => "encrypted",
+        }
+    }
+
+    /// Returns whether edits are blocked by this protection state.
+    #[must_use]
+    pub const fn is_protected(self) -> bool {
+        !matches!(self, Self::None)
+    }
+}
+
+impl fmt::Display for EditProtection {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
 
 /// Errors produced by workbook document construction or mutations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +121,41 @@ pub enum DocumentError {
     },
     /// The document revision counter would overflow `u64`.
     RevisionOverflow,
+    /// Formula text exceeds [`MAX_FORMULA_TEXT_BYTES`].
+    FormulaTooLong {
+        /// Observed UTF-8 byte length.
+        length: usize,
+        /// Maximum allowed byte length.
+        maximum: usize,
+    },
+    /// The workbook carries an edit-protection marker (signature/IRM/encryption)
+    /// and edits are refused by default.
+    WorkbookProtected {
+        /// Detected protection state.
+        protection: EditProtection,
+    },
+    /// A cell is owned by a dynamic-array spill range; only the spill anchor
+    /// (via the spill-aware mutation API) may be edited.
+    SpillOwnedCell {
+        /// Owning sheet.
+        sheet: SheetId,
+        /// Attempted target cell.
+        addr: CellAddr,
+        /// Spill anchor cell.
+        anchor: CellAddr,
+        /// Declared spill range.
+        range: RangeRef,
+    },
+    /// A shared-formula member could not be safely converted/edited because
+    /// the shared group metadata is missing or inconsistent.
+    SharedFormulaConflict {
+        /// Owning sheet.
+        sheet: SheetId,
+        /// Target cell.
+        addr: CellAddr,
+        /// Stable reason description.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for DocumentError {
@@ -99,11 +182,60 @@ impl fmt::Display for DocumentError {
                 "unsupported structural change {operation:?} (structural edits are post-1.0)"
             ),
             Self::RevisionOverflow => formatter.write_str("document revision overflowed u64"),
+            Self::FormulaTooLong { length, maximum } => write!(
+                formatter,
+                "formula text is {length} bytes, exceeding limit {maximum}"
+            ),
+            Self::WorkbookProtected { protection } => {
+                write!(
+                    formatter,
+                    "workbook edits are blocked by protection state '{protection}'"
+                )
+            }
+            Self::SpillOwnedCell {
+                sheet,
+                addr,
+                anchor,
+                range,
+            } => write!(
+                formatter,
+                "cell {addr} on sheet {sheet} is owned by dynamic-array spill anchor {anchor} (range {range})"
+            ),
+            Self::SharedFormulaConflict {
+                sheet,
+                addr,
+                reason,
+            } => write!(
+                formatter,
+                "shared-formula edit conflict at {sheet}!{addr}: {reason}"
+            ),
         }
     }
 }
 
 impl std::error::Error for DocumentError {}
+
+impl DocumentError {
+    /// Returns a stable machine-readable error code.
+    #[must_use]
+    pub const fn stable_code(&self) -> &'static str {
+        match self {
+            Self::Limit(_) => "document.limit",
+            Self::Workbook(_) => "document.workbook_invalid",
+            Self::UnknownSheet { .. } => "document.unknown_sheet",
+            Self::InvalidCellAddress { .. } => "document.invalid_cell_address",
+            Self::ResourceLimitExceeded { .. } => "document.resource_limit",
+            Self::UnsupportedEdit { .. } => "document.unsupported_edit",
+            Self::InvalidFormula { .. } => "document.invalid_formula",
+            Self::UnsupportedStructuralChange { .. } => "document.unsupported_structural_change",
+            Self::RevisionOverflow => "document.revision_overflow",
+            Self::FormulaTooLong { .. } => "document.formula_too_long",
+            Self::WorkbookProtected { .. } => "document.workbook_protected",
+            Self::SpillOwnedCell { .. } => "document.spill_owned_cell",
+            Self::SharedFormulaConflict { .. } => "document.shared_formula_conflict",
+        }
+    }
+}
 
 impl From<LimitError> for DocumentError {
     fn from(error: LimitError) -> Self {
@@ -244,6 +376,15 @@ impl DocumentEdit {
         }
     }
 
+    /// Creates a `SetFormula` edit from raw formula text (leading `=` is
+    /// accepted). Formula syntax/canonicalization is validated by the
+    /// `teburu-formula` front end at emission; the document enforces length,
+    /// non-empty, and XML-character limits before mutating.
+    #[must_use]
+    pub fn set_formula_text(sheet: SheetId, addr: CellAddr, text: impl Into<String>) -> Self {
+        Self::set_formula(sheet, addr, Formula::normal(text))
+    }
+
     /// Creates a `Clear` edit.
     #[must_use]
     pub fn clear(sheet: SheetId, addr: CellAddr) -> Self {
@@ -287,6 +428,317 @@ pub struct BatchOutcome {
     pub unchanged: usize,
     /// Document revision after the batch.
     pub revision: Revision,
+}
+
+/// Result summary of a committed document transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransactionOutcome {
+    /// Number of cell edits that changed the model.
+    pub applied: usize,
+    /// Number of no-op cell edits.
+    pub unchanged: usize,
+    /// Number of overlay entries added/changed/removed.
+    pub overlays_changed: usize,
+    /// Document revision after the transaction.
+    pub revision: Revision,
+}
+
+/// Information about a dynamic-array spill range anchored on a sheet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpillRangeInfo {
+    /// Owning sheet id.
+    pub sheet: SheetId,
+    /// Anchor cell carrying the dynamic-array formula.
+    pub anchor: CellAddr,
+    /// Declared spill range (`<f t="dynamic" ref="...">`).
+    pub range: RangeRef,
+    /// Stored cells inside the range excluding the anchor, sorted row-major.
+    pub owned_cells: Vec<CellAddr>,
+}
+
+/// Outcome of a spill-aware anchor edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpillAnchorOutcome {
+    /// Outcome for the anchor cell edit itself.
+    pub anchor: EditOutcome,
+    /// Stale spill-owned child cells removed by the edit (row-major).
+    pub cleared_children: Vec<CellAddr>,
+    /// Document revision after the operation.
+    pub revision: Revision,
+}
+
+/// Staged operation inside a [`DocumentTransaction`].
+#[derive(Debug, Clone, PartialEq)]
+enum TransactionOperation {
+    Edit(DocumentEdit),
+    Overlay {
+        sheet: SheetId,
+        addr: CellAddr,
+        value: CellValue,
+        kind: OverlayKind,
+    },
+    ClearOverlay {
+        sheet: SheetId,
+        addr: CellAddr,
+    },
+    SpillAnchorEdit {
+        sheet: SheetId,
+        addr: CellAddr,
+        edit: CellEdit,
+    },
+    SetCachedValue {
+        sheet: SheetId,
+        addr: CellAddr,
+        cached: Option<CellValue>,
+    },
+}
+
+/// A staged, transactional batch of document mutations.
+///
+/// Created by [`WorkbookDocument::begin_transaction`]. Operations are staged
+/// without mutating the document. [`Self::commit`] applies every staged
+/// operation atomically; if any operation fails, the document (semantic
+/// model, package, revision, change set, overlays, diagnostics, and reports)
+/// is restored to the exact pre-transaction state. [`Self::rollback`] discards
+/// the staged operations and leaves the document untouched.
+#[derive(Debug)]
+pub struct DocumentTransaction<'a> {
+    document: &'a mut WorkbookDocument,
+    snapshot: WorkbookDocument,
+    operations: Vec<TransactionOperation>,
+}
+
+impl<'a> DocumentTransaction<'a> {
+    /// Returns the number of staged operations.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.operations.len()
+    }
+
+    /// Returns whether no operations are staged.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.operations.is_empty()
+    }
+
+    /// Stages a scalar value edit.
+    pub fn set_value(&mut self, sheet: &SheetId, addr: CellAddr, value: CellValue) -> &mut Self {
+        self.operations
+            .push(TransactionOperation::Edit(DocumentEdit::set_value(
+                sheet.clone(),
+                addr,
+                value,
+            )));
+        self
+    }
+
+    /// Stages a formula edit (raw text/kind preserved in the semantic model;
+    /// canonical syntax is validated and emitted by the OOXML layer).
+    pub fn set_formula(&mut self, sheet: &SheetId, addr: CellAddr, formula: Formula) -> &mut Self {
+        self.operations
+            .push(TransactionOperation::Edit(DocumentEdit::set_formula(
+                sheet.clone(),
+                addr,
+                formula,
+            )));
+        self
+    }
+
+    /// Stages a normal formula edit from raw text, validating formula length
+    /// and characters eagerly.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DocumentError::InvalidFormula`] or
+    /// [`DocumentError::FormulaTooLong`] without mutating the document.
+    pub fn set_formula_text(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        text: &str,
+    ) -> Result<&mut Self, DocumentError> {
+        validate_formula_text(text)?;
+        Ok(self.set_formula(sheet, addr, Formula::normal(text)))
+    }
+
+    /// Stages a clear edit.
+    pub fn clear(&mut self, sheet: &SheetId, addr: CellAddr) -> &mut Self {
+        self.operations
+            .push(TransactionOperation::Edit(DocumentEdit::clear(
+                sheet.clone(),
+                addr,
+            )));
+        self
+    }
+
+    /// Stages an arbitrary typed edit.
+    pub fn apply_edit(&mut self, edit: DocumentEdit) -> &mut Self {
+        self.operations.push(TransactionOperation::Edit(edit));
+        self
+    }
+
+    /// Stages a computed-result overlay (runtime-only; no revision bump).
+    pub fn set_computed_result(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        value: CellValue,
+    ) -> &mut Self {
+        self.set_overlay(sheet, addr, value, OverlayKind::CalculationResult)
+    }
+
+    /// Stages a runtime-input overlay (runtime-only; no revision bump).
+    pub fn set_runtime_input(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        value: CellValue,
+    ) -> &mut Self {
+        self.set_overlay(sheet, addr, value, OverlayKind::RuntimeInput)
+    }
+
+    /// Stages an overlay with explicit provenance kind.
+    pub fn set_overlay(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        value: CellValue,
+        kind: OverlayKind,
+    ) -> &mut Self {
+        self.operations.push(TransactionOperation::Overlay {
+            sheet: sheet.clone(),
+            addr,
+            value,
+            kind,
+        });
+        self
+    }
+
+    /// Stages clearing an overlay at `(sheet, addr)`.
+    pub fn clear_overlay(&mut self, sheet: &SheetId, addr: CellAddr) -> &mut Self {
+        self.operations.push(TransactionOperation::ClearOverlay {
+            sheet: sheet.clone(),
+            addr,
+        });
+        self
+    }
+
+    /// Stages a spill-aware edit to a dynamic-array anchor cell.
+    pub fn edit_spill_anchor(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        edit: CellEdit,
+    ) -> &mut Self {
+        self.operations.push(TransactionOperation::SpillAnchorEdit {
+            sheet: sheet.clone(),
+            addr,
+            edit,
+        });
+        self
+    }
+
+    /// Stages a committed cached-value write for an existing normal formula
+    /// cell (runtime-only calculation overlays should use [`Self::set_computed_result`]
+    /// instead).
+    pub fn set_cached_value(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        cached: Option<CellValue>,
+    ) -> &mut Self {
+        self.operations.push(TransactionOperation::SetCachedValue {
+            sheet: sheet.clone(),
+            addr,
+            cached,
+        });
+        self
+    }
+
+    /// Discards all staged operations. The document was never mutated during
+    /// staging, and is restored to the begin snapshot defensively.
+    pub fn rollback(self) {
+        let DocumentTransaction {
+            document, snapshot, ..
+        } = self;
+        *document = snapshot;
+    }
+
+    /// Applies all staged operations atomically.
+    ///
+    /// On any error the exact pre-transaction document state is restored and
+    /// no partial mutation remains.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first [`DocumentError`] encountered after restoring the
+    /// snapshot.
+    pub fn commit(self) -> Result<TransactionOutcome, DocumentError> {
+        let DocumentTransaction {
+            document,
+            snapshot,
+            operations,
+        } = self;
+        let mut applied = 0usize;
+        let mut unchanged = 0usize;
+        let mut overlays_changed = 0usize;
+        let result = (|| -> Result<(), DocumentError> {
+            for operation in operations {
+                match operation {
+                    TransactionOperation::Edit(edit) => match document.apply_edit(edit)? {
+                        EditOutcome::Applied => applied += 1,
+                        EditOutcome::Unchanged => unchanged += 1,
+                    },
+                    TransactionOperation::Overlay {
+                        sheet,
+                        addr,
+                        value,
+                        kind,
+                    } => {
+                        if document.set_overlay(&sheet, addr, value, kind)? {
+                            overlays_changed += 1;
+                        }
+                    }
+                    TransactionOperation::ClearOverlay { sheet, addr } => {
+                        if document.clear_overlay(&sheet, addr) {
+                            overlays_changed += 1;
+                        }
+                    }
+                    TransactionOperation::SpillAnchorEdit { sheet, addr, edit } => {
+                        let outcome = document.apply_spill_anchor_edit(&sheet, addr, edit)?;
+                        let changed =
+                            !outcome.cleared_children.is_empty() || outcome.anchor.is_applied();
+                        if outcome.anchor.is_unchanged() && outcome.cleared_children.is_empty() {
+                            unchanged += 1;
+                        } else if changed {
+                            applied += 1;
+                        }
+                    }
+                    TransactionOperation::SetCachedValue {
+                        sheet,
+                        addr,
+                        cached,
+                    } => match document.set_formula_cached_value(&sheet, addr, cached)? {
+                        EditOutcome::Applied => applied += 1,
+                        EditOutcome::Unchanged => unchanged += 1,
+                    },
+                }
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => Ok(TransactionOutcome {
+                applied,
+                unchanged,
+                overlays_changed,
+                revision: document.revision(),
+            }),
+            Err(error) => {
+                *document = snapshot;
+                Err(error)
+            }
+        }
+    }
 }
 
 /// A committed change relative to the imported baseline.
@@ -659,6 +1111,7 @@ pub struct WorkbookDocument {
     diagnostics: Vec<Diagnostic>,
     capabilities: WorkbookCapabilities,
     fidelity: FidelityReport,
+    protection: EditProtection,
 }
 
 impl WorkbookDocument {
@@ -699,6 +1152,7 @@ impl WorkbookDocument {
             diagnostics: Vec::new(),
             capabilities,
             fidelity: FidelityReport::new(),
+            protection: EditProtection::None,
         })
     }
 
@@ -739,6 +1193,18 @@ impl WorkbookDocument {
     #[must_use]
     pub fn with_capabilities(mut self, capabilities: WorkbookCapabilities) -> Self {
         self.capabilities = capabilities;
+        self
+    }
+
+    /// Replaces the edit-protection guardrail state (builder style).
+    ///
+    /// Signed, IRM-protected, and encrypted workbooks refuse committed edits
+    /// by default with [`DocumentError::WorkbookProtected`]. Clearing the
+    /// protection state is an explicit caller opt-in (and does not clear any
+    /// fidelity blocker, which must also be cleared explicitly).
+    #[must_use]
+    pub const fn with_edit_protection(mut self, protection: EditProtection) -> Self {
+        self.protection = protection;
         self
     }
 
@@ -790,6 +1256,24 @@ impl WorkbookDocument {
     #[must_use]
     pub const fn fidelity(&self) -> &FidelityReport {
         &self.fidelity
+    }
+
+    /// Returns the edit-protection guardrail state.
+    #[must_use]
+    pub const fn edit_protection(&self) -> EditProtection {
+        self.protection
+    }
+
+    /// Replaces the edit-protection guardrail state.
+    pub const fn set_edit_protection(&mut self, protection: EditProtection) {
+        self.protection = protection;
+    }
+
+    /// Returns whether committed edits are currently refused by guardrails
+    /// (fidelity blockers or protection state).
+    #[must_use]
+    pub fn edits_blocked(&self) -> bool {
+        self.fidelity.blocks_edits() || self.protection.is_protected()
     }
 
     /// Returns diagnostics attached to the document in deterministic sorted
@@ -878,17 +1362,31 @@ impl WorkbookDocument {
     /// On an actual change the sparse model is updated, the change set is
     /// updated relative to baseline, and the revision advances by one. Identical
     /// content is a no-op returning [`EditOutcome::Unchanged`]. Invalid sheets,
-    /// cell-limit violations, empty formulas, edits to complex (shared/array/
-    /// data-table/dynamic-array) formula cells, fidelity edit blockers, and
-    /// revision overflow fail closed without mutating the document.
+    /// cell-limit violations, empty/oversized/invalid formulas, edits to complex
+    /// (shared/array/data-table/dynamic-array) formula cells, spill-owned cells,
+    /// fidelity/protection edit blockers, and revision overflow fail closed
+    /// without mutating the document.
     ///
     /// # Errors
     ///
     /// Returns [`DocumentError`] when validation or application fails.
     pub fn apply_edit(&mut self, edit: DocumentEdit) -> Result<EditOutcome, DocumentError> {
+        self.apply_edit_inner(&edit, EditAllowance::None)
+    }
+
+    fn apply_edit_inner(
+        &mut self,
+        edit: &DocumentEdit,
+        allowance: EditAllowance,
+    ) -> Result<EditOutcome, DocumentError> {
         if let Some(blocker) = self.fidelity.edit_blockers().first() {
             return Err(DocumentError::UnsupportedEdit {
                 reason: format!("edits blocked by fidelity report: {blocker}"),
+            });
+        }
+        if self.protection.is_protected() {
+            return Err(DocumentError::WorkbookProtected {
+                protection: self.protection,
             });
         }
         let sheet_index =
@@ -897,6 +1395,17 @@ impl WorkbookDocument {
                 .ok_or_else(|| DocumentError::UnknownSheet {
                     sheet: edit.sheet.clone(),
                 })?;
+        if allowance != EditAllowance::SpillOwnedChild
+            && let Some((anchor, range)) =
+                spill_owner_in_sheet(&self.workbook.sheets()[sheet_index], edit.addr)
+        {
+            return Err(DocumentError::SpillOwnedCell {
+                sheet: edit.sheet.clone(),
+                addr: edit.addr,
+                anchor,
+                range,
+            });
+        }
         let current = self.workbook.sheets()[sheet_index].cell(edit.addr).cloned();
         let new_cell = match &edit.edit {
             CellEdit::SetValue(value) => {
@@ -910,11 +1419,7 @@ impl WorkbookDocument {
                 }
             }
             CellEdit::SetFormula(formula) => {
-                if formula.raw_text().trim().is_empty() {
-                    return Err(DocumentError::InvalidFormula {
-                        reason: "formula text cannot be empty",
-                    });
-                }
+                validate_formula_text(formula.raw_text())?;
                 Some(with_previous_metadata(
                     Cell::from_formula(formula.clone()),
                     current.as_ref(),
@@ -925,19 +1430,37 @@ impl WorkbookDocument {
         if new_cell == current {
             return Ok(EditOutcome::Unchanged);
         }
+        if let Some(formula) = new_cell.as_ref().and_then(Cell::formula)
+            && !formula.kind().is_normal()
+        {
+            return Err(DocumentError::UnsupportedEdit {
+                reason: format!(
+                    "cannot create a {} formula; only ordinary normal formulas may be authored",
+                    formula.kind().name()
+                ),
+            });
+        }
         let complex_formula = current
             .as_ref()
             .and_then(Cell::formula)
             .filter(|formula| formula.kind().is_complex());
         if let Some(formula) = complex_formula {
-            return Err(DocumentError::UnsupportedEdit {
-                reason: format!(
-                    "cell {addr} on sheet {sheet} contains a {} formula that cannot be edited losslessly",
-                    formula.kind().name(),
-                    addr = edit.addr,
-                    sheet = self.workbook.sheets()[sheet_index].name()
-                ),
-            });
+            let allowed = match allowance {
+                EditAllowance::None => false,
+                EditAllowance::SpillOwnedChild => true,
+                EditAllowance::DynamicArrayAnchor => formula.kind().is_dynamic_array(),
+                EditAllowance::SharedMemberConversion => formula.kind().is_shared(),
+            };
+            if !allowed {
+                return Err(DocumentError::UnsupportedEdit {
+                    reason: format!(
+                        "cell {addr} on sheet {sheet} contains a {} formula that cannot be edited losslessly",
+                        formula.kind().name(),
+                        addr = edit.addr,
+                        sheet = self.workbook.sheets()[sheet_index].name()
+                    ),
+                });
+            }
         }
         if current.is_none() && new_cell.is_some() {
             let count = self.workbook.cell_count();
@@ -954,7 +1477,9 @@ impl WorkbookDocument {
             .checked_next()
             .ok_or(DocumentError::RevisionOverflow)?;
         let Some(sheet) = self.workbook.sheet_at_mut(sheet_index) else {
-            return Err(DocumentError::UnknownSheet { sheet: edit.sheet });
+            return Err(DocumentError::UnknownSheet {
+                sheet: edit.sheet.clone(),
+            });
         };
         match &new_cell {
             Some(cell) => {
@@ -965,7 +1490,7 @@ impl WorkbookDocument {
             }
         }
         self.changes
-            .record(edit.sheet, edit.addr, current, new_cell);
+            .record(edit.sheet.clone(), edit.addr, current, new_cell);
         self.revision = next_revision;
         Ok(EditOutcome::Applied)
     }
@@ -1045,6 +1570,122 @@ impl WorkbookDocument {
         })
     }
 
+    /// Writes a committed cached value onto an existing normal formula cell.
+    ///
+    /// Raw formula text and style/metadata attributes are preserved; the
+    /// revision advances and the change set tracks the cell. Complex formula
+    /// cells (shared/array/data-table/dynamic-array) fail closed; use runtime
+    /// computed-result overlays for calculation-only values.
+    ///
+    /// # Errors
+    ///
+    /// Returns typed [`DocumentError`] values for unknown sheets, spill-owned
+    /// cells, non-formula or complex-formula targets, guardrails, limits, or
+    /// revision overflow.
+    pub fn set_formula_cached_value(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        cached: Option<CellValue>,
+    ) -> Result<EditOutcome, DocumentError> {
+        if let Some(blocker) = self.fidelity.edit_blockers().first() {
+            return Err(DocumentError::UnsupportedEdit {
+                reason: format!("edits blocked by fidelity report: {blocker}"),
+            });
+        }
+        if self.protection.is_protected() {
+            return Err(DocumentError::WorkbookProtected {
+                protection: self.protection,
+            });
+        }
+        let sheet_index =
+            self.workbook
+                .sheet_index(sheet)
+                .ok_or_else(|| DocumentError::UnknownSheet {
+                    sheet: sheet.clone(),
+                })?;
+        if let Some((anchor, range)) =
+            spill_owner_in_sheet(&self.workbook.sheets()[sheet_index], addr)
+        {
+            return Err(DocumentError::SpillOwnedCell {
+                sheet: sheet.clone(),
+                addr,
+                anchor,
+                range,
+            });
+        }
+        let current = self.workbook.sheets()[sheet_index]
+            .cell(addr)
+            .cloned()
+            .ok_or_else(|| DocumentError::UnsupportedEdit {
+                reason: format!("cell {addr} on sheet {sheet} is not a formula cell"),
+            })?;
+        let Some(formula) = current.formula() else {
+            return Err(DocumentError::UnsupportedEdit {
+                reason: format!("cell {addr} on sheet {sheet} is not a formula cell"),
+            });
+        };
+        if !formula.kind().is_normal() {
+            return Err(DocumentError::UnsupportedEdit {
+                reason: format!(
+                    "cannot write cached value for {} formula cell {addr} on sheet {sheet}",
+                    formula.kind().name()
+                ),
+            });
+        }
+        if formula.cached_value() == cached.as_ref() {
+            return Ok(EditOutcome::Unchanged);
+        }
+        let next_revision = self
+            .revision
+            .checked_next()
+            .ok_or(DocumentError::RevisionOverflow)?;
+        let mut new_cell = current.clone();
+        if let Some(new_formula) = new_cell.formula_mut() {
+            new_formula.set_cached_value(cached);
+        }
+        let Some(target_sheet) = self.workbook.sheet_at_mut(sheet_index) else {
+            return Err(DocumentError::UnknownSheet {
+                sheet: sheet.clone(),
+            });
+        };
+        let _ = target_sheet.data_mut().insert(addr, new_cell.clone());
+        self.changes
+            .record(sheet.clone(), addr, Some(current), Some(new_cell));
+        self.revision = next_revision;
+        Ok(EditOutcome::Applied)
+    }
+
+    /// Sets a calculation-result overlay (runtime-only; no committed model
+    /// edit, package change, or revision bump).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DocumentError::UnknownSheet`] if the sheet does not exist.
+    pub fn set_computed_result(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        value: CellValue,
+    ) -> Result<bool, DocumentError> {
+        self.set_overlay(sheet, addr, value, OverlayKind::CalculationResult)
+    }
+
+    /// Sets a runtime-input overlay (runtime-only; no committed model edit,
+    /// package change, or revision bump).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DocumentError::UnknownSheet`] if the sheet does not exist.
+    pub fn set_runtime_input(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        value: CellValue,
+    ) -> Result<bool, DocumentError> {
+        self.set_overlay(sheet, addr, value, OverlayKind::RuntimeInput)
+    }
+
     /// Rejects a structural workbook change with a typed error.
     ///
     /// Structural edits (row/column/sheet insertion, deletion, renaming, and
@@ -1061,6 +1702,337 @@ impl WorkbookDocument {
         Err(DocumentError::UnsupportedStructuralChange {
             operation: change.operation(),
         })
+    }
+
+    /// Begins a transactional mutation batch.
+    ///
+    /// The returned [`DocumentTransaction`] stages edits/overlays without
+    /// mutating this document; call [`DocumentTransaction::commit`] to apply
+    /// atomically or [`DocumentTransaction::rollback`] to discard.
+    pub fn begin_transaction(&mut self) -> DocumentTransaction<'_> {
+        let snapshot = self.clone();
+        DocumentTransaction {
+            document: self,
+            snapshot,
+            operations: Vec::new(),
+        }
+    }
+
+    /// Validates formula length/non-empty/XML-control-character rules before
+    /// staging or applying an edit.
+    fn validate_formula_text_checked(text: &str) -> Result<(), DocumentError> {
+        validate_formula_text(text)
+    }
+
+    /// Applies a normal formula edit from raw text after validating basic
+    /// formula text limits. Leading `=` is accepted and preserved in the
+    /// semantic model; emission canonicalizes through the formula front end.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DocumentError::InvalidFormula`] or
+    /// [`DocumentError::FormulaTooLong`] for malformed/oversized text, or any
+    /// error from [`Self::apply_edit`].
+    pub fn apply_formula_text(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        text: &str,
+    ) -> Result<EditOutcome, DocumentError> {
+        Self::validate_formula_text_checked(text)?;
+        self.apply_edit(DocumentEdit::set_formula(
+            sheet.clone(),
+            addr,
+            Formula::normal(text),
+        ))
+    }
+
+    /// Returns the dynamic-array spill anchor owning `addr` (excluding the
+    /// anchor itself), if the cell lies inside a declared spill range.
+    #[must_use]
+    pub fn spill_owner(&self, sheet: &SheetId, addr: CellAddr) -> Option<(CellAddr, RangeRef)> {
+        let sheet = self.workbook.sheet(sheet)?;
+        spill_owner_in_sheet(sheet, addr)
+    }
+
+    /// Returns all declared dynamic-array spill ranges on `sheet` in
+    /// deterministic anchor order.
+    #[must_use]
+    pub fn spill_ranges(&self, sheet: &SheetId) -> Vec<SpillRangeInfo> {
+        let Some(sheet_ref) = self.workbook.sheet(sheet) else {
+            return Vec::new();
+        };
+        let mut ranges = Vec::new();
+        for (anchor, cell) in sheet_ref.data().iter() {
+            if let Some(formula) = cell.formula()
+                && let FormulaKind::DynamicArray { range: Some(range) } = formula.kind()
+            {
+                let owned_cells = sheet_ref
+                    .data()
+                    .iter()
+                    .filter(|(addr, _)| *addr != anchor && range.contains(*addr))
+                    .map(|(addr, _)| addr)
+                    .collect();
+                ranges.push(SpillRangeInfo {
+                    sheet: sheet.clone(),
+                    anchor,
+                    range,
+                    owned_cells,
+                });
+            }
+        }
+        ranges
+    }
+
+    /// Applies an edit to a dynamic-array spill anchor safely, clearing stale
+    /// spill-owned child cells within the declared spill range.
+    ///
+    /// The operation is atomic: on any error (unsupported anchor metadata,
+    /// unsupported conversion, spilled child with conflicting formula, limit
+    /// violation, revision overflow) the document is left unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns typed [`DocumentError`] values for unknown sheets, non-anchor
+    /// targets, unsupported new formula forms, anchors carrying `cm`/`vm`
+    /// metadata (metadata rewrites are fail-closed), or limit/validation
+    /// failures.
+    pub fn apply_spill_anchor_edit(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        edit: CellEdit,
+    ) -> Result<SpillAnchorOutcome, DocumentError> {
+        if let Some(blocker) = self.fidelity.edit_blockers().first() {
+            return Err(DocumentError::UnsupportedEdit {
+                reason: format!("edits blocked by fidelity report: {blocker}"),
+            });
+        }
+        if self.protection.is_protected() {
+            return Err(DocumentError::WorkbookProtected {
+                protection: self.protection,
+            });
+        }
+        let sheet_index =
+            self.workbook
+                .sheet_index(sheet)
+                .ok_or_else(|| DocumentError::UnknownSheet {
+                    sheet: sheet.clone(),
+                })?;
+        let current = self.workbook.sheets()[sheet_index]
+            .cell(addr)
+            .cloned()
+            .ok_or_else(|| DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "target cell is not a dynamic-array spill anchor",
+            })?;
+        let Some(formula) = current.formula() else {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "target cell is not a dynamic-array spill anchor",
+            });
+        };
+        let FormulaKind::DynamicArray { range: Some(range) } = formula.kind() else {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "target cell is not a dynamic-array spill anchor with a declared range",
+            });
+        };
+        if !range.contains(addr) {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "dynamic-array anchor does not lie inside its declared spill range",
+            });
+        }
+        if current.metadata_cm().is_some() || current.metadata_vm().is_some() {
+            return Err(DocumentError::UnsupportedEdit {
+                reason: "dynamic-array anchor carries cm/vm metadata; metadata.xml rewrites are fail-closed".to_owned(),
+            });
+        }
+        if let CellEdit::SetFormula(new_formula) = &edit
+            && !new_formula.kind().is_normal()
+        {
+            return Err(DocumentError::UnsupportedEdit {
+                reason: format!(
+                    "dynamic-array anchor cannot be converted to a {} formula",
+                    new_formula.kind().name()
+                ),
+            });
+        }
+        let children: Vec<CellAddr> = self.workbook.sheets()[sheet_index]
+            .data()
+            .iter()
+            .filter(|(child_addr, _)| *child_addr != addr && range.contains(*child_addr))
+            .map(|(child_addr, _)| child_addr)
+            .collect();
+        for child in &children {
+            if let Some(cell) = self.workbook.sheets()[sheet_index].cell(*child)
+                && cell.formula().is_some_and(|f| !f.kind().is_normal())
+            {
+                return Err(DocumentError::UnsupportedEdit {
+                    reason: format!(
+                        "spill range {range} contains complex formula cell {child}; refusing to clear stale children"
+                    ),
+                });
+            }
+        }
+        let snapshot = self.clone();
+        let mut cleared_children = Vec::new();
+        for child in &children {
+            let clear_edit = DocumentEdit::clear(sheet.clone(), *child);
+            match self.apply_edit_inner(&clear_edit, EditAllowance::SpillOwnedChild) {
+                Ok(EditOutcome::Applied) => cleared_children.push(*child),
+                Ok(EditOutcome::Unchanged) => {}
+                Err(error) => {
+                    *self = snapshot;
+                    return Err(error);
+                }
+            }
+        }
+        let anchor_edit = DocumentEdit {
+            sheet: sheet.clone(),
+            addr,
+            edit: edit.clone(),
+        };
+        let anchor = match self.apply_edit_inner(&anchor_edit, EditAllowance::DynamicArrayAnchor) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                *self = snapshot;
+                return Err(error);
+            }
+        };
+        Ok(SpillAnchorOutcome {
+            anchor,
+            cleared_children,
+            revision: self.revision,
+        })
+    }
+
+    /// Replaces a shared-formula member cell with an expanded normal formula.
+    ///
+    /// The caller (normally the OOXML layer using the shared formula front
+    /// end's `expand_shared_formula` helper) supplies the translated formula
+    /// text. The method verifies shared-group metadata consistency
+    /// (member is not the master, lies inside the declared shared range, and
+    /// the master exists with the same `si` and non-empty formula text) and
+    /// fails closed on any conflict without mutating the document.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DocumentError::SharedFormulaConflict`] for inconsistent shared
+    /// metadata, [`DocumentError::InvalidFormula`]/[`DocumentError::FormulaTooLong`]
+    /// for invalid formula text, or other typed document errors.
+    pub fn apply_shared_member_conversion(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        expanded_formula: Formula,
+    ) -> Result<EditOutcome, DocumentError> {
+        if !expanded_formula.kind().is_normal() {
+            return Err(DocumentError::UnsupportedEdit {
+                reason: format!(
+                    "shared-member conversion must emit a normal formula, got {}",
+                    expanded_formula.kind().name()
+                ),
+            });
+        }
+        validate_formula_text(expanded_formula.raw_text())?;
+        let sheet_ref = self
+            .workbook
+            .sheet(sheet)
+            .ok_or_else(|| DocumentError::UnknownSheet {
+                sheet: sheet.clone(),
+            })?;
+        let current = sheet_ref
+            .cell(addr)
+            .ok_or(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "target cell does not exist",
+            })?;
+        let Some(formula) = current.formula() else {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "target cell does not contain a shared formula",
+            });
+        };
+        let FormulaKind::Shared {
+            index,
+            master,
+            range,
+        } = formula.kind()
+        else {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "target cell does not contain a shared formula",
+            });
+        };
+        let master = master.ok_or(DocumentError::SharedFormulaConflict {
+            sheet: sheet.clone(),
+            addr,
+            reason: "shared formula master is missing",
+        })?;
+        let range = range.ok_or(DocumentError::SharedFormulaConflict {
+            sheet: sheet.clone(),
+            addr,
+            reason: "shared formula range is missing",
+        })?;
+        if addr == master {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "editing a shared-formula master directly is unsupported; expand members instead",
+            });
+        }
+        if !range.contains(addr) {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "member cell lies outside the declared shared-formula range",
+            });
+        }
+        let Some(master_cell) = sheet_ref.cell(master) else {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "shared formula master cell is missing",
+            });
+        };
+        let Some(master_formula) = master_cell.formula() else {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "shared formula master cell has no formula",
+            });
+        };
+        match master_formula.kind() {
+            FormulaKind::Shared {
+                index: master_index,
+                ..
+            } if master_index == index => {}
+            _ => {
+                return Err(DocumentError::SharedFormulaConflict {
+                    sheet: sheet.clone(),
+                    addr,
+                    reason: "shared formula master index does not match member index",
+                });
+            }
+        }
+        if master_formula.raw_text().trim().is_empty() {
+            return Err(DocumentError::SharedFormulaConflict {
+                sheet: sheet.clone(),
+                addr,
+                reason: "shared formula master text is empty",
+            });
+        }
+        let edit = DocumentEdit::set_formula(sheet.clone(), addr, expanded_formula);
+        self.apply_edit_inner(&edit, EditAllowance::SharedMemberConversion)
     }
 
     /// Sets a runtime input overlay for a cell without modifying committed
@@ -1150,6 +2122,53 @@ impl WorkbookDocument {
     pub fn clear_diagnostics(&mut self) {
         self.diagnostics.clear();
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EditAllowance {
+    None,
+    SharedMemberConversion,
+    SpillOwnedChild,
+    DynamicArrayAnchor,
+}
+
+fn spill_owner_in_sheet(sheet: &Sheet, addr: CellAddr) -> Option<(CellAddr, RangeRef)> {
+    for (anchor, cell) in sheet.data().iter() {
+        if anchor == addr {
+            continue;
+        }
+        if let Some(formula) = cell.formula()
+            && let FormulaKind::DynamicArray { range: Some(range) } = formula.kind()
+            && range.contains(addr)
+        {
+            return Some((anchor, range));
+        }
+    }
+    None
+}
+
+fn validate_formula_text(text: &str) -> Result<(), DocumentError> {
+    if text.len() > MAX_FORMULA_TEXT_BYTES {
+        return Err(DocumentError::FormulaTooLong {
+            length: text.len(),
+            maximum: MAX_FORMULA_TEXT_BYTES,
+        });
+    }
+    let body = text.strip_prefix('=').unwrap_or(text);
+    if body.trim().is_empty() {
+        return Err(DocumentError::InvalidFormula {
+            reason: "formula text cannot be empty",
+        });
+    }
+    if text
+        .chars()
+        .any(|ch| ch.is_control() && !matches!(ch, '\t' | '\n' | '\r'))
+    {
+        return Err(DocumentError::InvalidFormula {
+            reason: "formula text contains an illegal control character",
+        });
+    }
+    Ok(())
 }
 
 fn with_previous_metadata(mut cell: Cell, previous: Option<&Cell>) -> Cell {

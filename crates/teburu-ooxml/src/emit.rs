@@ -25,6 +25,97 @@ use crate::package::OoxmlPackage;
 use crate::worksheet::{WorksheetChange, patch_worksheet_with_changes, resolve_worksheet_parts};
 use crate::writer::emit_package;
 
+/// One changed formula cell rejected by `WriteComputed` eligibility checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteComputedIssue {
+    /// Sheet containing the cell.
+    pub sheet: SheetId,
+    /// Target cell address.
+    pub addr: CellAddr,
+    /// Stable rejection reason.
+    pub reason: &'static str,
+}
+
+/// Result of checking whether `CachedValueMode::WriteComputed` is safe for a
+/// document's changed formula cells.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WriteComputedEligibility {
+    /// Whether every changed formula cell is eligible for computed-cache output.
+    pub eligible: bool,
+    /// Deterministic list of rejected cells/reasons.
+    pub issues: Vec<WriteComputedIssue>,
+}
+
+/// Checks whether writing caller-supplied computed caches is safe for every
+/// changed formula cell in `document`.
+///
+/// `WriteComputed` is fail-closed for changed formula cells carrying `cm`/`vm`
+/// metadata, for conversions of shared/array/data-table/dynamic formula
+/// forms, and for formulas/caches that violate formula or cell encoding
+/// rules.
+///
+/// # Errors
+///
+/// Returns [`OoxmlError`] for invalid limits, formula parse/limit failures, or
+/// cached-value encoding failures that are structural errors rather than
+/// eligibility policy rejections.
+pub fn check_write_computed_eligibility(
+    document: &WorkbookDocument,
+    limits: &Limits,
+) -> OoxmlResult<WriteComputedEligibility> {
+    validate_limits(limits)?;
+    let mut issues = Vec::new();
+    for change in document.changes().iter() {
+        let Some(current) = change.current() else {
+            continue;
+        };
+        let Some(formula) = current.formula() else {
+            continue;
+        };
+        let mut rejected = false;
+        if current.metadata_cm().is_some() || current.metadata_vm().is_some() {
+            issues.push(WriteComputedIssue {
+                sheet: change.sheet().clone(),
+                addr: change.addr(),
+                reason: "changed formula cell carries cm/vm metadata; cached computed writes are fail-closed",
+            });
+            rejected = true;
+        }
+        if !formula.kind().is_normal() {
+            issues.push(WriteComputedIssue {
+                sheet: change.sheet().clone(),
+                addr: change.addr(),
+                reason: "complex/shared/array/data-table/dynamic formula forms are not WriteComputed-safe",
+            });
+            rejected = true;
+        }
+        if let Some(baseline) = change.baseline().and_then(teburu_core::Cell::formula)
+            && !baseline.kind().is_normal()
+        {
+            issues.push(WriteComputedIssue {
+                sheet: change.sheet().clone(),
+                addr: change.addr(),
+                reason: "cell was converted from a shared/array/data-table/dynamic formula; cached computed writes are not enabled for conversions",
+            });
+            rejected = true;
+        }
+        if rejected {
+            continue;
+        }
+        // Validate canonical formula parse and cached cache encoding now so
+        // structural errors are returned as typed errors before any bytes are
+        // produced.
+        let _ = crate::lossless::plan_cell_write(
+            Some(current),
+            change.baseline(),
+            CachedValueMode::WriteComputed,
+            limits,
+        )?;
+    }
+    let eligible = issues.is_empty();
+    Ok(WriteComputedEligibility { eligible, issues })
+}
+
 /// Result of [`emit_document`]: emitted archive bytes plus a fidelity report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmittedWorkbook {
@@ -317,6 +408,21 @@ pub fn emit_document(
             detail: format!("edits blocked by fidelity report: {blocker}"),
         });
     }
+    if options.cached_values == CachedValueMode::WriteComputed {
+        let eligibility = check_write_computed_eligibility(document, limits)?;
+        if !eligibility.eligible {
+            let first = &eligibility.issues[0];
+            return Err(OoxmlError::UnsupportedEdit {
+                detail: format!(
+                    "write_computed eligibility failed for {} cell(s): {}!{}: {}",
+                    eligibility.issues.len(),
+                    first.sheet,
+                    first.addr,
+                    first.reason
+                ),
+            });
+        }
+    }
 
     let workbook_part = find_workbook_part(baseline)?;
     let sheet_parts = resolve_worksheet_parts(
@@ -334,6 +440,7 @@ pub fn emit_document(
             .push(change);
     }
 
+    let baseline_vba = baseline.vba_project_bytes().map(<[u8]>::to_vec);
     let mut working = baseline.clone();
 
     for sheet in document.workbook().sheets() {
@@ -432,8 +539,28 @@ pub fn emit_document(
         }
         flags.recalc_marked = true;
     }
+    if let Some(before) = &baseline_vba {
+        match working.vba_project_bytes() {
+            Some(after) if after == before.as_slice() => {}
+            Some(_) => {
+                return Err(OoxmlError::VbaProjectReadOnly {
+                    detail: "internal emission attempted to modify vbaProject.bin bytes".to_owned(),
+                });
+            }
+            None => {
+                return Err(OoxmlError::VbaProjectReadOnly {
+                    detail: "internal emission removed vbaProject.bin".to_owned(),
+                });
+            }
+        }
+    }
     let bytes = emit_package(&working, limits)?;
-    let modified_parts = diff_packages(baseline, &working);
+    let mut modified_parts = diff_packages(baseline, &working);
+    modified_parts.sort_by(|left, right| {
+        left.part
+            .cmp(&right.part)
+            .then_with(|| left.kind.as_str().cmp(right.kind.as_str()))
+    });
     let mut report = build_report(
         document,
         baseline,
@@ -691,7 +818,7 @@ fn build_report(
         ),
         CachedValueMode::WriteComputed => push_unique(
             &mut notes,
-            "cached-values mode write_computed: caller-supplied Formula::cached_value results written for changed formulas".to_owned(),
+            "cached-values mode write_computed: eligibility verified (normal formulas, no cm/vm metadata/conversions); caller-supplied Formula::cached_value results written for changed formulas".to_owned(),
         ),
         CachedValueMode::MarkRecalc => push_unique(
             &mut notes,

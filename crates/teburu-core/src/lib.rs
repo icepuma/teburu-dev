@@ -125,8 +125,9 @@ pub use date::{
 pub use diagnostic::{Diagnostic, DiagnosticCategory, DiagnosticLocation, Severity};
 pub use document::{
     BatchOutcome, CellChange, CellEdit, CellOverlay, ChangeSet, DocumentEdit, DocumentError,
-    EditOutcome, EmissionReadiness, FidelityReport, OverlayKind, StructuralChange,
-    WorkbookCapabilities, WorkbookDocument,
+    DocumentTransaction, EditOutcome, EditProtection, EmissionReadiness, FidelityReport,
+    MAX_FORMULA_TEXT_BYTES, OverlayKind, SpillAnchorOutcome, SpillRangeInfo, StructuralChange,
+    TransactionOutcome, WorkbookCapabilities, WorkbookDocument,
 };
 pub use ids::{
     EdgeId, ID_HEX_LEN, ID_SCHEME_VERSION, IdDomain, IdParseError, NodeId, Revision,
@@ -135,7 +136,8 @@ pub use ids::{
 pub use limits::{LimitError, Limits, MIB};
 pub use package::{
     CONTENT_TYPES_PART_NAME, CompressionMethod, Package, PackageError, PackagePart, PartName,
-    PartNameError, PartRole, ROOT_RELATIONSHIPS_PART_NAME, VBA_PROJECT_PART_NAME, ZipEntryMetadata,
+    PartNameError, PartRole, ROOT_RELATIONSHIPS_PART_NAME, VBA_PROJECT_PART_NAME,
+    VbaProjectMetadata, VbaProjectProtection, ZipEntryMetadata,
 };
 pub use sha256::{DIGEST_LEN, Sha256, sha256, sha256_hex};
 pub use sheet::{

@@ -28,77 +28,15 @@ use teburu_core::address::{
     RowRef as CoreRowRef,
 };
 use teburu_core::diagnostic::{Diagnostic, DiagnosticCategory, DiagnosticLocation};
-use teburu_formula::{ArrayConstant, Expr, ExprKind, Span, print_expr};
+use teburu_formula::{Expr, Span, shift_coordinate};
 
 use crate::binder::{DIAG_FORMULA_PARSE, spill_anchor};
 use crate::ir::{BoundArray, BoundExpr, BoundExprKind, BoundFormula, BoundReference, LocalBinding};
 
+pub use teburu_formula::{TranslationError, TranslationErrorKind};
+
 /// Stable diagnostic code for a reference translation failure.
 pub const DIAG_TRANSLATE_ERROR: &str = "TB-CALC-TRANSLATE-ERROR";
-
-/// Category of a reference translation failure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum TranslationErrorKind {
-    /// A shifted row fell outside `1..=1_048_576`.
-    RowOutOfBounds {
-        /// Computed row value (may be zero or larger than Excel's maximum).
-        row: i64,
-    },
-    /// A shifted column fell outside `1..=16_384`.
-    ColumnOutOfBounds {
-        /// Computed column value (may be zero or larger than Excel's maximum).
-        col: i64,
-    },
-    /// Adding a delta overflowed 64-bit coordinate arithmetic.
-    DeltaOverflow,
-}
-
-impl TranslationErrorKind {
-    /// Returns a stable machine-readable category code.
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::RowOutOfBounds { .. } => "translation.row_out_of_bounds",
-            Self::ColumnOutOfBounds { .. } => "translation.column_out_of_bounds",
-            Self::DeltaOverflow => "translation.delta_overflow",
-        }
-    }
-}
-
-/// Typed reference translation error carrying the offending source span.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TranslationError {
-    /// Error category and computed coordinate when applicable.
-    pub kind: TranslationErrorKind,
-    /// Source span of the reference node that failed translation.
-    pub span: Span,
-    /// Human-readable explanation.
-    pub message: String,
-}
-
-impl TranslationError {
-    fn new(kind: TranslationErrorKind, span: Span, message: impl Into<String>) -> Self {
-        Self {
-            kind,
-            span,
-            message: message.into(),
-        }
-    }
-}
-
-impl std::fmt::Display for TranslationError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "{} at {}: {}",
-            self.kind.code(),
-            self.span,
-            self.message
-        )
-    }
-}
-
-impl std::error::Error for TranslationError {}
 
 /// Status of a formula/BoundFormula translation request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -150,155 +88,15 @@ pub struct BoundTranslateResult {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-fn shift_coordinate(
-    original: u32,
-    absolute: bool,
-    delta: i64,
-    max: u32,
-    span: Span,
-    is_row: bool,
-) -> Result<u32, TranslationError> {
-    let value = i64::from(original);
-    if absolute {
-        if value < 1 || value > i64::from(max) {
-            let kind = if is_row {
-                TranslationErrorKind::RowOutOfBounds { row: value }
-            } else {
-                TranslationErrorKind::ColumnOutOfBounds { col: value }
-            };
-            return Err(TranslationError::new(
-                kind,
-                span,
-                format!(
-                    "{} {value} is outside worksheet bounds 1..={max}",
-                    if is_row { "row" } else { "column" }
-                ),
-            ));
-        }
-        return Ok(original);
-    }
-    let Some(shifted) = value.checked_add(delta) else {
-        return Err(TranslationError::new(
-            TranslationErrorKind::DeltaOverflow,
-            span,
-            "reference translation delta overflowed 64-bit arithmetic",
-        ));
-    };
-    if shifted < 1 || shifted > i64::from(max) {
-        let kind = if is_row {
-            TranslationErrorKind::RowOutOfBounds { row: shifted }
-        } else {
-            TranslationErrorKind::ColumnOutOfBounds { col: shifted }
-        };
-        return Err(TranslationError::new(
-            kind,
-            span,
-            format!(
-                "{} {shifted} is outside worksheet bounds 1..={max}",
-                if is_row { "row" } else { "column" }
-            ),
-        ));
-    }
-    u32::try_from(shifted).map_err(|_| {
-        TranslationError::new(
-            TranslationErrorKind::DeltaOverflow,
-            span,
-            "translated coordinate does not fit in u32",
-        )
-    })
-}
-
-fn shift_ast_expr(expr: &Expr, row_delta: i64, col_delta: i64) -> Result<Expr, TranslationError> {
-    let span = expr.span;
-    let kind = match &expr.kind {
-        ExprKind::Number(value) => ExprKind::Number(*value),
-        ExprKind::Text(value) => ExprKind::Text(value.clone()),
-        ExprKind::Boolean(value) => ExprKind::Boolean(*value),
-        ExprKind::Error(literal) => ExprKind::Error(*literal),
-        ExprKind::CellRef(cell) => {
-            let col = shift_coordinate(cell.col, cell.col_abs, col_delta, MAX_COLS, span, false)?;
-            let row = shift_coordinate(cell.row, cell.row_abs, row_delta, MAX_ROWS, span, true)?;
-            ExprKind::CellRef(teburu_formula::CellRef {
-                qualifier: cell.qualifier.clone(),
-                col,
-                row,
-                col_abs: cell.col_abs,
-                row_abs: cell.row_abs,
-            })
-        }
-        ExprKind::ColumnRef(column) => {
-            let col = shift_coordinate(column.col, column.abs, col_delta, MAX_COLS, span, false)?;
-            ExprKind::ColumnRef(teburu_formula::ColumnRef {
-                qualifier: column.qualifier.clone(),
-                col,
-                abs: column.abs,
-            })
-        }
-        ExprKind::RowRef(row) => {
-            let row_value = shift_coordinate(row.row, row.abs, row_delta, MAX_ROWS, span, true)?;
-            ExprKind::RowRef(teburu_formula::RowRef {
-                qualifier: row.qualifier.clone(),
-                row: row_value,
-                abs: row.abs,
-            })
-        }
-        ExprKind::Name(_) => expr.kind.clone(),
-        ExprKind::StructuredRef(_) => expr.kind.clone(),
-        ExprKind::Unary { op, operand } => ExprKind::Unary {
-            op: *op,
-            operand: Box::new(shift_ast_expr(operand, row_delta, col_delta)?),
-        },
-        ExprKind::Binary { op, left, right } => ExprKind::Binary {
-            op: *op,
-            left: Box::new(shift_ast_expr(left, row_delta, col_delta)?),
-            right: Box::new(shift_ast_expr(right, row_delta, col_delta)?),
-        },
-        ExprKind::Percent(operand) => {
-            ExprKind::Percent(Box::new(shift_ast_expr(operand, row_delta, col_delta)?))
-        }
-        ExprKind::Call { callee, args } => {
-            let callee = shift_ast_expr(callee, row_delta, col_delta)?;
-            let mut shifted_args = Vec::with_capacity(args.len());
-            for arg in args {
-                shifted_args.push(shift_ast_expr(arg, row_delta, col_delta)?);
-            }
-            ExprKind::Call {
-                callee: Box::new(callee),
-                args: shifted_args,
-            }
-        }
-        ExprKind::Array(array) => {
-            let mut rows = Vec::with_capacity(array.rows.len());
-            for row in &array.rows {
-                let mut shifted_row = Vec::with_capacity(row.len());
-                for item in row {
-                    shifted_row.push(shift_ast_expr(item, row_delta, col_delta)?);
-                }
-                rows.push(shifted_row);
-            }
-            ExprKind::Array(ArrayConstant { rows })
-        }
-        ExprKind::Missing => ExprKind::Missing,
-        ExprKind::Spill(operand) => {
-            ExprKind::Spill(Box::new(shift_ast_expr(operand, row_delta, col_delta)?))
-        }
-        ExprKind::ImplicitIntersection(operand) => {
-            ExprKind::ImplicitIntersection(Box::new(shift_ast_expr(operand, row_delta, col_delta)?))
-        }
-    };
-    Ok(Expr::new(kind, span))
-}
-
 /// Translates an AST by `(row_delta, col_delta)` respecting `$` absolute flags.
 ///
-/// Returns the first [`TranslationError`] on out-of-bounds/overflow; never
-/// panics on arbitrary ASTs.
+/// Delegates to the shared `teburu-formula` translation implementation.
 pub fn translate_ast(
     expr: &Expr,
     row_delta: i64,
     col_delta: i64,
 ) -> Result<Expr, TranslationError> {
-    shift_ast_expr(expr, row_delta, col_delta)
+    teburu_formula::translate_ast(expr, row_delta, col_delta)
 }
 
 fn diagnostic_for_translation_error(error: &TranslationError) -> Diagnostic {
@@ -335,9 +133,17 @@ pub fn translate_formula_with_limits(
     col_delta: i64,
     limits: &teburu_formula::Limits,
 ) -> TranslateResult {
-    let formula = match teburu_formula::parse_formula_with_limits(raw, limits) {
-        Ok(formula) => formula,
-        Err(error) => {
+    match teburu_formula::translate_formula_with_limits(raw, row_delta, col_delta, limits) {
+        Ok(translated) => TranslateResult {
+            status: TranslateStatus::Translated,
+            translated: Some(TranslatedFormula {
+                expr: translated.expr,
+                canonical: translated.canonical,
+                with_equals: translated.with_equals,
+            }),
+            diagnostics: Vec::new(),
+        },
+        Err(teburu_formula::TranslateFormulaError::Parse(error)) => {
             let start = u32::try_from(error.span.start).unwrap_or(u32::MAX);
             let end = u32::try_from(error.span.end).unwrap_or(u32::MAX);
             let diagnostic = Diagnostic::error(
@@ -347,28 +153,13 @@ pub fn translate_formula_with_limits(
                 DiagnosticLocation::formula_span(None, None, start, end),
             )
             .with_note(error.code());
-            return TranslateResult {
+            TranslateResult {
                 status: TranslateStatus::Failed,
                 translated: None,
                 diagnostics: vec![diagnostic],
-            };
-        }
-    };
-    match shift_ast_expr(formula.expr(), row_delta, col_delta) {
-        Ok(expr) => {
-            let canonical = print_expr(&expr);
-            let with_equals = format!("={canonical}");
-            TranslateResult {
-                status: TranslateStatus::Translated,
-                translated: Some(TranslatedFormula {
-                    expr,
-                    canonical,
-                    with_equals,
-                }),
-                diagnostics: Vec::new(),
             }
         }
-        Err(error) => TranslateResult {
+        Err(teburu_formula::TranslateFormulaError::Translate(error)) => TranslateResult {
             status: TranslateStatus::Failed,
             translated: None,
             diagnostics: vec![diagnostic_for_translation_error(&error)],

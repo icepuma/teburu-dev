@@ -343,6 +343,27 @@ pub enum OoxmlError {
         /// Specific encoding failure.
         detail: String,
     },
+    /// Formula text failed validation, length/feature limits, or canonical
+    /// parsing with the shared `teburu-formula` front end.
+    InvalidFormula {
+        /// Stable formula error code (for example `formula.too_long` or a
+        /// parser/translation error code).
+        code: &'static str,
+        /// Human-readable detail.
+        detail: String,
+    },
+    /// Shared-formula member expansion failed closed (missing master/range,
+    /// conflict, or untranslatable reference).
+    SharedFormulaConflict {
+        /// Human-readable explanation.
+        detail: String,
+    },
+    /// The raw `vbaProject.bin` part is read-only and cannot be replaced or
+    /// removed through package/OOXML mutation helpers.
+    VbaProjectReadOnly {
+        /// Attempted operation context.
+        detail: String,
+    },
     /// The emitted archive would exceed the configured export size limit.
     ExportTooLarge {
         /// Emitted size in bytes.
@@ -562,6 +583,15 @@ impl fmt::Display for OoxmlError {
             Self::UnsupportedEdit { detail } => write!(formatter, "unsupported edit: {detail}"),
             Self::InvalidCellValue { detail } => {
                 write!(formatter, "invalid cell value: {detail}")
+            }
+            Self::InvalidFormula { code, detail } => {
+                write!(formatter, "invalid formula [{code}]: {detail}")
+            }
+            Self::SharedFormulaConflict { detail } => {
+                write!(formatter, "shared-formula conflict: {detail}")
+            }
+            Self::VbaProjectReadOnly { detail } => {
+                write!(formatter, "vbaProject.bin is read-only: {detail}")
             }
             Self::ExportTooLarge { size, limit } => {
                 write!(

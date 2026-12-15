@@ -124,6 +124,7 @@ mod detect;
 mod emit;
 mod error;
 pub mod fixtures;
+pub mod formula;
 mod import;
 mod info;
 mod lossless;
@@ -144,9 +145,17 @@ pub use detect::{
 };
 pub use emit::{
     ChangedCell, ChangedCellKind, EmissionReport, EmittedWorkbook, ModifiedPart,
-    PartModificationKind, emit_document, emit_document_with_default_options, emit_package_only,
+    PartModificationKind, WriteComputedEligibility, WriteComputedIssue,
+    check_write_computed_eligibility, emit_document, emit_document_with_default_options,
+    emit_package_only,
 };
 pub use error::{OoxmlError, OoxmlResult};
+pub use formula::{
+    FormulaCellForm, FormulaEditClass, FormulaFormKind, FormulaInspection, FormulaMetadataInfo,
+    apply_edit_safely, cached_value_kind_name, canonical_formula_text,
+    convert_shared_formula_member, expand_shared_formula_member, inspect_formula_cells,
+    validate_formula_metadata, write_computed_rejection,
+};
 pub use import::{import_document, import_workbook};
 pub use info::{OoxmlCapabilities, OoxmlInfo};
 pub use opc::{
@@ -157,5 +166,6 @@ pub use opc::{
 pub use options::{CachedValueMode, EmitOptions};
 pub use package::{OoxmlPackage, VbaProjectView, emit_original};
 pub use reader::{read_package, read_package_owned};
+pub use teburu_core::{VbaProjectMetadata, VbaProjectProtection};
 pub use worksheet::{CellPatch, WorksheetPatcher, patch_worksheet, patch_worksheet_part};
 pub use writer::emit_package;

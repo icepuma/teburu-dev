@@ -15,6 +15,7 @@ description = "Lossless OOXML/OPC package reading, surgical patching, and emissi
 crc32fast = { workspace = true }
 quick-xml = { workspace = true }
 teburu-core = { workspace = true }
+teburu-formula = { workspace = true }
 zip = { workspace = true, features = ["deflate", "unreserved"] }
 
 [lints]

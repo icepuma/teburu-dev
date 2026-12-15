@@ -105,7 +105,16 @@ fn patch_worksheet_with_owned_cells(
             current: cell.as_ref(),
         })
         .collect();
-    patch_worksheet_with_changes(part, xml, &changes, options, limits)
+    let layout = scan_worksheet_xml(part, xml, limits)?;
+    patch_worksheet_with_layout(
+        part,
+        xml,
+        &layout,
+        &changes,
+        options.cached_values,
+        limits,
+        false,
+    )
 }
 
 /// Alias for [`patch_worksheet`] with an explicit part-name error context.
@@ -162,6 +171,7 @@ impl<'a> WorksheetPatcher<'a> {
                 Some(&Cell::from_value(value.clone())),
                 None,
                 crate::options::CachedValueMode::PreserveCached,
+                &Limits::default(),
             )?;
             self.patches
                 .insert(addr, CellPatch::SetValue { addr, value });
@@ -179,6 +189,7 @@ impl<'a> WorksheetPatcher<'a> {
             Some(&Cell::from_formula(formula.clone())),
             None,
             crate::options::CachedValueMode::PreserveCached,
+            &Limits::default(),
         )?;
         self.patches
             .insert(addr, CellPatch::SetFormula { addr, formula });
@@ -231,6 +242,7 @@ impl<'a> WorksheetPatcher<'a> {
             &changes,
             options.cached_values,
             limits,
+            false,
         )
     }
 }
@@ -955,7 +967,15 @@ pub(crate) fn patch_worksheet_with_changes(
     limits: &Limits,
 ) -> OoxmlResult<Vec<u8>> {
     let layout = scan_worksheet_xml(part, xml, limits)?;
-    patch_worksheet_with_layout(part, xml, &layout, changes, options.cached_values, limits)
+    patch_worksheet_with_layout(
+        part,
+        xml,
+        &layout,
+        changes,
+        options.cached_values,
+        limits,
+        true,
+    )
 }
 
 fn patch_worksheet_with_layout(
@@ -965,6 +985,7 @@ fn patch_worksheet_with_layout(
     changes: &[WorksheetChange<'_>],
     mode: crate::options::CachedValueMode,
     limits: &Limits,
+    allow_document_conversions: bool,
 ) -> OoxmlResult<Vec<u8>> {
     let mut edits = RawEditSet::new(layout.encoding);
     let mut sorted_changes: Vec<WorksheetChange<'_>> = changes.to_vec();
@@ -972,11 +993,22 @@ fn patch_worksheet_with_layout(
 
     let mut planned: Vec<(CellAddr, CellWritePlan)> = Vec::new();
     for change in &sorted_changes {
+        // Document-level conversions emitted only through `emit_document`:
+        // shared members may be converted to normal formulas, and dynamic
+        // array anchors may be replaced/cleared by the spill-aware API. The
+        // public direct patcher keeps rejecting all complex formula cells.
+        let baseline_kind = change.baseline.and_then(Cell::formula).map(Formula::kind);
+        let shared_member_conversion =
+            allow_document_conversions && baseline_kind.is_some_and(|kind| kind.is_shared());
+        let dynamic_anchor_conversion =
+            allow_document_conversions && baseline_kind.is_some_and(|kind| kind.is_dynamic_array());
+        let complex_conversion_allowed = shared_member_conversion || dynamic_anchor_conversion;
         // Reject edits targeting unsupported complex formula ownership even if
         // the caller bypassed core document validation.
         if let Some(baseline) = change.baseline
             && let Some(formula) = baseline.formula()
             && !formula.kind().is_normal()
+            && !complex_conversion_allowed
         {
             return Err(OoxmlError::UnsupportedEdit {
                 detail: format!(
@@ -989,6 +1021,7 @@ fn patch_worksheet_with_layout(
         if let Some(row) = layout.rows.get(&change.addr.row())
             && let Some(existing) = find_cell(row, change.addr.col())
             && existing.complex_formula
+            && !complex_conversion_allowed
         {
             return Err(OoxmlError::UnsupportedEdit {
                 detail: format!(
@@ -997,7 +1030,7 @@ fn patch_worksheet_with_layout(
                 ),
             });
         }
-        let plan = plan_cell_write(change.current, change.baseline, mode)?;
+        let plan = plan_cell_write(change.current, change.baseline, mode, limits)?;
         planned.push((change.addr, plan));
     }
 

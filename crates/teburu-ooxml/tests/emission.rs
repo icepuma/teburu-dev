@@ -2397,7 +2397,7 @@ fn patch_write_computed_fails_closed_for_cells_with_cm_or_vm_metadata() {
     .expect("formula-only recalc");
     let text = std::str::from_utf8(&recalc).expect("utf8");
     assert!(
-        text.contains(r#"<c r="A1" cm="1" vm="2"><f>SEQUENCE(2)</f></c>"#),
+        text.contains(r#"<c r="A1" cm="1" vm="2"><f>_xlfn._xlws.SEQUENCE(2)</f></c>"#),
         "{text}"
     );
 }
@@ -2484,14 +2484,17 @@ fn patch_formula_with_cr_and_unicode_escapes_safely_and_roundtrips() {
         }],
     );
     let text = std::str::from_utf8(&out).expect("utf8");
-    assert!(text.contains("<f>CONCAT(\"α\",\"β\")</f>"), "{text}");
+    assert!(
+        text.contains("<f>_xlfn.CONCAT(\"α\",\"β\")</f>"),
+        "post-2007 functions must be emitted with _xlfn prefixes: {text}"
+    );
     let bytes = single_sheet_bytes(text);
     let doc = import_doc(&bytes);
     assert_eq!(
         doc.cell(&sheet_id(&doc), a1("A1"))
             .and_then(|c| c.formula())
             .map(Formula::raw_text),
-        Some("CONCAT(\"α\",\"β\")")
+        Some("_xlfn.CONCAT(\"α\",\"β\")")
     );
 }
 

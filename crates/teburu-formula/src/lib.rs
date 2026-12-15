@@ -109,6 +109,7 @@ pub mod parser;
 pub mod printer;
 pub mod span;
 pub mod structured;
+pub mod translate;
 
 pub use ast::{
     ArrayConstant, BinaryOp, CellRef, ColumnRef, ERROR_LITERALS, ErrorLiteral, Expr, ExprKind,
@@ -135,6 +136,12 @@ pub use structured::{
     StructuredColumn, StructuredCompoundItem, StructuredKeyword, StructuredReference,
     StructuredSpecifier, parse_structured_reference, print_structured_reference,
     write_structured_reference,
+};
+pub use translate::{
+    TranslateFormulaError, TranslatedFormula, TranslationError, TranslationErrorKind,
+    canonical_formula_text, canonical_formula_text_with_limits, expand_shared_formula,
+    expand_shared_formula_with_limits, shift_coordinate, translate_ast, translate_formula,
+    translate_formula_with_limits,
 };
 
 impl Formula {

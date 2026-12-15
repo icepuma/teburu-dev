@@ -144,6 +144,7 @@ pub(crate) fn plan_cell_write(
     current: Option<&Cell>,
     baseline: Option<&Cell>,
     mode: CachedValueMode,
+    limits: &Limits,
 ) -> OoxmlResult<CellWritePlan> {
     let Some(cell) = current else {
         return Ok(CellWritePlan::Remove);
@@ -184,7 +185,13 @@ pub(crate) fn plan_cell_write(
                     detail: "formula text cannot be empty after removing '='".to_owned(),
                 });
             }
-            let escaped = escape_xml_text(formula_text, "formula text")?;
+            // Validate and canonicalize newly edited/emitted formulas through
+            // the shared formula front end: strips leading '=', applies
+            // `_xlfn.`/`_xlws.`/`_xlpm.` metadata prefixes, normalizes array
+            // constant separators/escaping, and enforces parse/depth/node
+            // and byte-length limits.
+            let canonical = crate::formula::canonical_formula_text(formula.raw_text(), limits)?;
+            let escaped = escape_xml_text(&canonical, "formula text")?;
             let mut inner = format!("<f>{escaped}</f>");
             let mut type_attr = None;
             if mode == CachedValueMode::WriteComputed

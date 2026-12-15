@@ -114,6 +114,17 @@ pub fn emit_package(package: &Package, limits: &Limits) -> OoxmlResult<Vec<u8>> 
                 part: part.name().to_string(),
             });
         }
+        let is_vba = matches!(part.role(), Some(teburu_core::PartRole::VbaProject))
+            || part
+                .name()
+                .as_str()
+                .to_ascii_lowercase()
+                .ends_with("/vbaproject.bin");
+        if is_vba && part.is_dirty() {
+            return Err(OoxmlError::VbaProjectReadOnly {
+                detail: format!("refusing to emit modified VBA project part {}", part.name()),
+            });
+        }
 
         if !part.is_dirty()
             && let Some(archive) = source_archive.as_mut()

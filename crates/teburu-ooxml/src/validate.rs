@@ -309,6 +309,9 @@ pub fn error_issue_code(error: &OoxmlError) -> &'static str {
         | OoxmlError::Document { .. }
         | OoxmlError::UnsupportedEdit { .. }
         | OoxmlError::InvalidCellValue { .. }
+        | OoxmlError::InvalidFormula { .. }
+        | OoxmlError::SharedFormulaConflict { .. }
+        | OoxmlError::VbaProjectReadOnly { .. }
         | OoxmlError::ExportTooLarge { .. }
         | OoxmlError::WriteFailed { .. }
         | OoxmlError::DiffLimitExceeded { .. } => "OOXML_ERROR",

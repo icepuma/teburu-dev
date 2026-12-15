@@ -337,6 +337,10 @@ fn document_variant(error: &teburu::teburu_core::document::DocumentError) -> &'s
         E::Workbook(_) => "workbook",
         E::Limit(_) => "limit",
         E::UnsupportedStructuralChange { .. } => "structural_change_unsupported",
+        E::FormulaTooLong { .. } => "formula_too_long",
+        E::WorkbookProtected { .. } => "workbook_protected",
+        E::SpillOwnedCell { .. } => "spill_owned_cell",
+        E::SharedFormulaConflict { .. } => "shared_formula_conflict",
     }
 }
 

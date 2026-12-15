@@ -553,6 +553,71 @@ impl fmt::Display for PackageError {
 
 impl std::error::Error for PackageError {}
 
+/// OOXML-level protection marker state for a raw `vbaProject.bin` part.
+///
+/// Real VBA project protection fields (`CMG`/`DPB`/`GC`) live inside the CFB
+/// container and are decoded read-only by `teburu-vba`; the core package model
+/// exposes package-level markers (for example a companion
+/// `vbaProjectSignature.bin` part) plus a CFB-header flag without ever
+/// rewriting bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum VbaProjectProtection {
+    /// No OOXML-level protection/signature marker detected.
+    #[default]
+    Unknown,
+    /// An OOXML-level signature/protection marker part is present alongside
+    /// the VBA project.
+    ProtectedMarker,
+}
+
+impl VbaProjectProtection {
+    /// Returns the stable lowercase identifier.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::ProtectedMarker => "protected_marker",
+        }
+    }
+
+    /// Returns whether an OOXML-level protection marker was detected.
+    #[must_use]
+    pub const fn is_protected_marker(self) -> bool {
+        matches!(self, Self::ProtectedMarker)
+    }
+}
+
+/// Read-only metadata for a raw `vbaProject.bin` part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VbaProjectMetadata {
+    /// Canonical part name (normally `xl/vbaProject.bin`).
+    pub name: PartName,
+    /// Raw byte length.
+    pub size: usize,
+    /// Lowercase SHA-256 hex digest of the raw bytes.
+    pub sha256: String,
+    /// Declared content type, if any.
+    pub content_type: Option<String>,
+    /// Whether the raw bytes start with the OLE/CFB magic header.
+    pub cfb_container: bool,
+    /// Related VBA project signature parts found in the package.
+    pub signature_parts: Vec<PartName>,
+    /// OOXML-level protection marker state.
+    pub protection: VbaProjectProtection,
+}
+
+impl VbaProjectMetadata {
+    /// Returns whether an OOXML-level protection marker was detected.
+    #[must_use]
+    pub const fn is_protected_marker(&self) -> bool {
+        self.protection.is_protected_marker()
+    }
+}
+
+fn has_cfb_header(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+}
+
 /// Ordered OPC package with raw parts, original archive bytes, and dirty state.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Package {
@@ -836,6 +901,46 @@ impl Package {
     #[must_use]
     pub fn vba_project_bytes(&self) -> Option<&[u8]> {
         self.vba_project_part().map(PackagePart::payload)
+    }
+
+    /// Returns read-only VBA project metadata (size, SHA-256, content type,
+    /// CFB container flag, signature parts, and protection marker).
+    #[must_use]
+    pub fn vba_project_metadata(&self) -> Option<VbaProjectMetadata> {
+        let part = self.vba_project_part()?;
+        let bytes = part.payload();
+        let sha256 = crate::sha256_hex(bytes);
+        let mut signature_parts: Vec<PartName> = self
+            .parts
+            .iter()
+            .filter(|candidate| {
+                let lower_name = candidate.name.as_str().to_ascii_lowercase();
+                let lower_type = candidate
+                    .content_type
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                lower_name.ends_with("/vbaprojectsignature.bin")
+                    || lower_name.ends_with("/vbaprojectsignature")
+                    || lower_type.contains("vbaprojectsignature")
+            })
+            .map(|candidate| candidate.name.clone())
+            .collect();
+        signature_parts.sort();
+        let protection = if signature_parts.is_empty() {
+            VbaProjectProtection::Unknown
+        } else {
+            VbaProjectProtection::ProtectedMarker
+        };
+        Some(VbaProjectMetadata {
+            name: part.name.clone(),
+            size: bytes.len(),
+            sha256,
+            content_type: part.content_type.clone(),
+            cfb_container: has_cfb_header(bytes),
+            signature_parts,
+            protection,
+        })
     }
 
     /// Returns the content-types part (`[Content_Types].xml`) if present.

@@ -1,7 +1,10 @@
 //! The validated OOXML package wrapper: raw core package + OPC metadata +
 //! workbook info/capabilities.
 
-use teburu_core::{Limits, Package, PackagePart, PartName, WorkbookDocument, sha256_hex};
+use teburu_core::{
+    Limits, Package, PackagePart, PartName, VbaProjectMetadata, VbaProjectProtection,
+    WorkbookDocument,
+};
 
 use crate::detect::{NamespaceFlavor, OoxmlFormat, OoxmlWorkbookKind};
 use crate::error::{OoxmlError, OoxmlResult};
@@ -19,6 +22,7 @@ pub struct VbaProjectView<'a> {
     name: &'a PartName,
     bytes: &'a [u8],
     sha256: String,
+    metadata: VbaProjectMetadata,
 }
 
 impl<'a> VbaProjectView<'a> {
@@ -40,6 +44,12 @@ impl<'a> VbaProjectView<'a> {
         self.bytes.len()
     }
 
+    /// Returns the byte length of the VBA project as `u64`.
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        self.bytes.len() as u64
+    }
+
     /// Returns whether the VBA project payload is empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -50,6 +60,31 @@ impl<'a> VbaProjectView<'a> {
     #[must_use]
     pub fn sha256(&self) -> &str {
         &self.sha256
+    }
+
+    /// Returns the effective content type of the VBA project part, if any.
+    #[must_use]
+    pub fn content_type(&self) -> Option<&str> {
+        self.metadata.content_type.as_deref()
+    }
+
+    /// Returns the full read-only VBA project metadata (size/hash/content
+    /// type/CFB flag/signature parts/protection marker).
+    #[must_use]
+    pub const fn metadata(&self) -> &VbaProjectMetadata {
+        &self.metadata
+    }
+
+    /// Returns the OOXML-level protection marker state.
+    #[must_use]
+    pub const fn protection(&self) -> VbaProjectProtection {
+        self.metadata.protection
+    }
+
+    /// Returns whether an OOXML-level protection marker was detected.
+    #[must_use]
+    pub const fn is_protected_marker(&self) -> bool {
+        self.metadata.is_protected_marker()
     }
 }
 
@@ -270,10 +305,41 @@ impl OoxmlPackage {
     pub fn vba_project(&self) -> Option<VbaProjectView<'_>> {
         let part = self.package.vba_project_part()?;
         let bytes = part.payload();
+        let mut metadata = self.package.vba_project_metadata()?;
+        // Enrich with relationship-derived signature parts where present.
+        for relationship_part in self.package.parts() {
+            let Some(source) = crate::opc::source_for_relationships_part(relationship_part.name())
+            else {
+                continue;
+            };
+            if let Ok(relationships) = crate::opc::parse_relationships(
+                relationship_part.name(),
+                source,
+                relationship_part.payload(),
+                &teburu_core::Limits::default(),
+            ) {
+                for relationship in relationships.items() {
+                    if relationship.rel_type().ends_with("/vbaProjectSignature")
+                        && let crate::opc::RelationshipTarget::Internal(target) =
+                            relationship.target()
+                        && self.package.contains(target)
+                        && !metadata.signature_parts.contains(target)
+                    {
+                        metadata.signature_parts.push(target.clone());
+                    }
+                }
+            }
+        }
+        metadata.signature_parts.sort();
+        if !metadata.signature_parts.is_empty() {
+            metadata.protection = VbaProjectProtection::ProtectedMarker;
+        }
+        let sha256 = metadata.sha256.clone();
         Some(VbaProjectView {
             name: part.name(),
             bytes,
-            sha256: sha256_hex(bytes),
+            sha256,
+            metadata,
         })
     }
 
@@ -309,6 +375,11 @@ impl OoxmlPackage {
             name: name.to_owned(),
             detail: error.to_string(),
         })?;
+        if is_vba_project_part_name(&parsed) {
+            return Err(OoxmlError::VbaProjectReadOnly {
+                detail: format!("refusing to replace VBA project part {parsed}"),
+            });
+        }
         let Some(existing) = self.package.part(&parsed).cloned() else {
             return Err(OoxmlError::PartNotFound {
                 name: parsed.to_string(),
@@ -332,6 +403,13 @@ impl OoxmlPackage {
     ///
     /// Returns duplicate/case-conflict errors from the core package model.
     pub fn insert_part(&mut self, part: PackagePart) -> OoxmlResult<()> {
+        if matches!(part.role(), Some(teburu_core::PartRole::VbaProject))
+            || is_vba_project_part_name(part.name())
+        {
+            return Err(OoxmlError::VbaProjectReadOnly {
+                detail: format!("refusing to insert VBA project part {}", part.name()),
+            });
+        }
         self.package.insert_part(part)?;
         Ok(())
     }
@@ -346,6 +424,20 @@ impl OoxmlPackage {
             name: name.to_owned(),
             detail: error.to_string(),
         })?;
+        if is_vba_project_part_name(&parsed) {
+            return Err(OoxmlError::VbaProjectReadOnly {
+                detail: format!("refusing to remove VBA project part {parsed}"),
+            });
+        }
         Ok(self.package.remove_part(&parsed))
     }
+}
+
+fn is_vba_project_part_name(name: &PartName) -> bool {
+    name.as_str()
+        .eq_ignore_ascii_case(teburu_core::VBA_PROJECT_PART_NAME)
+        || name
+            .as_str()
+            .to_ascii_lowercase()
+            .ends_with("/vbaproject.bin")
 }

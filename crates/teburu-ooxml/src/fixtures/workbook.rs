@@ -68,6 +68,8 @@ const CT_QUERY_TABLE: &str =
 const CT_METADATA: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml";
 const CT_VBA: &str = "application/vnd.ms-office.vbaProject";
+const CT_VBA_SIGNATURE: &str = "application/vnd.ms-office.vbaProjectSignature";
+const CT_IRM_PROTECTION: &str = "application/vnd.ms-office.irm-protection";
 const CT_CUSTOM_XML_PROPS: &str =
     "application/vnd.openxmlformats-officedocument.customXmlProperties+xml";
 const CT_SIGNATURE_ORIGIN: &str = "application/vnd.openxmlformats-package.digital-signature-origin";
@@ -193,6 +195,14 @@ pub enum SharedStringFixture {
     Plain(String),
     /// Rich-text `<si><r>...</r></si>` runs.
     Rich(Vec<RichTextRun>),
+    /// Plain text with a phonetic `<rPh>` guide run (ignored by import text
+    /// resolution but preserved raw in the package).
+    Phonetic {
+        /// Display text.
+        text: String,
+        /// Phonetic guide text.
+        phonetic: String,
+    },
 }
 
 /// Defined-name fixture (workbook- or sheet-scoped).
@@ -1004,6 +1014,8 @@ pub struct WorkbookFixtureBuilder {
     include_styles: bool,
     include_metadata: bool,
     vba_project: Option<Vec<u8>>,
+    vba_project_signature: Option<Vec<u8>>,
+    include_irm_protection: bool,
     signature_marker: bool,
     custom_xml: Option<String>,
     include_connections: bool,
@@ -1039,6 +1051,8 @@ impl WorkbookFixtureBuilder {
             include_styles: false,
             include_metadata: false,
             vba_project: None,
+            vba_project_signature: None,
+            include_irm_protection: false,
             signature_marker: false,
             custom_xml: None,
             include_connections: false,
@@ -1121,6 +1135,18 @@ impl WorkbookFixtureBuilder {
         self.add_shared_string_fixture(SharedStringFixture::Rich(runs.to_vec()))
     }
 
+    /// Appends a shared string with a phonetic `<rPh>` run and returns its index.
+    pub fn add_phonetic_shared_string(
+        &mut self,
+        text: impl Into<String>,
+        phonetic: impl Into<String>,
+    ) -> usize {
+        self.add_shared_string_fixture(SharedStringFixture::Phonetic {
+            text: text.into(),
+            phonetic: phonetic.into(),
+        })
+    }
+
     /// Appends a defined-name fixture.
     pub fn add_defined_name(&mut self, defined_name: DefinedNameFixture) {
         self.defined_names.push(defined_name);
@@ -1169,6 +1195,20 @@ impl WorkbookFixtureBuilder {
     /// OOXML layer).
     pub fn set_vba_project(&mut self, bytes: impl Into<Vec<u8>>) {
         self.vba_project = Some(bytes.into());
+    }
+
+    /// Adds a sibling `xl/vbaProjectSignature.bin` part and workbook
+    /// relationship marking the VBA project as signed/protected at the OOXML
+    /// level (the raw `vbaProject.bin` bytes are never modified).
+    pub fn enable_vba_project_signature_marker(&mut self, bytes: impl Into<Vec<u8>>) {
+        self.vba_project_signature = Some(bytes.into());
+    }
+
+    /// Adds an IRM/rights-management protection marker part. The package
+    /// remains structurally parseable/pass-through-only; edits are refused by
+    /// default.
+    pub fn enable_irm_protection_marker(&mut self) {
+        self.include_irm_protection = true;
     }
 
     /// Adds synthetic `_xmlsignatures/*` parts and relationships marking the
@@ -1548,6 +1588,25 @@ impl WorkbookFixtureBuilder {
                 "xl/vbaProject.bin",
                 vba_project.clone(),
                 CT_VBA,
+            ));
+        }
+        if let Some(signature) = &self.vba_project_signature {
+            workbook_rels.add(
+                &format!("{rel_ns}/vbaProjectSignature"),
+                "vbaProjectSignature.bin",
+                false,
+            );
+            body_parts.push(RenderedPart::new(
+                "xl/vbaProjectSignature.bin",
+                signature.clone(),
+                CT_VBA_SIGNATURE,
+            ));
+        }
+        if self.include_irm_protection {
+            body_parts.push(RenderedPart::new(
+                "xl/irmProtection.xml",
+                br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><irmProtection xmlns="urn:teburu:irm" marker="rights-management"/>"#.to_vec(),
+                CT_IRM_PROTECTION,
             ));
         }
 
@@ -1974,6 +2033,20 @@ fn render_shared_strings(
                     out.push_str(&format!("<t{preserve}>{}</t>", xml_escape_text(&run.text)));
                     out.push_str("</r>");
                 }
+                out.push_str("</si>");
+            }
+            SharedStringFixture::Phonetic { text, phonetic } => {
+                let preserve = if needs_space_preserve(text) {
+                    r#" xml:space="preserve""#
+                } else {
+                    ""
+                };
+                out.push_str("<si>");
+                out.push_str(&format!(
+                    "<t{preserve}>{}</t><rPh sb=\"0\" eb=\"1\"><t>{}</t></rPh>",
+                    xml_escape_text(text),
+                    xml_escape_text(phonetic)
+                ));
                 out.push_str("</si>");
             }
         }

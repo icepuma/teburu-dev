@@ -71,7 +71,14 @@ pub fn import_workbook(package: &OoxmlPackage, limits: &Limits) -> OoxmlResult<W
 pub fn import_document(package: &OoxmlPackage, limits: &Limits) -> OoxmlResult<WorkbookDocument> {
     let workbook = import_workbook(package, limits)?;
     let fidelity = build_fidelity_report(package);
-    build_document(package.package().clone(), workbook, fidelity, limits)
+    let protection = edit_protection(package);
+    build_document(
+        package.package().clone(),
+        workbook,
+        fidelity,
+        protection,
+        limits,
+    )
 }
 
 /// Consuming variant used by [`OoxmlPackage::into_document`], avoiding a
@@ -82,21 +89,35 @@ pub(crate) fn import_document_owned(
 ) -> OoxmlResult<WorkbookDocument> {
     let workbook = import_workbook(&package, limits)?;
     let fidelity = build_fidelity_report(&package);
+    let protection = edit_protection(&package);
     let core_package = package.into_package();
-    build_document(core_package, workbook, fidelity, limits)
+    build_document(core_package, workbook, fidelity, protection, limits)
 }
 
 fn build_document(
     package: Package,
     workbook: Workbook,
     fidelity: FidelityReport,
+    protection: teburu_core::EditProtection,
     limits: &Limits,
 ) -> OoxmlResult<WorkbookDocument> {
     validate_limits(limits)?;
     let mut document = WorkbookDocument::new(package, workbook, limits.clone())
         .map_err(|error| OoxmlError::Document { error })?;
     document.set_fidelity(fidelity);
+    document.set_edit_protection(protection);
     Ok(document)
+}
+
+fn edit_protection(package: &OoxmlPackage) -> teburu_core::EditProtection {
+    let capabilities = package.capabilities();
+    if capabilities.has_irm_protection {
+        teburu_core::EditProtection::Irm
+    } else if capabilities.has_signatures {
+        teburu_core::EditProtection::DigitalSignature
+    } else {
+        teburu_core::EditProtection::None
+    }
 }
 
 /// Builds the core fidelity report from the OOXML capability snapshot.
@@ -159,6 +180,19 @@ pub(crate) fn build_fidelity_report(package: &OoxmlPackage) -> FidelityReport {
         report.add_edit_blocker(
             "digital signature present: edits would invalidate the package signature",
         );
+    }
+    if capabilities.has_irm_protection {
+        report.add_opaque_feature("irm_protection");
+        report.add_edit_blocker(
+            "IRM protection present: edits are refused by default (pass-through only)",
+        );
+        report.add_note(
+            "IRM-protected workbook: F0 pass-through only unless protection is cleared explicitly",
+        );
+    }
+    if capabilities.has_metadata {
+        report.add_opaque_feature("formula_metadata");
+        report.add_note("metadata.xml/cm/vm preserved verbatim; metadata rewrites are fail-closed");
     }
     for part in &capabilities.opaque_parts {
         report.add_opaque_feature(format!("opaque_part:{part}"));

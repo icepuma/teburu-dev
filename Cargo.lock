@@ -586,6 +586,7 @@ dependencies = [
  "crc32fast",
  "quick-xml",
  "teburu-core",
+ "teburu-formula",
  "teburu-wire",
  "zip",
 ]

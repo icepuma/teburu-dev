@@ -45,6 +45,10 @@ pub struct OoxmlCapabilities {
     pub has_threaded_comments: bool,
     /// Package digital-signature parts are present.
     pub has_signatures: bool,
+    /// An IRM/rights-management protection marker is present.
+    pub has_irm_protection: bool,
+    /// A `metadata.xml` / `sheetMetadata` part is present.
+    pub has_metadata: bool,
     /// Custom XML parts are present.
     pub has_custom_xml: bool,
     /// ActiveX control parts are present.
@@ -237,6 +241,22 @@ pub(crate) fn detect_capabilities(
         if lower_name.starts_with("_xmlsignatures/") || content_type.contains("digital-signature") {
             capabilities.has_signatures = true;
         }
+        if lower_name.contains("/irm")
+            || lower_name.starts_with("irm")
+            || content_type.contains(".irm")
+            || content_type.contains("irm-")
+            || content_type.contains("rightsmanagement")
+            || content_type.contains("rights-management")
+        {
+            capabilities.has_irm_protection = true;
+        }
+        if matches!(role, Some(PartRole::Metadata))
+            || lower_name == "xl/metadata.xml"
+            || lower_name == "xl/sheetmetadata.xml"
+            || content_type.contains("sheetmetadata+xml")
+        {
+            capabilities.has_metadata = true;
+        }
         if lower_name.starts_with("customxml/") {
             capabilities.has_custom_xml = true;
         }
@@ -298,6 +318,14 @@ pub(crate) fn detect_capabilities(
             }
             if rel_type.ends_with("/webextension") || rel_type.ends_with("/taskpanes") {
                 capabilities.has_web_extensions = true;
+            }
+            if rel_type.to_ascii_lowercase().contains("irm")
+                || rel_type.to_ascii_lowercase().contains("rightsmanagement")
+            {
+                capabilities.has_irm_protection = true;
+            }
+            if rel_type.ends_with("/sheetMetadata") {
+                capabilities.has_metadata = true;
             }
             if let RelationshipTarget::Internal(part) = relationship.target()
                 && part

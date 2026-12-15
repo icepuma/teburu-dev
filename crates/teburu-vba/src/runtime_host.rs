@@ -211,6 +211,12 @@ impl RuntimeWorkbookHost {
                 HostError::EditBlocked(format!("workbook invariant failed: {error}"))
             }
             DocumentError::Limit(error) => HostError::InvalidArgument(error.to_string()),
+            DocumentError::FormulaTooLong { .. } => HostError::InvalidArgument(error.to_string()),
+            DocumentError::WorkbookProtected { .. }
+            | DocumentError::SpillOwnedCell { .. }
+            | DocumentError::SharedFormulaConflict { .. } => {
+                HostError::EditBlocked(error.to_string())
+            }
         }
     }
 
