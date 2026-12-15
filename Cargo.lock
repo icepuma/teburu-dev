@@ -482,6 +482,11 @@ dependencies = [
 [[package]]
 name = "teburu-runtime"
 version = "0.1.0"
+dependencies = [
+ "teburu-calc",
+ "teburu-core",
+ "teburu-graph",
+]
 
 [[package]]
 name = "teburu-testkit"

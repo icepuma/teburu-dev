@@ -11,5 +11,10 @@ categories.workspace = true
 publish.workspace = true
 description = "Workbook runtime bindings, inputs, capability requests, validation, and diagnostics for Teburu."
 
+[dependencies]
+teburu-core = { workspace = true }
+teburu-graph = { workspace = true }
+teburu-calc = { workspace = true }
+
 [lints]
 workspace = true
