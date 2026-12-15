@@ -1,8 +1,28 @@
 # Teburu
 
-> Early implementation: workspace, ADRs, nextest CI, and the first wild-corpus dataset are in place. Landed slices include core domain/workbook/package/document models, Excel formula front end/binder and calculation engine (spills, dynamic refs, incremental scheduler, iterative calc, pilot functions), deterministic property graph, canonical runtime/bundle wire codecs, semantic OOXML import plus lossless span-patching/emission and validators, lossless `WorkbookBundle` export/import (JSON/NDJSON/deterministic ZIP), typed runtime bindings/sessions/requests/validation/diagnostics, VBA project parsing/lexer/parser/interpreter/runtime-library slice, facade APIs, and native CLI. Remaining major work: full M6 function catalog/number-format engine, VBA object model/events/forms/capability bridge, WASM/TS facade, and release hardening/performance gates. License: **AGPL-3.0-or-later**.
+A from-scratch Rust library/runtime and browser TypeScript/WASM engine that turns OOXML Excel workbooks into a lossless property graph, exposes every workbook/macro input as typed API inputs/outputs with validation and error attribution, evaluates Excel formulas, runs all layers of a sandboxed VBA runtime with host-mediated capabilities, and losslessly exports/imports/emits workbooks. **Performance (“wicked fast”) is a release-gating requirement. Complete from-scratch implementation — no wrapping or copying existing engines.** License: **AGPL-3.0-or-later**.
 
-A Rust library/runtime (native in-app embedding via Rust API and browser TypeScript/WASM) that turns OOXML Excel workbooks into a portable property graph, binds every workbook/macro input as typed API inputs/outputs with validation and error detection, evaluates Excel formulas, runs all layers of a sandboxed VBA runtime (including sandboxed file/network capabilities), losslessly exports/imports the graph/workbook bundle, and emits workbooks back without losing information. **Performance (“wicked fast”) is a release-gating requirement. Complete from-scratch implementation — no wrapping or copying existing engines.**
+## Quickstart
+
+Prerequisites: Rust 1.89+ (CI pins 1.100.1; MSRV 1.89), `cargo-nextest` for the workspace test profile, Python 3 for schema/fixture scripts, and Bun 1.4.5 for the WASM package.
+
+```bash
+# Build and test the workspace
+cargo build --workspace --all-features --locked
+cargo nextest run --workspace --all-features --locked --profile ci
+cargo test --workspace --all-features --doc --locked
+
+# Native CLI
+cargo run --locked -p teburu-cli -- --help
+
+# Browser TypeScript/WASM package
+(cd packages/teburu-wasm && bun install --frozen-lockfile && bun run ci)
+
+# Local aggregate gate
+cargo run --locked -p xtask -- ci
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RUST-EMBEDDING.md](docs/RUST-EMBEDDING.md), [docs/WASM.md](docs/WASM.md), and [docs/CLI.md](docs/CLI.md).
 
 ## Planning documents
 
@@ -20,9 +40,11 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Error and diagnostic code reference](docs/ERROR-CODES.md) — runtime/calc/OOXML/bundle/VBA/WASM error surfaces, CLI exit codes, and Excel error values.
 - [Threat model and abuse cases](docs/THREAT-MODEL.md) — untrusted workbook/bundle/VBA/capability/WASM/webservice threats, mitigations, and M12-01 audit evidence.
 - [Resource limits and OOM guidance](docs/RESOURCE-LIMITS.md) — per-layer defaults, torture-test evidence, and native/WASM allocation-failure host guidance.
-- [Performance budgets and measurement policy](docs/PERFORMANCE.md) — initial targets, measurement plan, and profiling follow-ups.
+- [Performance budgets and measurement policy](docs/PERFORMANCE.md) and [measured benchmark report](docs/benchmarks/REPORT.md) — targets, measurement plan, workloads, baselines, and profiling evidence.
+- [Dependency duplicate/size review](docs/DEPENDENCIES.md) and [public API/semver guide](docs/API.md) — resolved duplicate/license review and checked-in 1.0 API snapshot/semver gate.
+- [Rust API Guidelines review](docs/API-REVIEW.md) — naming, `#[non_exhaustive]`, error, trait-sealing, builder, and ownership/thread-safety review.
 - [Deferred Excel/VBA acceptance pack](docs/EXCEL-ACCEPTANCE.md) — unexecuted no-repair, recalculation, fidelity, and VBA checklists for when an Excel environment becomes available.
-- [Workbook bundle schema (bundle-v1)](docs/schema/bundle-v1.md), [property graph schema (graph-v1)](docs/schema/graph-v1.md), [runtime wire schemas (runtime-v1)](docs/schema/runtime-v1.md), [VBA wire schemas (vba-v1)](docs/schema/vba-v1.md), and [example webservice schema (webservice-v1)](docs/schema/webservice-v1.md) — normative lossless bundle/graph formats, versioned binding manifests, input/capability request protocols, session exports, validation reports, error explanations, and the optional example HTTP wrapper contract.
+- [Schema specifications and JSON Schemas](docs/schema/README.md): [bundle-v1](docs/schema/bundle-v1.md), [graph-v1](docs/schema/graph-v1.md), [runtime-v1](docs/schema/runtime-v1.md), [vba-v1](docs/schema/vba-v1.md), [webservice-v1](docs/schema/webservice-v1.md), plus draft 2020-12 JSON Schemas for binding manifests, input requests, and bundle export/import (validated with TypeScript codegen by `scripts/schema_check.py`).
 - [Runtime/bindings/validation guide](docs/RUNTIME.md) — manifests, typed values, suspend/resume requests, validation/lints, error attribution, error-handling policy, CLI automation.
 - [Lossless fidelity contract and recovery guide](docs/FIDELITY.md) — F0/F1/F2/F3 guarantees, mutation/cached-value modes, fail-closed edit matrix, fidelity report, recovery.
 - [CLI guide](docs/CLI.md) — native `teburu` commands for validate/run/explain/info/emit and lossless bundle export/import with input-request automation.
@@ -45,4 +67,4 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - **From scratch:** formula engine, functions, VBA runtime, lossless OOXML patching, graph/runtime, and export/import are implemented in-house; prior-art projects are reference/benchmarks/fixture sources only.
 - **Export/import only — no DB access:** lossless `WorkbookBundle` export/import as self-contained canonical JSON and streaming NDJSON/container bytes (graph + raw package parts/blobs + manifest); graph-only projection is read-only. No DB clients, storage adapters, or DDL.
 - **Performance:** speed-first incremental engine, compact indexed structures, streaming I/O, compiled VBA, minimal-copy WASM, benchmark gates from M0 through M12.
-- **Validation:** own validators first; synthetic fixtures for spec/docs-derived expected values; curated wild dataset (`fixtures/wild/demo-set-1/`, 63 demo / 14 VBA / 15 adversarial / 1 raw) for robustness/round-trips — not a semantic oracle; wild macros never auto-executed. Real Excel/VBA acceptance deferred and tracked.
+- **Validation:** own validators first; synthetic fixtures for spec/docs-derived expected values; curated wild dataset (`fixtures/wild/demo-set-1/`, 93 files across 9 sources) for robustness/round-trips — not a semantic oracle; wild macros never auto-executed. Real desktop Excel/VBA acceptance is **deferred/unexecuted** and tracked in [docs/UNVERIFIED-PARITY.md](docs/UNVERIFIED-PARITY.md).

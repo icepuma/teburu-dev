@@ -110,7 +110,7 @@ fn fragment_fuzz_never_panics_and_roundtrips() {
         let parts = 1 + rng.below(14);
         let mut formula = String::new();
         for _ in 0..parts {
-            formula.push_str(rng.choose(FRAGMENTS));
+            formula.push_str(rng.choose::<&str>(FRAGMENTS));
         }
         if lex(&formula).is_ok() {
             // Lexer must not panic; parser returns Ok or a spanned error.

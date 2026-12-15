@@ -26,7 +26,7 @@ vba = ["teburu/vba"]
 panic-hook = ["dep:console_error_panic_hook"]
 
 [dependencies]
-teburu = { workspace = true, default-features = false }
+teburu = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 serde-wasm-bindgen = { workspace = true }

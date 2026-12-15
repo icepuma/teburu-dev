@@ -1,0 +1,438 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/icepuma/teburu-dev/docs/schema/binding-manifest.schema.json",
+  "title": "BindingManifestDto",
+  "description": "Teburu runtime binding manifest (teburu.runtime.manifest.v1).",
+  "$ref": "#/$defs/BindingManifestDto",
+  "$defs": {
+    "BindingTypeDto": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "number" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "integer" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "bool" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "text" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "date" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "any" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "element"],
+          "properties": {
+            "kind": { "const": "matrix" },
+            "element": { "$ref": "#/$defs/BindingTypeDto" }
+          }
+        }
+      ]
+    },
+    "BindingShapeDto": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "scalar" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "rows", "cols"],
+          "properties": {
+            "kind": { "const": "matrix" },
+            "rows": { "type": ["integer", "null"], "minimum": 1 },
+            "cols": { "type": ["integer", "null"], "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "BindingConstraintsDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max", "min_length", "max_length", "allowed_values"],
+      "properties": {
+        "min": { "type": ["number", "null"] },
+        "max": { "type": ["number", "null"] },
+        "min_length": { "type": ["integer", "null"], "minimum": 0 },
+        "max_length": { "type": ["integer", "null"], "minimum": 0 },
+        "allowed_values": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "OverwritePolicyDto": {
+      "type": "string",
+      "enum": ["reject_formulas", "allow_formula_overwrite"]
+    },
+    "TableRegionKindDto": {
+      "type": "string",
+      "enum": ["all", "data", "headers", "totals"]
+    },
+    "InputValueDto": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "empty" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "const": "number" },
+            "value": { "type": "number" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "const": "integer" },
+            "value": { "type": "integer" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "const": "bool" },
+            "value": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "const": "text" },
+            "value": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "year", "month", "day"],
+          "properties": {
+            "kind": { "const": "date" },
+            "year": { "type": "integer", "minimum": 1, "maximum": 9999 },
+            "month": { "type": "integer", "minimum": 1, "maximum": 12 },
+            "day": { "type": "integer", "minimum": 1, "maximum": 31 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "year", "month", "day", "hour", "minute", "second", "nanosecond"],
+          "properties": {
+            "kind": { "const": "date_time" },
+            "year": { "type": "integer", "minimum": 1, "maximum": 9999 },
+            "month": { "type": "integer", "minimum": 1, "maximum": 12 },
+            "day": { "type": "integer", "minimum": 1, "maximum": 31 },
+            "hour": { "type": "integer", "minimum": 0, "maximum": 23 },
+            "minute": { "type": "integer", "minimum": 0, "maximum": 59 },
+            "second": { "type": "integer", "minimum": 0, "maximum": 59 },
+            "nanosecond": { "type": "integer", "minimum": 0, "maximum": 999999999 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "const": "error" },
+            "value": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "rows", "cols", "values"],
+          "properties": {
+            "kind": { "const": "matrix" },
+            "rows": { "type": "integer", "minimum": 1 },
+            "cols": { "type": "integer", "minimum": 1 },
+            "values": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/InputValueDto" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "fields"],
+          "properties": {
+            "kind": { "const": "form" },
+            "fields": {
+              "type": "object",
+              "additionalProperties": { "$ref": "#/$defs/InputValueDto" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "media_type", "data_base64"],
+          "properties": {
+            "kind": { "const": "blob" },
+            "name": { "type": "string" },
+            "media_type": { "type": ["string", "null"] },
+            "data_base64": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "BindingTargetDto": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "sheet", "cell"],
+          "properties": {
+            "kind": { "const": "cell" },
+            "sheet": { "type": "string" },
+            "cell": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "sheet", "range"],
+          "properties": {
+            "kind": { "const": "range" },
+            "sheet": { "type": "string" },
+            "range": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "sheet"],
+          "properties": {
+            "kind": { "const": "defined_name" },
+            "name": { "type": "string" },
+            "sheet": { "type": ["string", "null"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "table", "region"],
+          "properties": {
+            "kind": { "const": "table_region" },
+            "table": { "type": "string" },
+            "region": { "$ref": "#/$defs/TableRegionKindDto" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "sheet", "anchor"],
+          "properties": {
+            "kind": { "const": "spill" },
+            "sheet": { "type": "string" },
+            "anchor": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "workflow", "parameter", "position"],
+          "properties": {
+            "kind": { "const": "workflow_argument" },
+            "workflow": { "type": "string" },
+            "parameter": { "type": "string" },
+            "position": { "type": ["integer", "null"], "minimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "procedure", "parameter", "position"],
+          "properties": {
+            "kind": { "const": "procedure_argument" },
+            "procedure": { "type": "string" },
+            "parameter": { "type": "string" },
+            "position": { "type": ["integer", "null"], "minimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "title", "message"],
+          "properties": {
+            "kind": { "const": "prompt_field" },
+            "name": { "type": "string" },
+            "title": { "type": ["string", "null"] },
+            "message": { "type": ["string", "null"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "form", "field"],
+          "properties": {
+            "kind": { "const": "form_field" },
+            "form": { "type": "string" },
+            "field": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "title"],
+          "properties": {
+            "kind": { "const": "message_response" },
+            "name": { "type": "string" },
+            "title": { "type": ["string", "null"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "capability"],
+          "properties": {
+            "kind": { "const": "host_input" },
+            "name": { "type": "string" },
+            "capability": { "type": ["string", "null"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "media_types", "max_bytes"],
+          "properties": {
+            "kind": { "const": "file_input" },
+            "name": { "type": "string" },
+            "media_types": { "type": "array", "items": { "type": "string" } },
+            "max_bytes": { "type": ["integer", "null"], "minimum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "workflow"],
+          "properties": {
+            "kind": { "const": "workflow_return" },
+            "workflow": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "procedure"],
+          "properties": {
+            "kind": { "const": "procedure_return" },
+            "procedure": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name"],
+          "properties": {
+            "kind": { "const": "message_event" },
+            "name": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "InputBindingDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "target",
+        "value_type",
+        "shape",
+        "constraints",
+        "default",
+        "overwrite",
+        "description"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "target": { "$ref": "#/$defs/BindingTargetDto" },
+        "value_type": { "$ref": "#/$defs/BindingTypeDto" },
+        "shape": { "$ref": "#/$defs/BindingShapeDto" },
+        "constraints": { "$ref": "#/$defs/BindingConstraintsDto" },
+        "default": {
+          "oneOf": [
+            { "$ref": "#/$defs/InputValueDto" },
+            { "type": "null" }
+          ]
+        },
+        "overwrite": { "$ref": "#/$defs/OverwritePolicyDto" },
+        "description": { "type": "string" }
+      }
+    },
+    "OutputBindingDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "target",
+        "value_type",
+        "shape",
+        "constraints",
+        "description"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "target": { "$ref": "#/$defs/BindingTargetDto" },
+        "value_type": { "$ref": "#/$defs/BindingTypeDto" },
+        "shape": { "$ref": "#/$defs/BindingShapeDto" },
+        "constraints": { "$ref": "#/$defs/BindingConstraintsDto" },
+        "description": { "type": "string" }
+      }
+    },
+    "BindingManifestDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "schema_version", "version", "inputs", "outputs"],
+      "properties": {
+        "schema": { "const": "teburu.runtime.manifest.v1" },
+        "schema_version": { "const": 1 },
+        "version": { "const": 1 },
+        "inputs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/InputBindingDto" }
+        },
+        "outputs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OutputBindingDto" }
+        }
+      }
+    }
+  }
+}

@@ -19,7 +19,7 @@ name = "teburu"
 path = "src/main.rs"
 
 [dependencies]
-teburu = { workspace = true }
+teburu = { workspace = true, features = ["default"] }
 serde_json = { workspace = true }
 
 [package.metadata.docs.rs]

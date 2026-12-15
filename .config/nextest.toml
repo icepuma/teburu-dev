@@ -5,3 +5,10 @@ fail-fast = false
 [profile.ci]
 inherits = "default"
 fail-fast = false
+
+# The wild-corpus stress partitions are full import/graph/eval/runtime/bundle/emit
+# pipelines; allow up to 6 minutes for the largest fixture on slow CI runners
+# without skipping any work.
+[[profile.default.overrides]]
+filter = 'package(teburu) and test(/wild_corpus_stress/)'
+slow-timeout = { period = "180s", terminate-after = 2 }

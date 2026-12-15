@@ -74,6 +74,12 @@ def main() -> int:
     )
     parser.add_argument("--update-baseline", action="store_true")
     parser.add_argument("--markdown", type=Path, default=None)
+    parser.add_argument(
+        "--docs",
+        default=Path("docs/COVERAGE.md"),
+        type=Path,
+        help="Checked-in coverage table to verify against the baseline",
+    )
     args = parser.parse_args()
 
     if not args.lcov.is_file():
@@ -154,6 +160,49 @@ def main() -> int:
         args.baseline.parent.mkdir(parents=True, exist_ok=True)
         args.baseline.write_text(json.dumps(baseline, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"coverage gate: wrote baseline to {args.baseline}")
+
+    if args.docs.is_file():
+        doc_rows: dict[str, tuple[float, float]] = {}
+        for line in args.docs.read_text(encoding="utf-8").splitlines():
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if len(cells) != 3 or not line.startswith("|"):
+                continue
+            scope = cells[0].strip("`").split()[0] if cells[0] else ""
+            if not scope or scope == "Scope":
+                continue
+            try:
+                doc_rows[scope] = (
+                    float(cells[1].rstrip("%")),
+                    float(cells[2].rstrip("%")),
+                )
+            except ValueError:
+                continue
+        expected_rows: list[tuple[str, float, float]] = []
+        if baseline.get("overall_baseline_percent") is not None:
+            expected_rows.append(
+                (
+                    "overall",
+                    round(float(baseline["overall_baseline_percent"]), 2),
+                    round(float(baseline.get("overall_min_percent", 0.0)), 2),
+                )
+            )
+        for crate, config in sorted(critical.items()):
+            if config.get("baseline_percent") is not None:
+                expected_rows.append(
+                    (
+                        crate,
+                        round(float(config["baseline_percent"]), 2),
+                        round(float(config.get("min_percent", 0.0)), 2),
+                    )
+                )
+        for name, baseline_value, min_value in expected_rows:
+            documented = doc_rows.get(name)
+            if documented is None:
+                failures.append(f"docs/COVERAGE.md: missing threshold row for {name}")
+            elif documented != (baseline_value, min_value):
+                failures.append(
+                    f"docs/COVERAGE.md: {name} row {documented} != baseline {(baseline_value, min_value)}"
+                )
 
     lines = [
         "| Scope | Line coverage | Minimum | Baseline |",

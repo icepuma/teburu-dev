@@ -59,9 +59,14 @@ CI job `feature-matrix` installs `cargo-hack` and checks additive feature
 combinations so a trimmed build cannot silently break:
 
 ```bash
-cargo hack check -p teburu --each-feature --all-targets --locked
-cargo hack check -p teburu-wasm --each-feature --target wasm32-unknown-unknown --locked
+bash scripts/feature_powerset.sh
 ```
+
+The script runs pairwise `cargo hack check --feature-powerset --depth 2` for
+`teburu` and `teburu-wasm` (wasm32), plus `--each-feature --all-targets` for
+`teburu-calc`, `teburu-functions`, `teburu-runtime`, `teburu-vba`, and
+`teburu-wire`. `coverage_gate.py` also verifies that the threshold table above
+matches `docs/coverage/baseline.json`.
 
 The existing `bench-smoke` job additionally checks representative trimmed
 facade packs (`--no-default-features --features logical`, `logical,math,text`,

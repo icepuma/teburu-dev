@@ -377,6 +377,29 @@ fn feature_rich_macro_project_stress_import_graph_vba_bundle_emit_reimport() {
 
 const WILD_STRESS_PARTS: usize = 12;
 
+fn wild_partition_buckets(files: &[teburu_testkit::WildFile], parts: usize) -> Vec<Vec<usize>> {
+    let mut order: Vec<usize> = (0..files.len()).collect();
+    order.sort_by(|&left, &right| {
+        files[right]
+            .bytes
+            .cmp(&files[left].bytes)
+            .then(left.cmp(&right))
+    });
+    let mut loads = vec![0u64; parts];
+    let mut buckets = vec![Vec::new(); parts];
+    for index in order {
+        let part = (0..parts)
+            .min_by_key(|&candidate| (loads[candidate], candidate))
+            .unwrap_or(0);
+        buckets[part].push(index);
+        loads[part] = loads[part].saturating_add(files[index].bytes);
+    }
+    for bucket in &mut buckets {
+        bucket.sort_unstable();
+    }
+    buckets
+}
+
 fn run_wild_stress_part(part: usize, parts: usize) {
     let corpus = load_demo_set_1().expect("load demo-set-1");
     let report = corpus
@@ -399,10 +422,9 @@ fn run_wild_stress_part(part: usize, parts: usize) {
     let mut raw_vba_parsed = 0usize;
     let mut raw_vba_failures = 0usize;
 
-    for (index, file) in corpus.files().iter().enumerate() {
-        if index % parts != part {
-            continue;
-        }
+    let buckets = wild_partition_buckets(corpus.files(), parts);
+    for &index in &buckets[part] {
+        let file = &corpus.files()[index];
         handled_files += 1;
         let id = file.id.as_str();
         let path = corpus.root().join(&file.local_path);
@@ -523,6 +545,20 @@ fn run_wild_stress_part(part: usize, parts: usize) {
     println!(
         "wild stress part {part}/{parts}: files={handled_files} packages={package_files} imported={imported_count} typed_import_failures={typed_import_failures} evaluation_ok={evaluation_ok} evaluation_typed_failures={evaluation_typed_failures} runtime_ok={runtime_ok} runtime_typed_failures={runtime_typed_failures} vba_parts={vba_parts_seen} vba_parsed={vba_projects_parsed} vba_parse_failures={vba_project_parse_failures} raw_vba_parsed={raw_vba_parsed} raw_vba_failures={raw_vba_failures}"
     );
+}
+
+#[test]
+fn wild_partition_assignment_covers_every_file_once() {
+    let corpus = load_demo_set_1().expect("load demo-set-1");
+    let buckets = wild_partition_buckets(corpus.files(), WILD_STRESS_PARTS);
+    let mut seen = vec![false; corpus.files().len()];
+    for bucket in &buckets {
+        for &index in bucket {
+            assert!(!seen[index], "file index {index} assigned twice");
+            seen[index] = true;
+        }
+    }
+    assert!(seen.into_iter().all(|assigned| assigned));
 }
 
 macro_rules! wild_stress_part_tests {

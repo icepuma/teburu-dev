@@ -6,7 +6,7 @@ Teburu separates **Excel error values** (data), **typed API/engine errors**, **s
 
 | Prefix/range | Meaning |
 |---|---|
-| `TB-BIND-001`..`TB-BIND-012` | Binding manifest issues: duplicate/invalid/reserved name, unresolved/ambiguous target, invalid shape, formula-protected input, output sanity, overlap, invalid default, unused input, invalid constraints, unsupported manifest version. |
+| `TB-BIND-001`..`TB-BIND-015` | Binding manifest issues: duplicate/invalid/reserved name, unresolved/ambiguous target, invalid shape, formula-protected input, output sanity, overlap, invalid default, unused input, invalid constraints, unsupported manifest version, malformed extended target, target role incompatibility, malformed target field. |
 | `TB-REQ-001`..`TB-REQ-010` | Input request/issues: unknown request, invalid response, input required, declined, conflicting response, workflow failed, invalid request, stale response, cancelled, kind mismatch. |
 | `TB-CAP-001`..`TB-CAP-003` | Capability required, invalid capability response, capability denied. |
 | `TB-LIMIT-001` | Runtime limit/fuel/resource exceeded. |

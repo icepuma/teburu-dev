@@ -3,7 +3,7 @@
 - **Status:** Normative for schema `teburu.bundle.v1` (`SCHEMA_VERSION = 1`)
 - **Schema tag:** `teburu.bundle.v1` (`SCHEMA_ID`)
 - **Implementation:** `crates/teburu-wire/src/bundle` (`teburu_wire::bundle`)
-- **Related:** [ADR-0003](../adr/0003-graph-bundle-shape.md), [ADR-0011](../adr/0011-export-import-only.md), [ADR-0015](../adr/0015-foundation-crates-and-module-ownership.md), [graph-v1.md](./graph-v1.md), [docs/plan/README.md §2.3, §2.9](../plan/README.md)
+- **Related:** [ADR-0003](../adr/0003-graph-bundle-shape.md), [ADR-0011](../adr/0011-export-import-only.md), [ADR-0015](../adr/0015-foundation-crates-and-module-ownership.md), [graph-v1.md](./graph-v1.md), [bundle-export-import.schema.json](./bundle-export-import.schema.json), [docs/plan/README.md §2.3, §2.9](../plan/README.md)
 - **Storage scope:** Export/import values only. There is no database, storage adapter, ORM, SQL DDL, or persistence client in this schema or crate (ADR-0011). Hosts decide where exported bytes live.
 
 This document is the normative specification of the lossless `WorkbookBundle`. The Rust DTOs in `teburu_wire::bundle::dto` implement this schema; conversions to/from domain types in `teburu-core` and `teburu-graph` are explicit and separate from wire types.

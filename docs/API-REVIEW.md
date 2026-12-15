@@ -25,3 +25,12 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
 The ownership assertions live in `crates/teburu/tests/api_guidelines.rs` and
 run in normal workspace `nextest` (zero skipped tests).
+
+## 1.0 snapshot and release gates (M12-10)
+
+The 1.0 public API snapshot is checked in at
+[`docs/api/public-api-1.0.0.txt`](api/public-api-1.0.0.txt) and diffed by
+`scripts/semver_gate.sh` in CI. See [API.md](API.md) for the checked-in
+snapshot, feature-powerset, MSRV, JSON Schema/TypeScript codegen, dependency
+review, and Cargo/npm AGPL metadata checks. Evidence summaries live in
+[DEPENDENCIES.md](DEPENDENCIES.md) and [schema/README.md](schema/README.md).

@@ -5,6 +5,69 @@
 // documents the versioned DTOs and narrows the generated `any` boundaries for
 // TypeScript consumers without hand-editing generated files.
 
+import type {
+  BindingConstraintsDto,
+  BindingManifestDto,
+  BindingShapeDto,
+  BindingTargetDto,
+  BindingTypeDto,
+  BlobDescriptorDto,
+  BlobRecordDto,
+  BundleCountsDto,
+  BundleHashesDto,
+  BundleJsonDto,
+  BundleManifestDto,
+  EdgeRecordDto,
+  FidelityReportDto,
+  FormFieldSpecDto,
+  FormSpecDto,
+  InputBindingDto,
+  InputKindDto,
+  InputRequestDto,
+  InputSpecDto,
+  InputValueDto,
+  MessageButtonDto,
+  MessageEventDto,
+  MessageIconDto,
+  NodeRecordDto,
+  OutputBindingDto,
+  PackageEntryDto,
+  SeverityDto,
+  WorkbookCapabilitiesDto,
+} from './schema.generated.js';
+
+export type {
+  BindingConstraintsDto,
+  BindingManifestDto,
+  BindingShapeDto,
+  BindingTargetDto,
+  BindingTypeDto,
+  BlobDescriptorDto,
+  BlobRecordDto,
+  BundleCountsDto,
+  BundleHashesDto,
+  BundleJsonDto,
+  BundleManifestDto,
+  EdgeRecordDto,
+  FidelityReportDto,
+  FormFieldSpecDto,
+  FormSpecDto,
+  InputBindingDto,
+  InputKindDto,
+  InputRequestDocument,
+  InputRequestDto,
+  InputSpecDto,
+  InputValueDto,
+  MessageButtonDto,
+  MessageEventDto,
+  MessageIconDto,
+  NodeRecordDto,
+  OutputBindingDto,
+  PackageEntryDto,
+  SeverityDto,
+  WorkbookCapabilitiesDto,
+} from './schema.generated.js';
+
 /** Stable structured error thrown by every fallible export. */
 export interface TeburuError extends Error {
   name: 'TeburuError';
@@ -18,29 +81,6 @@ export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 
 /** Canonical typed host/Excel boundary value (runtime-v1). */
-export type InputValueDto =
-  | { kind: 'empty' }
-  | { kind: 'number'; value: number }
-  | { kind: 'integer'; value: number }
-  | { kind: 'bool'; value: boolean }
-  | { kind: 'text'; value: string }
-  | { kind: 'date'; year: number; month: number; day: number }
-  | {
-      kind: 'date_time';
-      year: number;
-      month: number;
-      day: number;
-      hour: number;
-      minute: number;
-      second: number;
-      nanosecond: number;
-    }
-  | { kind: 'error'; value: string }
-  | { kind: 'matrix'; rows: number; cols: number; values: InputValueDto[] }
-  | { kind: 'form'; fields: Record<string, InputValueDto> }
-  | { kind: 'blob'; name: string; media_type: string | null; data_base64: string };
-
-/** Canonical typed output value (runtime-v1); Excel errors are data. */
 export type OutputValueDto =
   | { kind: 'empty' }
   | { kind: 'number'; value: number }
@@ -71,73 +111,6 @@ export type HostInput =
   | InputValueDto
   | { year: number; month: number; day: number; hour?: number; minute?: number; second?: number };
 
-export type BindingTypeDto =
-  | { kind: 'number' }
-  | { kind: 'integer' }
-  | { kind: 'bool' }
-  | { kind: 'text' }
-  | { kind: 'date' }
-  | { kind: 'any' }
-  | { kind: 'matrix'; element: BindingTypeDto };
-
-export type BindingShapeDto =
-  | { kind: 'scalar' }
-  | { kind: 'matrix'; rows: number | null; cols: number | null };
-
-export interface BindingConstraintsDto {
-  min: number | null;
-  max: number | null;
-  min_length: number | null;
-  max_length: number | null;
-  allowed_values: string[];
-}
-
-export type BindingTargetDto =
-  | { kind: 'cell'; sheet: string; cell: string }
-  | { kind: 'range'; sheet: string; range: string }
-  | { kind: 'defined_name'; name: string; sheet: string | null }
-  | { kind: 'table_region'; table: string; region: 'all' | 'data' | 'headers' | 'totals' }
-  | { kind: 'spill'; sheet: string; anchor: string }
-  | { kind: 'workflow_argument'; workflow: string; parameter: string; position: number | null }
-  | { kind: 'procedure_argument'; procedure: string; parameter: string; position: number | null }
-  | { kind: 'prompt_field'; name: string; title: string | null; message: string | null }
-  | { kind: 'form_field'; form: string; field: string }
-  | { kind: 'message_response'; name: string; title: string | null }
-  | { kind: 'host_input'; name: string; capability: string | null }
-  | { kind: 'file_input'; name: string; media_types: string[]; max_bytes: number | null }
-  | { kind: 'workflow_return'; workflow: string }
-  | { kind: 'procedure_return'; procedure: string }
-  | { kind: 'message_event'; name: string };
-
-export interface InputBindingDto {
-  name: string;
-  target: BindingTargetDto;
-  value_type: BindingTypeDto;
-  shape: BindingShapeDto;
-  constraints: BindingConstraintsDto;
-  default: InputValueDto | null;
-  overwrite: 'reject_formulas' | 'allow_formula_overwrite';
-  description: string;
-}
-
-export interface OutputBindingDto {
-  name: string;
-  target: BindingTargetDto;
-  value_type: BindingTypeDto;
-  shape: BindingShapeDto;
-  constraints: BindingConstraintsDto;
-  description: string;
-}
-
-export interface BindingManifestDto {
-  schema: 'teburu.runtime.manifest.v1';
-  schema_version: 1;
-  version: 1;
-  inputs: InputBindingDto[];
-  outputs: OutputBindingDto[];
-}
-
-/** JS object manifests passed to facade methods may omit schema headers/defaults. */
 export type BindingManifestInput = string | {
   schema?: 'teburu.runtime.manifest.v1';
   schema_version?: 1;
@@ -351,66 +324,6 @@ export interface RuntimeOptions {
   prefilledInputs?: Record<string, HostInput>;
   prefilledCapabilities?: Record<string, CapabilityResultDto>;
   hostProvider?: HostProviderCallbacks;
-}
-
-export interface InputSpecDto {
-  name: string;
-  kind:
-    | { kind: 'typed_value' }
-    | { kind: 'prompt'; title: string | null; message: string }
-    | {
-        kind: 'message_button';
-        message: string;
-        title: string | null;
-        buttons: Array<{ id: string; label: string }>;
-        icon: 'none' | 'information' | 'warning' | 'error' | 'question';
-        default_button: string | null;
-      }
-    | { kind: 'form'; form: FormSpecDto }
-    | { kind: 'form_field'; field: FormFieldSpecDto }
-    | { kind: 'file_blob'; media_types: string[]; max_bytes: number | null };
-  value_type: BindingTypeDto;
-  shape: BindingShapeDto;
-  constraints: BindingConstraintsDto;
-  default: InputValueDto | null;
-  required: boolean;
-  description: string;
-}
-
-export interface FormFieldSpecDto {
-  name: string;
-  label: string;
-  value_type: BindingTypeDto;
-  shape: BindingShapeDto;
-  constraints: BindingConstraintsDto;
-  required: boolean;
-  default: InputValueDto | null;
-  options: string[];
-  multiline: boolean;
-  description: string;
-}
-
-export interface FormSpecDto {
-  title: string;
-  description: string;
-  fields: FormFieldSpecDto[];
-  submit_label: string;
-  cancel_label: string;
-}
-
-export interface MessageEventDto {
-  title: string | null;
-  text: string;
-  buttons: Array<{ id: string; label: string }>;
-  icon: 'none' | 'information' | 'warning' | 'error' | 'question';
-  severity: 'error' | 'warning' | 'info';
-  render_hint: string | null;
-}
-
-export interface InputRequestDto {
-  id: string;
-  spec: InputSpecDto;
-  origin: string | null;
 }
 
 export interface CapabilityPolicyDto {

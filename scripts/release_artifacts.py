@@ -67,14 +67,21 @@ def check(root: Path, tag: str | None) -> None:
     workspace_repo = cargo.get("workspace", {}).get("package", {}).get("repository")
     if workspace_repo != REPO_URL:
         fail(f"workspace repository must be {REPO_URL}")
-    if not (root / "LICENSE").is_file() or (root / "LICENSE").stat().st_size == 0:
+    license_path = root / "LICENSE"
+    if not license_path.is_file() or license_path.stat().st_size == 0:
         fail("LICENSE file is missing or empty")
+    license_text = license_path.read_text(encoding="utf-8")
+    if "GNU AFFERO GENERAL PUBLIC LICENSE" not in license_text or "Version 3" not in license_text:
+        fail("LICENSE file must contain the GNU AGPL v3 text")
     # The npm package LICENSE is a generated copy of the root LICENSE created by
     # packages/teburu-wasm/scripts/build.ts and is gitignored, so clean checkouts
     # may not have it yet. If present, verify it matches the root license.
     npm_license = root / "packages/teburu-wasm/LICENSE"
-    if npm_license.is_file() and npm_license.read_bytes() != (root / "LICENSE").read_bytes():
+    if npm_license.is_file() and npm_license.read_bytes() != license_path.read_bytes():
         fail("packages/teburu-wasm/LICENSE does not match root LICENSE")
+    build_script = (root / "packages/teburu-wasm/scripts/build.ts").read_text(encoding="utf-8")
+    if "copyFileSync" not in build_script or "'LICENSE'" not in build_script:
+        fail("packages/teburu-wasm/scripts/build.ts must copy LICENSE into the npm package")
     for doc in ["docs/GOVERNANCE.md", "docs/RELEASE.md", "docs/adr/0008-license-and-webservice.md"]:
         path = root / doc
         if not path.is_file() or REPO_URL not in path.read_text(encoding="utf-8"):
@@ -106,7 +113,13 @@ def check(root: Path, tag: str | None) -> None:
                     f"{manifest.relative_to(root)} package.{field} {value!r} != {expected!r}"
                 )
     npm_files = set(package_json.get("files", []))
-    for required_file in ("LICENSE", "README.md", "pkg/teburu_wasm_bg.wasm"):
+    for required_file in (
+        "LICENSE",
+        "README.md",
+        "index.d.ts",
+        "schema.generated.d.ts",
+        "pkg/teburu_wasm_bg.wasm",
+    ):
         if required_file not in npm_files:
             fail(f"npm package files allowlist is missing {required_file}")
     print(

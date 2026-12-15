@@ -2,7 +2,7 @@
 
 - **Status:** Normative for runtime manifest, input/capability protocol, session, and validation JSON documents (schema family versions `1`).
 - **Implementation:** `crates/teburu-wire/src/runtime` (`teburu_wire::runtime`), with domain types in `crates/teburu-runtime` and facade helpers in `crates/teburu`.
-- **Related:** [ADR-0009](../adr/0009-input-and-capability-api.md), [ADR-0011](../adr/0011-export-import-only.md), [ADR-0015](../adr/0015-foundation-crates-and-module-ownership.md), [ADR-0021](../adr/0021-workbook-runtime-sessions-and-bindings.md), [bundle-v1.md](./bundle-v1.md), [graph-v1.md](./graph-v1.md).
+- **Related:** [ADR-0009](../adr/0009-input-and-capability-api.md), [ADR-0011](../adr/0011-export-import-only.md), [ADR-0015](../adr/0015-foundation-crates-and-module-ownership.md), [ADR-0021](../adr/0021-workbook-runtime-sessions-and-bindings.md), [bundle-v1.md](./bundle-v1.md), [graph-v1.md](./graph-v1.md), [binding-manifest.schema.json](./binding-manifest.schema.json), [input-request.schema.json](./input-request.schema.json).
 - **Storage scope:** These are pure export/import values owned by the host application. There is no database, storage adapter, ORM, SQL DDL, or persistence client in this schema family (ADR-0011). Bindings and sessions are stored beside app data, never inside the workbook package or `WorkbookBundle`.
 
 ---

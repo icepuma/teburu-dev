@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/icepuma/teburu-dev/docs/schema/bundle-export-import.schema.json",
+  "title": "BundleJsonDto",
+  "description": "Teburu lossless workbook export/import bundle (teburu.bundle.v1, single-file JSON).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifest", "package_entries", "nodes", "edges", "blobs"],
+  "properties": {
+    "manifest": { "$ref": "#/$defs/BundleManifestDto" },
+    "package_entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/PackageEntryDto" }
+    },
+    "nodes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/NodeRecordDto" }
+    },
+    "edges": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/EdgeRecordDto" }
+    },
+    "blobs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/BlobRecordDto" }
+    }
+  },
+  "$defs": {
+    "BundleCountsDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package_entries", "nodes", "edges", "blobs"],
+      "properties": {
+        "package_entries": { "type": "integer", "minimum": 0 },
+        "nodes": { "type": "integer", "minimum": 0 },
+        "edges": { "type": "integer", "minimum": 0 },
+        "blobs": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "BundleHashesDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nodes", "edges", "package_entries", "document", "blobs"],
+      "properties": {
+        "nodes": { "type": "string" },
+        "edges": { "type": "string" },
+        "package_entries": { "type": "string" },
+        "document": { "type": ["string", "null"] },
+        "blobs": { "type": "string" }
+      }
+    },
+    "BlobDescriptorDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "size", "media_type"],
+      "properties": {
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 0 },
+        "media_type": { "type": "string" }
+      }
+    },
+    "WorkbookCapabilitiesDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "has_vba_project",
+        "has_external_links",
+        "has_tables",
+        "has_defined_names",
+        "has_shared_formulas",
+        "has_array_formulas",
+        "has_dynamic_array_formulas",
+        "has_data_table_formulas",
+        "has_non_worksheet_sheets",
+        "has_hidden_sheets"
+      ],
+      "properties": {
+        "has_vba_project": { "type": "boolean" },
+        "has_external_links": { "type": "boolean" },
+        "has_tables": { "type": "boolean" },
+        "has_defined_names": { "type": "boolean" },
+        "has_shared_formulas": { "type": "boolean" },
+        "has_array_formulas": { "type": "boolean" },
+        "has_dynamic_array_formulas": { "type": "boolean" },
+        "has_data_table_formulas": { "type": "boolean" },
+        "has_non_worksheet_sheets": { "type": "boolean" },
+        "has_hidden_sheets": { "type": "boolean" }
+      }
+    },
+    "FidelityReportDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opaque_features", "edit_blockers", "notes"],
+      "properties": {
+        "opaque_features": { "type": "array", "items": { "type": "string" } },
+        "edit_blockers": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "DiagnosticDto": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "BundleManifestDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "schema_version",
+        "kind",
+        "workbook_id",
+        "revision",
+        "source_format",
+        "source_sha256",
+        "original_archive_blob",
+        "counts",
+        "hashes",
+        "blob_descriptors",
+        "capabilities",
+        "fidelity",
+        "diagnostics",
+        "document"
+      ],
+      "properties": {
+        "schema": { "const": "teburu.bundle.v1" },
+        "schema_version": { "const": 1 },
+        "kind": { "type": "string", "enum": ["full", "graph_only"] },
+        "workbook_id": { "type": "string" },
+        "revision": { "type": "integer", "minimum": 0 },
+        "source_format": { "type": ["string", "null"] },
+        "source_sha256": { "type": ["string", "null"] },
+        "original_archive_blob": { "type": ["string", "null"] },
+        "counts": { "$ref": "#/$defs/BundleCountsDto" },
+        "hashes": { "$ref": "#/$defs/BundleHashesDto" },
+        "blob_descriptors": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/BlobDescriptorDto" }
+        },
+        "capabilities": { "$ref": "#/$defs/WorkbookCapabilitiesDto" },
+        "fidelity": { "$ref": "#/$defs/FidelityReportDto" },
+        "diagnostics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DiagnosticDto" }
+        },
+        "document": { "type": ["object", "null"] },
+        "persist_computed_values": { "type": ["boolean", "null"] }
+      }
+    },
+    "PackageEntryDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["order", "name", "role", "content_type", "blob", "dirty", "metadata"],
+      "properties": {
+        "order": { "type": "integer", "minimum": 0 },
+        "name": { "type": "string" },
+        "role": { "type": ["string", "null"] },
+        "content_type": { "type": ["string", "null"] },
+        "blob": { "type": "string" },
+        "dirty": { "type": "boolean" },
+        "metadata": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "NodeRecordDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "label", "properties"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "type": "string" },
+        "label": { "type": "string" },
+        "properties": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "EdgeRecordDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to", "kind", "ordinal", "properties"],
+      "properties": {
+        "id": { "type": "string" },
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "kind": { "type": "string" },
+        "ordinal": { "type": "integer", "minimum": 0 },
+        "properties": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "BlobRecordDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "size", "media_type", "data_base64"],
+      "properties": {
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 0 },
+        "media_type": { "type": "string" },
+        "data_base64": { "type": "string" }
+      }
+    }
+  }
+}

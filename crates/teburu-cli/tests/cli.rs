@@ -1272,6 +1272,30 @@ fn info_emit_and_bundle_export_import_roundtrips() {
 }
 
 #[test]
+fn cli_help_examples_match_documented_commands() {
+    let docs = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/CLI.md"))
+        .expect("docs/CLI.md");
+    for command in ["validate", "run", "explain", "info", "emit"] {
+        let help = run_cli(&[command, "--help"]);
+        assert_eq!(help.code, 0, "{command} --help");
+        assert!(
+            help.stdout.contains(&format!("teburu {command} ")),
+            "{command} help missing usage"
+        );
+        assert!(
+            docs.contains(&format!("teburu {command} ")),
+            "docs/CLI.md missing {command} usage example"
+        );
+    }
+    let bundle_help = run_cli(&["bundle", "--help"]);
+    assert_eq!(bundle_help.code, 0);
+    for example in ["teburu bundle export", "teburu bundle import"] {
+        assert!(bundle_help.stdout.contains(example));
+        assert!(docs.contains(example));
+    }
+}
+
+#[test]
 fn help_version_and_error_reporting() {
     let help = run_cli(&["--help"]);
     assert_eq!(help.code, 0);

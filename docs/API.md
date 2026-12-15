@@ -3,8 +3,12 @@
 The `api-semver` CI job records a deterministic `cargo public-api` snapshot for
 the published-facing crates (`teburu-core`, `teburu-formula`, `teburu-graph`,
 `teburu-calc`, `teburu-functions`, `teburu-runtime`, `teburu-vba`,
-`teburu-ooxml`, `teburu-wire`, and `teburu`) and uploads it as the
-`public-api-snapshot` artifact for reviewers.
+`teburu-ooxml`, `teburu-wire`, and `teburu`), compares it against the checked-in
+1.0 snapshot [`docs/api/public-api-1.0.0.txt`](api/public-api-1.0.0.txt), and
+uploads it as the `public-api-snapshot` artifact for reviewers. The snapshot is
+generated with pinned `cargo-public-api 0.53.0` and nightly `2026-12-14`; refresh
+it only for an intentional API change with `PUBLIC_API_UPDATE=1 bash
+scripts/semver_gate.sh`.
 
 Once the first release tag (`vX.Y.Z`) exists, the same job runs
 `cargo-semver-checks` against that tag as the baseline and fails on any
@@ -17,15 +21,16 @@ baseline.
 ## Running locally
 
 `cargo public-api` builds rustdoc JSON with the nightly toolchain, so install
-it once (`rustup toolchain install nightly --profile minimal`) and install the
-subcommands (`cargo install cargo-public-api cargo-semver-checks --locked`).
+it once (`rustup toolchain install nightly-2026-12-14 --profile minimal`) and
+install the subcommands (`cargo install cargo-public-api --version 0.53.0
+--locked`, `cargo install cargo-semver-checks --version 0.52.0 --locked`).
 
 ```bash
-# Snapshot only (no tag needed):
+# Snapshot + checked-in baseline diff (no tag needed):
 bash scripts/semver_gate.sh
 
-# With a baseline tag present:
-PUBLIC_API_DIR=target/public-api bash scripts/semver_gate.sh
+# Intentionally refresh the checked-in 1.0 snapshot:
+PUBLIC_API_UPDATE=1 bash scripts/semver_gate.sh
 ```
 
 The baseline for a release is the previous `v*` tag reachable from `HEAD`. When
@@ -34,3 +39,33 @@ enums/structs per the Rust API Guidelines; update [MIGRATION.md](MIGRATION.md)
 and [CHANGELOG.md](../CHANGELOG.md) when a pre-1.0 breaking change is
 intentional. See [API-REVIEW.md](API-REVIEW.md) for the M12-09 guideline review,
 thread-safety/ownership contract, and extension-trait policy.
+
+## M12-10 release API/supply-chain checks
+
+- **Checked-in 1.0 snapshot:** `docs/api/public-api-1.0.0.txt` (10 published
+  crates, all features, simplified public API).
+- **Feature powerset:** `bash scripts/feature_powerset.sh` runs pairwise
+  `cargo hack check --feature-powerset --depth 2` for `teburu` (function-family
+  features grouped, with a separate `--each-feature --all-targets` pass for
+  every individual feature) and `teburu-wasm` (wasm32), plus
+  `--each-feature --all-targets` for `teburu-calc`, `teburu-functions`,
+  `teburu-runtime`, `teburu-vba`, and `teburu-wire`. CI runs this in the
+  `feature-matrix` job.
+- **MSRV:** `rust-version = "1.89"` is pinned in workspace metadata; CI `msrv`
+  runs the workspace nextest suite on Rust `1.89.0`. Local confirmation:
+  `cargo +1.89.0 check --workspace --all-targets --all-features --locked`.
+- **JSON Schemas + TypeScript codegen:** draft 2020-12 schemas in
+  `docs/schema/*.schema.json` (`binding-manifest`, `input-request`,
+  `bundle-export-import`) are validated with checked-in examples by
+  `scripts/schema_check.py`, which also generates and diff-checks
+  `packages/teburu-wasm/schema.generated.d.ts` (re-exported from
+  `packages/teburu-wasm/index.d.ts`). `cargo run --locked -p xtask -- schema
+  check` runs this gate.
+- **Dependency review:** `scripts/dependency_review.py` checks resolved
+  duplicate crate versions and license metadata; evidence and direct-dependency
+  counts are in [DEPENDENCIES.md](DEPENDENCIES.md).
+- **AGPL metadata/license:** `scripts/release_artifacts.py check` verifies
+  Cargo workspace/crate license and repository metadata, the AGPL v3 `LICENSE`
+  text, npm package license/repository fields, npm `files` allowlist, and the
+  build-script license copy. CI runs it in the `deny` job and verifies the built
+  npm package `LICENSE` matches the root license in `wasm-package`.

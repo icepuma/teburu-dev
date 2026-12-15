@@ -47,6 +47,15 @@ pub(crate) fn schema_check(root: &Path) -> ExitCode {
             "docs/schema/vba-v1.md",
             &[vba_protocol, vba_snapshot, vba_report, vba_inventory],
         ),
+        (
+            "docs/schema/webservice-v1.md",
+            &[
+                "teburu.webservice.schema.v1",
+                "teburu.webservice.error.v1",
+                "AGPL-3.0-or-later",
+                "https://github.com/icepuma/teburu-dev",
+            ],
+        ),
     ];
     let mut errors = Vec::new();
     for (relative, needles) in checks {
@@ -74,21 +83,71 @@ pub(crate) fn schema_check(root: &Path) -> ExitCode {
         },
         Err(error) => errors.push(format!("cannot read quote-manifest.json: {error}")),
     }
+    for relative in [
+        "docs/schema/binding-manifest.schema.json",
+        "docs/schema/input-request.schema.json",
+        "docs/schema/bundle-export-import.schema.json",
+    ] {
+        match fs::read_to_string(root.join(relative)) {
+            Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+                Ok(value) => {
+                    if value.get("$schema").and_then(serde_json::Value::as_str)
+                        != Some("https://json-schema.org/draft/2020-12/schema")
+                    {
+                        errors.push(format!(
+                            "{relative}: $schema must be JSON Schema draft 2020-12"
+                        ));
+                    }
+                    if !value
+                        .get("$id")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|id| id.starts_with("https://"))
+                    {
+                        errors.push(format!("{relative}: $id must be an https URL"));
+                    }
+                    if value
+                        .get("title")
+                        .and_then(serde_json::Value::as_str)
+                        .is_none()
+                    {
+                        errors.push(format!("{relative}: title is required"));
+                    }
+                }
+                Err(error) => errors.push(format!("{relative}: invalid JSON: {error}")),
+            },
+            Err(error) => errors.push(format!("{relative}: cannot read: {error}")),
+        }
+    }
     let readme = fs::read_to_string(root.join("README.md")).unwrap_or_default();
     for schema in [
+        "docs/schema/README.md",
         "docs/schema/bundle-v1.md",
         "docs/schema/runtime-v1.md",
         "docs/schema/vba-v1.md",
         "docs/schema/graph-v1.md",
+        "docs/schema/webservice-v1.md",
     ] {
         let file = schema.rsplit('/').next().unwrap_or(schema);
         if !readme.contains(file) {
             errors.push(format!("README.md does not link {schema}"));
         }
     }
+    let schema_script = root.join("scripts/schema_check.py");
+    match Command::new("python3")
+        .arg(&schema_script)
+        .arg("check")
+        .current_dir(root)
+        .status()
+    {
+        Ok(status) if status.success() => {}
+        Ok(status) => errors.push(format!(
+            "scripts/schema_check.py check failed with status {status}"
+        )),
+        Err(error) => errors.push(format!("cannot run scripts/schema_check.py check: {error}")),
+    }
     if errors.is_empty() {
         println!(
-            "schema check: OK (bundle/graph/runtime/vba schema docs and manifest example validated)"
+            "schema check: OK (schema docs, JSON Schemas, examples, and TypeScript codegen validated)"
         );
         ExitCode::SUCCESS
     } else {
@@ -419,6 +478,18 @@ pub(crate) fn ci(root: &Path) -> ExitCode {
                 "schema",
                 "check",
             ],
+            vec![],
+        ),
+        (
+            "dependency review",
+            "python3",
+            vec!["scripts/dependency_review.py"],
+            vec![],
+        ),
+        (
+            "release metadata",
+            "python3",
+            vec!["scripts/release_artifacts.py", "check"],
             vec![],
         ),
         (

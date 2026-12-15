@@ -23,9 +23,13 @@ Before opening an issue, search existing issues and read the planning docs so re
 - [Contributing guide](CONTRIBUTING.md) — build, test, and commit conventions.
 - [Documentation index](../README.md) — product brief, FAQ, runtime/VBA/WASM/CLI/export guides, error codes, governance, threat model, and parity/acceptance registers.
 
+## Support and deprecation
+
+The latest `main` branch and latest published release line are supported on a best-effort basis; older snapshots/forks are not. After 1.0, public APIs are deprecated for at least one minor release before removal, with `#[deprecated]`/`@deprecated` annotations and changelog/migration notes; wire schema versions follow the fail-closed evolution policy in [docs/schema/README.md](docs/schema/README.md) and [docs/GOVERNANCE.md](docs/GOVERNANCE.md). Security issues follow [SECURITY.md](SECURITY.md).
+
 ## Scope notes
 
-Teburu is in the planning/bootstrap stage; see the [checklist](docs/plan/CHECKLIST.md) for what is delivered at each milestone. Confirmed non-goals for 1.0 include MCU/`no_std`, native FFI bindings, `.xlsb`/`.xls`/ODS/CSV, structural row/column/sheet edits (F3, post-1.0), OS-specific VBA calls (Win32/DLL `Declare`, arbitrary COM/ActiveX, shell/process/registry, UI automation), real Excel validation as an oracle, and database/storage adapters. Wild-corpus macros are never auto-executed.
+Teburu is an active pre-1.0 implementation approaching the 1.0 release; see the [checklist](docs/plan/CHECKLIST.md), [CHANGELOG.md](CHANGELOG.md), and [release procedure](docs/RELEASE.md) for delivered scope and release status. Confirmed non-goals for 1.0 include MCU/`no_std`, native FFI bindings, `.xlsb`/`.xls`/ODS/CSV, structural row/column/sheet edits (F3, post-1.0), OS-specific VBA calls (Win32/DLL `Declare`, arbitrary COM/ActiveX, shell/process/registry, UI automation), real Excel validation as an oracle, and database/storage adapters. Wild-corpus macros are never auto-executed.
 
 ## Repository
 

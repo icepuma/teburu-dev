@@ -42,8 +42,10 @@ The campaign exercises the full M12-06 surface:
   [WILD-CORPUS.md](plan/WILD-CORPUS.md).
 
 Harness: `crates/teburu/tests/stress_campaign.rs` (the wild corpus is split into
-12 non-ignored partition tests so nextest runs every partition in parallel and
-no test is skipped). Reproducible runner: `scripts/stress_campaign.sh` (also run
+12 non-ignored size-balanced partition tests so nextest runs every partition in
+parallel and no test is skipped; the largest package fixture is isolated so the
+Windows/coverage CI test timeout is not hit; `.config/nextest.toml` also gives
+these full-pipeline partitions a 6-minute CI timeout without skipping work). Reproducible runner: `scripts/stress_campaign.sh` (also run
 by the nightly `conformance-wild` job). `xtask stress check` rejects any
 `#[ignore]` test attribute in `crates/` or `xtask/src/`.
 
@@ -53,7 +55,7 @@ Run date: 2026-12-15.
 
 | Suite / command | Result |
 |---|---|
-| `cargo test --locked --all-features --package teburu --test stress_campaign -- --nocapture` | 14 passed (large dense + feature-rich macro + 12 parallel wild-corpus partitions; 0 ignored/skipped) |
+| `cargo test --locked --all-features --package teburu --test stress_campaign -- --nocapture` | 15 passed (large dense + feature-rich macro + partition-assignment check + 12 parallel wild-corpus partitions; 0 ignored/skipped) |
 | `cargo run --locked --package xtask -- wild verify` | manifest integrity/license/hash verification |
 | `cargo run --locked --package xtask -- stress check` | report/manifest/harness evidence check |
 | `cargo test --locked --all-features --package teburu-ooxml --test matrix_conformance` | wild parse-only/validator/F0 matrix and representative lossless edit/payload hash matrix |
@@ -92,7 +94,7 @@ bash scripts/stress_campaign.sh
 ```
 
 The full wild-corpus stress campaign runs every package through all three
-bundle formats and canonical re-export. Its 12 partitions are ordinary
+bundle formats and canonical re-export. Its 12 size-balanced partitions are ordinary
 non-ignored tests, so default `cargo nextest` runs them all with zero skipped
 tests alongside the generated stress tests and existing `matrix_conformance`
 wild parse-only/validator/F0 and representative lossless-edit matrices.

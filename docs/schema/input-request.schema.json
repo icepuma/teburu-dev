@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/icepuma/teburu-dev/docs/schema/input-request.schema.json",
+  "title": "InputRequestDocument",
+  "description": "Teburu runtime input-request protocol document (teburu.runtime.protocol.v1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "schema_version", "payload"],
+  "properties": {
+    "schema": { "const": "teburu.runtime.protocol.v1" },
+    "schema_version": { "const": 1 },
+    "payload": { "$ref": "#/$defs/InputRequestDto" }
+  },
+  "$defs": {
+    "MessageButtonDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label"],
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" }
+      }
+    },
+    "MessageIconDto": {
+      "type": "string",
+      "enum": ["none", "information", "warning", "error", "question"]
+    },
+    "SeverityDto": {
+      "type": "string",
+      "enum": ["error", "warning", "info"]
+    },
+    "MessageEventDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "text", "buttons", "icon", "severity", "render_hint"],
+      "properties": {
+        "title": { "type": ["string", "null"] },
+        "text": { "type": "string" },
+        "buttons": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/MessageButtonDto" }
+        },
+        "icon": { "$ref": "#/$defs/MessageIconDto" },
+        "severity": { "$ref": "#/$defs/SeverityDto" },
+        "render_hint": { "type": ["string", "null"] }
+      }
+    },
+    "FormFieldSpecDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "label",
+        "value_type",
+        "shape",
+        "constraints",
+        "required",
+        "default",
+        "options",
+        "multiline",
+        "description"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "label": { "type": "string" },
+        "value_type": { "$ref": "binding-manifest.schema.json#/$defs/BindingTypeDto" },
+        "shape": { "$ref": "binding-manifest.schema.json#/$defs/BindingShapeDto" },
+        "constraints": { "$ref": "binding-manifest.schema.json#/$defs/BindingConstraintsDto" },
+        "required": { "type": "boolean" },
+        "default": {
+          "oneOf": [
+            { "$ref": "binding-manifest.schema.json#/$defs/InputValueDto" },
+            { "type": "null" }
+          ]
+        },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "multiline": { "type": "boolean" },
+        "description": { "type": "string" }
+      }
+    },
+    "FormSpecDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "description", "fields", "submit_label", "cancel_label"],
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "fields": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/FormFieldSpecDto" }
+        },
+        "submit_label": { "type": "string" },
+        "cancel_label": { "type": "string" }
+      }
+    },
+    "InputKindDto": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "typed_value" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "title", "message"],
+          "properties": {
+            "kind": { "const": "prompt" },
+            "title": { "type": ["string", "null"] },
+            "message": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "message", "title", "buttons", "icon", "default_button"],
+          "properties": {
+            "kind": { "const": "message_button" },
+            "message": { "type": "string" },
+            "title": { "type": ["string", "null"] },
+            "buttons": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/MessageButtonDto" }
+            },
+            "icon": { "$ref": "#/$defs/MessageIconDto" },
+            "default_button": { "type": ["string", "null"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "form"],
+          "properties": {
+            "kind": { "const": "form" },
+            "form": { "$ref": "#/$defs/FormSpecDto" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "field"],
+          "properties": {
+            "kind": { "const": "form_field" },
+            "field": { "$ref": "#/$defs/FormFieldSpecDto" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "media_types", "max_bytes"],
+          "properties": {
+            "kind": { "const": "file_blob" },
+            "media_types": { "type": "array", "items": { "type": "string" } },
+            "max_bytes": { "type": ["integer", "null"], "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "InputSpecDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "value_type",
+        "shape",
+        "constraints",
+        "default",
+        "required",
+        "description"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "kind": { "$ref": "#/$defs/InputKindDto" },
+        "value_type": { "$ref": "binding-manifest.schema.json#/$defs/BindingTypeDto" },
+        "shape": { "$ref": "binding-manifest.schema.json#/$defs/BindingShapeDto" },
+        "constraints": { "$ref": "binding-manifest.schema.json#/$defs/BindingConstraintsDto" },
+        "default": {
+          "oneOf": [
+            { "$ref": "binding-manifest.schema.json#/$defs/InputValueDto" },
+            { "type": "null" }
+          ]
+        },
+        "required": { "type": "boolean" },
+        "description": { "type": "string" }
+      }
+    },
+    "InputRequestDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "spec", "origin"],
+      "properties": {
+        "id": { "type": "string" },
+        "spec": { "$ref": "#/$defs/InputSpecDto" },
+        "origin": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

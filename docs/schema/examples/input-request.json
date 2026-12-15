@@ -1,0 +1,1 @@
+{"schema":"teburu.runtime.protocol.v1","schema_version":1,"payload":{"id":"req-1","spec":{"name":"quantity","kind":{"kind":"typed_value"},"value_type":{"kind":"number"},"shape":{"kind":"scalar"},"constraints":{"min":null,"max":null,"min_length":null,"max_length":null,"allowed_values":[]},"default":null,"required":true,"description":""},"origin":null}}

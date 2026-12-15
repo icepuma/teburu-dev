@@ -4,12 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-The project is licensed under `AGPL-3.0-or-later`.
+The project is licensed under `AGPL-3.0-or-later`. See
+[docs/RELEASE-NOTES-1.0.md](docs/RELEASE-NOTES-1.0.md) for the 1.0 release notes,
+AGPL source-availability statement, validation disclosure, and deferred
+Excel/VBA acceptance items.
 
 ## [Unreleased]
 
 ### Added
 
+- Release/API hardening (M12-09/M12-10): checked-in 1.0 public API snapshot (`docs/api/public-api-1.0.0.txt`, diffed by `scripts/semver_gate.sh` with pinned cargo-public-api/nightly), Rust API Guidelines review (`docs/API-REVIEW.md`, `#[non_exhaustive]` public errors, ownership/Send+Sync assertions), pairwise feature-powerset gate (`scripts/feature_powerset.sh`), draft 2020-12 JSON Schemas with example validation and TypeScript codegen (`docs/schema/*.schema.json`, `scripts/schema_check.py`, `packages/teburu-wasm/schema.generated.d.ts`), dependency duplicate/license review (`scripts/dependency_review.py`, `docs/DEPENDENCIES.md`), Cargo/npm AGPL metadata gates, coverage table sync check, CLI docs/help check, and updated documentation/release notes (`docs/RELEASE-NOTES-1.0.md`, quickstart/stale-doc fixes, deprecation policy).
 - Architecture, delivery checklist, prior-art research, and wild-corpus planning documents.
 - Pinned wild corpus `demo-set-1` (93 files across 9 upstream projects) with hashes, licenses, and verification scripts.
 - Rust 2024 workspace skeleton for all planned crates, workspace lints, and AGPL-3.0-or-later licensing.
@@ -49,6 +53,8 @@ The project is licensed under `AGPL-3.0-or-later`.
 
 ### Fixed
 
+- MSRV 1.89 compatibility: fixed workspace `teburu` dependency inheritance for `default-features = false`, disambiguated a test generic call under Rust 1.89 inference, and forced the CI MSRV job to run with `RUSTUP_TOOLCHAIN=1.89.0` (with an explicit `rustc --version` assertion) instead of the repository toolchain override.
+- Wild-corpus stress campaign partitions are now deterministic and size-balanced so the largest package fixture runs alone; this keeps all 12 non-ignored partitions under the Windows nextest timeout while still covering every fixture exactly once (`crates/teburu/tests/stress_campaign.rs`, `docs/STRESS.md`).
 - Full recalculation hot path: scheduled formula nodes now evaluate their prebound formula directly without a prebound-map/sheet lookup, and scalar literal operands use a fast path while preserving fuel/depth-limit semantics. 4,000-formula full recalc improved from 6.13 ms to 5.68 ms (~9.7× faster than the original 55.05 ms baseline; projected ~142 ms for 100k).
 - Memory and lookup performance: `CellContent::Formula` is boxed so value cells no longer carry inline formula payload (dense 1M-cell model proxy 104 MB, external peak RSS ~109.4 MiB vs 256 MiB target; sparse over `XFD1048576` ~8.64 MiB RSS vs 32 MiB target), with reproducible external RSS script `scripts/memory_profile.sh`. Fresh full benchmark: 50,000-row lookup/criteria now **18.23 ms median / 18.64 ms p95 (meets ≤25 ms target)**; 4,000-formula full recalc 6.13 ms (projected ~153 ms/100k, ~1.5× over target).
 - `COUNTIF` now scans dense bounded references directly (≤100k cells) instead of building a populated-cell key vector, and the value-cell evaluation fast path no longer records redundant per-cell trace precedents already covered by range precedents. The direct 50,000-row lookup/criteria benchmark improved from 36.19 ms to 31.37 ms (71.90 ms before reference scanning).

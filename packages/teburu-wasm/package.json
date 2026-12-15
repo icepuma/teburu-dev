@@ -22,6 +22,7 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "schema.generated.d.ts",
     "worker.js",
     "worker.d.ts",
     "README.md",
