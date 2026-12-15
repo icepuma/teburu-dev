@@ -31,6 +31,7 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 | [0019](0019-calc-coercion-locale-number-format.md) | Coercion, precision, locale, and number-format scope | M5-02, M5-03, M5-30 |
 | [0020](0020-dynamic-arrays-spills-iterative-calc.md) | Dynamic arrays, spills, dynamic references, and iterative order | M5-08–M5-18, M5-28, M5-30 |
 | [0021](0021-workbook-runtime-sessions-and-bindings.md) | Workbook runtime sessions, bindings, and suspend/resume protocol | M9-01, M9-29 |
+| [0022](0022-vba-language-and-runtime-semantics.md) | VBA language and runtime-library semantics | M0-09, M10-11–M10-18, M10-33 |
 
 ## Process
 
@@ -42,4 +43,4 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 
 ## Deciders
 
-All ADRs 0001–0021 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
+All ADRs 0001–0022 record **Deciders:** Teburu project owner (@icepuma), with review in milestone M0. Individual implementation details added later list their PR reviewers in the change history.
