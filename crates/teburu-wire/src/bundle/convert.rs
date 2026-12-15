@@ -263,7 +263,7 @@ pub(crate) fn cell_state_from_dto(
     let content = match &dto.content {
         CellContentDto::Value { value } => CellContent::Value(cell_value_from_dto(value, context)?),
         CellContentDto::Formula { formula } => {
-            CellContent::Formula(formula_from_dto(formula, context)?)
+            CellContent::Formula(Box::new(formula_from_dto(formula, context)?))
         }
     };
     let mut cell = Cell::new(content);

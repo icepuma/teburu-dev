@@ -329,8 +329,8 @@ impl Formula {
 pub enum CellContent {
     /// Scalar value (constant or previously computed value).
     Value(CellValue),
-    /// Formula with raw text and metadata.
-    Formula(Formula),
+    /// Formula with raw text and metadata (boxed to keep value cells compact).
+    Formula(Box<Formula>),
 }
 
 impl CellContent {
@@ -386,7 +386,7 @@ impl Cell {
     /// Creates a formula cell.
     #[must_use]
     pub fn from_formula(formula: Formula) -> Self {
-        Self::new(CellContent::Formula(formula))
+        Self::new(CellContent::Formula(Box::new(formula)))
     }
 
     /// Sets the workbook style index (`s` attribute) on this cell.
@@ -495,7 +495,9 @@ impl Cell {
         match &self.content {
             CellContent::Value(CellValue::Text(text)) => text.len(),
             CellContent::Value(_) => 0,
-            CellContent::Formula(formula) => formula.heap_bytes(),
+            CellContent::Formula(formula) => {
+                size_of::<Formula>().saturating_add(formula.heap_bytes())
+            }
         }
     }
 }

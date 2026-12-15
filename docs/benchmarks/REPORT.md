@@ -66,8 +66,14 @@ and payload sizes rather than allocator counters or peak RSS:
   blob sizes;
 - `runtime`/`vba` notes include structural estimates for chains/iterations.
 
-Peak RSS / allocator profiling and 1M-cell dense memory measurement remain
-follow-ups (can be done with external profiling tools without `unsafe`).
+External peak-RSS profiling is available via `scripts/memory_profile.sh`
+(`crates/teburu/examples/memory_profile.rs`) using `/usr/bin/time -l` on macOS
+or `/usr/bin/time -v` on Linux. Measured on the reference machine: 1,000×1,000
+dense value cells = 1,000,000 cells, model proxy 104,000,048 B, **peak RSS
+114,688,000 B (~109.4 MiB)**; sparse 2 cells over `XFD1048576` = model proxy
+256 B, **peak RSS 9,060,352 B (~8.64 MiB)**. Both are below the 256 MiB dense
+and 32 MiB sparse targets. Allocator counters remain unavailable without
+`unsafe`; structural proxies remain for per-workload accounting.
 
 ## Selected measured results (profile `release/bench`)
 
@@ -77,51 +83,51 @@ payload bytes where applicable.
 
 | Workload | Quick median | Full median | Full p95 | Size / proxy notes |
 |---|---:|---:|---:|---|
-| `ooxml.import_dense` | 0.172 ms | 0.638 ms | 0.723 ms | 5,641 B xlsx, 1,400 cells, model proxy 185 KB; ~10 MiB/s |
-| `ooxml.import_sparse` | 0.041 ms | 0.026 ms | 0.026 ms | 1,665 B xlsx with `A1` + `XFD1048576`; model proxy 384 B |
-| `ooxml.import_table` | 0.114 ms | 0.219 ms | 0.236 ms | table + defined name; model proxy 62.6 KB |
-| `ooxml.graph_build` | 0.504 ms | 2.14 ms | 2.24 ms | on imported dense full workbook (5,641 B input) |
-| `ooxml.emit_f0` | 0.003 ms | 0.0047 ms | 0.0054 ms | byte-identical pass-through, ~1.1 GiB/s |
-| `ooxml.patch_emit` | 0.172 ms | 0.742 ms | 0.829 ms | scalar edit + surgical patch+emit on full dense |
-| `ooxml.xml_scan` | 0.033 ms | 0.112 ms | 0.126 ms | worksheet XML tokenization via own lossless scanner; ~257 MiB/s full |
-| `ooxml.large_dense_import` | 1.49 ms | 4.56 ms | 4.81 ms | 2,500 / 10,000 cells; 10.5 KB / 34.8 KB archive; ~7.3 MiB/s full; model proxy 422 KB / 1.69 MB |
-| `ooxml.large_sparse_import` | 0.212 ms | 1.25 ms | 1.27 ms | 257 / 2,049 scattered cells over XFD1048576 bounds; 4.9 KB / 25.6 KB archive; model proxy 43 KB / 344 KB |
-| `ooxml.large_dense_xml_scan` | 0.304 ms | 1.05 ms | 1.27 ms | 71 KB / 290 KB worksheet XML from large dense archive; ~265 MiB/s full; token proxy 3x input |
-| `ooxml.large_dense_emit_f0` | 0.0094 ms | 0.0276 ms | 0.0306 ms | O(1) byte-identical pass-through of 10.5 KB / 34.8 KB archive; ~1.2 GiB/s full |
-| `ooxml.large_dense_patch_emit` | 1.92 ms | 7.77 ms | 7.96 ms | scalar edit + surgical patch+emit on 2,500 / 10,000 cells |
-| `wild.demo_import_graph_emit` | 26.55 ms | 38.33 ms | 40.05 ms | 8 (quick) / 24 (full) selected demo-set-1 demo files ≤64 KB; parse-only |
-| `wild.large_demo_import_emit` | 101.93 ms | 157.85 ms | 159.57 ms | 3 (quick) / 8 (full) largest demo-set-1 demo fixtures; 258.7 KB / 450.3 KB total; parse-only |
-| `wild.large_demo_xml_scan` | 2.26 ms | 2.98 ms | 3.36 ms | 11 / 23 wild worksheet XML parts; 857 KB / 1.31 MB; ~419 MiB/s full |
-| `formula.parse` | 0.026 ms | 0.026 ms | 0.059 ms | 30 representative formula texts, ~30 MiB/s |
-| `formula.bind_ir` | 0.151 ms | 1.007 ms | 1.20 ms | 300 / 1,800 formulas; IR+model proxy 211 KB / 1.27 MB |
-| `formula.ir_memory` | 0.161 ms | 0.927 ms | 1.09 ms | bind + recursive `BoundFormula::memory_estimate_bytes`; 1,541 B/formula avg (2 KiB budget; `size_of`=360 B) |
-| `formula.ir_intern` | 0.293 ms | 1.89 ms | 2.03 ms | extract/intern reference, name, function, operator keys; 900→302 unique quick (2.98×), 5,400→1,802 full (3.00×) |
-| `calc.dependency_graph` | 0.138 ms | 0.839 ms | 0.893 ms | 300 / 1,800 formula chain |
-| `calc.full_recalc_dag` | 1.19 ms | 6.87 ms | 8.19 ms | 600 / 4,000 independent simple formulas (~1.72 µs/formula full; ~8.0× faster total) |
-| `calc.lookup_criteria` | 0.28 ms | 31.37 ms | 31.69 ms | 300 / 50,000 rows, 5 lookup/criteria formulas (direct 50k measurement) |
-| `calc.spill` | 0.15 ms | 1.26 ms | 1.29 ms | 8x8 / 32x32 `SEQUENCE` spill |
-| `calc.iterative` | 0.104 ms | 0.1 ms | 0.111 ms | 40 / 120 iteration cap, converged |
-| `calc.dynamic_refs` | 0.469 ms | 0.462 ms | 0.535 ms | `INDIRECT` + `OFFSET` |
-| `calc.array_lambda` | 0.122 ms | 0.259 ms | 0.296 ms | `SUM(MAP(SEQUENCE(n),LAMBDA))`, n=200/1200 |
-| `calc.incremental_single_edit` | 0.494 ms | 3.39 ms | 3.52 ms | 800 / 5,000 formula sheet, edit A1 evaluates 1 cell (dirty subgraph) |
-| `runtime.input_loop` | 0.086 ms | 0.456 ms | 0.475 ms | warm set_input→recalc→read_output, 24 / 120-chain |
-| `runtime.reset_loop` | 1.01 ms | 3.52 ms | 3.67 ms | add reset each iteration |
-| `runtime.many_sessions` | 5.66 ms | 112.25 ms | 158.78 ms | 4 / 24 fresh sessions from xlsx bytes (per batch iteration) |
-| `bundle.json_export` | 1.30 ms | 7.58 ms | 7.81 ms | 102.6 KB / 583.4 KB canonical JSON; effective output ~77 MB/s full |
-| `bundle.json_import` | 1.25 ms | 7.89 ms | 8.09 ms | 102.6 KB / 583.4 KB; ~70 MiB/s |
-| `bundle.ndjson_export` | 1.19 ms | 7.41 ms | 7.54 ms | 99.3 KB / 574.4 KB tables+blobs |
-| `bundle.ndjson_import` | 1.44 ms | 8.51 ms | 8.68 ms | ~64 MiB/s |
-| `bundle.zip_export` | 1.57 ms | 9.94 ms | 10.19 ms | deterministic ZIP container |
-| `bundle.zip_import` | 1.43 ms | 8.89 ms | 9.23 ms | ~14 MiB/s |
-| `bundle.graph_only_export` | 0.821 ms | 5.02 ms | 5.13 ms | 73.6 KB / 447.2 KB graph-only JSON |
-| `wire.blob_codec` | 0.061 ms | 0.467 ms | 0.54 ms | 64 KiB / 512 KiB Base64 round-trip + SHA-256; ~1 GiB/s |
-| `wire.json_canonical` | 0.089 ms | 0.706 ms | 0.791 ms | 12.8 KB / 98.9 KB parse+canonical |
-| `vba.parse_project` | 0.021 ms | 0.054 ms | 0.061 ms | 4 / 12 modules, 5–8 KB vbaProject.bin; ~145 MiB/s |
-| `vba.compile_program` | 0.029 ms | 0.089 ms | 0.139 ms | compile parsed modules to `Program` |
-| `vba.call` | 0.00047 ms | 0.00051 ms | 0.0064 ms | `Add(2,3)` (precompiled, persistent interpreter) |
-| `vba.loop` | 0.296 ms | 2.87 ms | 3.00 ms | 1,200 / 12,000 iterations `LoopSum` under always-on fuel metering |
-| `vba.range_read_write` | 6.70 ms | 64.80 ms | 65.40 ms | 30 / 300 `Range("A1").Value = i` writes via runtime host |
-| `vba.input_resume` | 0.0056 ms | 0.0054 ms | 0.0064 ms | InputBox suspend→provide→resume with fresh session |
+| `ooxml.import_dense` | 0.237 ms | 0.628 ms | 0.676 ms | 5,641 B xlsx, 1,400 cells, model proxy 155 KB; ~10 MiB/s |
+| `ooxml.import_sparse` | 0.060 ms | 0.026 ms | 0.027 ms | 1,665 B xlsx with `A1` + `XFD1048576`; model proxy 384 B |
+| `ooxml.import_table` | 0.135 ms | 0.235 ms | 0.268 ms | table + defined name; model proxy 62.6 KB |
+| `ooxml.graph_build` | 0.547 ms | 2.019 ms | 2.118 ms | on imported dense full workbook (5,641 B input) |
+| `ooxml.emit_f0` | 0.004 ms | 0.005 ms | 0.005 ms | byte-identical pass-through, ~1.1 GiB/s |
+| `ooxml.patch_emit` | 0.198 ms | 0.757 ms | 0.802 ms | scalar edit + surgical patch+emit on full dense |
+| `ooxml.xml_scan` | 0.033 ms | 0.117 ms | 0.133 ms | worksheet XML tokenization via own lossless scanner; ~257 MiB/s full |
+| `ooxml.large_dense_import` | 1.237 ms | 4.46 ms | 4.627 ms | 2,500 / 10,000 cells; 10.5 KB / 34.8 KB archive; ~7.5 MiB/s full; model proxy 277 KB / 1.08 MB |
+| `ooxml.large_sparse_import` | 0.203 ms | 1.186 ms | 1.278 ms | 257 / 2,049 scattered cells over XFD1048576 bounds; 4.9 KB / 25.6 KB archive; model proxy 43 KB / 344 KB |
+| `ooxml.large_dense_xml_scan` | 0.287 ms | 1.037 ms | 1.091 ms | 71 KB / 290 KB worksheet XML from large dense archive; ~265 MiB/s full; token proxy 3x input |
+| `ooxml.large_dense_emit_f0` | 0.010 ms | 0.028 ms | 0.028 ms | O(1) byte-identical pass-through of 10.5 KB / 34.8 KB archive; ~1.2 GiB/s full |
+| `ooxml.large_dense_patch_emit` | 1.947 ms | 7.492 ms | 7.781 ms | scalar edit + surgical patch+emit on 2,500 / 10,000 cells |
+| `wild.demo_import_graph_emit` | 24.04 | 35.18 | 36.50 | 8 (quick) / 24 (full) selected demo-set-1 demo files ≤64 KB; parse-only |
+| `wild.large_demo_import_emit` | 96.58 | 138.52 | 159.33 | 3 (quick) / 8 (full) largest demo-set-1 demo fixtures; 258.7 KB / 450.3 KB total; parse-only |
+| `wild.large_demo_xml_scan` | 2.161 ms | 2.954 ms | 3.097 ms | 11 / 23 wild worksheet XML parts; 857 KB / 1.31 MB; ~419 MiB/s full |
+| `formula.parse` | 0.026 ms | 0.027 ms | 0.048 ms | 30 representative formula texts, ~30 MiB/s |
+| `formula.bind_ir` | 0.147 ms | 0.887 ms | 0.905 ms | 300 / 1,800 formulas; IR+model proxy 211 KB / 1.27 MB (CellContent formula boxing reduced model share) |
+| `formula.ir_memory` | 0.149 ms | 0.946 ms | 0.982 ms | bind + recursive `BoundFormula::memory_estimate_bytes`; 1,541 B/formula avg (2 KiB budget; `size_of`=360 B) |
+| `formula.ir_intern` | 0.285 ms | 1.745 ms | 2.408 ms | extract/intern reference, name, function, operator keys; 900→302 unique quick (2.98×), 5,400→1,802 full (3.00×) |
+| `calc.dependency_graph` | 0.073 ms | 0.516 ms | 0.586 ms | 300 / 1,800 formula chain |
+| `calc.full_recalc_dag` | 0.938 ms | 6.133 ms | 6.529 ms | 600 / 4,000 independent simple formulas (~1.72 µs/formula full; ~8.0× faster total) |
+| `calc.lookup_criteria` | 0.176 ms | 18.23 | 18.64 | 300 / 50,000 rows, 5 lookup/criteria formulas (direct 50k measurement) |
+| `calc.spill` | 0.111 ms | 0.472 ms | 0.542 ms | 8x8 / 32x32 `SEQUENCE` spill |
+| `calc.iterative` | 0.096 ms | 0.099 ms | 0.133 ms | 40 / 120 iteration cap, converged |
+| `calc.dynamic_refs` | 0.486 ms | 0.431 ms | 0.491 ms | `INDIRECT` + `OFFSET` |
+| `calc.array_lambda` | 0.117 ms | 0.215 ms | 0.239 ms | `SUM(MAP(SEQUENCE(n),LAMBDA))`, n=200/1200 |
+| `calc.incremental_single_edit` | 0.273 ms | 1.901 ms | 1.947 ms | 800 / 5,000 formula sheet, edit A1 evaluates 1 cell (dirty subgraph) |
+| `runtime.input_loop` | 0.035 ms | 0.185 ms | 0.212 ms | warm set_input→recalc→read_output, 24 / 120-chain |
+| `runtime.reset_loop` | 0.482 ms | 0.731 ms | 0.851 ms | add reset each iteration |
+| `runtime.many_sessions` | 3.324 ms | 40.94 | 42.42 | 4 / 24 fresh sessions from xlsx bytes (per batch iteration) |
+| `bundle.json_export` | 1.183 ms | 7.497 ms | 7.826 ms | 102.6 KB / 583.4 KB canonical JSON; effective output ~77 MB/s full |
+| `bundle.json_import` | 1.351 ms | 8.101 ms | 8.814 ms | 102.6 KB / 583.4 KB; ~70 MiB/s |
+| `bundle.ndjson_export` | 1.195 ms | 7.235 ms | 7.342 ms | 99.3 KB / 574.4 KB tables+blobs |
+| `bundle.ndjson_import` | 1.357 ms | 8.024 ms | 8.48 ms | ~64 MiB/s |
+| `bundle.zip_export` | 1.531 ms | 9.743 ms | 10.04 | deterministic ZIP container |
+| `bundle.zip_import` | 1.458 ms | 8.836 ms | 8.895 ms | ~14 MiB/s |
+| `bundle.graph_only_export` | 0.760 ms | 4.994 ms | 5.048 ms | 73.6 KB / 447.2 KB graph-only JSON |
+| `wire.blob_codec` | 0.059 ms | 0.462 ms | 0.513 ms | 64 KiB / 512 KiB Base64 round-trip + SHA-256; ~1 GiB/s |
+| `wire.json_canonical` | 0.092 ms | 0.674 ms | 0.699 ms | 12.8 KB / 98.9 KB parse+canonical |
+| `vba.parse_project` | 0.021 ms | 0.050 ms | 0.052 ms | 4 / 12 modules, 5–8 KB vbaProject.bin; ~145 MiB/s |
+| `vba.compile_program` | 0.030 ms | 0.087 ms | 0.093 ms | compile parsed modules to `Program` |
+| `vba.call` | 0.000 ms | 0.000 ms | 0.001 ms | `Add(2,3)` (precompiled, persistent interpreter) |
+| `vba.loop` | 0.284 ms | 2.828 ms | 2.909 ms | 1,200 / 12,000 iterations `LoopSum` under always-on fuel metering |
+| `vba.range_read_write` | 6.91 ms | 70.46 | 72.41 | 30 / 300 `Range("A1").Value = i` writes via runtime host |
+| `vba.input_resume` | 0.006 ms | 0.006 ms | 0.006 ms | InputBox suspend→provide→resume with fresh session |
 
 ## Browser/WASM baseline
 
@@ -154,10 +160,10 @@ apples-to-apples.
 | Import/graph build | ≤100 ms per MB (≈10 MB/s) no whole-archive re-parse | small dense import ~10 MiB/s full; large dense (10k cells, 34.8 KB) import ~7.3 MiB/s full (4.56 ms); large sparse import ~19.5 MiB/s; graph build alone ~2.45 MiB/s; wild large import+graph+emit ~2.72 MiB/s | **Small dense import met; large dense import ~27% below target, graph projection/wild combined remain below target.** Large workloads are now tracked (10k cells, 290 KB XML, 450 KB wild); 1–5 MB scale and graph caching/optimization remain follow-ups. |
 | F0 pristine emission | O(1) pass-through, ≤1 ms overhead | 0.0047 ms full (~1.1 GiB/s), byte-identical | **Met.** |
 | Lossless patched emission | ≤15 ms typical, only dirty parts | 0.746 ms small dense; 7.77 ms full large dense (10k cells, 34.8 KB) | **Met on measured sizes**; scaling beyond 10k cells still to measure. |
-| 1M-cell memory | sparse ≤32 MiB; dense ≤256 MiB peak | sparse extreme-dimension model proxy 384 B; large sparse 2,049 cells over XFD1048576 = 344 KB proxy; dense 1,400 cells = 185 KB (~132 B/cell); large dense 10,000 cells = 1.69 MB (~169 B/cell structural estimate); lazy `PartStore` metadata for sparse fixture stays < archive+32 KB | **Not directly measured at 1M cells** (no allocator/RSS tracking; structural proxy only). Sparse dimensions remain independent of declared bounds; add external RSS/massif profiling + 1M-cell generated workload. |
+| 1M-cell memory | sparse ≤32 MiB; dense ≤256 MiB peak | external `/usr/bin/time -l` peak RSS via `scripts/memory_profile.sh`: sparse 2 cells over XFD1048576 = **8.64 MiB RSS** (model proxy 256 B); dense 1,000×1,000 = **109.4 MiB RSS** (model proxy 99.2 MiB, ~104 B/cell) | **Met.** Formula payloads are boxed inside `CellContent`, shrinking value-cell storage from 112 B to compact inline value cells; external RSS evidence recorded (macOS arm64 reference machine). |
 | Bundle codecs | canonical JSON/NDJSON ≥50 MB/s export, ≥30 MB/s import on 10 MB scale | JSON export ~77 MB/s output, import 70 MiB/s; NDJSON ~78 MB/s export, 64 MiB/s import; ZIP export/import ~14 MiB/s; blob codec ~1 GiB/s | **JSON/NDJSON thresholds met on 0.1–0.6 MB artifacts**; ZIP/container and 10 MB scale still to verify/optimize. |
-| Formula eval throughput | dense DAG 100k simple formulas ≤100 ms cold full recalc | 4,000 simple formulas 6.87 ms (~1.72 µs/formula; projected ~172 ms for 100k) | **Improved ~8.0× total (55.05 ms → 6.87 ms), deviation now ~1.7×.** Reused `BindOptions`, indexed prebound IR, scalar-reference fast path, removed redundant trace/evaluated-set work, and switched content IDs to shared `Arc<str>` with pointer-equality short-circuiting to eliminate per-cell ID allocations/comparisons; compiled IR/bytecode or a simple-formula fast path remains for 100k (M6-19/M12-08). |
-| Function hot paths | lookup/criteria 50k rows ≤25 ms typical, no O(n²) scans | 50,000 rows 31.37 ms (~0.63 µs/row) | **Deviation (~1.25×).** Reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF and earlier range fast paths cut 50k rows from 71.90 ms to 31.37 ms; cell-value access cost and range reuse remain (M6-19/M12-08). |
+| Formula eval throughput | dense DAG 100k simple formulas ≤100 ms cold full recalc | 4,000 simple formulas 6.13 ms (~1.53 µs/formula; projected ~153 ms for 100k) | **Improved ~9.0× total (55.05 ms → 6.13 ms), deviation now ~1.5×.** Reused `BindOptions`, indexed prebound IR, scalar-reference fast path, removed redundant trace/evaluated-set work, shared `Arc<str>` IDs, and compact boxed formula cells; compiled IR/bytecode or a simple-formula fast path remains for 100k (M6-19/M12-08). |
+| Function hot paths | lookup/criteria 50k rows ≤25 ms typical, no O(n²) scans | 50,000 rows 18.23 ms (~0.36 µs/row), p95 18.64 ms | **Met.** Reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF, earlier range fast paths, and boxing formula cells to shrink value-cell storage cut 50k rows from 71.90 ms to 18.23 ms (fresh full baseline run). |
 | VBA parse/call/loop | parse ≤1 MB ≤20 ms; 100k loop statements ≤50 ms; metering ≤2× unmetered | parse 145 MiB/s (1 MB projected ~7 ms); call 0.5 µs; 12k loop 2.87 ms (100k projected ~24 ms); always-on fuel metering exists (no unmetered mode to ratio) | **Parse/loop targets met by projection on tested sizes**; range writes 0.22 ms/write are a hot spot; add unmetered comparison/optimization if metering ratio required. |
 | VBA suspension/resume | ≤5 ms overhead per small interaction, bounded state | 0.0056 ms per resume round-trip | **Met;** replay/journal memory bounds covered by tests/design. |
 | WASM size | calibrated feature-pack baseline in `wasm-sizes.json`; original M0 targets core raw ≤2 MB/gzip ≤800 KB; full+VBA raw ≤8 MB/gzip ≤3 MB | built speed packs (wasm-pack 0.15.0 + wasm-opt `-O3`): `pkg` full raw 8,709,458 B / gzip 3,126,896 B / brotli 2,043,939 B / JS 146,316 B / d.ts 32,601 B; `pkg-core` 3,814,131 / 1,372,466 / 882,611 B; `pkg-functions` 4,850,019 / 1,720,627 / 1,109,804 B; `pkg-runtime` 6,753,566 / 2,344,748 / 1,484,062 B; `bun pm pack` tgz ~3.18 MB | **Deviations justified:** full pack ~8.9% over original 8 MB raw / ~4.2% over 3 MB gzip (hard budget 9.2 MB/3.32 MB); core pack above original 2 MB/800 KB target (hard budget 4.05 MB/1.48 MB). Feature splitting saves 4.90 MB raw vs full; `xtask wasm size --check` enforces 5% + 32 KiB regression + budgets in CI; further trimming remains follow-up. |
@@ -166,18 +172,18 @@ apples-to-apples.
 
 ### Notable deviations and follow-ups
 
-1. **100k-formula full recalculation and 50k lookup/criteria miss targets**
-   (see rows above), though full recalc improved ~8.0× total (55.05 ms → 6.87 ms
-   for 4,000 formulas, projected ~172 ms for 100k) and lookup/criteria now has
-   a direct 50,000-row measurement of 31.37 ms (down from 71.90 ms after
-   reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF). Keep
-   `M6-19`/`M12-08` open; priorities: compiled formula IR/simple-formula fast
-   path, faster cell-value access, and range reuse.
+1. **100k-formula full recalculation still misses target** (see row above):
+   full recalc improved ~9.0× total (55.05 ms → 6.13 ms for 4,000 formulas,
+   projected ~153 ms for 100k), while the direct 50,000-row lookup/criteria
+   benchmark now **meets** its ≤25 ms target at 18.23 ms median. Keep
+   `M6-19`/`M12-08` open; priority: compiled formula IR/simple-formula fast
+   path for 100k recalc.
 2. **Graph build throughput** on synthetic fixtures is ~2.5 MiB/s vs ~10 MB/s
    import target. Projection rebuild from scratch is the main cost; incremental
    graph/range indexing work should be measured on 1–5 MB workbooks.
-3. **Memory tracking** is structural-proxy only due to `forbid(unsafe_code)`;
-   add external RSS/heap profiler evidence and 1M-cell workloads.
+3. **Memory tracking** now includes external peak-RSS evidence for 1M-cell
+   sparse/dense models (`scripts/memory_profile.sh`), both within targets;
+   allocator counters remain unavailable due to `forbid(unsafe_code)`.
 4. **Large-workload coverage** now includes 10k-cell dense import/XML scan/F0/patch emit, 2,049-cell sparse-over-huge-bounds import, and largest wild demo import/XML-scan/emit; 1–5 MB workbook scale and external RSS profiling remain follow-ups.
 5. **WASM feature packs/browser timings**: per-feature-pack builds
    (core/functions/runtime/full), the size baseline/gate, and browser/Worker

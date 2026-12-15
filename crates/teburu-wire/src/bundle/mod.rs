@@ -1716,7 +1716,7 @@ impl WorkbookBundle {
                         DocumentEdit::set_value(sheet.clone(), *addr, value.clone())
                     }
                     CellContent::Formula(formula) => {
-                        DocumentEdit::set_formula(sheet.clone(), *addr, formula.clone())
+                        DocumentEdit::set_formula(sheet.clone(), *addr, (**formula).clone())
                     }
                 },
             };
