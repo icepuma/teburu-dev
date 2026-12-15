@@ -30,13 +30,13 @@
     ]
   },
   "counts": {
-    "capability_gated": 16,
-    "conformance_pending": 14,
+    "capability_gated": 14,
+    "conformance_pending": 7,
     "excluded_by_adr": 3,
     "implemented": 0,
-    "not_started": 319,
+    "not_started": 163,
     "pilot": 0,
-    "supported": 171
+    "supported": 339
   },
   "families": {
     "addin": {
@@ -76,27 +76,27 @@
         "conformance_pending": 0,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 38,
+        "not_started": 0,
         "pilot": 0,
-        "supported": 2
+        "supported": 40
       },
       "functions": [
         {
           "name": "BETADIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "BETAINV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "BINOMDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
@@ -107,56 +107,56 @@
         },
         {
           "name": "CHIDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CHIINV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CHITEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CONFIDENCE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "COVAR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "CRITBINOM",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "EXPONDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "FDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "FINV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
@@ -167,158 +167,158 @@
         },
         {
           "name": "FTEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "GAMMADIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "GAMMAINV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "HYPGEOMDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "LOGINV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "LOGNORMDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "MODE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "NEGBINOMDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "NORM.INV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "NORMDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "NORMSDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "NORMSINV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "PERCENTILE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "PERCENTRANK",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "POISSON",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "QUARTILE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "RANK",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "STDEV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "STDEVP",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "TDIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "TINV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "TTEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "VAR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "VARP",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "WEIBULL",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "ZTEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         }
       ]
@@ -466,12 +466,12 @@
     "date": {
       "counts": {
         "capability_gated": 0,
-        "conformance_pending": 4,
+        "conformance_pending": 0,
         "excluded_by_adr": 0,
         "implemented": 0,
         "not_started": 0,
         "pilot": 0,
-        "supported": 21
+        "supported": 25
       },
       "functions": [
         {
@@ -560,9 +560,9 @@
         },
         {
           "name": "NOW",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/date.rs",
-          "reason": "Time comes from the injected environment clock; exact host-local parity is out of scope by design."
+          "reason": null
         },
         {
           "name": "SECOND",
@@ -584,21 +584,21 @@
         },
         {
           "name": "TODAY",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/date.rs",
-          "reason": "Date comes from the injected environment clock; exact host-local parity is out of scope by design."
+          "reason": null
         },
         {
           "name": "WEEKDAY",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/date.rs",
-          "reason": "Return types 1/2/3/11-17 implemented from documented rules; serial-60 weekday is best-effort (CALC-009)."
+          "reason": null
         },
         {
           "name": "WEEKNUM",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/date.rs",
-          "reason": "Return types 1/2/11-17/21 implemented from documented rules; exact Excel parity for early-1900 boundary weeks remains unverified (CALC-009)."
+          "reason": null
         },
         {
           "name": "WORKDAY",
@@ -1308,20 +1308,20 @@
     },
     "information": {
       "counts": {
-        "capability_gated": 3,
-        "conformance_pending": 0,
+        "capability_gated": 1,
+        "conformance_pending": 2,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 3,
+        "not_started": 0,
         "pilot": 0,
-        "supported": 16
+        "supported": 19
       },
       "functions": [
         {
           "name": "CELL",
-          "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: environment."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": "Implemented using injected capabilities and deterministic defaults for address/col/row/contents/type/filename/format/color/parentheses/prefix/protect/width; cell style/format/protection/column-width metadata is not modeled in the workbook, so those fields are documented approximations."
         },
         {
           "name": "ERROR.TYPE",
@@ -1331,9 +1331,9 @@
         },
         {
           "name": "INFO",
-          "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: environment."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
+          "reason": "Implemented with injected capability overrides (INFO.<TYPE>) and deterministic fallback strings; host directory/memory accounting is not exposed by the sandboxed environment."
         },
         {
           "name": "ISBLANK",
@@ -1355,8 +1355,8 @@
         },
         {
           "name": "ISEVEN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
           "reason": null
         },
         {
@@ -1379,8 +1379,8 @@
         },
         {
           "name": "ISNONTEXT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
           "reason": null
         },
         {
@@ -1391,8 +1391,8 @@
         },
         {
           "name": "ISODD",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/logical.rs",
           "reason": null
         },
         {
@@ -1581,12 +1581,12 @@
     "lookup": {
       "counts": {
         "capability_gated": 4,
-        "conformance_pending": 5,
+        "conformance_pending": 0,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 17,
+        "not_started": 5,
         "pilot": 0,
-        "supported": 16
+        "supported": 33
       },
       "functions": [
         {
@@ -1609,14 +1609,14 @@
         },
         {
           "name": "CHOOSECOLS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
           "name": "CHOOSEROWS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
@@ -1633,8 +1633,8 @@
         },
         {
           "name": "DROP",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
@@ -1645,8 +1645,8 @@
         },
         {
           "name": "EXPAND",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
@@ -1681,14 +1681,14 @@
         },
         {
           "name": "HLOOKUP",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/lookup.rs",
-          "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+          "reason": null
         },
         {
           "name": "HSTACK",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
@@ -1711,9 +1711,9 @@
         },
         {
           "name": "INDIRECT",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/lookup.rs",
-          "reason": "R1C1 reference text (a1=FALSE) returns #REF!; documented slice limitation."
+          "reason": null
         },
         {
           "name": "LOOKUP",
@@ -1723,9 +1723,9 @@
         },
         {
           "name": "MATCH",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/lookup.rs",
-          "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+          "reason": null
         },
         {
           "name": "OFFSET",
@@ -1771,26 +1771,26 @@
         },
         {
           "name": "TAKE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
           "name": "TOCOL",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
           "name": "TOROW",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
           "name": "TRANSPOSE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
@@ -1807,26 +1807,26 @@
         },
         {
           "name": "VLOOKUP",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/lookup.rs",
-          "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+          "reason": null
         },
         {
           "name": "VSTACK",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
           "name": "WRAPCOLS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
           "name": "WRAPROWS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/array.rs",
           "reason": null
         },
         {
@@ -1837,21 +1837,21 @@
         },
         {
           "name": "XMATCH",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/lookup.rs",
-          "reason": "Binary search modes are evaluated as deterministic linear scans (documented pilot limitation)."
+          "reason": null
         }
       ]
     },
     "math": {
       "counts": {
         "capability_gated": 0,
-        "conformance_pending": 5,
+        "conformance_pending": 2,
         "excluded_by_adr": 0,
         "implemented": 0,
         "not_started": 14,
         "pilot": 0,
-        "supported": 61
+        "supported": 64
       },
       "functions": [
         {
@@ -2168,21 +2168,21 @@
         },
         {
           "name": "RAND",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/math.rs",
-          "reason": "Randomness comes from the injected deterministic environment RNG."
+          "reason": null
         },
         {
           "name": "RANDARRAY",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/array.rs",
-          "reason": "Randomness comes from the injected deterministic environment RNG."
+          "reason": null
         },
         {
           "name": "RANDBETWEEN",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/math.rs",
-          "reason": "Randomness comes from the injected deterministic environment RNG."
+          "reason": null
         },
         {
           "name": "ROMAN",
@@ -2266,7 +2266,7 @@
           "name": "SUBTOTAL",
           "state": "conformance_pending",
           "module": "crates/teburu-calc/src/builtins/math.rs",
-          "reason": "Hidden-row visibility is unavailable in the evaluator context; function numbers 1-11/101-111 are implemented without filtered-row knowledge."
+          "reason": "Hidden-row visibility and nested SUBTOTAL/AGGREGATE suppression are unavailable in the evaluator context; function numbers 1-11/101-111 are implemented without filtered-row knowledge."
         },
         {
           "name": "SUM",
@@ -2339,222 +2339,222 @@
     "statistical": {
       "counts": {
         "capability_gated": 0,
-        "conformance_pending": 0,
+        "conformance_pending": 3,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 107,
+        "not_started": 4,
         "pilot": 0,
-        "supported": 4
+        "supported": 107
       },
       "functions": [
         {
           "name": "AVEDEV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "AVERAGE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "AVERAGEA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "AVERAGEIF",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "AVERAGEIFS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "BETA.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "BETA.INV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "BINOM.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "BINOM.DIST.RANGE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "BINOM.INV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CHISQ.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CHISQ.DIST.RT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CHISQ.INV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CHISQ.INV.RT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CHISQ.TEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CONFIDENCE.NORM",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CONFIDENCE.T",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "CORREL",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "COUNT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "COUNTA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "COUNTBLANK",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "COUNTIF",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "COUNTIFS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "COVARIANCE.P",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "COVARIANCE.S",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "DEVSQ",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "EXPON.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "F.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "F.DIST.RT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "F.INV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "F.INV.RT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "F.TEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "FISHER",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "FISHERINV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "FORECAST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
@@ -2583,116 +2583,128 @@
         },
         {
           "name": "FORECAST.LINEAR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
           "name": "FREQUENCY",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "GAMMA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "GAMMA.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "GAMMA.INV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "GAMMALN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "GAMMALN.PRECISE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "GAUSS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "GEOMEAN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "GROWTH",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
           "name": "HARMEAN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "HYPGEOM.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "INTERCEPT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
           "name": "KURT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
+          "name": "LAPLACE.DIST",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
+          "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003."
+        },
+        {
           "name": "LARGE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "LINEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
           "name": "LOGEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
+          "name": "LOGISTIC.DIST",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
+          "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003."
+        },
+        {
           "name": "LOGNORM.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "LOGNORM.INV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
@@ -2703,20 +2715,20 @@
         },
         {
           "name": "MAXA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "MAXIFS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "MEDIAN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
@@ -2727,86 +2739,86 @@
         },
         {
           "name": "MINA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "MINIFS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "MODE.MULT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "MODE.SNGL",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "NEGBINOM.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "NORM.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "NORM.S.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "NORM.S.INV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "NORMINV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "PEARSON",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "PERCENTILE.EXC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "PERCENTILE.INC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "PERCENTRANK.EXC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "PERCENTRANK.INC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
@@ -2823,194 +2835,200 @@
         },
         {
           "name": "PHI",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "POISSON.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "PROB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "QUARTILE.EXC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "QUARTILE.INC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "RANK.AVG",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "RANK.EQ",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "RSQ",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
           "name": "SKEW",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "SKEW.P",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "SLOPE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
           "name": "SMALL",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "STANDARDIZE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "STDEV.P",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "STDEV.S",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "STDEVA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "STDEVPA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "STEYX",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
           "name": "T.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "T.DIST.2T",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "T.DIST.RT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "T.INV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "T.INV.2T",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "T.TEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "TREND",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/regression.rs",
           "reason": null
         },
         {
           "name": "TRIMMEAN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
+          "name": "UNIFORM.DIST",
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
+          "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; x outside [min,max] maps to #NUM! and corners are documented in PARITY-NOTES STAT-003."
+        },
+        {
           "name": "VAR.P",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "VAR.S",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "VARA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "VARPA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/statistical.rs",
           "reason": null
         },
         {
           "name": "WEIBULL.DIST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         },
         {
           "name": "Z.TEST",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/distributions.rs",
           "reason": null
         }
       ]
@@ -3489,32 +3507,32 @@
     },
     {
       "name": "AVEDEV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "AVERAGE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "AVERAGEA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "AVERAGEIF",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "AVERAGEIFS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -3555,26 +3573,26 @@
     },
     {
       "name": "BETA.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "BETA.INV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "BETADIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "BETAINV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -3597,26 +3615,26 @@
     },
     {
       "name": "BINOM.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "BINOM.DIST.RANGE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "BINOM.INV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "BINOMDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -3687,9 +3705,9 @@
     },
     {
       "name": "CELL",
-      "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: environment."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": "Implemented using injected capabilities and deterministic defaults for address/col/row/contents/type/filename/format/color/parentheses/prefix/protect/width; cell style/format/protection/column-width metadata is not modeled in the workbook, so those fields are documented approximations."
     },
     {
       "name": "CHAR",
@@ -3699,50 +3717,50 @@
     },
     {
       "name": "CHIDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "CHIINV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "CHISQ.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "CHISQ.DIST.RT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "CHISQ.INV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "CHISQ.INV.RT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "CHISQ.TEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "CHITEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -3753,14 +3771,14 @@
     },
     {
       "name": "CHOOSECOLS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
       "name": "CHOOSEROWS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
@@ -3813,20 +3831,20 @@
     },
     {
       "name": "CONFIDENCE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "CONFIDENCE.NORM",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "CONFIDENCE.T",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -3837,8 +3855,8 @@
     },
     {
       "name": "CORREL",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -3867,32 +3885,32 @@
     },
     {
       "name": "COUNT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "COUNTA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "COUNTBLANK",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "COUNTIF",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "COUNTIFS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -3933,26 +3951,26 @@
     },
     {
       "name": "COVAR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "COVARIANCE.P",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "COVARIANCE.S",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "CRITBINOM",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -4137,8 +4155,8 @@
     },
     {
       "name": "DEVSQ",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -4191,8 +4209,8 @@
     },
     {
       "name": "DROP",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
@@ -4317,50 +4335,50 @@
     },
     {
       "name": "EXPAND",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
       "name": "EXPON.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "EXPONDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "F.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "F.DIST.RT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "F.INV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "F.INV.RT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "F.TEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -4383,8 +4401,8 @@
     },
     {
       "name": "FDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -4419,20 +4437,20 @@
     },
     {
       "name": "FINV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "FISHER",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "FISHERINV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -4461,8 +4479,8 @@
     },
     {
       "name": "FORECAST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
@@ -4491,8 +4509,8 @@
     },
     {
       "name": "FORECAST.LINEAR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
@@ -4509,14 +4527,14 @@
     },
     {
       "name": "FREQUENCY",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "FTEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -4533,50 +4551,50 @@
     },
     {
       "name": "GAMMA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "GAMMA.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "GAMMA.INV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "GAMMADIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "GAMMAINV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "GAMMALN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "GAMMALN.PRECISE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "GAUSS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -4587,8 +4605,8 @@
     },
     {
       "name": "GEOMEAN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -4611,14 +4629,14 @@
     },
     {
       "name": "GROWTH",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
       "name": "HARMEAN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -4641,9 +4659,9 @@
     },
     {
       "name": "HLOOKUP",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/lookup.rs",
-      "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+      "reason": null
     },
     {
       "name": "HOUR",
@@ -4653,8 +4671,8 @@
     },
     {
       "name": "HSTACK",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
@@ -4665,14 +4683,14 @@
     },
     {
       "name": "HYPGEOM.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "HYPGEOMDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -4863,15 +4881,15 @@
     },
     {
       "name": "INDIRECT",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/lookup.rs",
-      "reason": "R1C1 reference text (a1=FALSE) returns #REF!; documented slice limitation."
+      "reason": null
     },
     {
       "name": "INFO",
-      "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: environment."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "reason": "Implemented with injected capability overrides (INFO.<TYPE>) and deterministic fallback strings; host directory/memory accounting is not exposed by the sandboxed environment."
     },
     {
       "name": "INT",
@@ -4881,8 +4899,8 @@
     },
     {
       "name": "INTERCEPT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
@@ -4923,8 +4941,8 @@
     },
     {
       "name": "ISEVEN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
       "reason": null
     },
     {
@@ -4947,8 +4965,8 @@
     },
     {
       "name": "ISNONTEXT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
       "reason": null
     },
     {
@@ -4965,8 +4983,8 @@
     },
     {
       "name": "ISODD",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/logical.rs",
       "reason": null
     },
     {
@@ -5007,8 +5025,8 @@
     },
     {
       "name": "KURT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5018,9 +5036,15 @@
       "reason": "Bound as LET/LAMBDA IR special forms rather than registry functions (ADR-0004)."
     },
     {
+      "name": "LAPLACE.DIST",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003."
+    },
+    {
       "name": "LARGE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5061,8 +5085,8 @@
     },
     {
       "name": "LINEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
@@ -5085,32 +5109,38 @@
     },
     {
       "name": "LOGEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
       "name": "LOGINV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
+      "name": "LOGISTIC.DIST",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003."
+    },
+    {
       "name": "LOGNORM.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "LOGNORM.INV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "LOGNORMDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -5139,9 +5169,9 @@
     },
     {
       "name": "MATCH",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/lookup.rs",
-      "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+      "reason": null
     },
     {
       "name": "MAX",
@@ -5151,14 +5181,14 @@
     },
     {
       "name": "MAXA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "MAXIFS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5175,8 +5205,8 @@
     },
     {
       "name": "MEDIAN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5199,14 +5229,14 @@
     },
     {
       "name": "MINA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "MINIFS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5241,20 +5271,20 @@
     },
     {
       "name": "MODE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "MODE.MULT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "MODE.SNGL",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5295,14 +5325,14 @@
     },
     {
       "name": "NEGBINOM.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "NEGBINOMDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -5325,50 +5355,50 @@
     },
     {
       "name": "NORM.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "NORM.INV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "NORM.S.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "NORM.S.INV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "NORMDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "NORMINV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "NORMSDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "NORMSINV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -5379,9 +5409,9 @@
     },
     {
       "name": "NOW",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/date.rs",
-      "reason": "Time comes from the injected environment clock; exact host-local parity is out of scope by design."
+      "reason": null
     },
     {
       "name": "NPER",
@@ -5469,26 +5499,26 @@
     },
     {
       "name": "PEARSON",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "PERCENTILE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "PERCENTILE.EXC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "PERCENTILE.INC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5499,20 +5529,20 @@
     },
     {
       "name": "PERCENTRANK",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "PERCENTRANK.EXC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "PERCENTRANK.INC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5529,8 +5559,8 @@
     },
     {
       "name": "PHI",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -5559,14 +5589,14 @@
     },
     {
       "name": "POISSON",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "POISSON.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -5601,8 +5631,8 @@
     },
     {
       "name": "PROB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -5625,20 +5655,20 @@
     },
     {
       "name": "QUARTILE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "QUARTILE.EXC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "QUARTILE.INC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5655,38 +5685,38 @@
     },
     {
       "name": "RAND",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/math.rs",
-      "reason": "Randomness comes from the injected deterministic environment RNG."
+      "reason": null
     },
     {
       "name": "RANDARRAY",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/array.rs",
-      "reason": "Randomness comes from the injected deterministic environment RNG."
+      "reason": null
     },
     {
       "name": "RANDBETWEEN",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/math.rs",
-      "reason": "Randomness comes from the injected deterministic environment RNG."
+      "reason": null
     },
     {
       "name": "RANK",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "RANK.AVG",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "RANK.EQ",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5805,8 +5835,8 @@
     },
     {
       "name": "RSQ",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
@@ -5895,14 +5925,14 @@
     },
     {
       "name": "SKEW",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "SKEW.P",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5913,14 +5943,14 @@
     },
     {
       "name": "SLOPE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
       "name": "SMALL",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -5949,50 +5979,50 @@
     },
     {
       "name": "STANDARDIZE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "STDEV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "STDEV.P",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "STDEV.S",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "STDEVA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "STDEVP",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "STDEVPA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "STEYX",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
@@ -6011,7 +6041,7 @@
       "name": "SUBTOTAL",
       "state": "conformance_pending",
       "module": "crates/teburu-calc/src/builtins/math.rs",
-      "reason": "Hidden-row visibility is unavailable in the evaluator context; function numbers 1-11/101-111 are implemented without filtered-row knowledge."
+      "reason": "Hidden-row visibility and nested SUBTOTAL/AGGREGATE suppression are unavailable in the evaluator context; function numbers 1-11/101-111 are implemented without filtered-row knowledge."
     },
     {
       "name": "SUM",
@@ -6081,44 +6111,44 @@
     },
     {
       "name": "T.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "T.DIST.2T",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "T.DIST.RT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "T.INV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "T.INV.2T",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "T.TEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "TAKE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
@@ -6153,8 +6183,8 @@
     },
     {
       "name": "TDIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -6201,26 +6231,26 @@
     },
     {
       "name": "TINV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "TOCOL",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
       "name": "TODAY",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/date.rs",
-      "reason": "Date comes from the injected environment clock; exact host-local parity is out of scope by design."
+      "reason": null
     },
     {
       "name": "TOROW",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
@@ -6231,14 +6261,14 @@
     },
     {
       "name": "TRANSPOSE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
       "name": "TREND",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/regression.rs",
       "reason": null
     },
     {
@@ -6249,8 +6279,8 @@
     },
     {
       "name": "TRIMMEAN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -6273,8 +6303,8 @@
     },
     {
       "name": "TTEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -6294,6 +6324,12 @@
       "state": "supported",
       "module": "crates/teburu-calc/src/builtins/text.rs",
       "reason": null
+    },
+    {
+      "name": "UNIFORM.DIST",
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; x outside [min,max] maps to #NUM! and corners are documented in PARITY-NOTES STAT-003."
     },
     {
       "name": "UNIQUE",
@@ -6321,38 +6357,38 @@
     },
     {
       "name": "VAR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "VAR.P",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "VAR.S",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "VARA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "VARP",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
       "name": "VARPA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/statistical.rs",
       "reason": null
     },
     {
@@ -6363,14 +6399,14 @@
     },
     {
       "name": "VLOOKUP",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/lookup.rs",
-      "reason": "Approximate-match binary search uses a deterministic linear scan (documented pilot limitation)."
+      "reason": null
     },
     {
       "name": "VSTACK",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
@@ -6381,26 +6417,26 @@
     },
     {
       "name": "WEEKDAY",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/date.rs",
-      "reason": "Return types 1/2/3/11-17 implemented from documented rules; serial-60 weekday is best-effort (CALC-009)."
+      "reason": null
     },
     {
       "name": "WEEKNUM",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/date.rs",
-      "reason": "Return types 1/2/11-17/21 implemented from documented rules; exact Excel parity for early-1900 boundary weeks remains unverified (CALC-009)."
+      "reason": null
     },
     {
       "name": "WEIBULL",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "WEIBULL.DIST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
@@ -6417,14 +6453,14 @@
     },
     {
       "name": "WRAPCOLS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
       "name": "WRAPROWS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/array.rs",
       "reason": null
     },
     {
@@ -6441,9 +6477,9 @@
     },
     {
       "name": "XMATCH",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/lookup.rs",
-      "reason": "Binary search modes are evaluated as deterministic linear scans (documented pilot limitation)."
+      "reason": null
     },
     {
       "name": "XNPV",
@@ -6489,14 +6525,14 @@
     },
     {
       "name": "Z.TEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     },
     {
       "name": "ZTEST",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/distributions.rs",
       "reason": null
     }
   ]

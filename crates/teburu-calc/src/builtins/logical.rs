@@ -2,9 +2,10 @@
 
 use std::cmp::Ordering;
 
+use teburu_core::address::CellRef;
 use teburu_core::value::ExcelError;
 
-use crate::coerce::coerce_to_bool;
+use crate::coerce::{coerce_to_bool, coerce_to_number};
 use crate::error::FunctionResult;
 use crate::operators::compare_values;
 use crate::registry::{
@@ -14,8 +15,8 @@ use crate::registry::{
 use crate::value::Value;
 
 use super::{
-    arg_raw, arg_value, is_missing_slot, lift_unary, meta, reference_populated_values,
-    register_native,
+    arg_raw, arg_text, arg_value, is_missing_slot, lift_unary, meta, reference_populated_values,
+    register_native, volatile_metadata,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
@@ -166,6 +167,39 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
         meta("ISOMITTED", 1, Some(1), info).with_arg_mode(ArgMode::Lazy),
         "ISOMITTED",
         fn_isomitted,
+    )?;
+    register_native(
+        registry,
+        meta("ISEVEN", 1, Some(1), info).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "ISEVEN",
+        fn_iseven,
+    )?;
+    register_native(
+        registry,
+        meta("ISODD", 1, Some(1), info).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "ISODD",
+        fn_isodd,
+    )?;
+    register_native(
+        registry,
+        meta("ISNONTEXT", 1, Some(1), info).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "ISNONTEXT",
+        fn_isnontext,
+    )?;
+    register_native(
+        registry,
+        meta("CELL", 1, Some(2), info)
+            .with_arg_mode(ArgMode::Reference)
+            .with_volatility(crate::registry::Volatility::Volatile)
+            .with_capability("environment"),
+        "CELL",
+        fn_cell,
+    )?;
+    register_native(
+        registry,
+        volatile_metadata("INFO", 1, Some(1), info).with_capability("environment"),
+        "INFO",
+        fn_info,
     )?;
     Ok(())
 }
@@ -487,4 +521,163 @@ fn fn_isomitted(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
     }
     let value = ctx.evaluate(arg)?;
     Ok(Value::Bool(matches!(value, Value::Missing)))
+}
+
+fn parity_boolean(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    want_even: bool,
+) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, move |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => {
+                let truncated = number.trunc();
+                let is_even = truncated % 2.0 == 0.0;
+                Value::Bool(if want_even { is_even } else { !is_even })
+            }
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_iseven(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    parity_boolean(ctx, args, true)
+}
+
+fn fn_isodd(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    parity_boolean(ctx, args, false)
+}
+
+fn fn_isnontext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    lift_unary(ctx, value, |value| {
+        Value::Bool(!matches!(value, Value::Text(_)))
+    })
+}
+
+fn cell_top_left(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+) -> FunctionResult<Option<(teburu_core::ids::SheetId, teburu_core::address::CellAddr)>> {
+    if is_missing_slot(args, 1) {
+        let Some(addr) = ctx.current_address() else {
+            return Ok(None);
+        };
+        return Ok(Some((ctx.current_sheet_id().clone(), addr)));
+    }
+    let raw = arg_raw(ctx, args, 1)?;
+    match raw {
+        Value::Error(error) => Err(error.into()),
+        Value::Reference(reference) => {
+            let Some(area) = reference.first_area() else {
+                return Err(ExcelError::Ref.into());
+            };
+            Ok(Some((area.sheet_id.clone(), area.top_left())))
+        }
+        _ => Err(ExcelError::Value.into()),
+    }
+}
+
+fn cell_scalar_value(
+    ctx: &mut dyn FunctionContext,
+    cell: (teburu_core::ids::SheetId, teburu_core::address::CellAddr),
+) -> FunctionResult<Value> {
+    let value = ctx.cell_value(&cell.0, cell.1)?;
+    Ok(match value {
+        Value::Array(array) => array
+            .get(0, 0)
+            .cloned()
+            .unwrap_or(Value::Error(ExcelError::Value)),
+        other => other,
+    })
+}
+
+fn fn_cell(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let info = arg_text(ctx, args, 0)?.to_ascii_lowercase();
+    let target = cell_top_left(ctx, args)?;
+    match info.as_str() {
+        "address" => match target {
+            Some((_, addr)) => Ok(Value::Text(
+                CellRef::with_absolute(addr, true, true).to_a1(),
+            )),
+            None => Err(ExcelError::Value.into()),
+        },
+        "col" => match target {
+            Some((_, addr)) => Ok(Value::Number(f64::from(addr.col()))),
+            None => Err(ExcelError::Value.into()),
+        },
+        "row" => match target {
+            Some((_, addr)) => Ok(Value::Number(f64::from(addr.row()))),
+            None => Err(ExcelError::Value.into()),
+        },
+        "contents" => match target {
+            Some(cell) => cell_scalar_value(ctx, cell),
+            None => Err(ExcelError::Value.into()),
+        },
+        "type" => match target {
+            Some(cell) => {
+                let value = cell_scalar_value(ctx, cell)?;
+                let kind = match value {
+                    Value::Empty | Value::Missing => "b",
+                    Value::Text(_) => "l",
+                    _ => "v",
+                };
+                Ok(Value::Text(kind.to_owned()))
+            }
+            None => Err(ExcelError::Value.into()),
+        },
+        "filename" => {
+            let filename = ctx
+                .capability("workbook.filename")
+                .or_else(|| ctx.capability("CELL.FILENAME"))
+                .unwrap_or_default();
+            Ok(Value::Text(filename))
+        }
+        "format" => {
+            let format = ctx
+                .capability("CELL.FORMAT")
+                .unwrap_or_else(|| "G".to_owned());
+            Ok(Value::Text(format))
+        }
+        "color" => Ok(Value::Number(0.0)),
+        "parentheses" => Ok(Value::Number(0.0)),
+        "prefix" => Ok(Value::Text(String::new())),
+        "protect" => Ok(Value::Number(1.0)),
+        "width" => Ok(Value::Number(8.0)),
+        _ => Err(ExcelError::Value.into()),
+    }
+}
+
+fn info_capability(ctx: &dyn FunctionContext, key: &str) -> Option<String> {
+    let upper = key.to_ascii_uppercase();
+    ctx.capability(&format!("INFO.{upper}"))
+        .or_else(|| ctx.capability(&format!("info.{key}")))
+}
+
+fn fn_info(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let info_type = arg_text(ctx, args, 0)?.to_ascii_lowercase();
+    let text_default = match info_type.as_str() {
+        "directory" => Some(""),
+        "numfile" => Some("1"),
+        "origin" => Some("$A$1"),
+        "osversion" => Some("Windows (32-bit) NT 10.00"),
+        "recalc" => Some("Automatic"),
+        "release" => Some("16.0"),
+        "system" => Some("pcdos"),
+        "memavail" | "memused" | "totmem" => Some("0"),
+        _ => None,
+    };
+    let Some(default) = text_default else {
+        return Err(ExcelError::Value.into());
+    };
+    if let Some(override_value) = info_capability(ctx, &info_type) {
+        return Ok(Value::Text(override_value));
+    }
+    if matches!(info_type.as_str(), "memavail" | "memused" | "totmem") {
+        return Ok(Value::Number(0.0));
+    }
+    Ok(Value::Text(default.to_owned()))
 }

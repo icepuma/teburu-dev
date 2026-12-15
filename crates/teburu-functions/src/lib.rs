@@ -15,9 +15,9 @@
 //! assert!(registry.contains("XLOOKUP"));
 //! ```
 //!
-//! Additive family features (`logical`, `math`, `text`, `date`, `lookup`,
-//! `array`, `lambda`, `format`, and the `family-all` umbrella) forward to
-//! `teburu-calc` features. With default features all implemented families are
+//! Additive family features (`logical`, `math`, `statistical`, `text`, `date`,
+//! `lookup`, `array`, `lambda`, `format`, and the `family-all` umbrella) forward
+//! to `teburu-calc` features. With default features all implemented families are
 //! registered; trimmed builds remove the corresponding families from the
 //! returned registry.
 
@@ -69,7 +69,19 @@ mod tests {
     #[test]
     fn default_registry_exposes_pilot_and_wave_functions() {
         let registry = builtin_registry();
-        for name in ["SUM", "XLOOKUP", "TEXT", "TEXTSPLIT", "SQRT", "DATEDIF"] {
+        for name in [
+            "SUM",
+            "XLOOKUP",
+            "TEXT",
+            "TEXTSPLIT",
+            "SQRT",
+            "DATEDIF",
+            "TOCOL",
+            "AVERAGE",
+            "NORM.DIST",
+            "LINEST",
+            "CELL",
+        ] {
             assert!(registry.contains(name), "missing {name}");
         }
         assert!(!registry.is_empty());
@@ -80,6 +92,7 @@ mod tests {
         assert_eq!(enabled_families(), enabled_families());
         assert!(enabled_families().contains(&"text"));
         assert!(enabled_families().contains(&"math"));
+        assert!(enabled_families().contains(&"statistical"));
     }
 
     #[test]

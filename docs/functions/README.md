@@ -24,9 +24,11 @@ catalog/baseline authority.
 - **Retrieved:** 2026-12-15 by live HTTP fetch of the official page.
 - **Recorded evidence:** source URL/title/publisher/retrieval date/baseline and the
   SHA-256 of the fetched page text are stored in `inventory.json` under `source`.
-- **Scope:** 523 canonical worksheet-function entries after normalizing the
-  page's `BETA.INVn` typo and treating `CONCATENATE` as the registry alias of
-  `CONCAT`.
+- **Scope:** 523 baseline canonical worksheet-function entries after normalizing
+  the page's `BETA.INVn` typo and treating `CONCATENATE` as the registry alias of
+  `CONCAT`, plus 3 supplemental M6-11 distribution entries (`LOGISTIC.DIST`,
+  `LAPLACE.DIST`, `UNIFORM.DIST`) recorded as `conformance_pending`; the
+  inventory currently contains 526 entries.
 - **Known source limitation:** the alphabetical reference page lists names,
   categories, descriptions, and version markers but **not per-function
   signatures/arity**. Implemented entries carry arity from registry metadata;
@@ -96,8 +98,8 @@ because moving the registry ABI across crates would touch the binder/evaluator
 composition owned by other slices. What landed instead:
 
 - additive `teburu-calc` family features (`family-all`, `logical`, `math`,
-  `text`/`format`, `date`, `lookup`, `array`, `lambda`) with unchanged default
-  behavior and tests;
+  `statistical`, `text`/`format`, `date`, `lookup`, `array`, `lambda`) with
+  unchanged default behavior and tests;
 - `teburu-functions` as the composition/re-export layer (`builtin_registry`,
   `register_builtin_functions`, `builtin_function_names`,
   `enabled_families`) with forwarding features. Because the workspace
@@ -110,13 +112,43 @@ The remaining M5-23 gap is the physical move of family modules out of
 `teburu-calc`; it should be tracked as a refactor once the facade's registry
 composition is co-owned.
 
-## Current coverage (M6 waves 2-4 slice)
+## Current coverage (M6 waves 1-6 slice)
 
-See `dashboard.md` for the live counts. At this slice the default feature build
-registers 183 canonical functions; the remaining catalog entries are
-`not_started`, capability-gated, or explicitly excluded. Regex functions are
-deliberately deferred pending a regex-engine ADR; `ASC`/`DBCS`/`JIS`,
-`BAHTTEXT`, and `PHONETIC` are cataloged with reasons.
+See `dashboard.md` for the live counts. The default feature build registers 344
+canonical functions across 526 catalog entries (339 `supported`, 7
+`conformance_pending`, 14 capability-gated, 3 excluded by ADR, and 163
+`not_started`).
+
+Delivered in the M6-06/M6-10/M6-11 slice:
+
+- Wave 1 completion: array reshaping (`TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`,
+  `TAKE`, `DROP`, `CHOOSEROWS`, `CHOOSECOLS`, `EXPAND`, `VSTACK`, `HSTACK`,
+  `TRANSPOSE`) and information/reference completion (`CELL`, `INFO`, `ISEVEN`,
+  `ISODD`, `ISNONTEXT`, `SUMIF`-style shorter `SUBTOTAL` function-number guard,
+  plus `SHEET`/`SHEETS`/`AREAS`/`ADDRESS`/`FORMULATEXT` edge tests).
+- Statistical aggregates and conditionals (`AVERAGE*`, `COUNT*`, `COUNTBLANK`,
+  `COUNTIF(S)`, `AVERAGEIF(S)`, `MAXIFS`/`MINIFS`, `MEDIAN`, `MODE*`,
+  `LARGE`/`SMALL`, `RANK*`, percentiles/quartiles/percent ranks, `STDEV*`,
+  `VAR*`, correlation/covariance, `DEVSQ`, `AVEDEV`, `GEOMEAN`, `HARMEAN`,
+  `TRIMMEAN`, `SKEW*`, `KURT`, `FREQUENCY`, `MAXA`/`MINA`) with streaming sparse
+  reference aggregation and shared criteria helpers.
+- Distributions, inverses, hypothesis tests, and regression
+  (`NORM.*`/`LOGNORM.*`/`PHI`/`GAUSS`, gamma/beta/chi-square/t/F/binomial/
+  negative-binomial/hypergeometric/Poisson/exponential/Weibull/logistic/
+  Laplace/uniform families, `CONFIDENCE.*`, `Z.TEST`, `CHISQ.TEST`, `T.TEST`,
+  `F.TEST`, `PROB`, `STANDARDIZE`, `FISHER*`, `BINOM.DIST.RANGE`,
+  `FORECAST.LINEAR`/`TREND`/`GROWTH`/`LINEST`/`LOGEST`/`SLOPE`/`INTERCEPT`/
+  `RSQ`/`STEYX`/`PEARSON`) plus all legacy compatibility entries.
+- Shared deterministic special-function kernels in `teburu_calc::special` and
+  locale/accuracy test matrices in
+  `crates/teburu-calc/tests/functions_{wave1,statistical,distributions,locale,accuracy}.rs`.
+
+Remaining `not_started` entries are mostly financial, engineering, database,
+cube/web, regex text, capability-preview, and time-series forecast (`FORECAST.ETS*`)
+families; regex functions remain deferred pending a regex-engine ADR.
+`ASC`/`DBCS`/`JIS`, `BAHTTEXT`, and `PHONETIC` are cataloged with reasons.
+`LOGISTIC.DIST`, `LAPLACE.DIST`, and `UNIFORM.DIST` are supplemental catalog
+entries added for the M6-11 distribution wave and are `conformance_pending`.
 
 ## Updating the baseline
 

@@ -22,6 +22,7 @@ date = ["teburu-calc/date"]
 lookup = ["teburu-calc/lookup"]
 array = ["teburu-calc/array"]
 lambda = ["teburu-calc/lambda"]
+statistical = ["teburu-calc/statistical"]
 
 [dependencies]
 teburu-calc = { workspace = true }

@@ -62,7 +62,11 @@
 //! - [`helpers`] — public function-authoring helpers (argument coercion,
 //!   array lifting, reference iteration, lambda invocation context).
 //! - [`criteria`] — reusable [`Criteria`] matching and wildcard helpers.
-//! - [`builtins`] — pilot built-in function set registration.
+//! - [`special`] — deterministic special-function kernels (gamma/log-gamma,
+//!   incomplete gamma/beta, `erf`/`erfc`, normal CDF/quantile).
+//! - [`builtins`] — built-in function family registration (logical,
+//!   information, math, statistical, text, date, lookup/reference, dynamic
+//!   arrays, lambdas).
 //! - [`eval`] — [`Evaluator`] for bound IR/formulas/cells.
 //! - [`spill`] — [`SpillInfo`], [`SpillStatus`], spill layout/ownership.
 //! - [`trace`] — bounded precedent/dynamic/spill/cycle trace records and
@@ -79,22 +83,27 @@
 //!
 //! Implemented: runtime values/coercions/operators, environment/fuel/limits,
 //! function registry/ABI and authoring helpers, expanded built-in functions
-//! across logical/information, math/trig/combinatorics, text/format,
-//! date/time, lookup/reference, dynamic arrays, and lambda helpers (including
-//! `TEXT`, `DOLLAR`, `FIXED`, `NUMBERVALUE`, `TEXTSPLIT`, `TEXTBEFORE`,
-//! `TEXTAFTER`, `VALUETOTEXT`, `ARRAYTOTEXT`, `SUBTOTAL`, `AGGREGATE`,
-//! `DATEDIF`, `DAYS`, `YEARFRAC`, `NETWORKDAYS*`, and `WORKDAY*`), `LET`/`LAMBDA`
-//! closures with higher-order helpers, bound-IR/raw/AST evaluation, recursive
-//! workbook evaluation with names/ranges/tables, dynamic-array spill
-//! materialization and `A1#` spill ranges, dynamic reference dependency
-//! updates, deterministic graph/scheduler and incremental session
-//! recalculation, iterative circular calculation, bounded evaluation traces,
-//! and runtime overlays.
+//! across logical/information, math/trig/combinatorics, statistical
+//! aggregates/conditionals/distributions/tests/regression, text/format,
+//! date/time, lookup/reference, dynamic arrays (including modern reshaping
+//! `TOCOL`/`TOROW`/`WRAPROWS`/`WRAPCOLS`/`TAKE`/`DROP`/`CHOOSEROWS`/
+//! `CHOOSECOLS`/`EXPAND`/`VSTACK`/`HSTACK`/`TRANSPOSE`), and lambda helpers
+//! (including `TEXT`, `DOLLAR`, `FIXED`, `NUMBERVALUE`, `TEXTSPLIT`,
+//! `TEXTBEFORE`, `TEXTAFTER`, `VALUETOTEXT`, `ARRAYTOTEXT`, `CELL`, `INFO`,
+//! `SUBTOTAL`, `AGGREGATE`, `DATEDIF`, `DAYS`, `YEARFRAC`, `NETWORKDAYS*`,
+//! and `WORKDAY*`), `LET`/`LAMBDA` closures with higher-order helpers,
+//! bound-IR/raw/AST evaluation, recursive workbook evaluation with
+//! names/ranges/tables, dynamic-array spill materialization and `A1#` spill
+//! ranges, dynamic reference dependency updates, deterministic graph/scheduler
+//! and incremental session recalculation, iterative circular calculation,
+//! bounded evaluation traces, and runtime overlays.
 //!
 //! Deferred/document gaps and unverified Excel-parity assumptions:
-//! full M6 function catalog (statistical, financial, engineering, database,
-//! cube/web waves remain cataloged); regex text functions pending an engine
-//! ADR; localized month/currency names in the format engine; R1C1 reference text in
+//! remaining M6 catalog families (financial, engineering, database, cube/web,
+//! regex text, `FORECAST.ETS*`); `CELL`/`INFO` style/environment fields are
+//! approximated from injected capabilities/defaults; hidden-row visibility for
+//! `SUBTOTAL`/`AGGREGATE` is unavailable in the evaluator context; localized
+//! month/currency names in the format engine; R1C1 reference text in
 //! `INDIRECT` (`a1=FALSE` returns `#REF!`; parser R1C1 support is out of
 //! scope); locale date/currency text parsing intricacies; exact
 //! Unicode/collation parity (for example `UNIQUE` text equality and sorting are
@@ -233,6 +242,7 @@ pub mod helpers;
 pub mod ir;
 pub mod operators;
 pub mod registry;
+pub mod special;
 pub mod spill;
 pub mod trace;
 pub mod translate;

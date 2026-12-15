@@ -10,8 +10,9 @@
 //!
 //! - **Logical/information**: `IF`, `IFERROR`, `IFNA`, `IFS`, `SWITCH`, `AND`,
 //!   `OR`, `NOT`, `XOR`, `ISBLANK`, `ISERROR`, `ISERR`, `ISNA`, `ISNUMBER`,
-//!   `ISTEXT`, `ISLOGICAL`, `ISREF`, `ISFORMULA`, `TYPE`, `ERROR.TYPE`, `NA`,
-//!   `N`, `TRUE`, `FALSE`, `ISOMITTED`.
+//!   `ISTEXT`, `ISLOGICAL`, `ISNONTEXT`, `ISEVEN`, `ISODD`, `ISREF`,
+//!   `ISFORMULA`, `TYPE`, `ERROR.TYPE`, `NA`, `N`, `TRUE`, `FALSE`,
+//!   `ISOMITTED`, `CELL`/`INFO` (capability/default-backed environment info).
 //! - **Math**: `SUM`, `PRODUCT`, `ABS`, `SIGN`, `INT`, `TRUNC`, `MOD`,
 //!   `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `MIN`, `MAX`, `SUMPRODUCT`, `SUMIF`,
 //!   `SUMIFS`, `ROW`, `ROWS`, `COLUMN`, `COLUMNS`, `PI`, `RAND`,
@@ -30,7 +31,15 @@
 //!   `VLOOKUP`, `HLOOKUP`, `LOOKUP`, `INDIRECT`, `OFFSET`, `ADDRESS`, `AREAS`,
 //!   `SHEET`, `SHEETS`, `FORMULATEXT`.
 //! - **Dynamic arrays**: `FILTER`, `SORT`, `SORTBY`, `UNIQUE`, `SEQUENCE`,
-//!   `RANDARRAY`.
+//!   `RANDARRAY`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `TAKE`, `DROP`,
+//!   `CHOOSEROWS`, `CHOOSECOLS`, `EXPAND`, `VSTACK`, `HSTACK`, `TRANSPOSE`.
+//! - **Statistical** (feature `statistical`): aggregates/conditionals
+//!   (`AVERAGE*`, `COUNT*`, `COUNTBLANK`, `COUNTIF*`, `AVERAGEIF*`,
+//!   `MAXIFS`/`MINIFS`, `MEDIAN`, `MODE*`, `LARGE`/`SMALL`, `RANK*`,
+//!   percentiles/quartiles/percent ranks, `STDEV*`, `VAR*`, correlation and
+//!   covariance, `DEVSQ`, `AVEDEV`, `GEOMEAN`, `HARMEAN`, `TRIMMEAN`, `SKEW*`,
+//!   `KURT`, `FREQUENCY`, `MAXA`/`MINA`), distributions/inverses/tests, and
+//!   regression/forecast families including legacy compatibility names.
 //! - **Date/time**: `DATE`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`,
 //!   `TIME`, `TODAY`, `NOW`, `EDATE`, `EOMONTH`, `WEEKDAY`, `WEEKNUM`,
 //!   `ISOWEEKNUM`, `DATEDIF`, `DAYS`, `DAYS360`, `YEARFRAC`, `NETWORKDAYS*`,
@@ -38,9 +47,8 @@
 //! - **Lambdas/higher-order**: `LET`/`LAMBDA` special forms (bound IR),
 //!   `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, `MAKEARRAY`.
 //!
-//! Later M6 waves add the remaining catalog (statistical, financial,
-//! engineering, database, cube/web, regex text, dynamic-array reshaping beyond
-//! the pilot set, etc.).
+//! Later M6 waves add the remaining catalog (financial, engineering, database,
+//! cube/web, regex text, time-series `FORECAST.ETS*`, etc.).
 //! `LET` and `LAMBDA` are bound as dedicated IR nodes by the binder and
 //! evaluated by the evaluator rather than registered as ordinary functions.
 //! `INDIRECT` currently supports A1-style reference text (including
@@ -51,6 +59,8 @@
 mod array;
 #[cfg(feature = "date")]
 mod date;
+#[cfg(feature = "statistical")]
+mod distributions;
 #[cfg(feature = "lambda")]
 mod lambda;
 #[cfg(feature = "logical")]
@@ -59,6 +69,12 @@ mod logical;
 mod lookup;
 #[cfg(feature = "math")]
 mod math;
+#[cfg(feature = "statistical")]
+mod regression;
+#[cfg(feature = "statistical")]
+mod stat_helpers;
+#[cfg(feature = "statistical")]
+mod statistical;
 #[cfg(feature = "text")]
 mod text;
 
@@ -72,6 +88,7 @@ use crate::value::Value;
 #[cfg(any(
     feature = "logical",
     feature = "math",
+    feature = "statistical",
     feature = "text",
     feature = "date",
     feature = "lookup",
@@ -94,6 +111,7 @@ pub fn register_all(registry: &mut FunctionRegistry) -> Result<(), RegistryError
     #[cfg(not(any(
         feature = "logical",
         feature = "math",
+        feature = "statistical",
         feature = "text",
         feature = "date",
         feature = "lookup",
@@ -107,6 +125,12 @@ pub fn register_all(registry: &mut FunctionRegistry) -> Result<(), RegistryError
     math::register(registry)?;
     #[cfg(feature = "text")]
     text::register(registry)?;
+    #[cfg(feature = "statistical")]
+    statistical::register(registry)?;
+    #[cfg(feature = "statistical")]
+    distributions::register(registry)?;
+    #[cfg(feature = "statistical")]
+    regression::register(registry)?;
     #[cfg(feature = "date")]
     date::register(registry)?;
     #[cfg(feature = "lookup")]
@@ -141,6 +165,8 @@ pub fn enabled_families() -> Vec<&'static str> {
     families.push("array");
     #[cfg(feature = "lambda")]
     families.push("lambda");
+    #[cfg(feature = "statistical")]
+    families.push("statistical");
     #[cfg(feature = "format")]
     families.push("format");
     families
@@ -149,6 +175,7 @@ pub fn enabled_families() -> Vec<&'static str> {
 #[cfg(any(
     feature = "logical",
     feature = "math",
+    feature = "statistical",
     feature = "text",
     feature = "date",
     feature = "lookup",
@@ -167,6 +194,7 @@ pub(crate) fn meta(
 #[cfg(any(
     feature = "logical",
     feature = "math",
+    feature = "statistical",
     feature = "text",
     feature = "date",
     feature = "lookup",
@@ -186,6 +214,7 @@ pub(crate) fn register_native(
 #[cfg(any(
     feature = "logical",
     feature = "math",
+    feature = "statistical",
     feature = "text",
     feature = "date",
     feature = "lookup",
@@ -206,6 +235,7 @@ pub(crate) fn reference_aggregation_metadata(
 #[cfg(any(
     feature = "logical",
     feature = "math",
+    feature = "statistical",
     feature = "text",
     feature = "date",
     feature = "lookup",

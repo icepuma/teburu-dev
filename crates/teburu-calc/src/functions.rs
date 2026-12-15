@@ -13,7 +13,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use teburu_formula::{canonical_function_base, lookup_function_metadata, strip_function_prefixes};
+use teburu_formula::{lookup_function_metadata, strip_function_prefixes};
 
 /// Origin of a resolved function symbol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -307,11 +307,13 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
 
 /// Returns the prefix-stripped canonical function base name in uppercase.
 ///
-/// Aliases listed in [`teburu_formula::FUNCTION_METADATA`] resolve to the
-/// metadata canonical name; unknown names are uppercased without prefixes.
+/// Alias resolution deliberately happens in [`crate::registry::FunctionRegistry`]
+/// (and not here) so legacy compatibility names such as `NORMDIST`, `STDEVP`,
+/// and `TDIST` with distinct workbook arities/semantics remain registerable
+/// alongside their modern replacements.
 #[must_use]
 pub fn canonical_function_name(raw_name: &str) -> String {
-    canonical_function_base(raw_name)
+    strip_function_prefixes(raw_name).to_ascii_uppercase()
 }
 
 /// Returns the raw base name with recognized `_xlfn`/`_xlws`/`_xlpm` prefixes

@@ -8,6 +8,8 @@
 | Number-format engine | `crates/teburu-calc/src/format.rs` |
 | Function ABI/registry | `crates/teburu-calc/src/registry.rs` |
 | Shared authoring helpers | `crates/teburu-calc/src/helpers.rs` |
+| Statistical helpers | `crates/teburu-calc/src/builtins/{stat_helpers,statistical,distributions,regression}.rs` |
+| Special math kernels | `crates/teburu-calc/src/special.rs` |
 | Built-in families | `crates/teburu-calc/src/builtins/{logical,math,text,date,lookup,array,lambda}.rs` |
 | Composition/feature forwarding | `crates/teburu-functions/src/lib.rs` |
 | Catalog/coverage | `docs/functions/inventory.json`, dashboard, this directory |
@@ -86,8 +88,8 @@ function.
 ## Feature families
 
 `teburu-calc` features: `family-all` (default umbrella), `logical`, `math`,
-`text` (enables `format`), `date`, `lookup`, `array`, `lambda`, `format`.
-`teburu-functions` forwards the same names. Trimming features must leave the
+`statistical`, `text` (enables `format`), `date`, `lookup`, `array`, `lambda`,
+`format`. `teburu-functions` forwards the same names. Trimming features must leave the
 crate compiling and `with_builtins()` registering the retained families; the
 default build must keep all existing tests passing.
 
@@ -112,7 +114,12 @@ Mirror the existing integration suites:
 - `crates/teburu-calc/tests/functions.rs` (core pilot)
 - `crates/teburu-calc/tests/functions_more.rs` (arrays/reference/date)
 - `crates/teburu-calc/tests/functions_wave.rs` (M6 text/math/date waves)
-- Unit tests next to the format engine and family modules.
+- `crates/teburu-calc/tests/functions_wave1.rs` (M6-06 reshaping/info/reference)
+- `crates/teburu-calc/tests/functions_statistical.rs` (M6-10 statistical aggregates/conditionals)
+- `crates/teburu-calc/tests/functions_distributions.rs` (M6-11 distributions/tests/regression)
+- `crates/teburu-calc/tests/functions_locale.rs` (M6-16 locale/culture and extreme fixtures)
+- `crates/teburu-calc/tests/functions_accuracy.rs` (offline accuracy identities/inverse harness)
+- Unit tests next to the format engine, special functions, and family modules.
 
 Use `Fixture::eval_*` helpers for formula-level behavior, and dependency-free
 unit tests for pure helpers/golden tables. Include array/reference/omitted/

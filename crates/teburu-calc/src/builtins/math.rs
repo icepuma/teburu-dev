@@ -2392,6 +2392,9 @@ fn fn_subtotal(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionR
     if (101..=111).contains(&function_num) {
         function_num -= 100;
     }
+    if !(1..=11).contains(&function_num) {
+        return Err(ExcelError::Value.into());
+    }
     let Some(kind) = aggregate_kind(function_num) else {
         return Err(ExcelError::Value.into());
     };

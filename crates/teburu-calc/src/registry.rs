@@ -61,6 +61,8 @@ pub enum FunctionCategory {
     Information,
     /// Mathematical and trigonometric functions.
     Math,
+    /// Statistical, distribution, and regression functions.
+    Statistical,
     /// Text functions.
     Text,
     /// Date and time functions.
@@ -83,6 +85,7 @@ impl FunctionCategory {
             Self::Logical => "logical",
             Self::Information => "information",
             Self::Math => "math",
+            Self::Statistical => "statistical",
             Self::Text => "text",
             Self::Date => "date",
             Self::Lookup => "lookup",

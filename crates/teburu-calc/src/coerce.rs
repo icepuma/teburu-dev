@@ -346,6 +346,13 @@ pub fn parse_number_text_with_separators(
     let mut seen_decimal = false;
     let mut seen_exponent = false;
     for ch in body.chars() {
+        if Some(ch) == grouping {
+            if seen_decimal || seen_exponent || integer_part.is_empty() {
+                return Err(ExcelError::Value);
+            }
+            integer_part.push(',');
+            continue;
+        }
         if ch.is_whitespace() {
             return Err(ExcelError::Value);
         }
@@ -365,13 +372,6 @@ pub fn parse_number_text_with_separators(
             }
             seen_exponent = true;
             exponent_part = Some(String::new());
-            continue;
-        }
-        if Some(ch) == grouping {
-            if seen_decimal || integer_part.is_empty() {
-                return Err(ExcelError::Value);
-            }
-            integer_part.push(',');
             continue;
         }
         if ch == decimal {
