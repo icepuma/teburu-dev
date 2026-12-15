@@ -38,6 +38,7 @@ teburu-runtime = { path = "crates/teburu-runtime", version = "0.1.0" }
 teburu-vba = { path = "crates/teburu-vba", version = "0.1.0" }
 teburu-ooxml = { path = "crates/teburu-ooxml", version = "0.1.0" }
 teburu-wire = { path = "crates/teburu-wire", version = "0.1.0" }
+teburu-testkit = { path = "crates/teburu-testkit", version = "0.1.0" }
 teburu = { path = "crates/teburu", version = "0.1.0" }
 base64 = "0.23.1"
 cfb = "0.17.0"
