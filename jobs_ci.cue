@@ -6,7 +6,7 @@ ci: pipelines: ci: #Pipeline & {
 	when:        {branch: ["main"], pullRequest: {branches: ["**"]}, manual: true, mergeGroup: true}
 	concurrency: {group: "ci-${{ github.workflow }}-${{ github.ref }}", cancelInProgress: true}
 	provider: github: {name: "CI", file: "ci"}
-	tasks: [t.changes, t.validation, t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver", t.checks]
+	tasks: [t.changes, t.validation, t."wasm-core", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver", t.checks]
 }
 
 tasks: changes: #Job & {
@@ -39,7 +39,7 @@ tasks: changes: #Job & {
 }
 
 tasks: checks: #Job & {
-	dependsOn: [t.changes, t.validation, t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver"]
+	dependsOn: [t.changes, t.validation, t."wasm-core", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver"]
 	command:   "python3"
 	args:      ["scripts/ci_changes.py", "--check"]
 	env: JOB_RESULTS: "${{ toJSON(needs) }}"
@@ -96,6 +96,7 @@ _metadataSteps: [
 
 // Keep names stable so a failed consumer can reuse this run's successful builds.
 _xtaskArtifact: "xtask-linux-x64"
+_coreArtifact:  "wasm-core"
 _wasmArtifact:  "wasm-packs"
 _upload: {
 	uses: "actions/upload-artifact@v7.0.2"
@@ -115,21 +116,39 @@ _installBunDeps: {run: "bun install --frozen-lockfile", workingDirectory: "packa
 	}
 }
 
-tasks: "wasm-package": #BrowserJob & {
+// Core disables all default features. Build it separately while the other
+// three packs reuse the full-functions compilation in one target directory.
+#PackBuild: #BrowserJob & {
 	dependsOn: [t.changes]
 	command:   "bun"
-	args:      ["run", "--cwd", "packages/teburu-wasm", "ci"]
 	ci: github: {
-		jobName:        "Build and verify WASM packs"
 		timeoutMinutes: 45
 		steps: before: [
 			_buildEnv, _wasmRust,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: key: "wasm-package"},
+			{uses: "Swatinem/rust-cache@v2.9.3", with: key: "${{ github.job }}"},
 			_wasmPack,
 			{run: "sudo apt-get update && sudo apt-get install -y binaryen"},
 			_bun, _installBunDeps,
 		]
+	}
+}
+
+tasks: "wasm-core": #PackBuild & {
+	args: ["run", "--cwd", "packages/teburu-wasm", "build:packs", "core"]
+	ci: github: {
+		jobName: "Build WASM core"
 		steps: after: [
+			_upload & {with: {name: _coreArtifact, path: "packages/teburu-wasm/pkg-core/"}},
+		]
+	}
+}
+
+tasks: "wasm-package": #PackBuild & {
+	args: ["run", "--cwd", "packages/teburu-wasm", "build:packs", "functions", "runtime", "full"]
+	ci: github: {
+		jobName: "Build and verify WASM packs"
+		steps: after: [
+			{name: "Verify full package", run: "bun run verify", workingDirectory: "packages/teburu-wasm"},
 			{name: "Verify npm package license", run: "cmp LICENSE packages/teburu-wasm/LICENSE"},
 			// Include the generated demo and bundle so Playwright tests the same build.
 			_upload & {
@@ -137,7 +156,6 @@ tasks: "wasm-package": #BrowserJob & {
 					name: _wasmArtifact
 					path: """
 						packages/teburu-wasm/pkg/
-						packages/teburu-wasm/pkg-core/
 						packages/teburu-wasm/pkg-functions/
 						packages/teburu-wasm/pkg-runtime/
 						packages/teburu-wasm/index.js
@@ -167,7 +185,7 @@ tasks: "wasm-node": #BrowserJob & {
 }
 
 tasks: "wasm-size": #BrowserJob & {
-	dependsOn: [t.changes, t.validation, t."wasm-package"]
+	dependsOn: [t.changes, t.validation, t."wasm-core", t."wasm-package"]
 	command:   "./target/debug/xtask"
 	args:      ["wasm", "size", "--check"]
 	ci: github: {
@@ -177,6 +195,7 @@ tasks: "wasm-size": #BrowserJob & {
 			{uses: "actions/download-artifact@v8.0.2", with: {name: _xtaskArtifact, path: "target/debug"}},
 			{run: "chmod +x target/debug/xtask"},
 			_downloadWasm,
+			{uses: "actions/download-artifact@v8.0.2", with: {name: _coreArtifact, path: "packages/teburu-wasm/pkg-core"}},
 			{run: "sudo apt-get update && sudo apt-get install -y brotli"},
 		]
 	}

@@ -39,7 +39,8 @@ Size-oriented builds: `TEBURU_WASM_SIZE=1 bun run build` uses `wasm-opt -Oz`.
 Feature packs: `bun run build:packs` builds `pkg-core` (workbook facade core),
 `pkg-functions` (full worksheet functions), `pkg-runtime` (functions + runtime
 bindings), and `pkg` (full functions + runtime + VBA/forms) for
-`xtask wasm size --check`. Single packs can be built with
+`xtask wasm size --check`. To build a subset, use `bun run build:packs core`
+or `bun run build:packs functions runtime full`. You can also build one pack with
 `TEBURU_WASM_OUT_DIR=pkg-core TEBURU_WASM_FEATURES="" bun run build`; the
 feature names are `full-functions`, `runtime`, and `vba`.
 

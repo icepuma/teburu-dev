@@ -34,12 +34,13 @@ MSRV, Clippy, rustdoc, coverage, Criterion, feature combinations, wasm32,
 public API and semver. Repository checks cover formatting, inventories,
 dependency and license policy, fixtures, schemas and quick benchmarks.
 
-When browser checks apply, [cuenv](../jobs_ci.cue) starts three jobs in parallel.
+When browser checks apply, [cuenv](../jobs_ci.cue) starts four jobs in parallel.
 The repository job builds `xtask` and uploads it as `xtask-linux-x64`.
-The WASM job builds and verifies the four packs and uploads `wasm-packs`,
+One job builds `wasm-core` without default features. Another builds the
+functions, runtime and full packs together and uploads `wasm-packs`,
 including the worker demo and browser bundle. The Node tests run independently.
 
-Playwright downloads `wasm-packs`. The size check downloads both artifacts.
+Playwright downloads `wasm-packs`. The size check downloads all three artifacts.
 These jobs use the outputs from the same workflow run. You can rerun a failed
 consumer while its artifacts are available (seven days). After that, rerun
 the full workflow to rebuild the artifacts.

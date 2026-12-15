@@ -25,7 +25,17 @@ const packs = [
   { name: 'full', outDir: 'pkg', features: null },
 ];
 
+// Validate the full request before writing any output. Keep the full pack last.
+const requested = new Set(process.argv.slice(2));
+for (const name of requested) {
+  if (!packs.some((pack) => pack.name === name)) {
+    console.error(`[teburu-wasm] unknown pack: ${name}`);
+    process.exit(1);
+  }
+}
+
 for (const pack of packs) {
+  if (requested.size && !requested.has(pack.name)) continue;
   console.log(`[teburu-wasm] building ${pack.name} pack -> ${pack.outDir}/`);
   const env: NodeJS.ProcessEnv = { ...process.env, TEBURU_WASM_OUT_DIR: pack.outDir };
   if (pack.features === null) {

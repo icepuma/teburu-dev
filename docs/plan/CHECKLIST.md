@@ -13,7 +13,7 @@
 ## Follow-up verification
 
 **M1-13 and M11-19** — The [CI pipeline](../../jobs_ci.cue) runs repository
-checks, WASM package builds and Node tests in parallel. Playwright and the
+checks, WASM core, the other three WASM packs and Node tests in parallel. Playwright and the
 size check reuse the [build artifacts](../BRANCH-PROTECTION.md#required-status-check).
 Workflow sync, actionlint and seven [selection tests](../../scripts/test_ci_changes.py)
 passed locally. The tests reject missing or skipped jobs for browser changes.

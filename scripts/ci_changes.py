@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 NATIVE = {"nextest", "msrv", "coverage", "bench-smoke", "clippy", "feature-matrix", "api-semver"}
-BROWSER = {"wasm-package", "wasm-node", "wasm-size", "playwright"}
+BROWSER = {"wasm-core", "wasm-package", "wasm-node", "wasm-size", "playwright"}
 JOBS = NATIVE | BROWSER | {"validation"}
 ALL = NATIVE | {"metadata", "wasm-package"}
 PROSE = {

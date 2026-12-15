@@ -37,7 +37,7 @@ class ChangesTest(unittest.TestCase):
                          {"metadata", "nextest", "msrv", "coverage", "clippy", "feature-matrix"})
 
     def test_required_jobs_follow_the_plan(self):
-        browser = {"validation", "wasm-package", "wasm-node", "wasm-size", "playwright"}
+        browser = {"validation", "wasm-core", "wasm-package", "wasm-node", "wasm-size", "playwright"}
         for selected, required in [
             ([], set()),
             (["metadata"], {"validation"}),

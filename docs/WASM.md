@@ -442,7 +442,10 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
   features to `teburu` with `default-features = false`. `xtask wasm size [--json] [--check]
   [--record-baseline]` measures raw/gzip/brotli/JS/d.ts sizes and compares against
   `docs/benchmarks/wasm-sizes.json` (5% + 32 KiB regression allowance plus configured
-  raw/gzip budgets). CI `wasm-package` builds all packs and runs `xtask wasm size --check`.
+  raw/gzip budgets). CI runs `bun run build:packs core` in parallel with
+  `bun run build:packs functions runtime full`. The latter job runs `bun run verify`.
+  The `wasm-size` job downloads both sets of packs and the Linux `xtask` executable
+  from the same run and runs `xtask wasm size --check`.
 - **npm package:** `packages/teburu-wasm/package.json` (`@teburu/wasm`, version 1.0.0,
   AGPL-3.0-or-later, repository/homepage/bugs to `https://github.com/icepuma/teburu-dev`),
   exports `"."` and `"./worker"`, `types` → `index.d.ts`, `sideEffects: false`, explicit
@@ -537,7 +540,7 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
   - **Bun production bundle page:** `tests/bundler-smoke/dist` built by
     `bun run test:bundler`, verifying the `@teburu/wasm` exports map and wasm asset load.
 - Browser launch uses `PLAYWRIGHT_EXECUTABLE`, or `PLAYWRIGHT_CHANNEL` (default `chrome`),
-  then falls back to Playwright's bundled Chromium. CI's `wasm-package` job installs
+  then falls back to Playwright's bundled Chromium. CI's `playwright` job installs
   Chromium (`bunx playwright install --with-deps chromium`) and runs e2e; local runs
   without any available browser log an explicit skip message instead of failing.
 - **Run locally:** `bun run build && bun run test:bundler && bun run test:e2e`.
@@ -578,7 +581,7 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
   explicitly with feature flags instead. Install/ensure `wasm-opt` (or set `WASM_OPT`) for
   size/speed optimization; build succeeds without it with a warning.
 - **Playwright** uses system Chrome or Playwright-installed Chromium; CI installs Chromium
-  and runs browser e2e in the `wasm-package` job.
+  and runs browser e2e in the `playwright` job.
 - **Bun/TypeScript:** `index.js`, `worker.js`, and `examples/wasm-worker/main.js` are
   generated artifacts; edit the `.ts` sources and run `bun run build`. Bun 1.4.5 cannot
   yet generate npm provenance, so the opt-in publish job retains the npm CLI for
