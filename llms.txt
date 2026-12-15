@@ -49,6 +49,8 @@ Teburu 1.0.0 is prepared and dry-run verified. Real desktop Excel/VBA acceptance
 
 ## Development
 
+- [cuenv tasks](CONTRIBUTING.md#cuenv-tasks) in `env.cue` — run `cuenv t` to list them. Regenerate GitHub Actions with `cuenv sync ci` and verify with `cuenv sync ci --check`.
+
 - Full local gate: `cargo run --locked -p xtask -- ci`
 - WASM package gate: `cd packages/teburu-wasm && bun run ci`
 - Test suite: `cargo nextest run --workspace --all-features --profile ci --locked`; doctests: `cargo test --workspace --all-features --doc --locked`

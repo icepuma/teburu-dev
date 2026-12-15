@@ -52,7 +52,7 @@ For data exchange, use the [schema index](docs/schema/README.md) or go directly 
 [example webservice](docs/schema/webservice-v1.md) contract.
 
 - [Documentation index](docs/README.md) and [troubleshooting](docs/README.md#troubleshooting)
-- [Contributor setup](CONTRIBUTING.md) and [agent instructions](AGENTS.md)
+- [Contributor setup](CONTRIBUTING.md), [cuenv tasks](CONTRIBUTING.md#cuenv-tasks) and [agent instructions](AGENTS.md)
 - [Synthetic conformance tests](docs/CONFORMANCE.md), [stress tests](docs/STRESS.md) and [benchmarks](docs/benchmarks/REPORT.md)
 - [Security policy](SECURITY.md) and [support](SUPPORT.md)
 

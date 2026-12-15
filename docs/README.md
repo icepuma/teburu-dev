@@ -26,6 +26,8 @@ You can check the result without Excel or a registry account.
 
 ## Change and test map
 
+For GitHub Actions, edit the [cuenv pipelines](../CONTRIBUTING.md#github-actions) and verify the [required check](BRANCH-PROTECTION.md).
+
 Run commands from the repository root. Replace the two placeholders in
 `cargo test --locked --all-features -p PACKAGE --test TEST` with one row below.
 For example, run `cargo test --locked --all-features -p teburu-calc --test functions_more binary_lookup` to check binary search.
@@ -42,7 +44,7 @@ For example, run `cargo test --locked --all-features -p teburu-calc --test funct
 | A bundle loses data | `teburu` | [bundle_lossless](../crates/teburu/tests/bundle_lossless.rs) | Check blobs, hashes and restored bytes in all three formats. |
 
 Use [synthetic fixtures](TESTKIT.md) for expected results. Use [public workbooks](WILD-CORPUS-HOWTO.md)
-for import, rejection and preservation tests. Run `cargo run --locked -p xtask -- ci` for workspace changes.
+for import, rejection and preservation tests. Run `cargo run --locked -p xtask -- ci` or [`cuenv t ci`](../CONTRIBUTING.md#cuenv-tasks) for workspace changes.
 
 ## Tutorials and quickstarts
 
