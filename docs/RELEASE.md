@@ -93,6 +93,19 @@ original merged PR number. For example, for PR 7, run
 `gh workflow run release.yml --ref main -f pr=7`. This starts live publication.
 The original CI artifact must still be available.
 
+### Publication timing
+
+The [crates.io limits](https://crates.io/docs/rate-limits) apply per account.
+The uploader tracks two separate allowances. It starts with five new crates
+and adds one slot every ten minutes. Updates start with 30 slots and regain
+one per minute. Verification time counts toward the next slot. With a full
+allowance, the first 13 crates take about 80 minutes. A release of 13 updates
+fits in the initial allowance.
+
+The script spaces [API requests](https://crates.io/data-access) by at least
+one second. Other jobs can spend the same account allowance. On HTTP 429 it
+uses the registry's Retry-After header and clears the affected local allowance.
+
 ### First publication of 0.1.0
 
 1. Verify the email address on the publishing account. Create a GitHub

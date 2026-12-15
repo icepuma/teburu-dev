@@ -70,6 +70,49 @@ class CrateTests(unittest.TestCase):
         crates.publish(self.directory, "0.1.0", False)
         registry.assert_called_once_with("first")
 
+    @patch("release_crates.time.monotonic")
+    def test_bursts_and_refills(self, clock):
+        for burst, interval in ((5, 600), (30, 60)):
+            with self.subTest(burst=burst):
+                clock.return_value = 0
+                crates.time.sleep.reset_mock()
+                def advance(seconds):
+                    clock.return_value += seconds
+                crates.time.sleep.side_effect = advance
+                limit = crates.UploadLimit(burst, interval)
+                for _ in range(burst):
+                    limit.wait()
+                    limit.accepted()
+                    advance(1)
+                crates.time.sleep.assert_not_called()
+                limit.wait()
+                crates.time.sleep.assert_called_once_with(interval - burst)
+                limit.accepted()
+                advance(interval)
+                limit.wait()
+                self.assertEqual(crates.time.sleep.call_count, 1)
+                advance(100 * interval)
+                for _ in range(burst):
+                    limit.wait()
+                self.assertEqual(crates.time.sleep.call_count, 1)
+                limit.wait()
+                crates.time.sleep.assert_called_with(interval)
+
+    @patch("release_crates.time.monotonic", return_value=100)
+    def test_exhausted_account_does_not_repeat_burst(self, _clock):
+        limit = crates.UploadLimit(5, 600)
+        limit.wait()
+        limit.throttled()
+        limit.accepted()
+        limit.wait()
+        crates.time.sleep.assert_called_once_with(600)
+
+    @patch("release_crates.time.time", return_value=10)
+    def test_retry_after(self, _clock):
+        self.assertEqual(crates.retry_delay(None, 60), 60)
+        self.assertEqual(crates.retry_delay("0", 600), 1)
+        self.assertEqual(crates.retry_delay("Thu, 01 Jan 1970 00:01:00 GMT", 600), 51)
+
     @patch("release_crates.http.client.HTTPSConnection")
     def test_throttled_upload_waits_then_retries(self, connection):
         response = Mock(status=200)

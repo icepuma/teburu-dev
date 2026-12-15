@@ -13,6 +13,9 @@ import tomllib
 
 from release_artifacts import ROOT, REPO_URL, fail, load_versions
 
+# https://crates.io/data-access permits one API request per second.
+REQUEST_INTERVAL = 1.1
+
 # Include dev dependencies, since they must resolve for users running package tests.
 CRATES = (
     "teburu-core", "teburu-formula", "teburu-graph", "teburu-calc",
@@ -44,21 +47,55 @@ def payload(path, name, version):
     return struct.pack("<I", len(header)) + header + struct.pack("<I", len(data)) + data
 
 
-def retry_delay(value):
+class UploadLimit:
+    """One local token bucket per account limit in https://crates.io/docs/rate-limits."""
+
+    def __init__(self, burst, interval):
+        self.burst = burst
+        self.interval = interval
+        self.tokens = burst
+        self.refill = None
+
+    def wait(self):
+        if self.refill is not None:
+            now = time.monotonic()
+            if not self.tokens and now < self.refill:
+                delay = self.refill - now
+                print(f"Waiting {delay:.1f}s for the next crates.io upload slot.", flush=True)
+                time.sleep(delay)
+                now = self.refill
+            if now >= self.refill:
+                count = 1 + int((now - self.refill) // self.interval)
+                self.tokens = min(self.burst, self.tokens + count)
+                self.refill += count * self.interval
+        self.tokens -= 1
+
+    def accepted(self):
+        # Start the first refill after the server accepts the first upload.
+        if self.refill is None:
+            self.refill = time.monotonic() + self.interval
+
+    def throttled(self):
+        # Other runs on the same account may already have spent the burst.
+        self.tokens = 0
+        self.refill = None
+
+
+def retry_delay(value, fallback):
     if not value:
-        return 600
+        return fallback
     if value.isdecimal():
         return max(1, int(value))
     return max(1, parsedate_to_datetime(value).timestamp() - time.time() + 1)
 
 
-def registry(path, body=None):
+def registry(path, body=None, *, limit=None):
     # Use one fixed HTTPS origin. Never forward a token on redirects or reads.
     headers = {"User-Agent": f"Teburu release ({REPO_URL})"}
     if body is not None:
         headers["Authorization"] = os.environ["CARGO_REGISTRY_TOKEN"]
         headers["Content-Type"] = "application/octet-stream"
-    for _ in range(5):
+    for attempt in range(5):
         conn = http.client.HTTPSConnection("crates.io", timeout=90)
         try:
             conn.request("GET" if body is None else "PUT", "/api/v1/crates/" + path, body, headers)
@@ -69,7 +106,11 @@ def registry(path, body=None):
         if response.status == 404 and body is None:
             return None
         if response.status == 429:
-            wait = retry_delay(response.getheader("Retry-After"))
+            if attempt == 4:
+                break
+            if limit:
+                limit.throttled()
+            wait = retry_delay(response.getheader("Retry-After"), limit.interval if limit else 1)
             print(f"Registry rate limit. Retry in {wait:.0f} seconds.", flush=True)
             time.sleep(wait)
             continue
@@ -83,10 +124,11 @@ def registry(path, body=None):
 
 
 def published(name, version, digest):
+    """Return None for a new name, False for a new version, True for an exact match."""
     result = registry(name)
-    time.sleep(1.1)
+    time.sleep(REQUEST_INTERVAL)
     if result is None:
-        return False
+        return None
     if result["crate"]["name"] != name or result["crate"]["repository"] != REPO_URL:
         fail(f"crate name conflict: {name}")
     for item in result["versions"]:
@@ -100,23 +142,30 @@ def published(name, version, digest):
 
 
 def publish(directory, version, upload):
+    new_crates = UploadLimit(5, 600)
+    updates = UploadLimit(30, 60)
     requests = {}
     for name in CRATES:
         path = directory / f"{name}-{version}.crate"
         body = payload(path, name, version)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if not published(name, version, digest):
-            requests[name] = (body, digest)
+        state = published(name, version, digest)
+        if state is not True:
+            requests[name] = (body, digest, new_crates if state is None else updates)
     print(f"Checked {len(CRATES)} crates. Pending: {', '.join(requests)}", flush=True)
     if not upload:
         return
     if not os.getenv("CARGO_REGISTRY_TOKEN"):
         fail("missing crates.io publishing token")
-    for name, (body, digest) in requests.items():
+    for name, (body, digest, limit) in requests.items():
+        limit.wait()
         print(f"Publishing {name} {version}", flush=True)
-        registry("new", body)
-        for _ in range(30):
-            time.sleep(5)
+        registry("new", body, limit=limit)
+        limit.accepted()
+        time.sleep(REQUEST_INTERVAL)
+        for attempt in range(30):
+            if attempt:
+                time.sleep(5)
             if published(name, version, digest):
                 break
         else:
