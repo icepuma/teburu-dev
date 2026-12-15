@@ -26,6 +26,19 @@ Desktop Excel/VBA acceptance is **unexecuted** for every item below. No output o
 | CALC-010 | Volatile / RNG / clock | Deterministic injected clock/RNG; volatile cells marked in dependency/registry metadata. | **Unverified** (Excel recalculation scheduling triggers). |
 | CALC-011 | Full function catalog | Pilot/implemented functions carry spec-derived synthetic fixtures; unimplemented functions produce `#NAME?` plus diagnostics rather than silent stubs. | **Incomplete until M6**; individual function parity **unverified** until catalog audit. |
 
+| FMT-001 | Format-code engine | Shared parser/evaluator for sections, conditions, decimals/grouping/scaling, percentages, scientific, simple fractions, date/time/elapsed tokens, currency/locale brackets, literals/escapes, `General`, and `@`; `TEXT`/`DOLLAR`/`FIXED` use it. | **Unverified / ambiguous**; `*` fill and `_` spacing are approximated, month/weekday names are invariant English, `DBNum` ignored (`docs/functions/PARITY-NOTES.md`). |
+| FMT-002 | Display precision / fractions | 15-significant-digit display cleanup plus deterministic decimal formatting; fraction denominators search placeholder width. | **Unverified** (Excel internal cleanup/ties and fraction padding corners). |
+| TEXT-001 | `CHAR`/`CODE` | Windows-1252 table for bytes `0x80..=0x9F`; invalid codes -> `#VALUE!`, unrepresentable `CODE` -> 63. | **Unverified** for non-en-US ANSI/multi-byte Excel editions. |
+| TEXT-002 | `TEXTSPLIT`/`TEXTBEFORE`/`TEXTAFTER` | Text/array delimiters, match modes/instances, `match_end`, `if_not_found`, `ignore_empty`, `pad_with`. | **Unverified/ambiguous**; case-insensitive matching is ASCII-only and full Unicode/culture folding/overlapping-delimiter corners are gaps. |
+| TEXT-003 | `VALUETOTEXT`/`ARRAYTOTEXT` | Concise/strict modes; strict quotes/escapes text; arrays render `{row;row}`. | **Unverified** for exact strict-mode escaping/empty-cell rendering. |
+| TEXT-004 | `NUMBERVALUE` | Explicit decimal/group separators, injected-locale fallback, `%`, empty text -> 0. | **Unverified** for full culture whitespace/currency/per-mille corners. |
+| MATH-001 | Rounding families | `CEILING`/`FLOOR` compatibility signs, MATH mode, PRECISE/ISO, `MROUND`; integer snapping tolerance `1e-10`. | **Unverified** at binary boundaries/large magnitudes. |
+| MATH-002 | `SUBTOTAL`/`AGGREGATE` | Function numbers and options implemented with documented error-ignore/`k` behavior. | **Documented limitation:** hidden-row visibility and nested suppression unavailable in evaluator context. |
+| MATH-003 | Base/Roman/combinatorics | `BASE`/`DECIMAL` radix 2–36, `ROMAN` forms 0–4, `ARABIC`, f64 combinatorics with finite checks. | **Unverified** for exact Roman tables/huge-input boundaries. |
+| DATE-001 | `DATEDIF`/`DAYS360`/`YEARFRAC` | `Y/M/D/MD/YM/YD`, US/European 360-day methods, bases 0–4 with actual/actual denominator. | **Unverified/ambiguous**; `MD`/`YD` and basis corners are approximations; serial 60/pre-1900 edges risky. |
+| DATE-002 | `NETWORKDAYS*`/`WORKDAY*` | Weekend codes 1–7/11–17 and Monday-first masks, holiday arrays/ranges/text dates, inclusive/forward/backward stepping. | **Unverified** for mask edge cases, holiday text cultures, and `WORKDAY(start,0)` on non-workdays. |
+| DATE-003 | `DATEVALUE`/`TIMEVALUE` | ISO/month-first/day-month-name forms, 1930 two-digit-year rule, `h:mm[:ss]` with AM/PM. | **Unverified** for locale-specific date orders/full Excel grammar. |
+
 ## VBA language and runtime library
 
 | ID | Area | Chosen behavior / documentation | Risk / status |

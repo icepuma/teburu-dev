@@ -15,6 +15,8 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Deferred Excel/VBA acceptance pack](docs/EXCEL-ACCEPTANCE.md) — unexecuted no-repair, recalculation, fidelity, and VBA checklists for when an Excel environment becomes available.
 - [Runtime wire schemas (runtime-v1)](docs/schema/runtime-v1.md) — versioned binding manifests, input/capability request protocols, session exports, validation reports, and error explanations.
 - [CLI guide](docs/CLI.md) — native `teburu` commands for validate/run/explain/info/emit and lossless bundle export/import with input-request automation.
+- [Worksheet-function coverage dashboard](docs/functions/dashboard.md) — official Microsoft function baseline (523 entries), registry↔inventory coverage, state totals, authoring/DoD guides, and `xtask functions check`.
+- [Number-format engine and function parity notes](docs/functions/FORMAT-ENGINE.md) — supported format-code scope, approximations, and function-wave parity gaps.
 
 ## Current scope snapshot
 
