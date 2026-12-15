@@ -1,7 +1,7 @@
 # Teburu performance baseline report
 
 **Status:** measured baseline recorded 2026-12-15 on the local reference machine;
-optimization follow-ups remain tracked by `M6-19`/`M12-08` (performance remains
+optimization follow-ups remain tracked by `M12-08` and `docs/ROADMAP.md` (performance remains
 release-gating per ADR-0012). This report and
 [`baseline.json`](./baseline.json) are generated from the checked-in harness;
 timings are machine-specific and are not absolute claims about other hardware.
@@ -185,8 +185,8 @@ size checks enforce a 5% + 32 KiB regression allowance plus hard budgets.
 1. **100k-formula full recalculation still misses target** (see row above):
    full recalc improved ~9.7× total (55.05 ms → 5.68 ms for 4,000 formulas,
    projected ~142 ms for 100k), while the direct 50,000-row lookup/criteria
-   benchmark now **meets** its ≤25 ms target at 18.23 ms median. Keep
-   `M6-19`/`M12-08` open; priority: compiled formula IR/simple-formula fast
+   benchmark now **meets** its ≤25 ms target at 18.23 ms median. The remaining follow-up is tracked by
+   `M12-08`/`docs/ROADMAP.md`; priority: compiled formula IR/simple-formula fast
    path for 100k recalc.
 2. **Graph build throughput** on synthetic fixtures is ~2.5 MiB/s vs ~10 MB/s
    import target. Projection rebuild from scratch is the main cost; incremental
@@ -205,7 +205,7 @@ size checks enforce a 5% + 32 KiB regression allowance plus hard budgets.
 
 The remaining documented deviations above are explicitly accepted for the 1.0
 release as waiver W1 in [docs/READINESS.md](../READINESS.md); follow-up work is
-tracked in [docs/ROADMAP.md](../ROADMAP.md) and M6-19/M12-08.
+tracked in [docs/ROADMAP.md](../ROADMAP.md) and M12-08.
 
 No benchmark numbers in this report are claimed for desktop Excel or other
 hardware; wild-corpus timings are robustness-only and never a semantic oracle.
