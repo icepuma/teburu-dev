@@ -19,6 +19,7 @@ ci: {
 			"actions/upload-artifact":         {ref: "cf430e030ddbb5b0abf93d22962f4752f3646cd9", tag: "v7.0.2"}
 			"dtolnay/rust-toolchain":          {ref: "e3de266d830a87de7ef0d2a8fd0427848d6e58f1"}
 			"oven-sh/setup-bun":               {ref: "0c5077e51419868618aeaa5fe8019c62421857d6", tag: "v2.2.0"}
+			"rust-lang/crates-io-auth-action": {ref: "3268eb413133e2960fa4ae0e963ca76380c54cd9", tag: "v1.0.6"}
 			"taiki-e/install-action":          {ref: "062d82859d20a0f57c83c675991076a8024f2d02", tag: "v2.91.1"}
 
 		}

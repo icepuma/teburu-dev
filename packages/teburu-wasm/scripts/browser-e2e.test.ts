@@ -18,6 +18,7 @@ import { chromium } from 'playwright';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageDir = path.resolve(here, '..');
+const packageVersion = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')).version;
 const root = path.resolve(packageDir, '../..');
 const fixtures = path.join(root, 'crates/teburu-wasm/tests/fixtures');
 
@@ -367,7 +368,7 @@ test('browser e2e: main thread API, worker demo, Bun bundle, wild fixtures', asy
     });
 
     const { summary, golden } = mainResult;
-    assert.equal(summary.version, '1.0.0');
+    assert.equal(summary.version, packageVersion);
     assert.equal(summary.f0Eligible, golden.workbook.info.f0Eligible);
     assert.deepEqual(summary.a3, golden.workbook.recalc.A3);
     assert.equal(summary.graphNodes, golden.workbook.graph.nodeCount);
@@ -450,7 +451,7 @@ test('browser e2e: main thread API, worker demo, Bun bundle, wild fixtures', asy
       await page.goto(`${baseUrl}/packages/teburu-wasm/tests/bundler-smoke/dist/index.html`);
       await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('bundled'));
       const status = await page.textContent('#status');
-      assert.match(status, /teburu-wasm 1\.0\.0 bundled/);
+      assert.equal(status, `teburu-wasm ${packageVersion} bundled`);
       const bundleSmoke = await page.evaluate(() => Boolean((globalThis as any).__TEBURU_BUNDLER_SMOKE__?.Workbook));
       assert.equal(bundleSmoke, true);
     } else {

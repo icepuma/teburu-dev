@@ -40,7 +40,7 @@ tasks: "release-cli": #Job & {
 tasks: "release-packages": #Job & {
 	dependsOn: [t.changes]
 	command:   "cargo"
-	args:      ["publish", "--dry-run", "--workspace", "--locked"]
+	args:      ["publish", "--dry-run", "--workspace", "--locked", "--target-dir", "target"]
 	ci: github: {
 		if:      _isRelease
 		jobName: "Check Rust packages without uploading"
@@ -51,6 +51,8 @@ tasks: "release-packages": #Job & {
 			{run: "python3 fixtures/wild/verify_demo_set_1.py"},
 		]
 		steps: after: [
+			{name: "Check crate names and packaged manifests", run: "python3 scripts/release_crates.py check"},
+			_upload & {with: {name: "candidate-crates", path: "target/package/tmp-registry/*.crate"}},
 			{name: "Check release documentation", env: {RUSTDOCFLAGS: "-D warnings"}, run: "cargo doc --workspace --all-features --no-deps --locked"},
 		]
 	}
@@ -87,7 +89,7 @@ ci: pipelines: release: #Pipeline & {
 	when: pullRequest: {branches: ["main"], types: ["closed"]}
 	concurrency: {group: "publish-${{ github.event.pull_request.number }}", cancelInProgress: false}
 	provider: github: {name: "Publish", file: "release"}
-	tasks: [t.publish]
+	tasks: [t.publish, t."publish-crates"]
 }
 
 _publishNpm: "vars.TEBURU_ENABLE_NPM_PUBLISH == 'true'"
@@ -119,6 +121,36 @@ tasks: publish: #Job & {
 			{if: _publishNpm, uses: "actions/setup-node@v7.2.0", with: {"node-version": "24", "registry-url": "https://registry.npmjs.org"}},
 			{if: _publishNpm, name: "Publish the tested npm tarball", env: {NODE_AUTH_TOKEN: "${{ secrets.NPM_TOKEN }}"}, run: "npm publish dist/teburu-wasm-*.tgz --ignore-scripts --provenance --access public"},
 			{if: _publishNpm, name: "Check published npm package", env: {TAG: "${{ steps.publish.outputs.tag }}"}, run: #"bun packages/teburu-wasm/scripts/registry-smoke.ts "${TAG#v}""#},
+		]
+	}
+}
+
+// Rerun this job independently after a partial registry upload.
+tasks: "publish-crates": #Job & {
+	dependsOn: [t.publish]
+	command:   "python3"
+	args:      ["scripts/release.py", "restore"]
+	env: GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+	ci: github: {
+		if:          "vars.TEBURU_ENABLE_CRATE_PUBLISH == 'true'"
+		environment: "crates-io"
+		checkout: ref: "${{ github.event.pull_request.merge_commit_sha }}"
+		jobName:        "Publish verified Cargo archives"
+		permissions:    {actions: "read", contents: "read", "id-token": "write"}
+		timeoutMinutes: 180
+		steps: before: [_python]
+		steps: after: [
+			{if:   "needs.publish.outputs.tag == 'v0.1.0'"
+				name: "Publish first versions"
+				env: CARGO_REGISTRY_TOKEN: "${{ secrets.CRATES_IO_BOOTSTRAP_TOKEN }}"
+				run: "python3 scripts/release_crates.py publish"
+			},
+			{if: "needs.publish.outputs.tag != 'v0.1.0'", id: "auth", uses: "rust-lang/crates-io-auth-action@v1.0.6"},
+			{if:   "needs.publish.outputs.tag != 'v0.1.0'"
+				name: "Publish with trusted publishing"
+				env: CARGO_REGISTRY_TOKEN: "${{ steps.auth.outputs.token }}"
+				run: "python3 scripts/release_crates.py publish"
+			},
 		]
 	}
 }

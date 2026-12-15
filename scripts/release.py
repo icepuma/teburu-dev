@@ -11,6 +11,7 @@ import sys
 import zipfile
 
 from release_artifacts import ROOT, check, fail, load_versions, sha256_file
+from release_crates import CRATES
 from release_cli import TARGETS, archive_name
 
 
@@ -27,6 +28,7 @@ def release_tag(pr, repo):
 
 def assets(version):
     return {
+        *(f"{name}-{version}.crate" for name in CRATES),
         *(archive_name(version, target) for target in TARGETS),
         f"teburu-{version}-source.tar.gz", f"teburu-wasm-{version}.tgz",
         "LICENSE", "LICENSE.npm", "SOURCE-OFFER.md", "sbom.cdx.json",

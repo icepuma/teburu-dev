@@ -63,7 +63,7 @@ All non-2xx responses use:
   "schema_version": 1,
   "status": "ok",
   "service": "teburu-webservice-example",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "source_offer": "https://github.com/icepuma/teburu-dev"
 }
 ```

@@ -76,7 +76,7 @@ for import, rejection and preservation tests. Run `cargo run --locked -p xtask -
 
 | Area | Documents |
 |---|---|
-| Public Rust API | [Public API and semver](API.md), [Rust API Guidelines review](API.md#rust-api-guidelines-review-m12-09), [API snapshot](api/public-api-1.0.0.txt) |
+| Public Rust API | [Public API and semver](API.md), [Rust API Guidelines review](API.md#rust-api-guidelines-review-m12-09), [API snapshot](api/public-api.txt) |
 | Wire schemas | [Schema index](schema/README.md), [bundle-v1](schema/bundle-v1.md), [graph-v1](schema/graph-v1.md), [runtime-v1](schema/runtime-v1.md), [vba-v1](schema/vba-v1.md), [webservice-v1](schema/webservice-v1.md) |
 | CLI | [CLI guide](CLI.md) |
 | Errors and limits | [Error codes](ERROR-CODES.md), [Resource limits](RESOURCE-LIMITS.md) |
@@ -108,7 +108,7 @@ for import, rejection and preservation tests. Run `cargo run --locked -p xtask -
 - [Performance budgets](PERFORMANCE.md) and [measured benchmark report](benchmarks/REPORT.md).
 - [Prepare a release PR and publish the tested files](RELEASE.md).
 - [1.0 readiness audit](READINESS.md) — gate evidence matrix and explicit waivers.
-- [1.0 release notes](RELEASE-NOTES-1.0.md) and [CHANGELOG](../CHANGELOG.md).
+- [0.1.0 release notes](RELEASE-NOTES-0.1.0.md) and [CHANGELOG](../CHANGELOG.md).
 - [Post-1.0 roadmap](ROADMAP.md) and [maintenance workflow](MAINTENANCE.md).
 - [Migration and compatibility guide](MIGRATION.md).
 

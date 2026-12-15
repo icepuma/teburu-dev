@@ -586,12 +586,21 @@ jobs:
         python-version: '3.12'
     - run: python3 fixtures/wild/verify_demo_set_1.py
     - name: release-packages
-      run: cargo publish --dry-run --workspace --locked
+      run: cargo publish --dry-run --workspace --locked --target-dir target
       working-directory: .
       env:
         GITHUB_ACTOR: ${{ github.actor }}
         GITHUB_REF_TYPE: ${{ github.ref_type }}
         GITHUB_REF_NAME: ${{ github.ref_name }}
+    - name: Check crate names and packaged manifests
+      run: python3 scripts/release_crates.py check
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        if-no-files-found: error
+        name: candidate-crates
+        overwrite: 'true'
+        path: target/package/tmp-registry/*.crate
+        retention-days: '7'
     - name: Check release documentation
       run: cargo doc --workspace --all-features --no-deps --locked
       env:
