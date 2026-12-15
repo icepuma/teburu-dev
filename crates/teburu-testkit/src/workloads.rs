@@ -131,6 +131,55 @@ pub fn sparse_xlsx() -> Result<Dataset, FormulaError> {
     })
 }
 
+/// Generates a deterministic sparse `.xlsx` workbook with `cell_count`
+/// scattered cells across huge sheet dimensions (including `A1` and
+/// `XFD1048576`), keeping the archive small relative to the declared bounds.
+///
+/// # Errors
+///
+/// Returns [`FormulaError`] if addresses/values cannot be built or serialized.
+pub fn sparse_large_xlsx(cell_count: u32) -> Result<Dataset, FormulaError> {
+    let mut builder =
+        WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional);
+    let mut populated = 2u32;
+    {
+        let sheet = builder
+            .sheet_mut(0)
+            .ok_or_else(|| FormulaError::Invalid("fixture sheet missing".to_owned()))?;
+        sheet
+            .set_value("A1", CellValue::number(1.0)?)
+            .map_err(|error| FormulaError::Invalid(error.to_string()))?;
+        sheet
+            .set_value("XFD1048576", CellValue::number(2.0)?)
+            .map_err(|error| FormulaError::Invalid(error.to_string()))?;
+        for index in 0..cell_count {
+            let row = 1 + ((u64::from(index) * 1_000_003) % 1_048_576) as u32;
+            let col = 1 + ((u64::from(index) * 104_729) % 16_384) as u32;
+            let col_letters =
+                column_to_letters(col).map_err(|error| FormulaError::Invalid(error.to_string()))?;
+            let address = format!("{col_letters}{row}");
+            if address == "A1" || address == "XFD1048576" {
+                continue;
+            }
+            sheet
+                .set_value(&address, CellValue::number(f64::from(index) + 3.0)?)
+                .map_err(|error| FormulaError::Invalid(error.to_string()))?;
+            populated += 1;
+        }
+    }
+    let bytes = builder
+        .build()
+        .map_err(|error| FormulaError::Invalid(error.to_string()))?;
+    Ok(Dataset {
+        bytes,
+        cells: populated as usize,
+        formulas: 0,
+        estimated_model_bytes: (populated as usize)
+            .saturating_mul(128)
+            .saturating_add(4096),
+    })
+}
+
 /// Generates a deterministic table/name-bearing `.xlsx` workbook with `rows`
 /// data rows, a structured table (`SalesTable`) and a calculated column.
 ///

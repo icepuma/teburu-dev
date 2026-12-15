@@ -108,6 +108,6 @@ pub use wild::{
 };
 pub use workloads::{
     Dataset, SHEET_NAME, chain_formula_workbook, dense_xlsx, dynamic_ref_workbook, formula_samples,
-    iterative_workbook, linear_formula_workbook, lookup_criteria_workbook, sparse_xlsx,
-    spill_workbook, table_xlsx, vba_benchmark_module,
+    iterative_workbook, linear_formula_workbook, lookup_criteria_workbook, sparse_large_xlsx,
+    sparse_xlsx, spill_workbook, table_xlsx, vba_benchmark_module,
 };

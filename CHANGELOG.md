@@ -49,3 +49,4 @@ The project is licensed under `AGPL-3.0-or-later`.
 
 - Synthetic VBA fixtures normalize CFB directory timestamps to a fixed epoch, making `gen_fixtures` and `xtask fixtures regenerate` byte-deterministic across runs and platforms.
 - Lazy OPC part store (`teburu-ooxml::PartStore`) validates archive metadata without decompressing payloads, supports borrowed stored access, on-demand deflate extraction, bounded streaming to writers with CRC/size verification, and deterministic memory accounting; tested on sparse huge-dimension synthetic workbooks.
+- Large sparse/dense synthetic and wild-corpus benchmark workloads for import, XML scanning, F0/patched re-emit, and structural memory accounting; regenerated 43-workload baseline and budget comparison.

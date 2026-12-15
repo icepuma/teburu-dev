@@ -32,7 +32,7 @@ WASM size profiles: speed-first (`opt-level=3`, LTO, `wasm-opt -O3`) is the defa
 ## Measured baseline (2026-12-15)
 
 Reference machine: macOS arm64, 12 logical CPUs, rustc/cargo 1.100.1, bench
-profile (LTO thin, codegen-units 1). Full tables and all 36 workloads live in
+profile (LTO thin, codegen-units 1). Full tables and all 43 workloads live in
 [`docs/benchmarks/REPORT.md`](benchmarks/REPORT.md) and
 [`docs/benchmarks/baseline.json`](benchmarks/baseline.json); all numbers below
 are local measurements, not hardware-independent guarantees.
@@ -41,10 +41,10 @@ are local measurements, not hardware-independent guarantees.
 |---|---|---|
 | Interactive runtime loop (24/120-chain synthetic) | median 0.086 ms quick / 0.457 ms full, p95 0.475 ms | Met on tested flow; add larger typical-model benchmark |
 | Single-edit incremental recalc (800/5,000 formulas, 1 evaluated cell) | 0.494 ms / 3.392 ms, >99.8% evaluated-cell reduction | Met on 5k; 100k unmeasured |
-| Dense .xlsx import (1,400 cells, 5.6 KB) | 0.638 ms full (~10 MiB/s); sparse extreme dimension 0.026 ms / 384 B model proxy | Borderline on import; fixtures small vs 1–5 MB target |
+| Dense .xlsx import | small 1,400-cell ~10 MiB/s; large 10,000-cell/34.8 KB 4.56 ms (~7.3 MiB/s); large sparse 2,049 cells over XFD1048576 1.25 ms (~19.5 MiB/s), 344 KB model proxy | Small met; large dense below 10 MB/s target; 1–5 MB scale follow-up |
 | Property graph build (1,400 cells) | 2.136 ms full (~2.5 MiB/s) | **Deviation:** ~4× below import/graph target; follow-up |
 | F0 pristine emit | 0.0047 ms byte-identical | Met |
-| Patched emit (scalar edit, 1,400 cells) | 0.742 ms | Met on measured size |
+| Patched emit (scalar edit) | small dense 0.746 ms; large dense 10k cells 7.77 ms | Met on measured sizes; scaling beyond 10k cells follow-up |
 | Full 4,000-formula DAG recalc | 55.05 ms (~13.8 µs/formula; projected ~1.38 s/100k) | **Deviation (~13×):** optimize binding/IR evaluation |
 | Lookup/criteria 2,500 rows × 5 formulas | 8.62 ms (~3.45 µs/row; projected ~172 ms/50k) | **Deviation (~6–7×):** criteria/lookup indexing |
 | Bundle JSON export/import (583 KB), NDJSON (574 KB), ZIP (126 KB) | JSON ~77 MB/s export / 70 MiB/s import; NDJSON ~78 MB/s / 64 MiB/s; ZIP ~14 MiB/s | JSON/NDJSON thresholds met on measured size; ZIP/10 MB scale follow-up |
@@ -70,9 +70,9 @@ oracle.
   JSON/NDJSON/ZIP/graph-only, blob canonicalization/SHA-256, JSON canonical
   round-trip, and VBA parse/compile/call/loop/range-write/input-resume.
 - **Deterministic workloads:** shared generators in
-  `teburu-testkit::workloads` (dense/sparse/table workbooks, linear/chain DAGs,
+  `teburu-testkit::workloads` (small/large dense and sparse/table workbooks, linear/chain DAGs,
   lookup/criteria sheets, spills, dynamic refs, iterative calc, formula samples,
-  VBA module). All deterministic; no ambient clock/RNG/locale.
+  VBA module). Large synthetic/wild-corpus import, XML-scan, F0 and patched re-emit workloads carry structural memory proxies and are recorded in `docs/benchmarks/REPORT.md`. All deterministic; no ambient clock/RNG/locale.
 - **`xtask bench`:** `--list`, `--quick` (default smoke), `--full`, `--filter`,
   `--output <json>`, `--check` (sanity digests + noise-aware thresholds),
   `--record-baseline`. Run baselines with

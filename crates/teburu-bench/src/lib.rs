@@ -45,7 +45,8 @@ use teburu::workbook::ImportedWorkbook;
 use teburu_testkit::{
     FixtureModule, FormulaFixture, VbaProjectBuilder, chain_formula_workbook, dense_xlsx,
     dynamic_ref_workbook, formula_samples, iterative_workbook, linear_formula_workbook,
-    lookup_criteria_workbook, sparse_xlsx, spill_workbook, table_xlsx, vba_benchmark_module,
+    lookup_criteria_workbook, sparse_large_xlsx, sparse_xlsx, spill_workbook, table_xlsx,
+    vba_benchmark_module,
 };
 
 /// Benchmark report schema identifier.
@@ -338,6 +339,61 @@ fn catalog() -> Vec<WorkloadSpec> {
             prepare: prepare_xml_scan,
         },
         WorkloadSpec {
+            id: "ooxml.large_dense_import",
+            category: "ooxml",
+            description: "Import large dense synthetic .xlsx (2,500 / 10,000 cells)",
+            unit: "workbook",
+            samples_quick: 5,
+            samples_full: 5,
+            iterations_quick: 2,
+            iterations_full: 1,
+            prepare: prepare_large_dense_import,
+        },
+        WorkloadSpec {
+            id: "ooxml.large_sparse_import",
+            category: "ooxml",
+            description: "Import large sparse synthetic .xlsx over huge declared dimensions",
+            unit: "workbook",
+            samples_quick: 5,
+            samples_full: 5,
+            iterations_quick: 3,
+            iterations_full: 1,
+            prepare: prepare_large_sparse_import,
+        },
+        WorkloadSpec {
+            id: "ooxml.large_dense_xml_scan",
+            category: "ooxml",
+            description: "Tokenize worksheet XML payload of large dense synthetic workbook",
+            unit: "worksheet-xml",
+            samples_quick: 5,
+            samples_full: 5,
+            iterations_quick: 3,
+            iterations_full: 1,
+            prepare: prepare_large_dense_xml_scan,
+        },
+        WorkloadSpec {
+            id: "ooxml.large_dense_emit_f0",
+            category: "ooxml",
+            description: "F0 pristine byte-identical emission of large dense workbook",
+            unit: "workbook",
+            samples_quick: 5,
+            samples_full: 5,
+            iterations_quick: 3,
+            iterations_full: 1,
+            prepare: prepare_large_dense_emit_f0,
+        },
+        WorkloadSpec {
+            id: "ooxml.large_dense_patch_emit",
+            category: "ooxml",
+            description: "Lossless patched emission of large dense workbook after scalar edit",
+            unit: "workbook",
+            samples_quick: 5,
+            samples_full: 5,
+            iterations_quick: 2,
+            iterations_full: 1,
+            prepare: prepare_large_dense_patch_emit,
+        },
+        WorkloadSpec {
             id: "wild.demo_import_graph_emit",
             category: "wild",
             description: "Parse-only import + graph + F0 emit over wild demo-set-1 demo fixtures",
@@ -347,6 +403,28 @@ fn catalog() -> Vec<WorkloadSpec> {
             iterations_quick: 1,
             iterations_full: 1,
             prepare: prepare_wild_demo,
+        },
+        WorkloadSpec {
+            id: "wild.large_demo_import_emit",
+            category: "wild",
+            description: "Parse-only import + graph + F0 emit over largest wild demo-set-1 fixtures",
+            unit: "corpus",
+            samples_quick: 5,
+            samples_full: 5,
+            iterations_quick: 1,
+            iterations_full: 1,
+            prepare: prepare_wild_large_import_emit,
+        },
+        WorkloadSpec {
+            id: "wild.large_demo_xml_scan",
+            category: "wild",
+            description: "Tokenize worksheet XML from largest wild demo-set-1 fixtures",
+            unit: "corpus",
+            samples_quick: 5,
+            samples_full: 5,
+            iterations_quick: 1,
+            iterations_full: 1,
+            prepare: prepare_wild_large_xml_scan,
         },
         WorkloadSpec {
             id: "formula.parse",
@@ -988,6 +1066,252 @@ fn prepare_xml_scan(quick: bool) -> Result<Prepared, String> {
         output_bytes: 0,
         memory_proxy_bytes: input_bytes * 3,
         notes: "lossless XML token scanner; memory proxy ~ token/span estimate 3x input".to_owned(),
+    })
+}
+
+fn large_dense_dataset(quick: bool) -> Result<teburu_testkit::Dataset, String> {
+    let dataset = if quick {
+        dense_xlsx(250, 10)
+    } else {
+        dense_xlsx(1000, 10)
+    };
+    dataset.map_err(|error| error.to_string())
+}
+
+fn prepare_large_dense_import(quick: bool) -> Result<Prepared, String> {
+    let dataset = large_dense_dataset(quick)?;
+    let input_bytes = dataset.bytes.len() as u64;
+    let cells = dataset.cells as u64;
+    let measure =
+        ImportedWorkbook::from_bytes(&dataset.bytes).map_err(|error| error.to_string())?;
+    let memory = model_memory_bytes(measure.workbook());
+    let bytes = dataset.bytes;
+    Ok(Prepared {
+        step: Box::new(move || {
+            let imported =
+                ImportedWorkbook::from_bytes(&bytes).map_err(|error| error.to_string())?;
+            Ok(cells ^ imported.workbook().cell_count() ^ (bytes.len() as u64))
+        }),
+        input_bytes,
+        output_bytes: 0,
+        memory_proxy_bytes: memory,
+        notes: format!(
+            "cells={cells}; archive={input_bytes} bytes; memory proxy = SheetData::memory_estimate_bytes sum"
+        ),
+    })
+}
+
+fn prepare_large_sparse_import(quick: bool) -> Result<Prepared, String> {
+    let requested = if quick { 256 } else { 2048 };
+    let dataset = sparse_large_xlsx(requested).map_err(|error| error.to_string())?;
+    let input_bytes = dataset.bytes.len() as u64;
+    let cells = dataset.cells as u64;
+    let measure =
+        ImportedWorkbook::from_bytes(&dataset.bytes).map_err(|error| error.to_string())?;
+    let memory = model_memory_bytes(measure.workbook());
+    let bytes = dataset.bytes;
+    Ok(Prepared {
+        step: Box::new(move || {
+            let imported =
+                ImportedWorkbook::from_bytes(&bytes).map_err(|error| error.to_string())?;
+            Ok(cells ^ imported.workbook().cell_count() ^ (bytes.len() as u64))
+        }),
+        input_bytes,
+        output_bytes: 0,
+        memory_proxy_bytes: memory,
+        notes: format!(
+            "cells={cells}; scattered over XFD1048576 bounds; archive={input_bytes} bytes; memory proxy = SheetData::memory_estimate_bytes sum"
+        ),
+    })
+}
+
+fn prepare_large_dense_xml_scan(quick: bool) -> Result<Prepared, String> {
+    let dataset = large_dense_dataset(quick)?;
+    let archive_bytes = dataset.bytes.len() as u64;
+    let package = teburu::teburu_ooxml::read_package(&dataset.bytes, &Limits::default())
+        .map_err(|error| error.to_string())?;
+    let core_package = package.into_package();
+    let part = core_package
+        .part_by_name("xl/worksheets/sheet1.xml")
+        .ok_or_else(|| "worksheet part missing".to_owned())?;
+    let xml = std::sync::Arc::new(part.payload().to_vec());
+    let input_bytes = xml.len() as u64;
+    Ok(Prepared {
+        step: Box::new(move || {
+            let tokens = teburu::teburu_ooxml::validate::tokenize_xml(&xml)
+                .map_err(|error| error.to_string())?;
+            Ok(((tokens.len() as u64) << 32) ^ input_bytes ^ 0x51)
+        }),
+        input_bytes,
+        output_bytes: 0,
+        memory_proxy_bytes: input_bytes.saturating_mul(3),
+        notes: format!(
+            "worksheet XML={input_bytes} bytes from {archive_bytes}-byte archive; memory proxy ~ token/span estimate 3x input"
+        ),
+    })
+}
+
+fn prepare_large_dense_emit_f0(quick: bool) -> Result<Prepared, String> {
+    let dataset = large_dense_dataset(quick)?;
+    let input_bytes = dataset.bytes.len() as u64;
+    let expected_len = input_bytes;
+    let imported =
+        ImportedWorkbook::from_bytes(&dataset.bytes).map_err(|error| error.to_string())?;
+    let memory = model_memory_bytes(imported.workbook());
+    Ok(Prepared {
+        step: Box::new(move || {
+            let emitted = imported.emit().map_err(|error| error.to_string())?;
+            if !emitted.report.f0_byte_identical || emitted.bytes.len() as u64 != expected_len {
+                return Err("large F0 emission was not byte-identical".to_owned());
+            }
+            Ok(emitted.bytes.len() as u64)
+        }),
+        input_bytes,
+        output_bytes: expected_len,
+        memory_proxy_bytes: memory,
+        notes: format!(
+            "O(1) pass-through path; archive={input_bytes} bytes; memory proxy = SheetData::memory_estimate_bytes sum"
+        ),
+    })
+}
+
+fn prepare_large_dense_patch_emit(quick: bool) -> Result<Prepared, String> {
+    let dataset = large_dense_dataset(quick)?;
+    let input_bytes = dataset.bytes.len() as u64;
+    let imported =
+        ImportedWorkbook::from_bytes(&dataset.bytes).map_err(|error| error.to_string())?;
+    let memory = model_memory_bytes(imported.workbook());
+    let mut document = imported.into_document();
+    let sheet_id = document
+        .workbook()
+        .sheet_by_name("Sheet1")
+        .ok_or_else(|| "Sheet1 missing".to_owned())?
+        .id()
+        .clone();
+    document
+        .apply_a1_edit(
+            &sheet_id,
+            "A1",
+            CellEdit::SetValue(CellValue::number(123_456.0).map_err(|error| error.to_string())?),
+        )
+        .map_err(|error| error.to_string())?;
+    let document = std::sync::Arc::new(document);
+    Ok(Prepared {
+        step: Box::new(move || {
+            let emitted = emit_document_default(&document).map_err(|error| error.to_string())?;
+            if emitted.report.f0_byte_identical {
+                return Err("edited large emission unexpectedly reported F0".to_owned());
+            }
+            Ok(emitted.bytes.len() as u64)
+        }),
+        input_bytes,
+        output_bytes: input_bytes,
+        memory_proxy_bytes: memory,
+        notes: format!(
+            "surgical patch+emit; archive={input_bytes} bytes; memory proxy = SheetData::memory_estimate_bytes sum"
+        ),
+    })
+}
+
+fn large_wild_files(quick: bool) -> Result<Vec<Vec<u8>>, String> {
+    let corpus = teburu_testkit::load_demo_set_1().map_err(|error| error.to_string())?;
+    let limit = if quick { 3 } else { 8 };
+    let mut metadata: Vec<_> = corpus
+        .files()
+        .iter()
+        .filter(|file| file.category.is_demo())
+        .collect();
+    metadata.sort_by(|left, right| {
+        right
+            .bytes
+            .cmp(&left.bytes)
+            .then_with(|| left.local_path.cmp(&right.local_path))
+    });
+    let mut files = Vec::new();
+    for file in metadata.into_iter().take(limit) {
+        let path = corpus.root().join(&file.local_path);
+        let bytes = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        files.push(bytes);
+    }
+    Ok(files)
+}
+
+fn prepare_wild_large_import_emit(quick: bool) -> Result<Prepared, String> {
+    let files = large_wild_files(quick)?;
+    let total_bytes: u64 = files.iter().map(|bytes| bytes.len() as u64).sum();
+    let file_count = files.len() as u64;
+    Ok(Prepared {
+        step: Box::new(move || {
+            let mut ok_graph = 0u64;
+            let mut ok_emit = 0u64;
+            let mut failed = 0u64;
+            let mut digest = 0u64;
+            for bytes in &files {
+                match ImportedWorkbook::from_bytes(bytes) {
+                    Ok(imported) => {
+                        let graph = imported.graph();
+                        digest ^= (graph.node_count() as u64)
+                            .wrapping_mul(1_000_003)
+                            .wrapping_add(graph.edge_count() as u64);
+                        ok_graph += 1;
+                        if let Ok(emitted) = imported.emit()
+                            && emitted.report.f0_byte_identical
+                        {
+                            ok_emit += 1;
+                        }
+                    }
+                    Err(_) => {
+                        failed += 1;
+                        digest ^= 0x9e37_79b9;
+                    }
+                }
+            }
+            Ok(digest ^ (ok_graph << 40) ^ (ok_emit << 20) ^ failed ^ file_count)
+        }),
+        input_bytes: total_bytes,
+        output_bytes: total_bytes,
+        memory_proxy_bytes: total_bytes,
+        notes: format!(
+            "parse-only, no macro execution; {file_count} largest demo fixtures; memory proxy = input bytes"
+        ),
+    })
+}
+
+fn prepare_wild_large_xml_scan(quick: bool) -> Result<Prepared, String> {
+    let files = large_wild_files(quick)?;
+    let mut worksheets = Vec::new();
+    for bytes in &files {
+        let Ok(package) = teburu::teburu_ooxml::read_package(bytes, &Limits::default()) else {
+            continue;
+        };
+        for part in package.package().parts() {
+            let name = part.name().as_str();
+            if name.starts_with("xl/worksheets/") && name.ends_with(".xml") {
+                worksheets.push(std::sync::Arc::new(part.payload().to_vec()));
+            }
+        }
+    }
+    if worksheets.is_empty() {
+        return Err("no worksheet XML parts in wild fixtures".to_owned());
+    }
+    let input_bytes: u64 = worksheets.iter().map(|xml| xml.len() as u64).sum();
+    let worksheet_count = worksheets.len() as u64;
+    Ok(Prepared {
+        step: Box::new(move || {
+            let mut digest = worksheet_count;
+            for xml in &worksheets {
+                let tokens = teburu::teburu_ooxml::validate::tokenize_xml(xml)
+                    .map_err(|error| error.to_string())?;
+                digest ^= ((tokens.len() as u64) << 32) ^ (xml.len() as u64);
+            }
+            Ok(digest)
+        }),
+        input_bytes,
+        output_bytes: 0,
+        memory_proxy_bytes: input_bytes.saturating_mul(3),
+        notes: format!(
+            "lossless XML token scanner over {worksheet_count} wild worksheet parts; memory proxy ~ 3x input"
+        ),
     })
 }
 
