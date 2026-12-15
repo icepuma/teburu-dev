@@ -593,7 +593,9 @@ impl VbaProjectBuilder {
             detail: error.to_string(),
         })?;
         let cursor = compound.into_inner();
-        Ok(cursor.into_inner())
+        let mut bytes = cursor.into_inner();
+        normalize_cfb_timestamps(&mut bytes)?;
+        Ok(bytes)
     }
 
     /// Builds a minimal valid macro-enabled `.xlsm` package containing this
@@ -817,6 +819,90 @@ fn validate_name(kind: &str, name: &str) -> Result<(), FixtureError> {
 
 fn escape_project_value(value: &str) -> String {
     value.replace('"', "\"\"")
+}
+
+/// Rewrites CFB directory-entry creation/modified timestamps to a fixed value
+/// so synthetic fixture bytes are deterministic across runs and platforms.
+///
+/// The `cfb` writer stamps root/storage entries with `SystemTime::now()`;
+/// normalization happens after serialization so no clock value survives in the
+/// fixture. Only directory-entry timestamps are touched.
+fn normalize_cfb_timestamps(bytes: &mut [u8]) -> Result<(), FixtureError> {
+    const FREESECT: u32 = 0xFFFF_FFFF;
+    const ENDOFCHAIN: u32 = 0xFFFF_FFFE;
+    const FIXED_FILETIME: u64 = 116_444_736_000_000_000; // 1970-01-01T00:00:00Z
+
+    let cfb_err = |detail: &str| FixtureError::Cfb {
+        detail: detail.to_owned(),
+    };
+    if bytes.len() < 512 {
+        return Err(cfb_err("CFB output is shorter than a header"));
+    }
+    let sector_shift = u16::from_le_bytes([bytes[30], bytes[31]]) as usize;
+    if !(9..=12).contains(&sector_shift) {
+        return Err(cfb_err("unsupported CFB sector shift"));
+    }
+    let sector_size = 1usize << sector_shift;
+    let sector_count = (bytes.len() - sector_size) / sector_size;
+    let sector_offset = |sector: u32| -> Result<usize, FixtureError> {
+        let index = sector as usize;
+        if index >= sector_count {
+            return Err(cfb_err("CFB sector index out of range"));
+        }
+        Ok((index + 1) * sector_size)
+    };
+    let num_fat_sectors = u32::from_le_bytes([bytes[44], bytes[45], bytes[46], bytes[47]]) as usize;
+    let first_dir_sector = u32::from_le_bytes([bytes[48], bytes[49], bytes[50], bytes[51]]);
+    let mut fat_sectors = Vec::with_capacity(num_fat_sectors);
+    for index in 0..109 {
+        if fat_sectors.len() >= num_fat_sectors {
+            break;
+        }
+        let offset = 76 + index * 4;
+        let sector = u32::from_le_bytes([
+            bytes[offset],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3],
+        ]);
+        if sector != FREESECT {
+            fat_sectors.push(sector);
+        }
+    }
+    if fat_sectors.len() < num_fat_sectors {
+        return Err(cfb_err("CFB header DIFAT is missing FAT sectors"));
+    }
+    let mut fat = Vec::with_capacity(num_fat_sectors * (sector_size / 4));
+    for sector in fat_sectors {
+        let offset = sector_offset(sector)?;
+        let chunk = &bytes[offset..offset + sector_size];
+        for entry in chunk.as_chunks::<4>().0 {
+            fat.push(u32::from_le_bytes(*entry));
+        }
+    }
+    let mut directory_sector = first_dir_sector;
+    let mut visited = 0usize;
+    while directory_sector != ENDOFCHAIN && directory_sector != FREESECT {
+        if visited > sector_count {
+            return Err(cfb_err("CFB directory chain contains a cycle"));
+        }
+        visited += 1;
+        let offset = sector_offset(directory_sector)?;
+        let chunk = &mut bytes[offset..offset + sector_size];
+        for entry in chunk.as_chunks_mut::<128>().0 {
+            if entry.iter().all(|byte| *byte == 0) {
+                continue;
+            }
+            entry[100..108].copy_from_slice(&FIXED_FILETIME.to_le_bytes());
+            entry[108..116].copy_from_slice(&FIXED_FILETIME.to_le_bytes());
+        }
+        let next = fat
+            .get(directory_sector as usize)
+            .copied()
+            .ok_or_else(|| cfb_err("CFB FAT entry missing for directory sector"))?;
+        directory_sector = next;
+    }
+    Ok(())
 }
 
 fn write_cfb_stream(

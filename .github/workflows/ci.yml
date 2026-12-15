@@ -22,6 +22,7 @@ jobs:
   fmt:
     name: fmt
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
@@ -35,6 +36,8 @@ jobs:
         run: cargo run --locked --package xtask -- functions check
       - name: Check VBA coverage inventories and dashboards
         run: cargo run --locked --package teburu-vba --bin vba-inventory -- check
+      - name: Check schema docs and manifest example
+        run: cargo run --locked --package xtask -- schema check
 
   nextest:
     name: nextest (${{ matrix.os }})
@@ -43,6 +46,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
@@ -61,6 +65,7 @@ jobs:
   bench-smoke:
     name: bench smoke + feature packs
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
@@ -71,6 +76,8 @@ jobs:
           key: bench-smoke
       - name: Quick benchmark smoke (sanity digests + noise-aware thresholds)
         run: cargo run --locked --package xtask -- bench --quick --check
+      - name: Criterion bench compile/run smoke
+        run: cargo bench --locked -p teburu-bench --bench criterion_benches -- --test
       - name: Facade feature-pack trimmed and full checks
         run: |
           cargo check --locked -p teburu --lib --no-default-features --features logical
@@ -80,6 +87,7 @@ jobs:
   msrv:
     name: msrv (1.89.0)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
@@ -96,6 +104,7 @@ jobs:
   clippy:
     name: clippy
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
@@ -108,6 +117,7 @@ jobs:
   docs:
     name: docs
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       RUSTDOCFLAGS: "-D warnings"
     steps:
@@ -121,6 +131,7 @@ jobs:
   wasm:
     name: wasm32 check
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
@@ -135,6 +146,7 @@ jobs:
   wasm-package:
     name: wasm package (pipeline, types, node, pack, bundler)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
@@ -177,6 +189,7 @@ jobs:
   deny:
     name: cargo-deny + AGPL metadata
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
@@ -190,6 +203,7 @@ jobs:
   coverage:
     name: coverage (nextest)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
@@ -203,19 +217,76 @@ jobs:
         with:
           tool: cargo-llvm-cov,nextest
       - run: cargo llvm-cov nextest --workspace --all-features --locked --lcov --output-path lcov.info
+      - name: Enforce critical-crate coverage thresholds and ratchet
+        run: python3 scripts/coverage_gate.py --lcov lcov.info --baseline docs/coverage/baseline.json --markdown coverage-summary.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-lcov
-          path: lcov.info
+          path: |
+            lcov.info
+            coverage-summary.md
+          if-no-files-found: error
+
+  feature-matrix:
+    name: feature combinations (cargo hack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: feature-matrix
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-hack
+      - run: cargo hack check -p teburu --each-feature --all-targets --locked
+      - run: cargo hack check -p teburu-wasm --each-feature --target wasm32-unknown-unknown --locked
+
+  api-semver:
+    name: public API snapshot + semver gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: api-semver
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-public-api,cargo-semver-checks
+      - name: Record public API and run semver gate
+        run: bash scripts/semver_gate.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-api-snapshot
+          path: target/public-api/public-api.txt
           if-no-files-found: error
 
   fixtures:
     name: wild corpus integrity
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: fixtures
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - run: python3 fixtures/wild/verify_demo_set_1.py
       - run: python3 -m py_compile fixtures/wild/fetch_demo_set_1.py fixtures/wild/verify_demo_set_1.py
+      - run: cargo run --locked --package xtask -- fixtures verify
+      - run: cargo run --locked --package xtask -- wild verify

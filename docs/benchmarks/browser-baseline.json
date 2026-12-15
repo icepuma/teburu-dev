@@ -1,0 +1,176 @@
+{
+  "schema": "teburu.browser-bench.v1",
+  "generated_at": "2026-12-15T10:34:32.664Z",
+  "environment": {
+    "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "hardware_concurrency": 12,
+    "iterations": 3
+  },
+  "results": {
+    "coldInit": {
+      "iterations": 1,
+      "min_ms": 37.7,
+      "median_ms": 37.7,
+      "p95_ms": 37.7,
+      "max_ms": 37.7,
+      "mean_ms": 37.7
+    },
+    "importQuote": {
+      "iterations": 3,
+      "min_ms": 0.2,
+      "median_ms": 0.2,
+      "p95_ms": 0.5,
+      "max_ms": 0.5,
+      "mean_ms": 0.3
+    },
+    "graphQuote": {
+      "iterations": 3,
+      "min_ms": 0.4,
+      "median_ms": 0.5,
+      "p95_ms": 0.5,
+      "max_ms": 0.5,
+      "mean_ms": 0.4667
+    },
+    "recalcQuote": {
+      "iterations": 3,
+      "min_ms": 0.6,
+      "median_ms": 0.6,
+      "p95_ms": 0.8,
+      "max_ms": 0.8,
+      "mean_ms": 0.6667
+    },
+    "emitF0": {
+      "iterations": 3,
+      "min_ms": 0,
+      "median_ms": 0.1,
+      "p95_ms": 0.2,
+      "max_ms": 0.2,
+      "mean_ms": 0.1
+    },
+    "bundleExportJson": {
+      "iterations": 3,
+      "min_ms": 0.6,
+      "median_ms": 0.7,
+      "p95_ms": 0.7,
+      "max_ms": 0.7,
+      "mean_ms": 0.6667
+    },
+    "bundleImportJson": {
+      "iterations": 3,
+      "min_ms": 0.7,
+      "median_ms": 0.9,
+      "p95_ms": 1.3,
+      "max_ms": 1.3,
+      "mean_ms": 0.9667
+    },
+    "runtimeInputLoop": {
+      "iterations": 3,
+      "min_ms": 0,
+      "median_ms": 0.1,
+      "p95_ms": 0.4,
+      "max_ms": 0.4,
+      "mean_ms": 0.1667
+    },
+    "runtimeValidate": {
+      "iterations": 3,
+      "min_ms": 0.1,
+      "median_ms": 0.1,
+      "p95_ms": 0.2,
+      "max_ms": 0.2,
+      "mean_ms": 0.1333
+    },
+    "runtimeInputResume": {
+      "iterations": 3,
+      "min_ms": 0.1,
+      "median_ms": 0.2,
+      "p95_ms": 0.2,
+      "max_ms": 0.2,
+      "mean_ms": 0.1667
+    },
+    "vbaPromptResume": {
+      "iterations": 3,
+      "min_ms": 0.1,
+      "median_ms": 0.2,
+      "p95_ms": 0.2,
+      "max_ms": 0.2,
+      "mean_ms": 0.1667
+    },
+    "vbaWriteFile": {
+      "iterations": 3,
+      "min_ms": 0.1,
+      "median_ms": 0.1,
+      "p95_ms": 0.3,
+      "max_ms": 0.3,
+      "mean_ms": 0.1667
+    },
+    "vbaFormResume": {
+      "iterations": 3,
+      "min_ms": 0.2,
+      "median_ms": 0.2,
+      "p95_ms": 0.3,
+      "max_ms": 0.3,
+      "mean_ms": 0.2333
+    },
+    "workerInit": {
+      "iterations": 1,
+      "min_ms": 24.3,
+      "median_ms": 24.3,
+      "p95_ms": 24.3,
+      "max_ms": 24.3,
+      "mean_ms": 24.3
+    },
+    "workerLoad": {
+      "iterations": 3,
+      "min_ms": 0.4,
+      "median_ms": 0.4,
+      "p95_ms": 0.4,
+      "max_ms": 0.4,
+      "mean_ms": 0.4
+    },
+    "workerGraph": {
+      "iterations": 3,
+      "min_ms": 0.3,
+      "median_ms": 0.3,
+      "p95_ms": 0.5,
+      "max_ms": 0.5,
+      "mean_ms": 0.3667
+    },
+    "workerRecalc": {
+      "iterations": 3,
+      "min_ms": 0.5,
+      "median_ms": 0.7,
+      "p95_ms": 0.8,
+      "max_ms": 0.8,
+      "mean_ms": 0.6667
+    },
+    "workerEmitF0": {
+      "iterations": 3,
+      "min_ms": 0.1,
+      "median_ms": 0.2,
+      "p95_ms": 0.2,
+      "max_ms": 0.2,
+      "mean_ms": 0.1667
+    },
+    "workerBundleRoundtrip": {
+      "iterations": 3,
+      "min_ms": 1.5,
+      "median_ms": 1.6,
+      "p95_ms": 2,
+      "max_ms": 2,
+      "mean_ms": 1.7
+    },
+    "workerRuntimeRun": {
+      "iterations": 3,
+      "min_ms": 2.1,
+      "median_ms": 2.7,
+      "p95_ms": 3.1,
+      "max_ms": 3.1,
+      "mean_ms": 2.6333
+    }
+  },
+  "memory": {
+    "js_heap_start_bytes": 1320863,
+    "js_heap_end_bytes": 2564781,
+    "js_heap_delta_bytes": 1243918
+  }
+}

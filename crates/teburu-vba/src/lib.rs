@@ -1,3 +1,4 @@
+#![cfg_attr(docsrs, feature(doc_cfg))]
 //! Read-only VBA project parsing, MS-OVBA decompression, VBA language front
 //! end, symbol index, value system, sandboxed interpreter core, and runtime
 //! library slice for Teburu.
@@ -257,6 +258,7 @@ pub use events::{
 };
 pub use file_ops::vfs_code_vba_number;
 #[cfg(feature = "fixtures")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fixtures")))]
 pub use fixture::build_minimal_xlsm;
 pub use fixture::{
     FixtureError, FixtureModule, FixtureProtection, FixtureReference, VbaProjectBuilder,

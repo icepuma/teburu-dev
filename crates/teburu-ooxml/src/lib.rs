@@ -131,6 +131,7 @@ mod lossless;
 mod opc;
 mod options;
 mod package;
+mod part_store;
 mod reader;
 pub mod validate;
 mod worksheet;
@@ -165,6 +166,7 @@ pub use opc::{
 };
 pub use options::{CachedValueMode, EmitOptions};
 pub use package::{OoxmlPackage, VbaProjectView, emit_original};
+pub use part_store::{PartEntry, PartStore};
 pub use reader::{read_package, read_package_owned};
 pub use teburu_core::{VbaProjectMetadata, VbaProjectProtection};
 pub use worksheet::{CellPatch, WorksheetPatcher, patch_worksheet, patch_worksheet_part};

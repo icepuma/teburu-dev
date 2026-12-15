@@ -460,7 +460,11 @@ Milestones are sequenced by dependency, not calendar dates. Main sequence: `M0 �
 
 ### Open items
 
-No blocking decisions remain. Optional follow-ups can be handled during M0/M12: expanding the corpus with specific domains/workbook types the owner wants, choosing crates.io/npm publishing timing, and validating the AGPL source-offer wording with counsel.
+No blocking decisions remain. The M0 spike and performance baseline data have been folded back into [PERFORMANCE.md](../PERFORMANCE.md) and [benchmarks/REPORT.md](../benchmarks/REPORT.md) (`baseline.json`, `teburu-bench`, `xtask bench`):
+
+- **Calibrated budgets:** native baseline targets are frozen in `docs/PERFORMANCE.md` (interactive runtime median ≤10 ms/p95 ≤25 ms; single-edit dirty-subgraph ≤5 ms with ≥90% fewer evaluated cells; import/graph ≤100 ms per MB; F0 ≤1 ms overhead; patched emit ≤15 ms; JSON/NDJSON ≥50 MB/s export and ≥30 MB/s import; VBA parse ≤20 ms, 100k loop ≤50 ms, resume ≤5 ms; WASM size targets per pack — core raw ≤2 MB/gzip ≤800 KB, full+VBA raw ≤8 MB/gzip ≤3 MB; browser startup ≤200 ms). Initial quick/full benchmark thresholds are recorded in `baseline.json` and enforced by the CI `bench-smoke` job; deviations are explicitly tracked rather than waived.
+- **Known deviations / optimization follow-ups:** 100k-formula full recalc and lookup/criteria hot paths (owner: calc/performance work in M6-19/M12-08); property-graph build throughput on larger workbooks and 1M-cell memory/RSS profiling (owner: OOXML/graph + performance in M3-31/M12-08); ZIP/container and 10 MB bundle codec scaling (owner: wire/performance in M7-12/M12-08); per-feature-pack WASM trimming, browser timing/memory harness, and WASM size deviation (owner: browser/WASM in M11-18/M11-19).
+- **Optional product/process follow-ups:** expanding the wild corpus with domains/workbook types the owner wants (owner: project owner + corpus maintainer, tracked under M12-06); choosing crates.io/npm publishing timing (owner: project owner, tracked under M1-16/M11-23); validating AGPL source-offer wording with counsel (owner: project owner, tracked under M12-01/M12-11).
 
 ---
 

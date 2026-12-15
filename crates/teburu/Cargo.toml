@@ -51,3 +51,7 @@ teburu-wire = { workspace = true }
 serde_json = { workspace = true }
 teburu-testkit = { workspace = true }
 zip = { workspace = true, features = ["deflate"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

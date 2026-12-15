@@ -1,0 +1,26 @@
+# `xtask` workspace automation
+
+`xtask` is the workspace's deterministic automation binary. Run commands from
+the repository root as `cargo run --locked --package xtask -- <command>` (or
+`cargo xtask <command>` with a cargo alias).
+
+| Command | Purpose |
+|---|---|
+| `xtask ci` | Local CI-equivalent sequence: fmt, dependency rules, function inventory, VBA coverage, schema check, fixtures verify, clippy `-D warnings`, nextest, doctests, rustdoc `-D warnings`, benchmark smoke, and export round-trip smoke. |
+| `xtask deps check` | Enforces workspace crate dependency direction rules (`crates/teburu-*` and `xtask`). |
+| `xtask schema check` | Verifies `docs/schema/{bundle-v1,graph-v1,runtime-v1,vba-v1}.md` against the code schema IDs/versions, checks README schema links, and validates the checked-in WASM manifest example. |
+| `xtask fixtures verify` | Runs the wild-corpus Python integrity verifier (`fixtures/wild/verify_demo_set_1.py`) and checks the synthetic WASM fixture manifest hashes/sizes. |
+| `xtask fixtures verify-synthetic` | Verifies `crates/teburu-wasm/tests/fixtures/manifest.json` (size + SHA-256 + no unlisted files). |
+| `xtask fixtures regenerate` | Regenerates synthetic WASM fixtures (`cargo run -p teburu-wasm --example gen_fixtures`) and golden vectors (`TEBURU_UPDATE_GOLDEN=1`), rewrites the hash manifest, and verifies it. Review the diff before committing. |
+| `xtask wild verify` | Loads `fixtures/wild/demo-set-1/manifest.json` through `teburu-testkit`, verifies all fixture sizes/hashes, license files, and stray-file invariants. |
+| `xtask functions check` | Validates the Microsoft worksheet-function inventory, registry consistency, and dashboard freshness; `functions dashboard [--check]`, `functions list`, and `functions scaffold <family> <NAME> [--force]` are also available. |
+| `xtask vba coverage [check\|render]` | Runs the VBA language/runtime-library/object-model inventory validation and dashboard check (or renders dashboards). |
+| `xtask export-roundtrip [--limit N]` | Imports synthetic + wild demo-set-1 demo workbooks, exports JSON/NDJSON/ZIP bundles, restores them, verifies blobs, checks canonical export→import→export equality, and verifies F0 byte-identical emission. |
+| `xtask bench [--list\|--quick\|--full\|--filter <s>\|--output <json>\|--check\|--record-baseline]` | Deterministic std-time benchmark harness (see `docs/PERFORMANCE.md`). |
+| `xtask wasm size [--json]` | Reports raw/gzip/brotli sizes for built `packages/teburu-wasm/pkg*` packages. |
+
+Synthetic fixture regeneration is deterministic: VBA fixture builders normalize
+CFB storage timestamps to a fixed epoch, so repeated regeneration produces
+identical bytes and hashes. The synthetic manifest (`teburu.synthetic-fixtures.v1`)
+records every fixture's path, byte length, and SHA-256; `fixtures verify` fails
+if a fixture drifts without an explicit `fixtures regenerate`.

@@ -1,0 +1,154 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  fuzz-smoke:
+    name: deterministic fuzz/property smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: nightly-fuzz
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: nextest
+      - name: Run deterministic fuzz/property tests across the workspace
+        run: cargo nextest run --workspace --all-features --locked --profile ci -E 'test(/fuzz|property|malformed|adversarial/)'
+
+  miri:
+    name: miri (safe core/formula)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: nightly
+          components: miri
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: nightly-miri
+      - name: Run Miri on pure core/formula crates
+        env:
+          MIRIFLAGS: "-Zmiri-disable-isolation"
+        run: |
+          cargo +nightly miri test -p teburu-core --locked
+          cargo +nightly miri test -p teburu-formula --locked
+
+  benchmarks:
+    name: full benchmark regression run
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: nightly-bench
+      - name: Full benchmark with sanity digests and noise-aware thresholds
+        run: cargo run --locked --profile bench --package xtask -- bench --full --check --output nightly-bench.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-bench-results
+          path: nightly-bench.json
+          if-no-files-found: error
+
+  browser-bench:
+    name: browser/WASM timing regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: nightly-browser-bench
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: wasm-pack@0.15.0
+      - name: Install binaryen (wasm-opt)
+        run: sudo apt-get update && sudo apt-get install -y binaryen
+      - name: Install npm dev dependencies and Chromium
+        working-directory: packages/teburu-wasm
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Build WASM package
+        working-directory: packages/teburu-wasm
+        run: npm run build
+      - name: Browser/Worker timing check against baseline
+        working-directory: packages/teburu-wasm
+        env:
+          PLAYWRIGHT_CHANNEL: ""
+        run: npm run bench:browser -- --iterations 5 --check --output ../../browser-bench-nightly.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-browser-bench-results
+          path: browser-bench-nightly.json
+          if-no-files-found: error
+
+  conformance-wild:
+    name: synthetic conformance + wild-corpus validators
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: nightly-conformance
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Wild-corpus hash/integrity verification
+        run: python3 fixtures/wild/verify_demo_set_1.py
+      - name: Dependency-direction, function, and VBA coverage gates
+        run: |
+          cargo run --locked --package xtask -- deps check
+          cargo run --locked --package xtask -- functions check
+          cargo run --locked --package teburu-vba --bin vba-inventory -- check
+      - name: Synthetic conformance + wild parse-only matrix tests
+        run: |
+          cargo test --locked --all-features --package teburu-ooxml --test matrix_conformance
+          cargo test --locked --all-features --package teburu-testkit --test wild_corpus
+          cargo test --locked --all-features --package teburu --test e2e_scenarios
+
+  dependency-security:
+    name: dependency + security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check bans licenses sources advisories
+      - name: Workspace dependency rules
+        run: cargo run --locked --package xtask -- deps check

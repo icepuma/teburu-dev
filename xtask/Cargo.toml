@@ -14,8 +14,10 @@ description = "Workspace automation tasks for Teburu."
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+teburu = { workspace = true }
 teburu-calc = { workspace = true, features = ["family-all"] }
 teburu-bench = { workspace = true }
+teburu-testkit = { workspace = true }
 
 [lints]
 workspace = true

@@ -110,6 +110,21 @@ payload bytes where applicable.
 | `vba.range_read_write` | 6.70 ms | 64.80 ms | 65.40 ms | 30 / 300 `Range("A1").Value = i` writes via runtime host |
 | `vba.input_resume` | 0.0056 ms | 0.0054 ms | 0.0064 ms | InputBox suspend→provide→resume with fresh session |
 
+## Browser/WASM baseline
+
+`packages/teburu-wasm/scripts/browser-bench.mjs` measured the built speed
+package in headless Chrome via Playwright on the same reference machine
+(3 iterations, baseline in [`browser-baseline.json`](./browser-baseline.json),
+schema `teburu.browser-bench.v1`). Cold init was 37.7 ms on the main thread and
+24.3 ms in a Worker; the measured import/graph/recalc/F0-emit bundle JSON
+export/import, runtime input loop/validate/input-resume, VBA prompt/form/VFS
+operations were all ≤1.6 ms median. Worker load/graph/recalc/emit were ≤0.7 ms
+median, Worker bundle round-trip was 1.6 ms, and Worker runtime create→input→run
+was 2.7 ms median. `--check` enforces the recorded noise-aware thresholds
+(`max(baseline * 5 + 25 ms, baseline + 10 ms)`); the nightly workflow runs it
+against an installed Chromium. JS heap proxies are recorded where
+`performance.memory` is exposed.
+
 ## Comparison against `docs/PERFORMANCE.md` targets
 
 External published numbers from `docs/plan/PRIOR-ART.md` are **not measured

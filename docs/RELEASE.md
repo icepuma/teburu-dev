@@ -1,6 +1,15 @@
 # Release, dry-run, provenance, and rollback procedure
 
-**Status:** pre-1.0; publishing is intentionally disabled/later (see [GOVERNANCE.md](GOVERNANCE.md)). This document defines the release process, required artifacts, dry-run checks, and rollback policy to be automated in the release workflow.
+**Status:** pre-1.0; publishing is intentionally disabled/later (see [GOVERNANCE.md](GOVERNANCE.md)). This document defines the release process, required artifacts, dry-run checks, and rollback policy. Automation lives in `.github/workflows/release.yml` (release/SBOM/crates/GitHub release), `.github/workflows/npm-release.yml` (npm package provenance/smoke), and `.github/workflows/nightly.yml` (nightly hardening runs), with deterministic helpers in `scripts/release_artifacts.py`.
+
+## Implemented automation
+
+- **`scripts/release_artifacts.py`** (stdlib only): `check` verifies workspace/npm version alignment, tag alignment (`vX.Y.Z`), AGPL license metadata/files, repository/source-offer URLs, and crate manifest metadata; `sbom` generates a deterministic CycloneDX 1.5 JSON SBOM from `cargo metadata --locked`; `source-offer` writes the AGPL §13 source-offer/notices artifact; `checksums` writes SHA-256 checksums; `all` runs check plus all artifacts into `dist/`.
+- **`.github/workflows/release.yml`**: triggers on `v*` tags and `workflow_dispatch` (`dry_run` defaults to **true**). `verify` runs alignment, fmt, clippy, nextest, doctests, xtask/VBA/wild-corpus gates, and `cargo-deny`; `artifacts` builds the WASM/npm package, source archive, npm tarball, SBOM, source-offer/notices, and `SHA256SUMS`, then attests build provenance and uploads `release-artifacts`. Non-dry-run tag runs create a GitHub release with those assets; crate/npm publish jobs are opt-in via repository variables `TEBURU_ENABLE_CRATE_PUBLISH`/`TEBURU_ENABLE_NPM_PUBLISH` plus `CARGO_REGISTRY_TOKEN`/`NPM_TOKEN` secrets and are skipped while workspace `publish = false`.
+- **`.github/workflows/npm-release.yml`**: triggers on `v*` tags and `workflow_dispatch` (`dry_run` defaults to **true**). Builds/typechecks/tests/packs `@teburu/wasm`, generates SBOM/checksums/AGPL artifacts, attests provenance, uploads `npm-release-artifacts`, and (non-dry-run + opt-in) publishes the tarball with `--provenance --access public`, then runs `packages/teburu-wasm/scripts/registry-smoke.mjs` against the registry. Enable npm trusted publishing/OIDC (or `NPM_TOKEN` with provenance permissions) before setting the publish variable.
+- **`.github/workflows/nightly.yml`**: scheduled/daily fuzz/property smoke, Miri on pure core/formula crates, full benchmark regression (`xtask bench --full --check`), synthetic conformance + wild-corpus validators, and dependency/security audits.
+- **Artifacts:** `release-artifacts` and `npm-release-artifacts` include `teburu-wasm-<version>.tgz`, `teburu-<version>-source.tar.gz` (release workflow), `sbom.cdx.json`, `SOURCE-OFFER.md`, `LICENSE`, `LICENSE.npm`, and `SHA256SUMS`; attestations are created with `actions/attest-build-provenance` (`id-token: write`, `attestations: write`).
+- **Pre-1.0 limitation:** root `Cargo.toml` keeps `publish = false`, so `cargo publish` jobs are deliberately disabled; dry-run mode builds, verifies, and attests all artifacts without publishing. Flip workspace publish metadata and set the repository variables/secrets only when the owner decides to publish.
 
 ## Versioning and tags
 
@@ -36,11 +45,17 @@ cargo run --locked --package teburu-vba --bin vba-inventory -- check
 # Browser e2e (requires Chrome/Playwright installed locally/CI):
 (cd packages/teburu-wasm && npm run test:e2e)
 
+# Deterministic release artifacts (no publish/network):
+python3 scripts/release_artifacts.py check
+python3 scripts/release_artifacts.py all --output-dir dist
+
 # Packaging dry-runs (once publish metadata is enabled for the release branch)
 cargo publish --dry-run --locked -p teburu-core   # in dependency order for all crates
-npm pack --dry-run --workspace @teburu/wasm
+(cd packages/teburu-wasm && npm pack --dry-run)
 # Verify checksums/tarball contents; unpack tarball and run ESM smoke.
 ```
+
+GitHub workflow dispatch: run **Release** and/or **npm Release** with `dry_run=true` (default) to exercise the full build/verify/attest pipeline without publishing. When ready to publish, set the tag `vX.Y.Z` matching the workspace/npm version and enable the relevant repository variable(s) (`TEBURU_ENABLE_CRATE_PUBLISH`, `TEBURU_ENABLE_NPM_PUBLISH`) plus registry credentials; a `v*` tag push triggers both workflows.
 
 Release dry-run must succeed with **zero** publish commands executed; any skipped check (e.g. missing browser) is recorded in release notes as unexecuted.
 

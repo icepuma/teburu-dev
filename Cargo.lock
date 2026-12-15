@@ -1075,8 +1075,10 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "teburu",
  "teburu-bench",
  "teburu-calc",
+ "teburu-testkit",
 ]
 
 [[package]]

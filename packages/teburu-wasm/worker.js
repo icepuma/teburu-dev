@@ -83,7 +83,7 @@ function serializeError(error) {
 function collectTransferables(value, seen = new Set(), list = []) {
   if (!value || typeof value !== 'object') return list;
   if (ArrayBuffer.isView(value)) {
-    if (value.buffer && !(value.buffer instanceof SharedArrayBuffer) && !seen.has(value.buffer)) {
+    if (value.buffer && (typeof SharedArrayBuffer === 'undefined' || !(value.buffer instanceof SharedArrayBuffer)) && !seen.has(value.buffer)) {
       seen.add(value.buffer);
       list.push(value.buffer);
     }
@@ -598,9 +598,13 @@ if (activePort) {
     const id = message && message.id;
     dispatch(message).then(
       (result) => {
-        const response = { id, ok: true, result };
-        const transfer = collectTransferables(response);
-        activePort.post(response, transfer);
+        try {
+          const response = { id, ok: true, result };
+          const transfer = collectTransferables(response);
+          activePort.post(response, transfer);
+        } catch (error) {
+          activePort.post({ id, ok: false, error: serializeError(error) });
+        }
       },
       (error) => {
         activePort.post({ id, ok: false, error: serializeError(error) });

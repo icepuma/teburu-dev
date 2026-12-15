@@ -61,7 +61,44 @@ python3 -m py_compile fixtures/wild/fetch_demo_set_1.py fixtures/wild/verify_dem
 cargo xtask fixtures verify
 ```
 
-`cargo xtask fixtures verify` and `cargo run --locked --package xtask -- deps check` are the canonical workspace checks alongside the Python verifier.
+`cargo xtask fixtures verify` and `cargo run --locked --package xtask -- deps check` are the canonical workspace checks alongside the Python verifier. See [docs/XTASK.md](docs/XTASK.md) for all automation commands (`ci`, `schema check`, `wild verify`, `vba coverage`, `export-roundtrip`, fixture regeneration with hash checks, benchmarks, and WASM size reporting).
+
+## Clean-clone bootstrap and toolchain notes
+
+A fresh clone reproduces CI with the following pinned/bootstrap steps (also
+encoded in `.github/workflows/ci.yml`):
+
+1. **Rust toolchain:** `rust-toolchain.toml` pins the current stable toolchain
+   (`1.100.1`) with `rustfmt`, `clippy`, and `wasm32-unknown-unknown`; MSRV is
+   **Rust 1.89.0** and is tested separately. Install targets/components with
+   `rustup toolchain install 1.100.1 --component rustfmt clippy --target wasm32-unknown-unknown`
+   and `rustup toolchain install 1.89.0`.
+2. **Cargo tools:** `cargo install cargo-nextest --locked`, `cargo install cargo-deny --locked`,
+   and (for WASM/coverage) `cargo install cargo-llvm-cov cargo-hack --locked`.
+   `cargo-hack` is only needed for the feature-matrix job; `wasm-pack 0.15.x`
+   plus `binaryen` (`wasm-opt`) and Node 22+ are needed for `packages/teburu-wasm`.
+3. **Python:** Python 3.12 (stdlib only) is used for wild-corpus and release
+   scripts (`fixtures/wild/*.py`, `scripts/coverage_gate.py`,
+   `scripts/release_artifacts.py`).
+4. **Clean-clone commands (Linux/macOS/Windows):**
+   ```bash
+   git clone https://github.com/icepuma/teburu-dev.git
+   cd teburu-dev
+   cargo run --locked --package xtask -- ci
+   cargo llvm-cov nextest --workspace --all-features --locked --lcov --output-path lcov.info
+   python3 scripts/coverage_gate.py --lcov lcov.info --baseline docs/coverage/baseline.json
+   cargo deny check bans licenses sources advisories
+   cargo hack check -p teburu --each-feature --all-targets --locked
+   cargo check --workspace --all-features --locked --target wasm32-unknown-unknown
+   (cd packages/teburu-wasm && npm ci && npm run build && npm run typecheck && npm test && npm run test:pack && npm run test:bundler)
+   ```
+   On Windows use PowerShell/cmd equivalents for `cd packages/teburu-wasm && ...`
+   (or run each command separately); the CI `nextest` matrix verifies Linux,
+   macOS, and Windows on every push/PR. Browser Playwright e2e requires a local
+   Chrome/Chromium (`npm run test:e2e`) and skips with an explicit message when
+   unavailable.
+5. **Branch protection:** required checks and merge queue are documented in
+   [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md).
 
 Wild-corpus rules (see [ADR-0010](docs/adr/0010-wild-corpus-governance.md) and [docs/plan/WILD-CORPUS.md](docs/plan/WILD-CORPUS.md)):
 

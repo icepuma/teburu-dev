@@ -43,3 +43,7 @@ workspace = true
 # packages/teburu-wasm/scripts/build.mjs runs wasm-opt itself with explicit
 # feature flags (-O3 speed profile, -Oz optional size profile).
 wasm-opt = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

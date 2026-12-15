@@ -13,3 +13,7 @@ description = "Excel formula lexer, parser, AST, canonical printer, and referenc
 
 [lints]
 workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

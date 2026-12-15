@@ -33,6 +33,7 @@
 //! `docs/WASM.md` for memory guidance.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod error;
 #[cfg(feature = "runtime")]
@@ -43,8 +44,10 @@ mod vba;
 mod workbook;
 
 #[cfg(feature = "runtime")]
+#[cfg_attr(docsrs, doc(cfg(feature = "runtime")))]
 pub use runtime::WorkbookRuntimeHandle;
 #[cfg(feature = "vba")]
+#[cfg_attr(docsrs, doc(cfg(feature = "vba")))]
 pub use vba::{VbaProjectHandle, VbaSessionHandle};
 pub use workbook::WorkbookHandle;
 
@@ -64,6 +67,7 @@ pub fn version() -> String {
 /// as WebAssembly runtime errors, while ordinary validation/API failures are
 /// returned as typed `TeburuError` objects.
 #[wasm_bindgen(js_name = "initPanicHook")]
+#[cfg_attr(docsrs, doc(cfg(feature = "panic-hook")))]
 pub fn init_panic_hook() {
     #[cfg(feature = "panic-hook")]
     console_error_panic_hook::set_once();

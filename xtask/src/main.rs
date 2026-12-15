@@ -3,9 +3,11 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 mod bench;
+mod checks;
+mod fixtures;
 mod functions;
 mod wasm;
 
@@ -103,7 +105,7 @@ fn allowed_internal_dependencies() -> BTreeMap<&'static str, &'static [&'static 
         ),
         (
             "xtask",
-            &["teburu-calc", "teburu-bench", "teburu-testkit"][..],
+            &["teburu", "teburu-calc", "teburu-bench", "teburu-testkit"][..],
         ),
     ])
 }
@@ -201,18 +203,6 @@ fn check_dependencies(root: &Path) -> Result<(), Vec<String>> {
     }
 }
 
-fn fixtures_verify(root: &Path) -> ExitCode {
-    let script = root.join("fixtures/wild/verify_demo_set_1.py");
-    match Command::new("python3").arg(script).status() {
-        Ok(status) if status.success() => ExitCode::SUCCESS,
-        Ok(_) => ExitCode::FAILURE,
-        Err(err) => {
-            eprintln!("failed to run fixture verifier: {err}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 fn main() -> ExitCode {
     let root = workspace_root();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -222,7 +212,50 @@ fn main() -> ExitCode {
         .collect::<Vec<_>>()
         .as_slice()
     {
-        ["fixtures", "verify"] => fixtures_verify(&root),
+        ["fixtures", "verify"] => fixtures::verify(&root),
+        ["fixtures", "verify-synthetic"] => match fixtures::verify_synthetic(&root) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(errors) => {
+                for err in errors {
+                    eprintln!("error: {err}");
+                }
+                ExitCode::FAILURE
+            }
+        },
+        ["fixtures", "regenerate"] => fixtures::regenerate(&root),
+        ["wild", "verify"] => fixtures::wild_verify(),
+        ["schema", "check"] => checks::schema_check(&root),
+        ["export-roundtrip", rest @ ..] => {
+            let rest: Vec<String> = rest.iter().map(|value| (*value).to_owned()).collect();
+            let mut limit = None;
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "--limit" => {
+                        let Some(value) = rest.get(index + 1) else {
+                            eprintln!("error: --limit requires a value");
+                            return ExitCode::FAILURE;
+                        };
+                        match value.parse::<usize>() {
+                            Ok(parsed) => limit = Some(parsed),
+                            Err(error) => {
+                                eprintln!("error: invalid --limit {value:?}: {error}");
+                                return ExitCode::FAILURE;
+                            }
+                        }
+                        index += 2;
+                    }
+                    other => {
+                        eprintln!("error: unknown export-roundtrip option {other:?}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            }
+            checks::export_roundtrip(&root, limit)
+        }
+        ["vba", "coverage"] => checks::vba_coverage(&root, "check"),
+        ["vba", "coverage", mode] => checks::vba_coverage(&root, mode),
+        ["ci"] => checks::ci(&root),
         ["bench", rest @ ..] => {
             let rest: Vec<String> = rest.iter().map(|value| (*value).to_owned()).collect();
             bench::run(&root, &rest)
@@ -253,7 +286,7 @@ fn main() -> ExitCode {
         },
         [] | ["--help"] | ["-h"] => {
             println!(
-                "usage: cargo xtask <fixtures verify | deps check | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
+                "usage: cargo xtask <ci | deps check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
             );
             ExitCode::SUCCESS
         }

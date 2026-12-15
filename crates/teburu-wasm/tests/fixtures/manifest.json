@@ -1,0 +1,52 @@
+{
+  "files": [
+    {
+      "bytes": 2778,
+      "path": "form-macro.xlsm",
+      "sha256": "24b9bd59e1f7b3a94b852b274631ccfbb67f877aa34b61e3424d24ddef239b23"
+    },
+    {
+      "bytes": 4608,
+      "path": "form-vba.bin",
+      "sha256": "729b3a578bf031e55c552551e77e801283c0e5469091dbce477634e657caf959"
+    },
+    {
+      "bytes": 9462,
+      "path": "golden.json",
+      "sha256": "faddf00e57445dd71483c4c1d0ba8ee9cdf26f23d6848d55bde585b3ff3e1fdd"
+    },
+    {
+      "bytes": 1922,
+      "path": "kernels.xlsx",
+      "sha256": "1c97963d8b0085c18a85a55b473ff3d56be2aafa76be5797656af9a9f74805d8"
+    },
+    {
+      "bytes": 4096,
+      "path": "macro-vba.bin",
+      "sha256": "4a7b4002c3eb76243eae45668ccaa60a4672f337c6b839cbbeaf2f6243d4ef56"
+    },
+    {
+      "bytes": 2961,
+      "path": "macro.xlsm",
+      "sha256": "63a3ab1419cbffae69b2f2c5ada54d766faf058be757689aaa9e83d2cc856f6c"
+    },
+    {
+      "bytes": 3584,
+      "path": "protected-vba.bin",
+      "sha256": "97334fd3a83a4ebd3fd2b0304ee58267ea4a1811337aee4c72f5efa67ffad5da"
+    },
+    {
+      "bytes": 1377,
+      "path": "quote-manifest.json",
+      "sha256": "d4c9e5656cad0fc0d182354ecdf4fb6484a33926e40d91ef0549376d28f4068c"
+    },
+    {
+      "bytes": 2363,
+      "path": "quote.xlsx",
+      "sha256": "78ba45a9e85d4937e00a6efc69c1c6f8202e50b9c894bdc65c58948ed64c08de"
+    }
+  ],
+  "generator": "cargo run --locked -p teburu-wasm --example gen_fixtures && TEBURU_UPDATE_GOLDEN=1 cargo test --locked -p teburu-wasm --test parity_golden",
+  "schema": "teburu.synthetic-fixtures.v1",
+  "version": 1
+}

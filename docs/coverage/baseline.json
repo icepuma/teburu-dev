@@ -1,0 +1,57 @@
+{
+  "schema": "teburu.coverage.baseline.v1",
+  "updated": "2026-12-15",
+  "ratchet_tolerance_points": 0.5,
+  "overall_min_percent": 70.0,
+  "overall_baseline_percent": 80.37,
+  "critical_crates": {
+    "teburu": {
+      "baseline_percent": 81.85,
+      "min_percent": 75.0
+    },
+    "teburu-calc": {
+      "baseline_percent": 86.18,
+      "min_percent": 80.0
+    },
+    "teburu-cli": {
+      "baseline_percent": 77.85,
+      "min_percent": 70.0
+    },
+    "teburu-core": {
+      "baseline_percent": 96.65,
+      "min_percent": 95.0
+    },
+    "teburu-formula": {
+      "baseline_percent": 84.8,
+      "min_percent": 80.0
+    },
+    "teburu-functions": {
+      "baseline_percent": 94.0,
+      "min_percent": 90.0
+    },
+    "teburu-graph": {
+      "baseline_percent": 88.85,
+      "min_percent": 85.0
+    },
+    "teburu-ooxml": {
+      "baseline_percent": 81.55,
+      "min_percent": 75.0
+    },
+    "teburu-runtime": {
+      "baseline_percent": 78.12,
+      "min_percent": 72.0
+    },
+    "teburu-testkit": {
+      "baseline_percent": 73.71,
+      "min_percent": 65.0
+    },
+    "teburu-vba": {
+      "baseline_percent": 73.51,
+      "min_percent": 68.0
+    },
+    "teburu-wire": {
+      "baseline_percent": 76.38,
+      "min_percent": 70.0
+    }
+  }
+}

@@ -43,6 +43,7 @@ npm test                 # Node ESM smoke + worker protocol tests
 npm run test:pack        # npm pack + unpack tarball + ESM smoke
 npm run test:bundler     # Vite production build using @teburu/wasm
 npm run test:e2e         # Playwright against system Chrome (skips if browser absent)
+npm run bench:browser -- --check   # browser/Worker timing regression vs baseline (use --record-baseline to refresh)
 ```
 
 ### Import and use
