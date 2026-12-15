@@ -769,20 +769,93 @@ fn fn_sumproduct(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Functio
     Ok(number_value(total))
 }
 
+fn single_reference_area(value: &Value) -> Option<&crate::value::Area> {
+    match value {
+        Value::Reference(reference) => reference.single_area(),
+        _ => None,
+    }
+}
+
+fn reference_offset_addr(
+    top: teburu_core::address::CellAddr,
+    row: usize,
+    col: usize,
+) -> FunctionResult<teburu_core::address::CellAddr> {
+    let row = u32::try_from(row)
+        .ok()
+        .and_then(|row| top.row().checked_add(row))
+        .ok_or(ExcelError::Value)?;
+    let col = u32::try_from(col)
+        .ok()
+        .and_then(|col| top.col().checked_add(col))
+        .ok_or(ExcelError::Value)?;
+    teburu_core::address::CellAddr::new(row, col).map_err(|_| ExcelError::Value.into())
+}
+
 fn fn_sumif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let criteria_raw = arg_raw(ctx, args, 0)?;
     if let Value::Error(error) = criteria_raw {
         return Err(error.into());
     }
-    let criteria_array = crate::helpers::value_into_array(ctx, criteria_raw)?;
     let criteria = criteria_arg(ctx, args, 1)?;
-    let sum_array = if is_missing_slot(args, 2) {
-        criteria_array.clone()
+    let sum_missing = is_missing_slot(args, 2);
+    let sum_raw = if sum_missing {
+        criteria_raw.clone()
     } else {
         let sum_raw = arg_raw(ctx, args, 2)?;
         if let Value::Error(error) = sum_raw {
             return Err(error.into());
         }
+        sum_raw
+    };
+    if let (Some(criteria_area), Some(sum_area)) = (
+        single_reference_area(&criteria_raw),
+        single_reference_area(&sum_raw),
+    ) {
+        let rows = criteria_area.bounds.row_count() as usize;
+        let cols = criteria_area.bounds.col_count() as usize;
+        if sum_area.bounds.row_count() as usize != rows
+            || sum_area.bounds.col_count() as usize != cols
+        {
+            return Err(ExcelError::Value.into());
+        }
+        let cells = (rows as u64).saturating_mul(cols as u64);
+        if cells <= ctx.max_array_cells() {
+            ctx.consume_fuel(cells.saturating_mul(if sum_missing { 1 } else { 2 }))?;
+            let locale = ctx.locale().clone();
+            let criteria_top = criteria_area.bounds.top_left();
+            let sum_top = sum_area.bounds.top_left();
+            let criteria_sheet = criteria_area.sheet_id.clone();
+            let sum_sheet = sum_area.sheet_id.clone();
+            let mut total = 0.0;
+            for row in 0..rows {
+                for col in 0..cols {
+                    ctx.consume_fuel(1)?;
+                    let criteria_addr = reference_offset_addr(criteria_top, row, col)?;
+                    let criteria_cell = ctx.cell_value(&criteria_sheet, criteria_addr)?;
+                    if !criteria.matches(&criteria_cell, &locale) {
+                        continue;
+                    }
+                    let sum_cell = if sum_missing {
+                        criteria_cell
+                    } else {
+                        let sum_addr = reference_offset_addr(sum_top, row, col)?;
+                        ctx.cell_value(&sum_sheet, sum_addr)?
+                    };
+                    match sum_cell {
+                        Value::Error(error) => return Err(error.into()),
+                        Value::Number(number) => total += number,
+                        _ => {}
+                    }
+                }
+            }
+            return Ok(number_value(total));
+        }
+    }
+    let criteria_array = crate::helpers::value_into_array(ctx, criteria_raw)?;
+    let sum_array = if sum_missing {
+        criteria_array.clone()
+    } else {
         crate::helpers::value_into_array(ctx, sum_raw)?
     };
     if criteria_array.rows() != sum_array.rows() || criteria_array.cols() != sum_array.cols() {
@@ -820,23 +893,90 @@ fn fn_sumifs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     if let Value::Error(error) = sum_raw {
         return Err(error.into());
     }
-    let sum_array = crate::helpers::value_into_array(ctx, sum_raw)?;
-    let rows = sum_array.rows();
-    let cols = sum_array.cols();
-    let mut pairs: Vec<(Array, crate::criteria::Criteria)> = Vec::new();
+    let mut raw_pairs: Vec<(Value, crate::criteria::Criteria)> = Vec::new();
     let mut index = 1usize;
     while index + 1 < args.len() {
         let range_raw = arg_raw(ctx, args, index)?;
         if let Value::Error(error) = range_raw {
             return Err(error.into());
         }
+        let criteria = criteria_arg(ctx, args, index + 1)?;
+        raw_pairs.push((range_raw, criteria));
+        index += 2;
+    }
+    if let Some(sum_area) = single_reference_area(&sum_raw) {
+        let rows = sum_area.bounds.row_count() as usize;
+        let cols = sum_area.bounds.col_count() as usize;
+        let mut all_references = true;
+        for (range_raw, _) in &raw_pairs {
+            if let Some(area) = single_reference_area(range_raw) {
+                if area.bounds.row_count() as usize != rows
+                    || area.bounds.col_count() as usize != cols
+                {
+                    return Err(ExcelError::Value.into());
+                }
+            } else {
+                all_references = false;
+                break;
+            }
+        }
+        let cells = (rows as u64).saturating_mul(cols as u64);
+        if all_references && cells <= ctx.max_array_cells() {
+            ctx.consume_fuel(
+                cells.saturating_mul(u64::try_from(raw_pairs.len() + 1).unwrap_or(u64::MAX)),
+            )?;
+            let locale = ctx.locale().clone();
+            let sum_top = sum_area.bounds.top_left();
+            let sum_sheet = sum_area.sheet_id.clone();
+            let pair_refs: Vec<_> = raw_pairs
+                .iter()
+                .filter_map(|(raw, criteria)| {
+                    single_reference_area(raw).map(|area| {
+                        (
+                            area.sheet_id.clone(),
+                            area.bounds.top_left(),
+                            criteria.clone(),
+                        )
+                    })
+                })
+                .collect();
+            let mut total = 0.0;
+            for row in 0..rows {
+                for col in 0..cols {
+                    ctx.consume_fuel(1)?;
+                    let mut matched = true;
+                    for (sheet_id, top, criteria) in &pair_refs {
+                        let addr = reference_offset_addr(*top, row, col)?;
+                        let cell = ctx.cell_value(sheet_id, addr)?;
+                        if !criteria.matches(&cell, &locale) {
+                            matched = false;
+                            break;
+                        }
+                    }
+                    if !matched {
+                        continue;
+                    }
+                    let sum_addr = reference_offset_addr(sum_top, row, col)?;
+                    match ctx.cell_value(&sum_sheet, sum_addr)? {
+                        Value::Error(error) => return Err(error.into()),
+                        Value::Number(number) => total += number,
+                        _ => {}
+                    }
+                }
+            }
+            return Ok(number_value(total));
+        }
+    }
+    let sum_array = crate::helpers::value_into_array(ctx, sum_raw)?;
+    let rows = sum_array.rows();
+    let cols = sum_array.cols();
+    let mut pairs: Vec<(Array, crate::criteria::Criteria)> = Vec::new();
+    for (range_raw, criteria) in raw_pairs {
         let range_array = crate::helpers::value_into_array(ctx, range_raw)?;
         if range_array.rows() != rows || range_array.cols() != cols {
             return Err(ExcelError::Value.into());
         }
-        let criteria = criteria_arg(ctx, args, index + 1)?;
         pairs.push((range_array, criteria));
-        index += 2;
     }
     let locale = ctx.locale().clone();
     let mut total = 0.0;
