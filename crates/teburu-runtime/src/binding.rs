@@ -1172,7 +1172,7 @@ fn binding_location_for_output(
     }
 }
 
-fn validate_binding_name(name: &str) -> Option<&'static str> {
+fn binding_name_error(name: &str) -> Option<&'static str> {
     if name.is_empty() {
         return Some("binding name cannot be empty");
     }
@@ -1193,6 +1193,18 @@ fn validate_binding_name(name: &str) -> Option<&'static str> {
         return Some("binding name may contain only ASCII letters, digits, '_', '-', and '.'");
     }
     None
+}
+
+/// Validates a single binding name (empty/length/reserved-prefix/character rules).
+///
+/// # Errors
+///
+/// Returns a static explanation when `name` violates the manifest naming rules:
+/// names must be non-empty, at most 255 characters, start with an ASCII letter
+/// or underscore, contain only ASCII letters, digits, `_`, `-`, and `.`, and
+/// must not start with the reserved `teburu.` prefix (case-insensitive).
+pub fn validate_binding_name(name: &str) -> Result<(), &'static str> {
+    binding_name_error(name).map_or(Ok(()), Err)
 }
 
 fn validate_type_shape(
@@ -1293,6 +1305,200 @@ fn diagnostic_for_target_error(
     .with_note(format!("binding target: {target}"))
 }
 
+/// Validates the workbook-independent structure of a binding manifest.
+///
+/// This checks the manifest version, binding naming rules (including the
+/// reserved `teburu.` prefix), case-insensitive uniqueness across inputs and
+/// outputs, constraint definitions, binding type/shape consistency, and input
+/// default value kind/shape/constraints (using the 1900 date system; workbook
+/// date-system-specific default validation happens in
+/// [`validate_manifest_with_limits`]).
+///
+/// Target resolution against a specific workbook (sheet/name/table existence,
+/// range geometry, formula protection, overlaps, and unused/blank warnings) is
+/// performed only by [`validate_manifest_with_limits`].
+#[must_use]
+pub fn validate_manifest_structure(manifest: &BindingManifest) -> Vec<Diagnostic> {
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+    if manifest.version != BINDING_MANIFEST_VERSION {
+        diagnostics.push(Diagnostic::error(
+            codes::BIND_VERSION,
+            DiagnosticCategory::Binding,
+            format!(
+                "unsupported binding manifest version {} (expected {})",
+                manifest.version, BINDING_MANIFEST_VERSION
+            ),
+            DiagnosticLocation::input("manifest"),
+        ));
+    }
+
+    let mut seen_names: BTreeSet<String> = BTreeSet::new();
+    for (is_input, name) in manifest
+        .inputs
+        .iter()
+        .map(|input| (true, input.name.as_str()))
+        .chain(
+            manifest
+                .outputs
+                .iter()
+                .map(|output| (false, output.name.as_str())),
+        )
+    {
+        let role = if is_input { "input" } else { "output" };
+        let location = if is_input {
+            DiagnosticLocation::input(name)
+        } else {
+            DiagnosticLocation::input(format!("output:{name}"))
+        };
+        if let Some(reason) = binding_name_error(name) {
+            diagnostics.push(
+                Diagnostic::error(
+                    codes::BIND_INVALID_NAME,
+                    DiagnosticCategory::Binding,
+                    format!("{role} binding name {name:?} is invalid: {reason}"),
+                    location.clone(),
+                )
+                .with_note(reason),
+            );
+        }
+        if !seen_names.insert(name.to_lowercase()) {
+            diagnostics.push(
+                Diagnostic::error(
+                    codes::BIND_DUPLICATE_NAME,
+                    DiagnosticCategory::Binding,
+                    format!("binding name {name:?} is duplicated (names are case-insensitive)"),
+                    location,
+                )
+                .with_note("binding names must be unique across all inputs and outputs"),
+            );
+        }
+    }
+
+    let validate_definition = |is_input: bool,
+                               name: &str,
+                               value_type: &BindingType,
+                               shape: BindingShape,
+                               constraints: &BindingConstraints|
+     -> Vec<Diagnostic> {
+        let mut found = Vec::new();
+        let role = if is_input { "input" } else { "output" };
+        let location = if is_input {
+            DiagnosticLocation::input(name)
+        } else {
+            DiagnosticLocation::input(format!("output:{name}"))
+        };
+        if let Err(error) = constraints.validate() {
+            found.push(
+                Diagnostic::error(
+                    codes::BIND_INVALID_CONSTRAINTS,
+                    DiagnosticCategory::Binding,
+                    format!("{role} binding {name:?} has invalid constraints: {error}"),
+                    location.clone(),
+                )
+                .with_note(error.to_string()),
+            );
+        }
+        if let BindingType::Matrix(inner) = value_type
+            && matches!(inner.as_ref(), BindingType::Matrix(_))
+        {
+            found.push(
+                Diagnostic::error(
+                    codes::BIND_INVALID_SHAPE,
+                    DiagnosticCategory::Binding,
+                    format!(
+                        "{role} binding {name:?}: nested matrix binding types are not supported"
+                    ),
+                    location.clone(),
+                )
+                .with_note("nested matrix binding types are not supported"),
+            );
+        }
+        if value_type.is_matrix() && shape.is_scalar() {
+            found.push(
+                Diagnostic::error(
+                    codes::BIND_INVALID_SHAPE,
+                    DiagnosticCategory::Binding,
+                    format!(
+                        "{role} binding {name:?}: type {} requires a matrix shape, found scalar",
+                        value_type.describe()
+                    ),
+                    location.clone(),
+                )
+                .with_note("matrix binding types require a matrix shape"),
+            );
+        }
+        if let BindingShape::Matrix { rows, cols } = shape
+            && (rows == Some(0) || cols == Some(0))
+        {
+            found.push(
+                Diagnostic::error(
+                    codes::BIND_INVALID_SHAPE,
+                    DiagnosticCategory::Binding,
+                    format!("{role} binding {name:?}: matrix dimensions must be greater than zero"),
+                    location,
+                )
+                .with_note("matrix dimensions must be greater than zero"),
+            );
+        }
+        found
+    };
+
+    for input in &manifest.inputs {
+        diagnostics.extend(validate_definition(
+            true,
+            &input.name,
+            &input.value_type,
+            input.shape,
+            &input.constraints,
+        ));
+        if let Some(default) = &input.default {
+            if input.shape.is_scalar() && !default.is_scalar() {
+                diagnostics.push(Diagnostic::error(
+                    codes::BIND_INVALID_DEFAULT,
+                    DiagnosticCategory::Binding,
+                    format!(
+                        "input binding {:?} default has shape {} but binding expects scalar",
+                        input.name,
+                        default.kind_name()
+                    ),
+                    DiagnosticLocation::input(input.name.clone()),
+                ));
+            } else if let Err(error) = crate::value::validate_input_value(
+                default,
+                &input.value_type,
+                &input.shape,
+                &input.constraints,
+                DateSystem::Date1900,
+            ) {
+                diagnostics.push(
+                    Diagnostic::error(
+                        codes::BIND_INVALID_DEFAULT,
+                        DiagnosticCategory::Binding,
+                        format!(
+                            "input binding {:?} has invalid default value: {error}",
+                            input.name
+                        ),
+                        DiagnosticLocation::input(input.name.clone()),
+                    )
+                    .with_note(error.to_string()),
+                );
+            }
+        }
+    }
+    for output in &manifest.outputs {
+        diagnostics.extend(validate_definition(
+            false,
+            &output.name,
+            &output.value_type,
+            output.shape,
+            &output.constraints,
+        ));
+    }
+    diagnostics.sort();
+    diagnostics.dedup();
+    diagnostics
+}
+
 /// Validates a manifest against `workbook` with explicit runtime limits.
 ///
 /// Returns deterministically sorted and deduplicated diagnostics. Errors block
@@ -1339,7 +1545,7 @@ pub fn validate_manifest_with_limits(
         } else {
             DiagnosticLocation::input(format!("output:{name}"))
         };
-        if let Some(reason) = validate_binding_name(name) {
+        if let Some(reason) = binding_name_error(name) {
             diagnostics.push(
                 Diagnostic::error(
                     codes::BIND_INVALID_NAME,

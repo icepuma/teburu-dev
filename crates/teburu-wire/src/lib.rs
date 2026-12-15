@@ -35,6 +35,9 @@
 //!   JSON, NDJSON tables + blob directory/ZIP container, graph-only projections,
 //!   validation, schema versioning/migrations, and restoration to core domain
 //!   types. See `docs/schema/bundle-v1.md` for the normative schema.
+//! * [`runtime`] — versioned runtime manifest, input/capability request protocol,
+//!   session snapshot, and validation/error-report schemas and canonical JSON
+//!   codecs. See `docs/schema/runtime-v1.md` for the normative schema.
 //! * [`limits`] — default limit constants for each codec.
 //!
 //! # Canonical encoding rules (JSON/NDJSON v1)
@@ -107,6 +110,7 @@ pub mod bundle;
 pub mod json;
 pub mod limits;
 pub mod ndjson;
+pub mod runtime;
 
 pub use base64::{Base64Error, Base64Limits, Base64StreamError};
 pub use bundle::{
@@ -119,3 +123,4 @@ pub use json::{
     write_canonical, write_canonical_exact,
 };
 pub use ndjson::{NdjsonError, NdjsonLimits, NdjsonReader, NdjsonWriter};
+pub use runtime::{RuntimeWireError, RuntimeWireLimits};

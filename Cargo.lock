@@ -419,6 +419,7 @@ dependencies = [
 name = "teburu"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "teburu-calc",
  "teburu-core",
  "teburu-formula",
@@ -428,6 +429,7 @@ dependencies = [
  "teburu-runtime",
  "teburu-vba",
  "teburu-wire",
+ "zip",
 ]
 
 [[package]]
@@ -442,6 +444,7 @@ dependencies = [
 name = "teburu-cli"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "teburu",
 ]
 
@@ -520,6 +523,7 @@ dependencies = [
  "serde_json",
  "teburu-core",
  "teburu-graph",
+ "teburu-runtime",
  "zip",
 ]
 

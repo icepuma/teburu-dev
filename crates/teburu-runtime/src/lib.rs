@@ -169,8 +169,8 @@ pub mod value;
 pub use binding::{
     BINDING_MANIFEST_VERSION, BindingConstraints, BindingManifest, BindingShape, BindingTarget,
     BindingType, InputBinding, OutputBinding, OverwritePolicy, ResolvedTarget, TableRegionKind,
-    TargetResolutionError, resolve_manifest_targets, resolve_target, validate_manifest,
-    validate_manifest_with_limits,
+    TargetResolutionError, resolve_manifest_targets, resolve_target, validate_binding_name,
+    validate_manifest, validate_manifest_structure, validate_manifest_with_limits,
 };
 pub use errors::{ConversionError, RuntimeError, codes};
 pub use host::{HostProvider, MockHost, MockHttpOutcome, normalize_vfs_path};

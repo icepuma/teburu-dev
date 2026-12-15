@@ -99,7 +99,7 @@
 //! ```
 
 pub mod codec;
-mod convert;
+pub(crate) mod convert;
 pub mod dto;
 pub mod error;
 pub mod limits;

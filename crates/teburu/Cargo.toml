@@ -24,3 +24,7 @@ teburu-runtime = { workspace = true }
 teburu-vba = { workspace = true }
 teburu-ooxml = { workspace = true }
 teburu-wire = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+zip = { workspace = true, features = ["deflate"] }

@@ -1,0 +1,402 @@
+//! Facade convenience APIs for lossless `WorkbookBundle` export/import and
+//! feed-forward workbook emission.
+//!
+//! The wire crate owns the codec; the OOXML crate owns emission; this module
+//! composes them into one-call flows:
+//!
+//! - [`export_bundle_json`] / [`export_bundle_json_bytes`] — canonical
+//!   single-file JSON with Base64-embedded content-addressed blobs.
+//! - [`export_bundle_ndjson`] — `BTreeMap<String, Vec<u8>>` table + blob layout
+//!   (`manifest.json`, `nodes.ndjson`, `edges.ndjson`,
+//!   `package_entries.ndjson`, `blobs/<sha256>`).
+//! - [`export_bundle_zip_bytes`] — deterministic ZIP container wrapping the
+//!   NDJSON table layout.
+//! - [`import_bundle_json`], [`import_bundle_json_bytes`],
+//!   [`import_bundle_ndjson`], [`import_bundle_zip_bytes`],
+//!   [`import_bundle_bytes`] — fail-closed decode + restore.
+//! - [`export_graph_only_json`] — read-only graph projection (no package blobs).
+//! - [`emit_bundle`] — verify required blobs and emit the restored workbook via
+//!   `teburu-ooxml` with F0 exact bytes for unmodified workbooks; graph-only
+//!   bundles and missing/corrupt blobs fail closed.
+//!
+//! There is no database, storage adapter, or persistence client; hosts store
+//! the returned bytes/maps wherever they choose (ADR-0011).
+//!
+//! # Example
+//!
+//! ```
+//! use teburu::bundle::{emit_bundle, export_bundle_json, import_bundle_json};
+//! use teburu::teburu_ooxml::fixtures::WorkbookFixtureBuilder;
+//! use teburu::teburu_ooxml::{NamespaceFlavor, OoxmlWorkbookKind};
+//! use teburu::workbook::ImportedWorkbook;
+//!
+//! let bytes = WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional)
+//!     .build()
+//!     .expect("fixture workbook");
+//! let imported = ImportedWorkbook::from_bytes(&bytes).expect("import");
+//! let json = export_bundle_json(imported.document()).expect("bundle json");
+//! let restored = import_bundle_json(&json).expect("restore");
+//! let emitted = emit_bundle(&restored).expect("emit");
+//! assert_eq!(emitted.bytes, bytes);
+//! ```
+
+use std::collections::BTreeMap;
+
+use teburu_core::document::WorkbookDocument;
+use teburu_core::sha256::sha256_hex;
+use teburu_core::workbook::Workbook;
+use teburu_graph::WorkbookGraph;
+use teburu_ooxml::{EmitOptions, EmittedWorkbook, emit_document};
+use teburu_wire::bundle::{BundleBlob, GraphBundleMetadata, encode_bundle};
+pub use teburu_wire::bundle::{BundleError, BundleFormat, RestoredBundle, WorkbookBundle};
+
+use crate::error::FacadeError;
+
+/// Builds a full lossless bundle from `document`, projecting its graph
+/// internally.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] when the graph/workbook/package violates
+/// bundle invariants or limits.
+pub fn bundle_from_document(document: &WorkbookDocument) -> Result<WorkbookBundle, FacadeError> {
+    let graph = WorkbookGraph::from_document(document);
+    Ok(WorkbookBundle::from_document(document, &graph.graph)?)
+}
+
+/// Builds a read-only graph-only projection bundle from `graph`.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] when the graph is invalid.
+pub fn bundle_from_graph(graph: &WorkbookGraph) -> Result<WorkbookBundle, FacadeError> {
+    Ok(WorkbookBundle::from_graph(graph)?)
+}
+
+/// Builds a graph-only projection from `document`'s graph, carrying optional
+/// source format metadata.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] when the graph is invalid.
+pub fn graph_only_bundle_from_document(
+    document: &WorkbookDocument,
+    source_format: Option<&str>,
+) -> Result<WorkbookBundle, FacadeError> {
+    let graph = WorkbookGraph::from_document(document);
+    Ok(WorkbookBundle::from_graph_with_metadata(
+        &graph.graph,
+        &GraphBundleMetadata {
+            source_format: source_format.map(ToOwned::to_owned),
+            revision: Some(document.revision()),
+        },
+    )?)
+}
+
+/// Exports a document as canonical single-file bundle JSON.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] on bundle validation/encoding failure.
+pub fn export_bundle_json(document: &WorkbookDocument) -> Result<String, FacadeError> {
+    Ok(bundle_from_document(document)?.to_canonical_json_string()?)
+}
+
+/// Exports a document as canonical single-file bundle JSON bytes.
+///
+/// # Errors
+///
+/// See [`export_bundle_json`].
+pub fn export_bundle_json_bytes(document: &WorkbookDocument) -> Result<Vec<u8>, FacadeError> {
+    Ok(bundle_from_document(document)?.to_json_bytes()?)
+}
+
+/// Exports a document as the NDJSON tables + raw blob files directory map.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] on bundle validation/encoding failure.
+pub fn export_bundle_ndjson(
+    document: &WorkbookDocument,
+) -> Result<BTreeMap<String, Vec<u8>>, FacadeError> {
+    Ok(bundle_from_document(document)?.to_directory_map()?)
+}
+
+/// Exports a document as a deterministic ZIP container wrapping the NDJSON
+/// table layout and raw blobs.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] on bundle validation/encoding failure.
+pub fn export_bundle_zip_bytes(document: &WorkbookDocument) -> Result<Vec<u8>, FacadeError> {
+    Ok(bundle_from_document(document)?.to_zip_bytes()?)
+}
+
+/// Exports a document in the requested single-file bundle format (`Json` or
+/// `ZipContainer`).
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] on bundle validation/encoding failure.
+pub fn export_bundle_bytes(
+    document: &WorkbookDocument,
+    format: BundleFormat,
+) -> Result<Vec<u8>, FacadeError> {
+    let bundle = bundle_from_document(document)?;
+    Ok(encode_bundle(&bundle, format)?)
+}
+
+/// Exports a graph-only projection bundle as canonical JSON.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] when the graph is invalid or encoding fails.
+pub fn export_graph_only_json(graph: &WorkbookGraph) -> Result<String, FacadeError> {
+    Ok(bundle_from_graph(graph)?.to_canonical_json_string()?)
+}
+
+/// Exports a graph-only projection bundle as canonical JSON bytes.
+///
+/// # Errors
+///
+/// See [`export_graph_only_json`].
+pub fn export_graph_only_json_bytes(graph: &WorkbookGraph) -> Result<Vec<u8>, FacadeError> {
+    Ok(bundle_from_graph(graph)?.to_json_bytes()?)
+}
+
+/// Exports a graph-only projection bundle as NDJSON table files.
+///
+/// # Errors
+///
+/// See [`export_graph_only_json`].
+pub fn export_graph_only_ndjson(
+    graph: &WorkbookGraph,
+) -> Result<BTreeMap<String, Vec<u8>>, FacadeError> {
+    Ok(bundle_from_graph(graph)?.to_directory_map()?)
+}
+
+/// Exports a graph-only projection bundle as a deterministic ZIP container.
+///
+/// # Errors
+///
+/// See [`export_graph_only_json`].
+pub fn export_graph_only_zip_bytes(graph: &WorkbookGraph) -> Result<Vec<u8>, FacadeError> {
+    Ok(bundle_from_graph(graph)?.to_zip_bytes()?)
+}
+
+/// Decodes and restores a canonical single-file JSON bundle.
+///
+/// Fail-closed: malformed JSON, unknown fields, newer schema versions, missing
+/// or corrupt blobs, count/hash mismatches, and graph/document invalidities
+/// return [`FacadeError::Bundle`].
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] on any decode/validation/restore failure.
+pub fn import_bundle_json(input: &str) -> Result<RestoredBundle, FacadeError> {
+    Ok(WorkbookBundle::from_json_str(input)?.restore()?)
+}
+
+/// Decodes and restores a canonical single-file JSON bundle from bytes.
+///
+/// # Errors
+///
+/// See [`import_bundle_json`].
+pub fn import_bundle_json_bytes(input: &[u8]) -> Result<RestoredBundle, FacadeError> {
+    Ok(WorkbookBundle::from_json_bytes(input)?.restore()?)
+}
+
+/// Decodes and restores an NDJSON directory map bundle.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] on unsafe/missing/duplicate entries,
+/// malformed NDJSON/JSON, missing/corrupt blobs, or restore failure.
+pub fn import_bundle_ndjson(
+    entries: &BTreeMap<String, Vec<u8>>,
+) -> Result<RestoredBundle, FacadeError> {
+    Ok(WorkbookBundle::from_directory_map(entries)?.restore()?)
+}
+
+/// Decodes and restores a deterministic ZIP container bundle.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] on malformed/unsafe ZIP, missing/corrupt
+/// blobs, schema/hash/graph errors, or restore failure.
+pub fn import_bundle_zip_bytes(input: &[u8]) -> Result<RestoredBundle, FacadeError> {
+    Ok(WorkbookBundle::from_zip_bytes(input)?.restore()?)
+}
+
+/// Decodes and restores a bundle in the requested single-file format.
+///
+/// # Errors
+///
+/// See [`import_bundle_json`] / [`import_bundle_zip_bytes`].
+pub fn import_bundle_bytes(
+    input: &[u8],
+    format: BundleFormat,
+) -> Result<RestoredBundle, FacadeError> {
+    let bundle = teburu_wire::bundle::decode_bundle(input, format)?;
+    Ok(bundle.restore()?)
+}
+
+/// Verifies that every blob referenced by a restored full bundle is present
+/// and content-address-valid, including the original archive blob needed for
+/// F0 pass-through.
+///
+/// This is an explicit fail-closed pre-emission check: if a restored bundle
+/// value was constructed or mutated to remove/alter a required blob, emission
+/// is refused with the corresponding [`BundleError`].
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] with
+/// [`BundleError::MissingBlob`], [`BundleError::BlobHashMismatch`],
+/// [`BundleError::BlobSizeMismatch`], or
+/// [`BundleError::BlobMetadataMismatch`].
+pub fn verify_restored_bundle_blobs(restored: &RestoredBundle) -> Result<(), FacadeError> {
+    let lookup = |sha256: &str, referenced_by: &str| -> Result<&BundleBlob, BundleError> {
+        restored
+            .blobs
+            .iter()
+            .find(|blob| blob.sha256 == sha256)
+            .ok_or_else(|| BundleError::MissingBlob {
+                sha256: sha256.to_owned(),
+                referenced_by: referenced_by.to_owned(),
+            })
+    };
+
+    for (index, descriptor) in restored.manifest.blob_descriptors.iter().enumerate() {
+        let referenced_by = format!("manifest.blob_descriptors[{index}]");
+        let blob = lookup(&descriptor.sha256, &referenced_by)?;
+        if blob.size != descriptor.size {
+            return Err(FacadeError::Bundle(BundleError::BlobSizeMismatch {
+                sha256: descriptor.sha256.clone(),
+                expected: descriptor.size,
+                actual: blob.size,
+            }));
+        }
+        if blob.media_type != descriptor.media_type {
+            return Err(FacadeError::Bundle(BundleError::BlobMetadataMismatch {
+                sha256: descriptor.sha256.clone(),
+                reason: format!(
+                    "media_type descriptor {:?} != blob {:?}",
+                    descriptor.media_type, blob.media_type
+                ),
+            }));
+        }
+    }
+
+    let package = restored.package()?;
+    for part in package.parts() {
+        let digest = sha256_hex(part.payload());
+        let referenced_by = format!("package part {}", part.name());
+        let _ = lookup(&digest, &referenced_by)?;
+    }
+    if let Some(archive_sha) = &restored.manifest.original_archive_blob {
+        let referenced_by = "manifest.original_archive_blob";
+        let _ = lookup(archive_sha, referenced_by)?;
+        match package.original_archive() {
+            Some(archive) => {
+                let actual = sha256_hex(archive);
+                if actual != *archive_sha {
+                    return Err(FacadeError::Bundle(BundleError::BlobHashMismatch {
+                        expected: archive_sha.clone(),
+                        actual,
+                    }));
+                }
+            }
+            None => {
+                return Err(FacadeError::Bundle(BundleError::MissingBlob {
+                    sha256: archive_sha.clone(),
+                    referenced_by: "restored package original_archive".to_owned(),
+                }));
+            }
+        }
+    }
+
+    for (index, blob) in restored.blobs.iter().enumerate() {
+        if blob.bytes.len() as u64 != blob.size {
+            return Err(FacadeError::Bundle(BundleError::BlobSizeMismatch {
+                sha256: blob.sha256.clone(),
+                expected: blob.size,
+                actual: blob.bytes.len() as u64,
+            }));
+        }
+        let actual = sha256_hex(&blob.bytes);
+        if actual != blob.sha256 {
+            return Err(FacadeError::Bundle(BundleError::BlobHashMismatch {
+                expected: blob.sha256.clone(),
+                actual,
+            }));
+        }
+        if !restored
+            .manifest
+            .blob_descriptors
+            .iter()
+            .any(|descriptor| descriptor.sha256 == blob.sha256)
+        {
+            return Err(FacadeError::Bundle(BundleError::BlobMetadataMismatch {
+                sha256: blob.sha256.clone(),
+                reason: format!("blob at index {index} is not listed in manifest.blob_descriptors"),
+            }));
+        }
+    }
+    Ok(())
+}
+
+/// Emits a restored full bundle back to workbook bytes with default emission
+/// options.
+///
+/// F0: an unmodified restored document returns the exact original archive
+/// bytes. Graph-only bundles are refused with
+/// [`BundleError::GraphOnlyReadOnly`],
+/// and missing/corrupt blobs fail closed before emission.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] for graph-only or missing/corrupt blob
+/// bundles, [`FacadeError::Ooxml`] for emission failures.
+pub fn emit_bundle(restored: &RestoredBundle) -> Result<EmittedWorkbook, FacadeError> {
+    emit_bundle_with_options(restored, EmitOptions::default())
+}
+
+/// Emits a restored full bundle using explicit emission options.
+///
+/// # Errors
+///
+/// See [`emit_bundle`].
+pub fn emit_bundle_with_options(
+    restored: &RestoredBundle,
+    options: EmitOptions,
+) -> Result<EmittedWorkbook, FacadeError> {
+    verify_restored_bundle_blobs(restored)?;
+    restored.require_emittable()?;
+    let document = restored.document()?;
+    Ok(emit_document(document, options, document.limits())?)
+}
+
+/// Emits a document with default options and its stored limits.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Ooxml`] on blocked/unsupported edits or emission
+/// failure.
+pub fn emit_document_default(document: &WorkbookDocument) -> Result<EmittedWorkbook, FacadeError> {
+    Ok(emit_document(
+        document,
+        EmitOptions::default(),
+        document.limits(),
+    )?)
+}
+
+/// Convenience helper returning the workbook model from a restored bundle or
+/// failing closed for graph-only bundles.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] for graph-only bundles.
+pub fn restored_workbook(restored: &RestoredBundle) -> Result<&Workbook, FacadeError> {
+    Ok(restored.workbook()?)
+}

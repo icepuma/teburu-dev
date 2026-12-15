@@ -945,6 +945,13 @@ impl WorkbookRuntime {
         self.inputs.get(name)
     }
 
+    /// Returns direct cell input overlays keyed by `(sheet id, cell)` in
+    /// deterministic order.
+    #[must_use]
+    pub const fn direct_inputs(&self) -> &BTreeMap<(SheetId, CellAddr), InputValue> {
+        &self.direct_inputs
+    }
+
     /// Returns resolved input targets by binding name.
     #[must_use]
     pub const fn resolved_input_targets(&self) -> &BTreeMap<String, ResolvedTarget> {
