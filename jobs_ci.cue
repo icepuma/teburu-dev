@@ -6,7 +6,7 @@ ci: pipelines: ci: #Pipeline & {
 	when:        {branch: ["main"], pullRequest: {branches: ["**"]}, manual: true, mergeGroup: true}
 	concurrency: {group: "ci-${{ github.workflow }}-${{ github.ref }}", cancelInProgress: true}
 	provider: github: {name: "CI", file: "ci"}
-	tasks: [t.changes, t.validation, t."wasm-core", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver", t.checks]
+	tasks: [t.changes, t.validation, t."wasm-variants", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver", t.checks]
 }
 
 tasks: changes: #Job & {
@@ -39,7 +39,7 @@ tasks: changes: #Job & {
 }
 
 tasks: checks: #Job & {
-	dependsOn: [t.changes, t.validation, t."wasm-core", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver"]
+	dependsOn: [t.changes, t.validation, t."wasm-variants", t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver"]
 	command:   "python3"
 	args:      ["scripts/ci_changes.py", "--check"]
 	env: JOB_RESULTS: "${{ toJSON(needs) }}"
@@ -61,8 +61,9 @@ tasks: validation: #Job & {
 		if: "\(metadata) || \(browser)"
 		steps: before: [
 			_buildEnv,
+			{run: "echo 'CARGO_PROFILE_DEV_DEBUG=0' >> \"$GITHUB_ENV\""},
 			_stable & {with: components: "rustfmt"},
-			{uses: "Swatinem/rust-cache@v2.9.3", with: key: "validation"},
+			_rustCache & {with: key: "validation"},
 			_python,
 			{if: metadata, run: "cargo fmt --all -- --check"},
 		]
@@ -96,8 +97,8 @@ _metadataSteps: [
 
 // Keep names stable so a failed consumer can reuse this run's successful builds.
 _xtaskArtifact: "xtask-linux-x64"
-_coreArtifact:  "wasm-core"
-_wasmArtifact:  "wasm-packs"
+let variants = ["core", "functions", "runtime"]
+_wasmArtifact: "wasm-full"
 _upload: {
 	uses: "actions/upload-artifact@v7.0.2"
 	with: {
@@ -106,7 +107,8 @@ _upload: {
 		overwrite:           "true"
 	}
 }
-_downloadWasm:   {uses: "actions/download-artifact@v8.0.2", with: name: _wasmArtifact}
+_download:       {uses: "actions/download-artifact@v8.0.2"}
+_downloadWasm:   _download & {with: name: _wasmArtifact}
 _installBunDeps: {run: "bun install --frozen-lockfile", workingDirectory: "packages/teburu-wasm"}
 
 #BrowserJob: #Job & {
@@ -116,8 +118,7 @@ _installBunDeps: {run: "bun install --frozen-lockfile", workingDirectory: "packa
 	}
 }
 
-// Core disables all default features. Build it separately while the other
-// three packs reuse the full-functions compilation in one target directory.
+// One cache writer per run. Each pack gets its own optimizer and output.
 #PackBuild: #BrowserJob & {
 	dependsOn: [t.changes]
 	command:   "bun"
@@ -125,29 +126,38 @@ _installBunDeps: {run: "bun install --frozen-lockfile", workingDirectory: "packa
 		timeoutMinutes: 45
 		steps: before: [
 			_buildEnv, _wasmRust,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: key: "${{ github.job }}"},
-			_wasmPack,
-			{run: "sudo apt-get update && sudo apt-get install -y binaryen"},
-			_bun, _installBunDeps,
+			_rustCache & {
+				with: {
+					"shared-key": "wasm-package"
+					key:          "wasm-package"
+					"save-if":    "${{ github.job == 'wasm-package' }}"
+				}
+			},
+			_wasmPack, _binaryen, _bun,
 		]
 	}
 }
 
-tasks: "wasm-core": #PackBuild & {
-	args: ["run", "--cwd", "packages/teburu-wasm", "build:packs", "core"]
+tasks: "wasm-variants": #PackBuild & {
+	args: ["run", "--cwd", "packages/teburu-wasm", "build:packs", "${{ matrix.pack }}"]
 	ci: github: {
-		jobName: "Build WASM core"
+		jobName: "Build WASM ${{ matrix.pack }}"
+		matrix: {
+			include:  [for variant in variants {{pack: variant}}]
+			failFast: false
+		}
 		steps: after: [
-			_upload & {with: {name: _coreArtifact, path: "packages/teburu-wasm/pkg-core/"}},
+			_upload & {with: {name: "wasm-${{ matrix.pack }}", path: "packages/teburu-wasm/pkg-${{ matrix.pack }}/"}},
 		]
 	}
 }
 
 tasks: "wasm-package": #PackBuild & {
-	args: ["run", "--cwd", "packages/teburu-wasm", "build:packs", "functions", "runtime", "full"]
+	args: ["run", "--cwd", "packages/teburu-wasm", "build:packs", "full"]
 	ci: github: {
-		jobName: "Build and verify WASM packs"
+		jobName: "Build and verify full WASM package"
 		steps: after: [
+			_installBunDeps,
 			{name: "Verify full package", run: "bun run verify", workingDirectory: "packages/teburu-wasm"},
 			{name: "Verify npm package license", run: "cmp LICENSE packages/teburu-wasm/LICENSE"},
 			// Include the generated demo and bundle so Playwright tests the same build.
@@ -156,8 +166,6 @@ tasks: "wasm-package": #PackBuild & {
 					name: _wasmArtifact
 					path: """
 						packages/teburu-wasm/pkg/
-						packages/teburu-wasm/pkg-functions/
-						packages/teburu-wasm/pkg-runtime/
 						packages/teburu-wasm/index.js
 						packages/teburu-wasm/worker.js
 						packages/teburu-wasm/tests/bundler-smoke/dist/
@@ -178,24 +186,26 @@ tasks: "wasm-node": #BrowserJob & {
 		timeoutMinutes: 30
 		steps: before: [
 			_buildEnv, _wasmRust,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: key: "wasm-node"},
+			_rustCache & {with: key: "wasm-node"},
 			_wasmPack,
 		]
 	}
 }
 
 tasks: "wasm-size": #BrowserJob & {
-	dependsOn: [t.changes, t.validation, t."wasm-core", t."wasm-package"]
+	dependsOn: [t.changes, t.validation, t."wasm-variants", t."wasm-package"]
 	command:   "./target/debug/xtask"
 	args:      ["wasm", "size", "--check"]
 	ci: github: {
 		jobName:        "WASM size limits"
 		timeoutMinutes: 10
 		steps: before: [
-			{uses: "actions/download-artifact@v8.0.2", with: {name: _xtaskArtifact, path: "target/debug"}},
+			_download & {with: {name: _xtaskArtifact, path: "target/debug"}},
 			{run: "chmod +x target/debug/xtask"},
 			_downloadWasm,
-			{uses: "actions/download-artifact@v8.0.2", with: {name: _coreArtifact, path: "packages/teburu-wasm/pkg-core"}},
+			for variant in variants {
+				_download & {with: {name: "wasm-\(variant)", path: "packages/teburu-wasm/pkg-\(variant)"}}
+			},
 			{run: "sudo apt-get update && sudo apt-get install -y brotli"},
 		]
 	}
@@ -219,16 +229,16 @@ tasks: playwright: #BrowserJob & {
 tasks: "nextest": #Job & {
 	dependsOn: [t.changes]
 	command:   "cargo"
-	args:      ["nextest", "run", "--workspace", "--all-features", "--profile", "ci", "--locked"]
+	args:      _nextestArgs
 	ci: github: {
 		jobName:        "nextest (${{ matrix.os }})"
 		timeoutMinutes: 45
 		permissions:    {contents: "read"}
 		matrix:         {include: [{"os": "ubuntu-latest"}, {"os": "macos-latest"}, {"os": "windows-latest"}], failFast: false, runsOn: "${{ matrix.os }}"}
 		if:             "contains(fromJSON(needs.changes.outputs.plan), 'nextest')"
-		steps: before: [_buildEnv,
+		steps: before: [_buildEnv, _testProfile,
 			_stable,
-			{uses: "Swatinem/rust-cache@v2.9.3"},
+			_rustCache,
 			_nextest,
 		]
 		steps: after: [
@@ -248,7 +258,7 @@ tasks: "bench-smoke": #Job & {
 		if:             "contains(fromJSON(needs.changes.outputs.plan), 'bench-smoke')"
 		steps: before: [_buildEnv,
 			_stable,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "bench-smoke"}},
+			_rustCache & {with: {key: "bench-smoke"}},
 		]
 	}
 }
@@ -256,16 +266,16 @@ tasks: "bench-smoke": #Job & {
 tasks: "msrv": #Job & {
 	dependsOn: [t.changes]
 	command:   "cargo"
-	args:      ["nextest", "run", "--workspace", "--all-features", "--profile", "ci", "--locked"]
+	args:      _nextestArgs
 	ci: github: {
 		jobName:        "msrv (1.89.0)"
 		timeoutMinutes: 45
 		permissions:    {contents: "read"}
 		if:             "contains(fromJSON(needs.changes.outputs.plan), 'msrv')"
-		steps: before: [_buildEnv,
+		steps: before: [_buildEnv, _testProfile,
 			{run: "echo \"RUSTUP_TOOLCHAIN=1.89.0\" >> \"$GITHUB_ENV\""},
 			_rust & {with: {toolchain: "1.89.0"}},
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "msrv-1.89.0"}},
+			_rustCache & {with: {key: "msrv-1.89.0"}},
 			_nextest,
 			{name: "Confirm active Rust toolchain is 1.89.0", run: "rustc --version | grep '^rustc 1.89\\.0 '"},
 		]
@@ -283,7 +293,7 @@ tasks: "clippy": #Job & {
 		if:             "contains(fromJSON(needs.changes.outputs.plan), 'clippy')"
 		steps: before: [_buildEnv,
 			_stable & {with: {components: "clippy"}},
-			{uses: "Swatinem/rust-cache@v2.9.3"},
+			_rustCache,
 		]
 		steps: after: [
 			{run: "cargo doc --workspace --all-features --no-deps --locked", env: {RUSTDOCFLAGS: "-D warnings"}},
@@ -302,7 +312,7 @@ tasks: "coverage": #Job & {
 		if:             "contains(fromJSON(needs.changes.outputs.plan), 'coverage')"
 		steps: before: [_buildEnv,
 			_stable & {with: {components: "llvm-tools-preview"}},
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "coverage"}},
+			_rustCache & {with: {key: "coverage"}},
 			{uses: "taiki-e/install-action@v2.91.1", with: {tool: "cargo-llvm-cov,nextest"}},
 		]
 		steps: after: [
@@ -326,7 +336,7 @@ tasks: "feature-matrix": #Job & {
 		if:             "contains(fromJSON(needs.changes.outputs.plan), 'feature-matrix')"
 		steps: before: [_buildEnv,
 			_wasmRust,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "feature-matrix"}},
+			_rustCache & {with: {key: "feature-matrix"}},
 			{uses: "taiki-e/install-action@v2.91.1", with: {tool: "cargo-hack"}},
 		]
 		steps: after: [
@@ -353,7 +363,7 @@ tasks: "api-semver": #Job & {
 		if:             "contains(fromJSON(needs.changes.outputs.plan), 'api-semver')"
 		steps: before: [_buildEnv,
 			_stable,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "api-semver"}},
+			_rustCache & {with: {key: "api-semver"}},
 			{name: "Install pinned nightly toolchain for rustdoc JSON", run: "rustup toolchain install nightly-2026-12-14 --profile minimal"},
 			{uses: "taiki-e/install-action@v2.91.1", with: {tool: "cargo-public-api@0.53.0,cargo-semver-checks@0.52.0"}},
 		]

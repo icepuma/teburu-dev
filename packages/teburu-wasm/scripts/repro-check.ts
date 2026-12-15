@@ -1,34 +1,23 @@
 #!/usr/bin/env bun
-// Verifies deterministic WASM release output by building the package twice
-// with the same pinned toolchain/inputs and comparing the emitted wasm hash.
-import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { build } from './build.ts';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const packageDir = path.resolve(here, '..');
-const buildScript = path.join(here, 'build.ts');
-const wasmPath = path.join(packageDir, 'pkg/teburu_wasm_bg.wasm');
-const bun = process.versions.bun ? process.execPath : 'bun';
-
-function buildAndHash(): string {
-  const result = spawnSync(bun, [buildScript], { cwd: packageDir, stdio: 'inherit' });
-  if (result.status !== 0) {
-    process.exit(result.status ?? 1);
-  }
-  if (!fs.existsSync(wasmPath)) {
-    console.error(`[teburu-wasm] reproducible build missing ${wasmPath}`);
-    process.exit(1);
-  }
-  return crypto.createHash('sha256').update(fs.readFileSync(wasmPath)).digest('hex');
+function hash(file: string) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-const first = buildAndHash();
-const second = buildAndHash();
-if (first !== second) {
-  console.error(`[teburu-wasm] reproducible build mismatch:\n  first:  ${first}\n  second: ${second}`);
-  process.exit(1);
+// Keep the tested package intact for the size and browser jobs.
+const pkg = path.resolve(import.meta.dir, '..');
+const first = hash(process.argv.includes('--from-built')
+  ? path.join(pkg, 'pkg/teburu_wasm_bg.wasm')
+  : build('pkg'));
+const dir = fs.mkdtempSync(path.join(pkg, '.wasm-repro-'));
+try {
+  const second = hash(build(dir));
+  if (first !== second) throw new Error(`WASM hash mismatch: ${first} != ${second}`);
+  console.log(`[teburu-wasm] reproducible build OK (sha256 ${first})`);
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true });
 }
-console.log(`[teburu-wasm] reproducible build OK (sha256 ${first})`);

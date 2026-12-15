@@ -58,8 +58,8 @@
     "build": "bun scripts/build.ts",
     "build:packs": "bun scripts/build-packs.ts",
     "prepack": "bun scripts/build.ts --if-missing",
-    "test": "bun test --timeout 60000 scripts/smoke.test.ts scripts/worker-smoke.test.ts",
-    "test:smoke": "bun test --timeout 60000 scripts/smoke.test.ts",
+    "test": "bun test --timeout 60000 scripts/build.test.ts scripts/smoke.test.ts scripts/worker-smoke.test.ts",
+    "test:smoke": "bun test --timeout 60000 scripts/build.test.ts scripts/smoke.test.ts",
     "test:worker": "bun test --timeout 60000 scripts/worker-smoke.test.ts",
     "test:pack": "bun scripts/pack-smoke.ts",
     "test:bundler": "bun scripts/bundler-smoke.ts",
@@ -67,7 +67,7 @@
     "test:e2e": "bun test --timeout 120000 scripts/browser-e2e.test.ts",
     "bench:browser": "bun scripts/browser-bench.ts",
     "typecheck": "bun x tsc --noEmit -p tests/tsconfig.json && bun x tsc --noEmit -p tsconfig.scripts.json && bun x tsc --noEmit -p tsconfig.build.json && bun x tsc --noEmit --skipLibCheck --target ESNext --lib ESNext,DOM pkg/teburu_wasm.d.ts && bun x tsc --noEmit -p ../../examples/wasm-worker/tsconfig.json",
-    "verify": "bun run typecheck && bun run test && bun run test:pack && bun run test:bundler && bun run test:repro",
+    "verify": "bun run typecheck && bun run test && bun run test:pack && bun run test:bundler && bun run test:repro --from-built",
     "ci": "bun run build:packs && bun run verify"
   },
   "devDependencies": {

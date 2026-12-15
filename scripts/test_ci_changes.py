@@ -1,6 +1,7 @@
 """Tests for CI job selection and the required status check."""
 
 import json
+from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -23,6 +24,13 @@ class ChangesTest(unittest.TestCase):
     def test_manual_runs_all_checks(self):
         self.assertEqual(plan(), ALL)
 
+    def test_generated_pack_downloads(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        for pack in ("core", "functions", "runtime"):
+            self.assertIn(f"- pack: {pack}", workflow)
+            self.assertIn(f"name: wasm-{pack}", workflow)
+            self.assertIn(f"path: packages/teburu-wasm/pkg-{pack}", workflow)
+
     def test_isolated_changes(self):
         self.assertEqual(select(["CONTRIBUTING.md"]), set())
         self.assertEqual(select(["packages/teburu-wasm/index.ts"]), {"wasm-package"})
@@ -37,7 +45,7 @@ class ChangesTest(unittest.TestCase):
                          {"metadata", "nextest", "msrv", "coverage", "clippy", "feature-matrix"})
 
     def test_required_jobs_follow_the_plan(self):
-        browser = {"validation", "wasm-core", "wasm-package", "wasm-node", "wasm-size", "playwright"}
+        browser = {"validation", "wasm-variants", "wasm-package", "wasm-node", "wasm-size", "playwright"}
         for selected, required in [
             ([], set()),
             (["metadata"], {"validation"}),

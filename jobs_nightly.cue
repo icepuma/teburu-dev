@@ -19,7 +19,7 @@ tasks: "miri": #Job & {
 		permissions:    {contents: "read"}
 		steps: before: [_buildEnv,
 			_rust & {with: {toolchain: "nightly", components: "miri"}},
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "nightly-miri"}},
+			_rustCache & {with: {key: "nightly-miri"}},
 		]
 		steps: after: [
 			{name: "Run Miri on safe core/formula/runtime/VBA crates", env: {MIRIFLAGS: "-Zmiri-disable-isolation"}, run: #"""
@@ -41,7 +41,7 @@ tasks: "sanitizers": #Job & {
 		permissions:    {contents: "read"}
 		steps: before: [_buildEnv,
 			_rust & {with: {toolchain: "nightly", components: "rust-src"}},
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "nightly-sanitizers"}},
+			_rustCache & {with: {key: "nightly-sanitizers"}},
 		]
 	}
 }
@@ -55,7 +55,7 @@ tasks: "fuzz": #Job & {
 		permissions:    {contents: "read"}
 		steps: before: [_buildEnv,
 			_rust & {with: {toolchain: "nightly"}},
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "nightly-cargo-fuzz"}},
+			_rustCache & {with: {key: "nightly-cargo-fuzz"}},
 			{name: "Install cargo-fuzz", run: "cargo install cargo-fuzz --version 0.13.2 --locked"},
 		]
 		steps: after: [
@@ -80,7 +80,7 @@ tasks: "benchmarks": #Job & {
 		permissions:    {contents: "read"}
 		steps: before: [_buildEnv,
 			_stable,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "nightly-bench"}},
+			_rustCache & {with: {key: "nightly-bench"}},
 		]
 		steps: after: [
 			{uses: "actions/upload-artifact@v7.0.2", with: {name: "nightly-bench-results", path: "nightly-bench.json", "if-no-files-found": "error"}},
@@ -97,9 +97,9 @@ tasks: "browser-bench": #Job & {
 		permissions:    {contents: "read"}
 		steps: before: [_buildEnv,
 			_wasmRust,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "nightly-browser-bench"}},
+			_rustCache & {with: {key: "nightly-browser-bench"}},
 			_wasmPack,
-			{name: "Install binaryen (wasm-opt)", run: "sudo apt-get update && sudo apt-get install -y binaryen"},
+			_binaryen,
 			_bun,
 			{name: "Install Bun dev dependencies and Chromium", run: #"""
 				bun install --frozen-lockfile
@@ -122,7 +122,7 @@ tasks: "conformance-wild": #Job & {
 		permissions:    {contents: "read"}
 		steps: before: [_buildEnv,
 			_stable,
-			{uses: "Swatinem/rust-cache@v2.9.3", with: {key: "nightly-conformance"}},
+			_rustCache & {with: {key: "nightly-conformance"}},
 			_python,
 			_nextest,
 			_deny,
