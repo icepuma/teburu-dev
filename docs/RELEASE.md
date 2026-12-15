@@ -103,8 +103,11 @@ allowance, the first 13 crates take about 80 minutes. A release of 13 updates
 fits in the initial allowance.
 
 The script spaces [API requests](https://crates.io/data-access) by at least
-one second. Other jobs can spend the same account allowance. On HTTP 429 it
-uses the registry's Retry-After header and clears the affected local allowance.
+one second, including time spent on the previous request. The script checks
+the checksum at the next permitted opportunity. Other jobs can spend the same
+account allowance. On HTTP 429 the script clears the affected upload allowance
+and respects the `Retry-After` delay or date. If the header is missing or
+invalid, it uses the upload refill interval or one second for a read.
 
 ### First publication of 0.1.0
 
