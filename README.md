@@ -11,6 +11,7 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Accepted ADRs](docs/adr/README.md) — 17 architecture decisions covering lossless OOXML, workspace boundaries, formula/calc ABI, determinism, VBA sandbox/capabilities, AGPL, input API, export/import, performance, from-scratch engine policy, foundation-crate ownership, R1C1 front-end scope, and lossless XML span patching.
 - [Prior art](docs/plan/PRIOR-ART.md) — Formualizer, IronCalc, OpenCalc, HyperFormula, Elixcee, WolfXL, calamine/umya, Flat OPC, and lessons used as reference/benchmark/fixtures only.
 - [Wild corpus notes](docs/plan/WILD-CORPUS.md) and **[first fetched dataset](fixtures/wild/demo-set-1/README.md)** — 93 pinned files (2.07 MB, 9 sources) with manifest hashes, licenses/notices, and reproducible fetch script.
+- [Unverified Excel/VBA parity register](docs/UNVERIFIED-PARITY.md) — behaviors implemented from specs/synthetic fixtures that still await real Excel/VBA acceptance, plus deferred-acceptance status.
 
 ## Current scope snapshot
 
