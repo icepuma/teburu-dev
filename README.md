@@ -23,6 +23,7 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Worksheet-function coverage dashboard](docs/functions/dashboard.md) — official Microsoft function baseline (523 entries), registry↔inventory coverage, state totals, authoring/DoD guides, and `xtask functions check`.
 - [Number-format engine and function parity notes](docs/functions/FORMAT-ENGINE.md) — supported format-code scope, approximations, and function-wave parity gaps.
 - [VBA documentation](docs/VBA.md) — language coverage, runtime-library and object-model inventories/dashboards (`docs/vba/`), suspend/resume, events/trust, forms/messages, VFS/network/host capabilities, protected projects, diagnostics, macro invocation, and deferred Excel VBA acceptance.
+- [Release procedure and rollback guide](docs/RELEASE.md) and [migration/compatibility guide](docs/MIGRATION.md) — versioning, dry-run/publish/provenance/yank rules, schema evolution, and pre-1.0 migration notes.
 - [Browser TypeScript/WASM guide](docs/WASM.md) — JS/TS API classes, typed errors, host callbacks, Worker protocol/example, VBA surface, packaging/build pipeline, sizes/parity/e2e status, and AGPL notice; npm package under `packages/teburu-wasm/`.
 
 ## Current scope snapshot

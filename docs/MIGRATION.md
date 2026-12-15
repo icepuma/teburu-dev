@@ -1,0 +1,37 @@
+# Migration and compatibility guide (pre-1.0 → 1.0)
+
+Teburu is pre-1.0 (`0.x`): Rust/TS APIs may change between minor versions with changelog/migration notes. Data/schema formats carry explicit versions and fail-closed decode/migration policies; see the per-format docs.
+
+## Schema and data compatibility
+
+| Schema | Version | Evolution policy | Migration/refusal behavior |
+|---|---|---|---|
+| Cell/range/address/value core types | Rust API | Semver at 1.0; error variants may gain new values (exhaustive matching discouraged for non-exhaustive enums) | — |
+| Property graph (`docs/schema/graph-v1.md`) | `teburu.graph.v1` | Additive optional fields/properties where documented; structural changes require new version | Graph readers reject/flag newer unsupported structural versions; unknown additive properties preserved by bundle graph layer |
+| Lossless bundle (`docs/schema/bundle-v1.md`) | `teburu.bundle.v1` | Explicit manifest schema version; ordered migration registry; newer versions refused; downgrade unsupported | Fail-closed unknown fields/counts/blob hashes; graph-only read-only projection |
+| Runtime/binding/request/report wire (`docs/schema/runtime-v1.md`) | `teburu.runtime.*.v1` | Manifest/protocol/session/report schema ids/versions; ordered manifest migrations; newer version refusal | Unknown fields rejected, canonical JSON, limits; runtime manifest structural validation + migration hook; Rust builders remain source of truth |
+| VBA wire schemas (`docs/schema/vba-v1.md` when added) | `teburu.vba.*.v1` | Same fail-closed versioned policy | Unknown/newer versions rejected; session snapshots/requests round-trip |
+| Function/VBA coverage inventories | Checked-in JSON + dashboards | Schema validated by `xtask functions check` / `vba-inventory check`; regeneration required on changes | Invalid/missing source/status/reason/duplicate entries fail CI |
+| WASM/TS package (`@teburu/wasm`) | 0.x aligned with crates | Hand-written `index.d.ts` + generated `.d.ts` sync compile-checked; breaking changes in changelog | JS errors are stable objects (`code`/`message`/`details`); runtime wire DTOs follow runtime-v1 policy |
+
+## Pre-1.0 changes and migration notes
+
+- **MSRV raised to 1.89** (from earlier 1.88 draft) because `zip 9.9.0` requires it; toolchain pin is Rust 1.100.1 with an MSRV 1.89 CI check.
+- **Dependency policy:** plumbing helpers use latest basic crates (`serde`, `serde_json`, `base64`, `sha2`, `zip`, `quick-xml`, `cfb`, `codepage`, `encoding_rs`, `wasm-bindgen`, `js-sys`/`serde-wasm-bindgen`); hand-rolled JSON/SHA/Base64 helpers were replaced by the owning crates. No DB/storage adapters exist.
+- **OOXML emission determinism:** rewritten ZIP entries always use Unix creator system/0644 attributes/timestamp from preserved metadata so emitted bytes/hashes are cross-platform deterministic (`teburu-ooxml`); untouched entries remain raw-copied.
+- **Runtime snapshots:** `SessionSnapshotDto` captures observable session state and omits derived evaluator caches; restoring cancels active runs/pending requests. Full offline reconstruction and in-flight workflow snapshot restore semantics are documented in `docs/RUNTIME.md`/`docs/schema/runtime-v1.md`; wire/snapshot formats are versioned before evolving.
+- **WASM/TS package:** `Workbook`/`WorkbookRuntime`/`VbaProject`/`VbaSession` handles require explicit `free()` (or JS `using`/`Symbol.dispose`); multiple handles per JS object are represented by distinct instances; workers hold one active handle per class. Sync host callbacks vs suspend/resume requests is a permanent boundary; async host I/O uses request/resume, not blocking promises.
+- **Coverage inventories:** function/VBA inventories track `not_started`/`conformance_pending`/`capability_gated`/`excluded_by_adr` states; upgrading a function/entry may require fixture/parity updates. Do not treat support status as Excel/VBA validation—see [UNVERIFIED-PARITY.md](UNVERIFIED-PARITY.md).
+- **VBA V3 object model:** mutations currently work in-memory on `MemoryWorkbook` with deterministic effect logs; `CoreWorkbookHost`/`DocumentWorkbookHost` fail closed with `vba.object.unrepresentable` for unmodeled V3 metadata/structural operations until persistence/round-trip integration lands. V1/V2 cell/range/name/table/value/formula edits flow through document/emission guardrails. `vbaProject.bin` remains read-only.
+
+## Updating from a pre-1.0 snapshot
+
+1. Pin a commit/tag and review [CHANGELOG.md](../CHANGELOG.md) for API/schema/behavior changes (documents schema versions and migration notes).
+2. Re-run the workspace/WASM gates and regenerate checked-in artifacts (function/VBA dashboards via `xtask functions dashboard` / `vba-inventory render docs/vba`; parity/golden vectors only after review).
+3. Re-export any persisted bundles/manifests/sessions through the current schema codecs; older supported schema versions migrate via ordered migrations, newer versions are refused fail-closed.
+4. For browser apps, rebuild/copy the new WASM package (`packages/teburu-wasm/scripts/build.mjs`), update TypeScript declarations/call sites, and verify Worker message protocol versions (`docs/WASM.md`).
+5. Re-run deferred Excel/VBA acceptance checks if real Excel becomes available; otherwise keep parity/acceptance items marked unverified in release notes.
+
+## 1.0 stability commitments
+
+At 1.0: semver for published crates/npm; public API snapshots/semver checks and TS declaration checks gate releases; schema version policy remains fail-closed/newer-refused/downgrade-unsupported; `no_std`/WIT and native non-Rust FFI remain post-1.0/out-of-scope; structural F3 edits remain post-1.0 (unsupported operations fail closed).
