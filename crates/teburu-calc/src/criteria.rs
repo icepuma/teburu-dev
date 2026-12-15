@@ -167,6 +167,8 @@ impl Criteria {
                 Value::Text(cell) => {
                     if *wildcard {
                         wildcard_match(text, cell)
+                    } else if cell.is_ascii() && text.is_ascii() {
+                        cell.eq_ignore_ascii_case(text)
                     } else {
                         cell.to_lowercase() == text.to_lowercase()
                     }

@@ -804,11 +804,24 @@ impl<'a> Evaluator<'a> {
         if !self.trace_enabled || self.max_trace_entries == 0 {
             return;
         }
-        let Some(caller) = self.trace_stack.last().cloned() else {
+        let Some(caller) = self.trace_stack.last() else {
             return;
         };
+        if let Some(trace) = self.trace_cells.get(caller) {
+            if trace.precedents.len() >= self.max_trace_entries {
+                self.trace_truncated = true;
+                return;
+            }
+            if trace
+                .precedents
+                .iter()
+                .any(|p| p.sheet_id == *sheet_id && p.bounds.contains(addr))
+            {
+                return;
+            }
+        }
         let key = (sheet_id.clone(), addr);
-        if caller == key {
+        if caller == &key {
             return;
         }
         let Some(sheet_name) = self
@@ -1031,6 +1044,28 @@ impl<'a> Evaluator<'a> {
     }
 
     fn eval_cell_inner(&mut self, sheet_id: &SheetId, addr: CellAddr) -> Result<Value, EvalError> {
+        if self.overlays.is_empty()
+            && self.cycle_overrides.is_empty()
+            && self.spill_child_values.is_empty()
+            && self.known_spill_owner.is_empty()
+        {
+            let cell = self
+                .workbook
+                .sheet(sheet_id)
+                .and_then(|sheet| sheet.cell(addr));
+            match cell.map(teburu_core::Cell::content) {
+                None => {
+                    self.fuel.consume(1)?;
+                    return Ok(Value::Empty);
+                }
+                Some(CellContent::Value(value)) => {
+                    self.fuel.consume(1)?;
+                    self.record_precedent_cell(sheet_id, addr);
+                    return Ok(Value::from(value.clone()));
+                }
+                Some(CellContent::Formula(_)) => {}
+            }
+        }
         let key = (sheet_id.clone(), addr);
         if let Some(value) = self.overlays.get(&key) {
             return Ok(value.clone());
@@ -1150,6 +1185,51 @@ impl<'a> Evaluator<'a> {
         })?;
         let top = area.bounds.top_left();
         let bottom = area.bounds.bottom_right();
+        let can_fast_path = self.overlays.is_empty()
+            && self.cycle_overrides.is_empty()
+            && self.spill_child_values.is_empty()
+            && self.known_spill_owner.is_empty();
+        if can_fast_path {
+            let sheet = self.workbook.sheet(&area.sheet_id);
+            let has_formula = sheet.is_some_and(|sheet| {
+                sheet
+                    .data()
+                    .iter_range(area.bounds)
+                    .any(|(_, cell)| matches!(cell.content(), CellContent::Formula(_)))
+            });
+            if !has_formula {
+                self.fuel.consume(cell_count)?;
+                let mut values = vec![Value::Empty; capacity];
+                if let Some(sheet) = sheet {
+                    for (addr, cell) in sheet.data().iter_range(area.bounds) {
+                        let Some(row) = addr.row().checked_sub(top.row()) else {
+                            continue;
+                        };
+                        let Some(col) = addr.col().checked_sub(top.col()) else {
+                            continue;
+                        };
+                        let Some(index) = (row as usize)
+                            .checked_mul(cols)
+                            .and_then(|base| base.checked_add(col as usize))
+                        else {
+                            continue;
+                        };
+                        if let Some(slot) = values.get_mut(index)
+                            && let CellContent::Value(value) = cell.content()
+                        {
+                            *slot = Value::from(value.clone());
+                        }
+                    }
+                }
+                return match Array::new_bounded(rows, cols, values, self.limits.max_array_cells) {
+                    Ok(array) => Ok(array),
+                    Err(ArrayError::LimitExceeded { cells, limit }) => {
+                        Err(EvalError::ArrayLimitExceeded { cells, limit })
+                    }
+                    Err(_) => Ok(Array::single(Value::Error(ExcelError::Value))),
+                };
+            }
+        }
         let mut values = Vec::with_capacity(capacity);
         for row in top.row()..=bottom.row() {
             for col in top.col()..=bottom.col() {
@@ -2294,6 +2374,20 @@ impl FunctionContext for Evaluator<'_> {
     }
 
     fn populated_cells_in_reference(&self, reference: &Reference) -> Vec<(SheetId, CellAddr)> {
+        if self.spill_child_values.is_empty()
+            && self.overlays.is_empty()
+            && self.cycle_overrides.is_empty()
+            && let Some(area) = reference.single_area()
+        {
+            let Some(sheet) = self.workbook.sheet(&area.sheet_id) else {
+                return Vec::new();
+            };
+            return sheet
+                .data()
+                .iter_range(area.bounds)
+                .map(|(addr, _)| (area.sheet_id.clone(), addr))
+                .collect();
+        }
         let mut targets = BTreeSet::new();
         for area in reference.areas() {
             if let Some(sheet) = self.workbook.sheet(&area.sheet_id) {

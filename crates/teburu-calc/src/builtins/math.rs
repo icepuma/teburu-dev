@@ -774,7 +774,7 @@ fn fn_sumif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
     if let Value::Error(error) = criteria_raw {
         return Err(error.into());
     }
-    let criteria_array = value_to_array(ctx, &criteria_raw)?;
+    let criteria_array = crate::helpers::value_into_array(ctx, criteria_raw)?;
     let criteria = criteria_arg(ctx, args, 1)?;
     let sum_array = if is_missing_slot(args, 2) {
         criteria_array.clone()
@@ -783,7 +783,7 @@ fn fn_sumif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         if let Value::Error(error) = sum_raw {
             return Err(error.into());
         }
-        value_to_array(ctx, &sum_raw)?
+        crate::helpers::value_into_array(ctx, sum_raw)?
     };
     if criteria_array.rows() != sum_array.rows() || criteria_array.cols() != sum_array.cols() {
         return Err(ExcelError::Value.into());
@@ -820,7 +820,7 @@ fn fn_sumifs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     if let Value::Error(error) = sum_raw {
         return Err(error.into());
     }
-    let sum_array = value_to_array(ctx, &sum_raw)?;
+    let sum_array = crate::helpers::value_into_array(ctx, sum_raw)?;
     let rows = sum_array.rows();
     let cols = sum_array.cols();
     let mut pairs: Vec<(Array, crate::criteria::Criteria)> = Vec::new();
@@ -830,7 +830,7 @@ fn fn_sumifs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
         if let Value::Error(error) = range_raw {
             return Err(error.into());
         }
-        let range_array = value_to_array(ctx, &range_raw)?;
+        let range_array = crate::helpers::value_into_array(ctx, range_raw)?;
         if range_array.rows() != rows || range_array.cols() != cols {
             return Err(ExcelError::Value.into());
         }

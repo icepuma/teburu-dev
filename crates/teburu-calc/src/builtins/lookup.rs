@@ -17,6 +17,7 @@ use teburu_core::address::{CellAddr, CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use teburu_core::value::ExcelError;
 
 use crate::error::FunctionResult;
+use crate::helpers::value_into_array;
 use crate::operators::compare_text;
 use crate::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
@@ -50,7 +51,9 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
     )?;
     register_native(
         registry,
-        meta("MATCH", 2, Some(3), cat).with_array_behavior(ArrayBehavior::ArrayAware),
+        meta("MATCH", 2, Some(3), cat)
+            .with_arg_mode(ArgMode::Reference)
+            .with_array_behavior(ArrayBehavior::ArrayAware),
         "MATCH",
         fn_match,
     )?;
@@ -311,8 +314,11 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         return Err(error.into());
     }
     let array_value = arg_value(ctx, args, 1)?;
-    let array = array_from_value(ctx, &array_value)?;
-    let (values, _) = vector_from_array(&array)?;
+    let array = value_into_array(ctx, array_value)?;
+    if array.rows() != 1 && array.cols() != 1 {
+        return Err(ExcelError::Na.into());
+    }
+    let values = array.values();
     let match_type = arg_number_or(ctx, args, 2, 1.0)?;
     let Some(match_type) = trunc_i64(match_type) else {
         return Err(ExcelError::Na.into());
@@ -369,10 +375,17 @@ fn fn_xlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
         return Err(error.into());
     }
     let lookup_raw = arg_value(ctx, args, 1)?;
-    let lookup_array = array_from_value(ctx, &lookup_raw)?;
-    let (lookup_values, horizontal) = vector_from_array(&lookup_array)?;
+    let lookup_array = value_into_array(ctx, lookup_raw)?;
+    let horizontal = if lookup_array.rows() == 1 {
+        true
+    } else if lookup_array.cols() == 1 {
+        false
+    } else {
+        return Err(ExcelError::Na.into());
+    };
+    let lookup_values = lookup_array.values();
     let return_raw = arg_value(ctx, args, 2)?;
-    let return_array = array_from_value(ctx, &return_raw)?;
+    let return_array = value_into_array(ctx, return_raw)?;
     let match_mode = trunc_i64(arg_number_or(ctx, args, 4, 0.0)?).ok_or(ExcelError::Value)?;
     let search_mode = trunc_i64(arg_number_or(ctx, args, 5, 1.0)?).ok_or(ExcelError::Value)?;
     if !matches!(match_mode, -1..=2) || !matches!(search_mode, 1 | -1) {
@@ -383,12 +396,10 @@ fn fn_xlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     let mut found: Option<usize> = None;
     let mut best_smaller: Option<(usize, Value)> = None;
     let mut best_larger: Option<(usize, Value)> = None;
-    let indices: Vec<usize> = if search_mode == 1 {
-        (0..lookup_values.len()).collect()
-    } else {
-        (0..lookup_values.len()).rev().collect()
-    };
-    for index in indices {
+    let forward = search_mode == 1;
+    let len = lookup_values.len();
+    for step in 0..len {
+        let index = if forward { step } else { len - 1 - step };
         ctx.consume_fuel(1)?;
         let candidate = &lookup_values[index];
         if lookup_equal(&lookup_value, candidate, wildcard)? {

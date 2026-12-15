@@ -236,6 +236,29 @@ pub fn value_to_array(ctx: &mut dyn FunctionContext, value: &Value) -> FunctionR
     }
 }
 
+/// Materializes an owned argument value into a 2D array without cloning
+/// already-materialized arrays.
+///
+/// # Errors
+///
+/// Propagates error values as [`FunctionError::Excel`] and returns
+/// [`FunctionError::Eval`] if a referenced range exceeds the array cell limit.
+pub fn value_into_array(ctx: &mut dyn FunctionContext, value: Value) -> FunctionResult<Array> {
+    match value {
+        Value::Array(array) => Ok(array),
+        Value::Reference(reference) => {
+            if reference.single_area().is_none() {
+                return Err(ExcelError::Value.into());
+            }
+            Ok(ctx.reference_to_array(&reference)?)
+        }
+        Value::Error(error) => Err(error.into()),
+        Value::Missing => Array::new(1, 1, vec![Value::Empty])
+            .map_err(|_| FunctionError::Excel(ExcelError::Value)),
+        other => Array::new(1, 1, vec![other]).map_err(|_| FunctionError::Excel(ExcelError::Value)),
+    }
+}
+
 /// Collects populated (stored) cell values within a reference in deterministic
 /// area/sheet/row-major order, resolving formula cells through the context.
 ///
