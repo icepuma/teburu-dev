@@ -97,7 +97,7 @@ payload bytes where applicable.
 | `formula.ir_memory` | 0.165 ms | 1.01 ms | 1.23 ms | bind + recursive `BoundFormula::memory_estimate_bytes`; 1,596 / 1,597 B/formula avg (2 KiB budget; `size_of`=376 B) |
 | `formula.ir_intern` | 0.293 ms | 1.89 ms | 2.03 ms | extract/intern reference, name, function, operator keys; 900→302 unique quick (2.98×), 5,400→1,802 full (3.00×) |
 | `calc.dependency_graph` | 0.138 ms | 0.839 ms | 0.893 ms | 300 / 1,800 formula chain |
-| `calc.full_recalc_dag` | 1.84 ms | 11.36 ms | 12.50 ms | 600 / 4,000 independent simple formulas (~2.84 µs/formula full; ~4.8× faster after binder/prebound optimization) |
+| `calc.full_recalc_dag` | 1.19 ms | 6.87 ms | 8.19 ms | 600 / 4,000 independent simple formulas (~1.72 µs/formula full; ~8.0× faster total) |
 | `calc.lookup_criteria` | 0.28 ms | 0.97 ms | 1.60 ms | 300 / 2,500 rows, 5 lookup/criteria formulas (~8.9× faster) |
 | `calc.spill` | 0.15 ms | 1.26 ms | 1.29 ms | 8x8 / 32x32 `SEQUENCE` spill |
 | `calc.iterative` | 0.104 ms | 0.1 ms | 0.111 ms | 40 / 120 iteration cap, converged |
@@ -156,7 +156,7 @@ apples-to-apples.
 | Lossless patched emission | ≤15 ms typical, only dirty parts | 0.746 ms small dense; 7.77 ms full large dense (10k cells, 34.8 KB) | **Met on measured sizes**; scaling beyond 10k cells still to measure. |
 | 1M-cell memory | sparse ≤32 MiB; dense ≤256 MiB peak | sparse extreme-dimension model proxy 384 B; large sparse 2,049 cells over XFD1048576 = 344 KB proxy; dense 1,400 cells = 185 KB (~132 B/cell); large dense 10,000 cells = 1.69 MB (~169 B/cell structural estimate); lazy `PartStore` metadata for sparse fixture stays < archive+32 KB | **Not directly measured at 1M cells** (no allocator/RSS tracking; structural proxy only). Sparse dimensions remain independent of declared bounds; add external RSS/massif profiling + 1M-cell generated workload. |
 | Bundle codecs | canonical JSON/NDJSON ≥50 MB/s export, ≥30 MB/s import on 10 MB scale | JSON export ~77 MB/s output, import 70 MiB/s; NDJSON ~78 MB/s export, 64 MiB/s import; ZIP export/import ~14 MiB/s; blob codec ~1 GiB/s | **JSON/NDJSON thresholds met on 0.1–0.6 MB artifacts**; ZIP/container and 10 MB scale still to verify/optimize. |
-| Formula eval throughput | dense DAG 100k simple formulas ≤100 ms cold full recalc | 4,000 simple formulas 11.36 ms (~2.84 µs/formula; projected ~284 ms for 100k) | **Improved ~4.8×, deviation now ~2.8×.** Reused `BindOptions` across workbook formulas, indexed prebound IR instead of cloning per formula, added scalar-reference fast path, and removed redundant trace/evaluated-set work; further compiled IR/bytecode or a simple-formula fast path still needed (M6-19/M12-08). |
+| Formula eval throughput | dense DAG 100k simple formulas ≤100 ms cold full recalc | 4,000 simple formulas 6.87 ms (~1.72 µs/formula; projected ~172 ms for 100k) | **Improved ~8.0× total (55.05 ms → 6.87 ms), deviation now ~1.7×.** Reused `BindOptions`, indexed prebound IR, scalar-reference fast path, removed redundant trace/evaluated-set work, and switched content IDs to shared `Arc<str>` with pointer-equality short-circuiting to eliminate per-cell ID allocations/comparisons; compiled IR/bytecode or a simple-formula fast path remains for 100k (M6-19/M12-08). |
 | Function hot paths | lookup/criteria 50k rows ≤25 ms typical, no O(n²) scans | 2,500 rows 0.97 ms (~0.39 µs/row, projected ~19.5 ms for 50k) | **Met by projection (~8.9× faster on 2026-12-15):** range materialization bypasses per-cell cache/key lookups for value-only ranges, owned-array helpers avoid redundant clones, criteria text comparison avoids per-cell allocations, and redundant per-cell trace precedents covered by range precedents are skipped. Add a direct 50k workload in follow-up for measured confirmation. |
 | VBA parse/call/loop | parse ≤1 MB ≤20 ms; 100k loop statements ≤50 ms; metering ≤2× unmetered | parse 145 MiB/s (1 MB projected ~7 ms); call 0.5 µs; 12k loop 2.87 ms (100k projected ~24 ms); always-on fuel metering exists (no unmetered mode to ratio) | **Parse/loop targets met by projection on tested sizes**; range writes 0.22 ms/write are a hot spot; add unmetered comparison/optimization if metering ratio required. |
 | VBA suspension/resume | ≤5 ms overhead per small interaction, bounded state | 0.0056 ms per resume round-trip | **Met;** replay/journal memory bounds covered by tests/design. |
@@ -167,11 +167,11 @@ apples-to-apples.
 ### Notable deviations and follow-ups
 
 1. **100k-formula full recalculation still misses target** (see projection
-   above), though full recalc improved ~4.8× (55.05 ms → 11.36 ms for 4,000
-   formulas) and lookup/criteria improved ~8.9× (8.62 ms → 0.97 ms for 2,500
-   rows, projected ~19.5 ms for 50k) on 2026-12-15. Keep `M6-19`/`M12-08` open;
-   priorities: lower remaining per-node cost / compiled formula IR or simple
-   formula fast path, plus a direct 50k lookup workload.
+   above), though full recalc improved ~8.0× total (55.05 ms → 6.87 ms for
+   4,000 formulas) and lookup/criteria improved ~8.9× (8.62 ms → 0.97 ms for
+   2,500 rows, projected ~19.5 ms for 50k) on 2026-12-15. Keep
+   `M6-19`/`M12-08` open; priorities: lower remaining per-node cost / compiled
+   formula IR or simple formula fast path, plus a direct 50k lookup workload.
 2. **Graph build throughput** on synthetic fixtures is ~2.5 MiB/s vs ~10 MB/s
    import target. Projection rebuild from scratch is the main cost; incremental
    graph/range indexing work should be measured on 1–5 MB workbooks.

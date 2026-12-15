@@ -379,10 +379,10 @@
           "unit": "formula",
           "samples": 7,
           "iterations_per_sample": 2,
-          "median_ms": 11.363396,
-          "min_ms": 10.6142915,
-          "p95_ms": 12.499375,
-          "mean_ms": 11.4184375,
+          "median_ms": 6.868208500000001,
+          "min_ms": 6.2780625,
+          "p95_ms": 8.185854500000001,
+          "mean_ms": 7.058961357142857,
           "input_bytes": 0,
           "output_bytes": 0,
           "memory_proxy_bytes": 1382941,
@@ -865,8 +865,8 @@
           "max_p95_ms": 53.489082
         },
         "calc.full_recalc_dag": {
-          "max_median_ms": 118.180376,
-          "max_p95_ms": 124.99625
+          "max_median_ms": 91.209251,
+          "max_p95_ms": 99.115127
         },
         "calc.incremental_single_edit": {
           "max_median_ms": 70.286584,
@@ -1375,10 +1375,10 @@
           "unit": "formula",
           "samples": 5,
           "iterations_per_sample": 2,
-          "median_ms": 1.843917,
-          "min_ms": 1.554875,
-          "p95_ms": 1.967271,
-          "mean_ms": 1.8150251000000002,
+          "median_ms": 1.1936875,
+          "min_ms": 1.1608125,
+          "p95_ms": 1.7488124999999999,
+          "mean_ms": 1.3539957999999999,
           "input_bytes": 0,
           "output_bytes": 0,
           "memory_proxy_bytes": 206940,
@@ -1861,8 +1861,8 @@
           "max_p95_ms": 108.443955
         },
         "calc.full_recalc_dag": {
-          "max_median_ms": 127.658755,
-          "max_p95_ms": 129.509065
+          "max_median_ms": 117.90531250000001,
+          "max_p95_ms": 126.2321875
         },
         "calc.incremental_single_edit": {
           "max_median_ms": 107.535835,

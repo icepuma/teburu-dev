@@ -45,6 +45,7 @@
 
 use std::fmt;
 use std::str::FromStr;
+use std::sync::Arc;
 
 use crate::sha256::{Sha256, encode_hex};
 
@@ -192,8 +193,38 @@ macro_rules! define_id {
         $name:ident, $domain:expr, $prefix:expr, $derive_doc:literal, $derive_str_doc:literal
     ) => {
         $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-        pub struct $name(String);
+        #[derive(Debug, Clone)]
+        pub struct $name(Arc<str>);
+
+        impl std::hash::Hash for $name {
+            fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+                self.0.as_ref().hash(state);
+            }
+        }
+
+        impl PartialEq for $name {
+            fn eq(&self, other: &Self) -> bool {
+                Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+            }
+        }
+
+        impl Eq for $name {}
+
+        impl PartialOrd for $name {
+            fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+
+        impl Ord for $name {
+            fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+                if Arc::ptr_eq(&self.0, &other.0) {
+                    std::cmp::Ordering::Equal
+                } else {
+                    self.0.cmp(&other.0)
+                }
+            }
+        }
 
         impl $name {
             /// Canonical string prefix for this identifier type.
@@ -218,12 +249,12 @@ macro_rules! define_id {
             /// Builds an identifier from an already computed 32-byte digest.
             #[must_use]
             pub fn from_digest(digest: [u8; 32]) -> Self {
-                Self(format_id(Self::PREFIX, &digest))
+                Self(format_id(Self::PREFIX, &digest).into())
             }
 
             /// Parses a canonical identifier string, validating prefix, length, and lowercase hex.
             pub fn parse(input: &str) -> Result<Self, IdParseError> {
-                parse_id(input, Self::PREFIX).map(Self)
+                parse_id(input, Self::PREFIX).map(|value| Self(value.into()))
             }
 
             /// Returns the canonical prefixed lowercase hexadecimal string.
@@ -235,7 +266,7 @@ macro_rules! define_id {
             /// Consumes the identifier and returns its canonical string.
             #[must_use]
             pub fn into_string(self) -> String {
-                self.0
+                self.0.to_string()
             }
         }
 
@@ -277,7 +308,7 @@ macro_rules! define_id {
 
         impl From<$name> for String {
             fn from(id: $name) -> Self {
-                id.0
+                id.0.to_string()
             }
         }
     };
