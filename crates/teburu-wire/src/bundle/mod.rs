@@ -447,13 +447,7 @@ impl WorkbookBundle {
             .overlays()
             .map(overlay_to_dto)
             .collect::<Result<Vec<_>, BundleError>>()?;
-        let baseline_revision = if changes.is_empty() {
-            revision.get()
-        } else {
-            revision
-                .get()
-                .saturating_sub(u64::try_from(changes.len()).unwrap_or(u64::MAX))
-        };
+        let baseline_revision = document.baseline_revision().get();
         let diagnostics = document
             .diagnostics()
             .iter()
@@ -530,13 +524,7 @@ impl WorkbookBundle {
             .overlays()
             .map(overlay_to_dto)
             .collect::<Result<Vec<_>, BundleError>>()?;
-        let baseline_revision = if changes.is_empty() {
-            revision.get()
-        } else {
-            revision
-                .get()
-                .saturating_sub(u64::try_from(changes.len()).unwrap_or(u64::MAX))
-        };
+        let baseline_revision = document.baseline_revision().get();
         let diagnostics = document
             .diagnostics()
             .iter()
@@ -1763,7 +1751,8 @@ impl WorkbookBundle {
             }
         }
         if document.revision().get() != self.manifest.revision {
-            document = document.with_revision(Revision::new(self.manifest.revision));
+            document =
+                document.with_revision_preserving_baseline(Revision::new(self.manifest.revision));
         }
         let mut previous_overlay: Option<(SheetId, teburu_core::address::CellAddr)> = None;
         for overlay_dto in &document_dto.overlays {

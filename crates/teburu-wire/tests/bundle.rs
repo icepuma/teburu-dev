@@ -579,6 +579,64 @@ fn canonical_json_preserves_float_zero_spelling_in_document() {
 }
 
 #[test]
+fn bundle_roundtrip_preserves_baseline_revision_and_reverted_dirty_state() {
+    let (package, workbook, _, _) = workbook_fixture();
+    let limits = Limits::default().with_max_cells(500_000);
+    let mut document = WorkbookDocument::new(package, workbook, limits).expect("document");
+    let sheet = sheet_id(&workbook_id(), "Sheet1");
+    let a1 = addr("A1");
+    for value in [42.0, 43.0, 1.5] {
+        document
+            .apply_edit(DocumentEdit::set_value(
+                sheet.clone(),
+                a1,
+                CellValue::number(value).expect("finite"),
+            ))
+            .expect("edit");
+    }
+    assert_eq!(document.revision(), Revision::new(3));
+    assert_eq!(document.baseline_revision(), Revision::new(0));
+    assert!(document.changes().is_empty());
+    assert!(!document.is_pristine());
+    assert!(!document.is_f0_eligible());
+
+    let roundtrip = |document: &WorkbookDocument| {
+        let graph = WorkbookGraph::from_document(document).graph;
+        let bundle = teburu_wire::WorkbookBundle::from_document(document, &graph).expect("bundle");
+        let json = bundle.to_canonical_json_string().expect("json");
+        teburu_wire::WorkbookBundle::from_json_str(&json)
+            .expect("decode")
+            .restore()
+            .expect("restore")
+            .into_document()
+            .expect("document")
+    };
+
+    let restored = roundtrip(&document);
+    assert_eq!(restored, document);
+    assert_eq!(restored.baseline_revision(), Revision::new(0));
+    assert_eq!(restored.revision(), Revision::new(3));
+    assert!(!restored.is_pristine());
+    assert!(!restored.is_f0_eligible());
+
+    let mut edited = restored;
+    edited
+        .apply_edit(DocumentEdit::set_value(
+            sheet,
+            a1,
+            CellValue::number(42.0).expect("finite"),
+        ))
+        .expect("edit");
+    assert_eq!(edited.revision(), Revision::new(4));
+    assert_eq!(edited.baseline_revision(), Revision::new(0));
+    assert_eq!(edited.changes().len(), 1);
+    let restored_again = roundtrip(&edited);
+    assert_eq!(restored_again, edited);
+    assert_eq!(restored_again.baseline_revision(), Revision::new(0));
+    assert_eq!(restored_again.revision(), Revision::new(4));
+}
+
+#[test]
 fn package_parts_order_metadata_content_types_roles_and_dirty_flags_roundtrip() {
     let package = package_with_dirty_part();
     let workbook = workbook_model_without_sheets_needed();

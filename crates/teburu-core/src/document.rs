@@ -1182,6 +1182,14 @@ impl WorkbookDocument {
         self
     }
 
+    /// Replaces the current revision without changing the baseline revision
+    /// used for pristine/F0 checks.
+    #[must_use]
+    pub const fn with_revision_preserving_baseline(mut self, revision: Revision) -> Self {
+        self.revision = revision;
+        self
+    }
+
     /// Replaces the fidelity report (builder style).
     #[must_use]
     pub fn with_fidelity(mut self, fidelity: FidelityReport) -> Self {
@@ -1238,6 +1246,12 @@ impl WorkbookDocument {
     #[must_use]
     pub const fn revision(&self) -> Revision {
         self.revision
+    }
+
+    /// Returns the baseline revision used for pristine/F0 checks.
+    #[must_use]
+    pub const fn baseline_revision(&self) -> Revision {
+        self.baseline_revision
     }
 
     /// Returns the committed change set relative to the imported baseline.
