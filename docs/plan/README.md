@@ -2,7 +2,7 @@
 
 > **Status:** 1.0 baseline specification. Implementation status and verification evidence are tracked in [CHECKLIST.md](./CHECKLIST.md) and [READINESS.md](../READINESS.md).
 >
-> **Companion docs:** [CHECKLIST.md](./CHECKLIST.md) · [PRIOR-ART.md](./PRIOR-ART.md) · [WILD-CORPUS.md](./WILD-CORPUS.md) · [demo-set-1](../../fixtures/wild/demo-set-1/README.md)
+> **Companion docs:** [CHECKLIST.md](./CHECKLIST.md) · [PRIOR-ART.md](./PRIOR-ART.md) · [WILD-CORPUS-HOWTO.md](../WILD-CORPUS-HOWTO.md) · [demo-set-1](../../fixtures/wild/demo-set-1/README.md)
 >
 > **Scope summary:** `teburu` · <https://github.com/icepuma/teburu-dev> · AGPL-3.0-or-later. Native in-process Rust runtime (no native FFI) and browser TypeScript/WASM package; OOXML only. VBA runtime layers V1–V3 are in 1.0 scope with OS-specific calls unsupported and files/network/environment/clipboard/UI/host objects sandboxed through explicit host capabilities. Every input is exposed through the typed API. Export/import is lossless `WorkbookBundle` data only; there is no database access or storage adapter. Performance is release-gating, and the implementation is from scratch: prior-art engines are reference, benchmark, and fixture sources only. Validation uses own validators, synthetic fixtures, and a curated wild corpus, with no Excel oracle. See [PRODUCT.md](../PRODUCT.md), [GOVERNANCE.md](../GOVERNANCE.md), and [docs/adr/](../adr/README.md) for the authoritative decisions.
 

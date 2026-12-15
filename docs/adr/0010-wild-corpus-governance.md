@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-14
 - **Deciders:** Teburu project owner (@icepuma), accepted in M0
-- **Related:** [docs/plan/README.md §1 Verification](../plan/README.md) · [docs/plan/WILD-CORPUS.md](../plan/WILD-CORPUS.md) · [CHECKLIST.md](../plan/CHECKLIST.md) `M0-12`, `M0-13`, `M1-19`, `G0-04`
+- **Related:** [docs/plan/README.md §1 Verification](../plan/README.md) · [docs/WILD-CORPUS-HOWTO.md](../WILD-CORPUS-HOWTO.md) · [CHECKLIST.md](../plan/CHECKLIST.md) `M0-12`, `M0-13`, `M1-19`, `G0-04`
 
 ## Context
 

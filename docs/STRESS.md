@@ -39,7 +39,7 @@ The campaign exercises the full M12-06 surface:
   with typed errors; **wild macros remain parse-only and are never executed**.
   Manifest policy/metadata checks are enforced by `xtask wild verify` and
   `crates/teburu-testkit/tests/wild_corpus.rs`; see
-  [WILD-CORPUS.md](plan/WILD-CORPUS.md).
+  [WILD-CORPUS-HOWTO.md](WILD-CORPUS-HOWTO.md).
 
 Harness: `crates/teburu/tests/stress_campaign.rs` (the wild corpus is split into
 12 non-ignored size-balanced partition tests so nextest runs every partition in

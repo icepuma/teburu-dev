@@ -37,7 +37,7 @@ The baseline for a release is the previous `v*` tag reachable from `HEAD`. When
 adding public items, prefer additive changes and `#[non_exhaustive]` on public
 enums/structs per the Rust API Guidelines; update [MIGRATION.md](MIGRATION.md)
 and [CHANGELOG.md](../CHANGELOG.md) when a breaking change is intentional
-before 1.0. See [API-REVIEW.md](API-REVIEW.md) for the M12-09 guideline review,
+before 1.0. See the Rust API Guidelines review below for the M12-09 findings,
 thread-safety/ownership contract, and extension-trait policy.
 
 ## M12-10 release API/supply-chain checks
@@ -69,3 +69,36 @@ thread-safety/ownership contract, and extension-trait policy.
   text, npm package license/repository fields, npm `files` allowlist, and the
   build-script license copy. CI runs it in the `deny` job and verifies the built
   npm package `LICENSE` matches the root license in `wasm-package`.
+
+## Rust API Guidelines review (M12-09)
+
+The 1.0 review covered the `teburu` facade, `teburu-runtime` binding/input/request
+API, and `teburu-vba` host/object-model/session APIs. Findings and resolutions:
+
+- **Naming and IDs:** public IDs are distinct newtypes (`WorkbookId`, `SheetId`,
+  `NodeId`, `EdgeId`); manifest/target/value types use domain nouns and
+  `with_*` builders.
+- **`#[non_exhaustive]`:** `FacadeError`, `RuntimeError`, `ConversionError`, and
+  `VbaError` are `#[non_exhaustive]`; downstream matches need a wildcard arm.
+- **Errors:** errors implement `Display`/`std::error::Error`; fallible public
+  methods document `# Errors`; Excel errors remain data (`Value::Error` /
+  `OutputValue::Error`).
+- **Extension traits:** `HostProvider`, `Workflow`, `WorkbookHost`,
+  `HostServices`, `ProjectPasswordVerifier`, and `Transport` remain open for
+  host implementations. Adding required methods is a breaking change; add
+  defaulted methods or new traits instead.
+- **Ownership and thread safety:** `ImportedWorkbook`, `WorkbookBundle`, and
+  `FacadeError` are `Send + Sync` (asserted in
+  `crates/teburu/tests/api_guidelines.rs`). `Runtime`, `WorkbookRuntime`, and
+  VBA sessions are single-threaded and own their handles; move across threads by
+  rebuilding or serializing.
+- **Builders:** option and manifest types use consuming `with_*` builders.
+- **Docs and examples:** facade/runtime/VBA crate docs include examples, and
+  `crates/teburu/examples/` covers native service embedding, VBA embedding,
+  workflow inputs, and memory profiling. `missing_docs` and
+  `missing_debug_implementations` remain warnings to avoid churning internal
+  public modules before the 1.0 snapshot.
+
+Verification: `cargo test --locked -p teburu --test api_guidelines`,
+`cargo check --locked --workspace --all-targets --all-features`, and
+`cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`.

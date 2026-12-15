@@ -10,7 +10,7 @@ documented deviation.
 | Gate | Status | Evidence |
 |---|---|---|
 | **G0-01** scope contracts confirmed | Met | `docs/plan/README.md` §7, `docs/PRODUCT.md`, `docs/FIDELITY.md`, `docs/GOVERNANCE.md`, ADRs 0001–0026 |
-| **G0-02** spikes prove feasibility | Met | `docs/benchmarks/SPIKES.md`, `docs/benchmarks/REPORT.md`, `docs/WILD-CORPUS-HOWTO.md`, conformance/stress suites |
+| **G0-02** spikes prove feasibility | Met | `docs/benchmarks/REPORT.md`, `docs/WILD-CORPUS-HOWTO.md`, conformance/stress suites, spike evidence in `docs/plan/CHECKLIST.md` (`M0-15`–`M0-26`) |
 | **G0-03** ADRs/budgets/baselines | Met | `docs/adr/README.md` (0001–0026 accepted), `docs/PERFORMANCE.md`, `docs/plan/PRIOR-ART.md`, `docs/plan/README.md` §7 |
 | **G0-04** verification/provenance/deferred-Excel policy | Met | ADR-0006/0010, `fixtures/wild/demo-set-1/manifest.json` + README, `docs/EXCEL-ACCEPTANCE.md`, `docs/WILD-CORPUS-HOWTO.md` |
 | **G1-01** required CI green with all gates | Met | CI run `49604411584` on `e20a5e6` (Linux/macOS/Windows nextest, doctests, clippy, docs, deny/AGPL, coverage, MSRV 1.89, feature powerset, wasm32/package/e2e, bench smoke, public API/semver, fixtures) |

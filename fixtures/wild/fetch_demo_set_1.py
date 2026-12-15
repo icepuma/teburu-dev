@@ -288,7 +288,7 @@ def main() -> int:
             "First wild-corpus demo dataset assembled from pinned OOXML fixtures of "
             "Formualizer, IronCalc, OpenCalc, Elixcee, WolfXL, umya-spreadsheet, "
             "calamine, Apache POI, and excelize. See docs/plan/PRIOR-ART.md and "
-            "docs/plan/WILD-CORPUS.md."
+            "docs/WILD-CORPUS-HOWTO.md."
         ),
         "usage_policy": [
             "Own validators first; wild files are robustness/round-trip fixtures, not a semantic oracle.",

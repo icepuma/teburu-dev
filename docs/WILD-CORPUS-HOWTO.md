@@ -1,6 +1,6 @@
 # How to add a wild-corpus fixture
 
-Wild-corpus files are governed by [ADR-0010](adr/0010-wild-corpus-governance.md) and [docs/plan/WILD-CORPUS.md](plan/WILD-CORPUS.md). They test parser robustness, fail-closed behavior, and lossless round-trips—**never** serve as a semantic oracle, and wild macros are never auto-executed.
+Wild-corpus files are governed by [ADR-0010](adr/0010-wild-corpus-governance.md). The current dataset is `fixtures/wild/demo-set-1/` (93 files across 9 sources; see its [README](../fixtures/wild/demo-set-1/README.md) and `manifest.json`). Wild files test parser robustness, fail-closed behavior, and lossless round-trips—**never** serve as a semantic oracle, and wild macros are never auto-executed.
 
 ## Prerequisites
 

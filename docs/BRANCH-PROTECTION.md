@@ -18,7 +18,7 @@ All checks come from `.github/workflows/ci.yml`:
 | `clippy` | `clippy --all-targets --all-features -- -D warnings` |
 | `docs` | rustdoc `-D warnings` |
 | `wasm32 check` | `cargo check --workspace --all-features --target wasm32-unknown-unknown` |
-| `wasm package (pipeline, types, node, pack, bundler)` | WASM build/typecheck/Node/pack/bundler smoke + size report |
+| `wasm package (build, verify, e2e)` | WASM build/typecheck/Node/pack/bundler smoke + size report |
 | `cargo-deny + AGPL metadata` | license/source/advisory/duplicate checks and AGPL metadata |
 | `coverage (nextest)` | coverage thresholds/ratchet (`scripts/coverage_gate.py`) |
 | `feature combinations (cargo hack)` | additive feature-matrix checks |
@@ -36,7 +36,7 @@ Using GitHub CLI (replace `OWNER/REPO` with `icepuma/teburu-dev`):
 ```bash
 gh api --method PUT repos/icepuma/teburu-dev/branches/main/protection \
   -f required_status_checks.strict=true \
-  -f required_status_checks.contexts='["fmt","nextest (ubuntu-latest)","nextest (macos-latest)","nextest (windows-latest)","bench smoke + feature packs","msrv (1.89.0)","clippy","docs","wasm32 check","wasm package (pipeline, types, node, pack, bundler)","cargo-deny + AGPL metadata","coverage (nextest)","feature combinations (cargo hack)","public API snapshot + semver gate","wild corpus integrity"]' \
+  -f required_status_checks.contexts='["fmt","nextest (ubuntu-latest)","nextest (macos-latest)","nextest (windows-latest)","bench smoke + feature packs","msrv (1.89.0)","clippy","docs","wasm32 check","wasm package (build, verify, e2e)","cargo-deny + AGPL metadata","coverage (nextest)","feature combinations (cargo hack)","public API snapshot + semver gate","wild corpus integrity"]' \
   -f enforce_admins=false \
   -f required_pull_request_reviews.required_approving_review_count=0 \
   -f restrictions=null \

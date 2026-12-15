@@ -44,8 +44,7 @@ carry `AGPL-3.0-or-later` and the repository URL; release artifacts include
   explicit. Re-export persisted data through current codecs when upgrading.
 - **Public errors:** `FacadeError`, `RuntimeError`, `ConversionError`, and
   `VbaError` are `#[non_exhaustive]`; downstream matches need a wildcard arm.
-  See [docs/API.md](API.md), [docs/API-REVIEW.md](API-REVIEW.md), and
-  [docs/MIGRATION.md](MIGRATION.md).
+  See [docs/API.md](API.md) and [docs/MIGRATION.md](MIGRATION.md).
 - **WASM/TypeScript:** `Workbook`/`WorkbookRuntime`/`VbaProject`/`VbaSession`
   handles require explicit `free()` or `using`; TypeScript DTO declarations for
   manifests/input requests/bundles are generated from JSON Schemas

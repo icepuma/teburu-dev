@@ -43,7 +43,7 @@ Documentation is grouped by purpose:
 | Invoke VBA macros, UDFs, or events safely | [VBA guide](VBA.md), [Invoking macros](vba/invoking-macros.md) |
 | Configure VBA filesystem, network, environment, or host capabilities | [VBA capabilities and security](vba/capabilities-security.md) |
 | Add a worksheet function | [Authoring guide](functions/AUTHORING.md), [Definition of done](functions/DEFINITION-OF-DONE.md) |
-| Add or refresh a wild-corpus fixture | [Wild-corpus how-to](WILD-CORPUS-HOWTO.md), [Wild-corpus policy](plan/WILD-CORPUS.md) |
+| Add or refresh a wild-corpus fixture | [Wild-corpus how-to](WILD-CORPUS-HOWTO.md), [demo-set-1 dataset](../fixtures/wild/demo-set-1/README.md) |
 | Run benchmarks and size checks | [Performance policy](PERFORMANCE.md), [Benchmark report](benchmarks/REPORT.md), [xtask](XTASK.md) |
 | Release a version | [Release procedure](RELEASE.md), [Maintenance](MAINTENANCE.md) |
 | Write or move documentation | [Documentation maintenance](#documentation-maintenance) |
@@ -52,7 +52,7 @@ Documentation is grouped by purpose:
 
 | Area | Documents |
 |---|---|
-| Public Rust API | [Public API and semver](API.md), [API review](API-REVIEW.md), [API snapshot](api/public-api-1.0.0.txt) |
+| Public Rust API | [Public API and semver](API.md), [Rust API Guidelines review](API.md#rust-api-guidelines-review-m12-09), [API snapshot](api/public-api-1.0.0.txt) |
 | Wire schemas | [Schema index](schema/README.md), [bundle-v1](schema/bundle-v1.md), [graph-v1](schema/graph-v1.md), [runtime-v1](schema/runtime-v1.md), [vba-v1](schema/vba-v1.md), [webservice-v1](schema/webservice-v1.md) |
 | CLI | [CLI guide](CLI.md) |
 | Errors and limits | [Error codes](ERROR-CODES.md), [Resource limits](RESOURCE-LIMITS.md) |
@@ -72,7 +72,7 @@ Documentation is grouped by purpose:
 - [Lossless fidelity contract](FIDELITY.md) — F0/F1/F2/F3 guarantees and fail-closed edit rules.
 - [Threat model](THREAT-MODEL.md) — untrusted workbook, bundle, VBA, and capability threats.
 - [Prior art](plan/PRIOR-ART.md) — comparable projects and lessons.
-- [Wild-corpus notes](plan/WILD-CORPUS.md) — fixture provenance and governance.
+- [Wild-corpus how-to](WILD-CORPUS-HOWTO.md) and [demo-set-1 dataset](../fixtures/wild/demo-set-1/README.md) — fixture policy, provenance, and dataset overview.
 - [Governance](GOVERNANCE.md) — license, source-offer policy, versioning, and support.
 
 ## Validation, performance, and release status

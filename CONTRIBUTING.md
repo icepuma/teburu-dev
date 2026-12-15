@@ -101,7 +101,7 @@ encoded in `.github/workflows/ci.yml`):
 5. **Branch protection:** required checks and merge queue are documented in
    [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md).
 
-Wild-corpus rules (see [ADR-0010](docs/adr/0010-wild-corpus-governance.md) and [docs/plan/WILD-CORPUS.md](docs/plan/WILD-CORPUS.md)):
+Wild-corpus rules (see [ADR-0010](docs/adr/0010-wild-corpus-governance.md) and [docs/WILD-CORPUS-HOWTO.md](docs/WILD-CORPUS-HOWTO.md)):
 
 - **Never auto-run macros** from wild workbooks, in tests or tooling. Macro-enabled files are parsed/preserved only; explicit sandboxed invocation requires a dedicated test with no host capabilities.
 - **Do not commit unverified workbooks.** Every fixture needs a `manifest.json` entry with provenance, pinned commit/URL, SHA-256, license/terms status, category, screening notes (PII/malware/archive-bomb), and redistribution/`FetchPolicy`.
