@@ -8,7 +8,7 @@ This document records the M0-10 project decisions and the operating policies for
 - **Repository:** <https://github.com/icepuma/teburu-dev> (`git@github.com:icepuma/teburu-dev.git`)
 - **License:** `AGPL-3.0-or-later` for the original work and all crates/packages in this repository.
 - **Maintainer/decision-maker:** repository owner (@icepuma) until a broader maintainer group is established; changes to ADRs/scope are recorded in `docs/adr/` and reviewed via pull request.
-- **Crates/npx naming:** workspace crates use `teburu*`; the published Rust crates and npm package use the `teburu`/`teburu-wasm` naming with `teburu` repository links. Package-name availability on crates.io/npm is confirmed during the pre-publish dry-run (M12-15) before the first release.
+- **Crates/npx naming:** workspace crates use `teburu*`; the published Rust crates and npm package use the `teburu`/`teburu-wasm` naming with `teburu` repository links. Availability was checked on 2026-12-15: crates.io metadata API returned 404 (available) for `teburu`, `teburu-core`, `teburu-formula`, `teburu-graph`, `teburu-calc`, `teburu-functions`, `teburu-runtime`, `teburu-vba`, `teburu-ooxml`, `teburu-wire`, `teburu-wasm`, `teburu-testkit`; npm registry returned 404 (available) for `teburu` and `@teburu/wasm`. Re-confirm during the pre-publish dry-run (M12-15) before the first release.
 
 ## AGPL §13 source-availability policy
 
