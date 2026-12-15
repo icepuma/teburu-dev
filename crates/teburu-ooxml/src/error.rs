@@ -355,6 +355,12 @@ pub enum OoxmlError {
         /// Context including the wrapped ZIP error.
         detail: String,
     },
+    /// A bounded validation or XML token-diff operation exceeded its
+    /// configured work budget and was rejected fail-closed.
+    DiffLimitExceeded {
+        /// Human-readable explanation of the exceeded budget.
+        detail: String,
+    },
 }
 
 impl fmt::Display for OoxmlError {
@@ -565,6 +571,12 @@ impl fmt::Display for OoxmlError {
             }
             Self::WriteFailed { detail } => {
                 write!(formatter, "failed to write ZIP archive: {detail}")
+            }
+            Self::DiffLimitExceeded { detail } => {
+                write!(
+                    formatter,
+                    "bounded diff/validation limit exceeded: {detail}"
+                )
             }
         }
     }

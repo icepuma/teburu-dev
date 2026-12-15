@@ -1,0 +1,180 @@
+{
+  "schema": "teburu.excel-acceptance-pack.v1",
+  "status": "unexecuted",
+  "excel_validated": false,
+  "updated": "2026-12-15",
+  "policy": [
+    "Deferred desktop-Excel acceptance pack for M3-30 and M8-18.",
+    "No result in this pack may be labeled Excel-validated until a real Excel environment executes the checklist and records evidence.",
+    "Wild workbooks are parse-only; macro-bearing fixtures must never auto-execute macros during acceptance setup or open."
+  ],
+  "checks": {
+    "open_without_repair": "Open the fixture in desktop Excel and record whether any repair dialog, warning, or content-repair log entry appears.",
+    "recalculate": "Force full recalculation (Ctrl+Alt+F9/F9) and compare expected values/errors with the fixture's documented expectations.",
+    "feature_preserved": "Inspect/round-trip the documented unmodeled features (macros, templates, comments, drawings, charts, pivots, CF, DV, hyperlinks, merged cells, tables, auto-filters, extLst) after an edit/re-emit.",
+    "macro_not_auto_run": "Open macro-enabled fixtures with macros disabled; confirm no Auto_Open/Workbook_Open side effect runs merely from opening/importing.",
+    "signature_f0_only": "Confirm signed macros/packages are preserved byte-identically on F0 pass-through and edits refuse to silently invalidate signatures."
+  },
+  "harness_options": [
+    {
+      "id": "office-js",
+      "description": "Optional later Office.js harness using Excel.run and workbook bytes loaded via Excel.createWorkbook(base64)/open; capture repair/content warnings and feature presence.",
+      "script": "scripts/office-js/open_and_check.js",
+      "executed": false
+    },
+    {
+      "id": "desktop-com",
+      "description": "Optional later desktop COM automation harness (PowerShell/Python pywin32) opening each fixture with DisplayAlerts/CorruptLoad configured and capturing repair logs.",
+      "script": "scripts/com/open_and_check.ps1",
+      "executed": false
+    }
+  ],
+  "cases": [
+    {
+      "id": "ea-001",
+      "title": "Minimal transitional xlsx opens without repair and edits cleanly",
+      "fixture_kind": "synthetic",
+      "fixture_ref": "crates/teburu-ooxml::fixtures::adversarial::minimal_xlsx_fixture",
+      "features": ["minimal", "transitional"],
+      "checks": ["open_without_repair", "recalculate"],
+      "executed": false
+    },
+    {
+      "id": "ea-002",
+      "title": "Minimal strict OOXML workbook opens without repair",
+      "fixture_kind": "synthetic",
+      "fixture_ref": "crates/teburu-ooxml::tests::fixture_builders::minimal_packages_cover_all_flavors_and_namespaces_deterministically",
+      "features": ["strict-ooxml"],
+      "checks": ["open_without_repair"],
+      "executed": false
+    },
+    {
+      "id": "ea-003",
+      "title": "Macro-enabled xlsm/xltm keeps vbaProject.bin bytes and content type after simple edit",
+      "fixture_kind": "synthetic",
+      "fixture_ref": "crates/teburu-ooxml::tests::matrix_conformance::macro_and_template_content_types_and_vba_bytes_survive_edits",
+      "features": ["vba", "macro", "template", "content-types"],
+      "checks": ["open_without_repair", "feature_preserved", "macro_not_auto_run"],
+      "executed": false
+    },
+    {
+      "id": "ea-004",
+      "title": "Rich synthetic fixture preserves comments/drawings/charts/pivots/DV/CF/hyperlinks/merges/tables/auto-filter/extLst after cell edit",
+      "fixture_kind": "synthetic",
+      "fixture_ref": "crates/teburu-ooxml::tests::matrix_conformance::rich_preservation_fixture",
+      "features": [
+        "comments",
+        "drawings",
+        "charts",
+        "pivot-tables",
+        "data-validation",
+        "conditional-formatting",
+        "hyperlinks",
+        "merged-cells",
+        "tables",
+        "auto-filter",
+        "extLst"
+      ],
+      "checks": ["open_without_repair", "feature_preserved"],
+      "executed": false
+    },
+    {
+      "id": "ea-005",
+      "title": "Shared/array/data-table/dynamic formulas remain intact when editing an unrelated cell",
+      "fixture_kind": "synthetic",
+      "fixture_ref": "crates/teburu-ooxml::tests::matrix_conformance::complex_formula_fixture_edit_of_unrelated_cell_preserves_formula_xml_and_reimports",
+      "features": ["shared-formulas", "array-formulas", "data-tables", "dynamic-arrays", "metadata"],
+      "checks": ["open_without_repair", "recalculate", "feature_preserved"],
+      "executed": false
+    },
+    {
+      "id": "ea-006",
+      "title": "Synthetic signed package markers block edits and preserve F0 bytes",
+      "fixture_kind": "synthetic",
+      "fixture_ref": "crates/teburu-ooxml::fixtures::adversarial::signed_package_fixture",
+      "features": ["digital-signature"],
+      "checks": ["open_without_repair", "signature_f0_only"],
+      "executed": false
+    },
+    {
+      "id": "ea-007",
+      "title": "Wild minimal workbook opens without repair and F0 matches bytes",
+      "fixture_kind": "wild",
+      "manifest_id": "ds1-016",
+      "fixture_ref": "opencalc/minimal.xlsx",
+      "features": ["minimal"],
+      "checks": ["open_without_repair"],
+      "executed": false
+    },
+    {
+      "id": "ea-008",
+      "title": "Wild strict OOXML workbook opens without repair after simple edit",
+      "fixture_kind": "wild",
+      "manifest_id": "ds1-080",
+      "fixture_ref": "poi/SampleSS.strict.xlsx",
+      "features": ["strict-ooxml", "shared-strings"],
+      "checks": ["open_without_repair", "feature_preserved"],
+      "executed": false
+    },
+    {
+      "id": "ea-009",
+      "title": "Wild tables/structured references workbook preserves tables and auto-filters",
+      "fixture_kind": "wild",
+      "manifest_id": "ds1-077",
+      "fixture_ref": "poi/StructuredReferences.xlsx",
+      "features": ["tables", "structured-references"],
+      "checks": ["open_without_repair", "recalculate", "feature_preserved"],
+      "executed": false
+    },
+    {
+      "id": "ea-010",
+      "title": "Wild macro workbook remains parse-only and preserves vbaProject.bin after edit",
+      "fixture_kind": "wild",
+      "manifest_id": "ds1-056",
+      "fixture_ref": "calamine/vba.xlsm",
+      "features": ["vba", "macro"],
+      "checks": ["open_without_repair", "feature_preserved", "macro_not_auto_run"],
+      "executed": false
+    },
+    {
+      "id": "ea-011",
+      "title": "Wild macro sheet workbook preserves macrosheet parts",
+      "fixture_kind": "wild",
+      "manifest_id": "ds1-058",
+      "fixture_ref": "calamine/macro_sheets.xlsm",
+      "features": ["vba", "macro-sheets"],
+      "checks": ["open_without_repair", "feature_preserved"],
+      "executed": false
+    },
+    {
+      "id": "ea-012",
+      "title": "Wild comments/hyperlinks/tables/validation/conditional-formatting fixtures survive edits",
+      "fixture_kind": "wild",
+      "manifest_id": "ds1-037",
+      "fixture_ref": "elixcee/fixture3_table_validation_conditional.xlsm",
+      "features": ["vba", "tables", "data-validation", "conditional-formatting"],
+      "checks": ["open_without_repair", "feature_preserved", "macro_not_auto_run"],
+      "executed": false
+    },
+    {
+      "id": "ea-013",
+      "title": "Wild shared formulas workbook preserves formula XML and recalculates",
+      "fixture_kind": "wild",
+      "manifest_id": "ds1-060",
+      "fixture_ref": "calamine/shared_formulas.xlsx",
+      "features": ["shared-formulas"],
+      "checks": ["open_without_repair", "recalculate", "feature_preserved"],
+      "executed": false
+    },
+    {
+      "id": "ea-014",
+      "title": "Wild rich-text shared strings workbook preserves sharedStrings.xml byte-for-byte",
+      "fixture_kind": "wild",
+      "manifest_id": "ds1-064",
+      "fixture_ref": "calamine/rich_text_shared_strings.xlsx",
+      "features": ["rich-text", "shared-strings"],
+      "checks": ["open_without_repair", "feature_preserved"],
+      "executed": false
+    }
+  ]
+}

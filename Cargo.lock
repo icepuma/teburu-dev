@@ -475,6 +475,7 @@ dependencies = [
  "crc32fast",
  "quick-xml",
  "teburu-core",
+ "teburu-wire",
  "zip",
 ]
 

@@ -11,6 +11,10 @@
 //! (byte size, SHA-256, license files, and stray-file detection), and workspace
 //! fixture locators.
 //!
+//! The deferred Excel acceptance pack metadata (M3-30/M8-18) is maintained in
+//! [`acceptance`] as machine-readable JSON marked unexecuted / not
+//! Excel-validated until a real Excel environment executes it.
+//!
 //! A wild corpus is a curated robustness/fidelity corpus, **not** a semantic oracle.
 //! The loader and verifier in this crate only read manifest metadata and file bytes;
 //! they never extract archives, invoke macros, or execute fixture contents.
@@ -58,8 +62,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod acceptance;
 pub mod wild;
 
+pub use acceptance::{
+    AcceptanceCase, AcceptancePackError, EXCEL_ACCEPTANCE_EXECUTED, EXCEL_ACCEPTANCE_PACK_JSON,
+    EXCEL_ACCEPTANCE_PACK_SCHEMA, EXCEL_VALIDATED, ExcelAcceptancePack,
+};
 pub use wild::{
     WILD_MANIFEST_FILE, WILD_MANIFEST_SCHEMA, WildCategory, WildCategoryParseError, WildCorpus,
     WildCorpusError, WildCorpusReport, WildDatasetSummary, WildExcludedSource, WildFetchPolicy,

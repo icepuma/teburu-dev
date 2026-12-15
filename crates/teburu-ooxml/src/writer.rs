@@ -43,15 +43,15 @@ use crate::error::{OoxmlError, OoxmlResult};
 /// Returns [`OoxmlError`] when the package state is invalid, limits are
 /// exceeded, or ZIP metadata cannot be represented by the writer.
 pub fn emit_package(package: &Package, limits: &Limits) -> OoxmlResult<Vec<u8>> {
+    limits.validate().map_err(|error| match error {
+        teburu_core::LimitError::Zero { field } => OoxmlError::InvalidLimits { field },
+    })?;
+
     if package.is_pristine()
         && let Some(original) = package.original_archive()
     {
         return Ok(original.to_vec());
     }
-
-    limits.validate().map_err(|error| match error {
-        teburu_core::LimitError::Zero { field } => OoxmlError::InvalidLimits { field },
-    })?;
 
     let parts = package.parts();
     if parts.is_empty() {

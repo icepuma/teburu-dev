@@ -52,6 +52,20 @@
 //!   charts, pivots, drawings, unmodeled XML/parts). The returned
 //!   [`EmittedWorkbook`] carries an [`EmissionReport`] with modified parts,
 //!   hashes, changed cells, preserved opaque features, and notes.
+//! - **Own validators and semantic diff tools (M3-28):** [`validate`] provides
+//!   structural OPC/content-type/relationship validation, hardened XML
+//!   well-formedness and basic SpreadsheetML namespace/schema-order checks,
+//!   normalized workbook summary snapshots/diffs, untouched-part SHA-256 hash
+//!   comparison, and bounded token-level XML diffing with an intended-change
+//!   whitelist.
+//! - **Synthetic fixture builders (M3-26/M3-27):** [`fixtures`] provides
+//!   deterministic builders for minimal and feature-rich
+//!   `.xlsx`/`.xlsm`/`.xltx`/`.xltm` packages (transitional/strict, shared and
+//!   rich strings, shared/array/data-table/dynamic formulas, tables, defined
+//!   names, external links, multiple sheet kinds/visibility, comments,
+//!   drawings/charts, pivots, DV/CF, connections/query tables, customXml,
+//!   metadata, VBA/signature markers, unknown `extLst`, odd ZIP metadata,
+//!   ZIP64) plus adversarial raw ZIP/OLE fixtures.
 //!
 //! # Current F1 scope and fail-closed boundaries
 //!
@@ -109,6 +123,7 @@ mod crc32;
 mod detect;
 mod emit;
 mod error;
+pub mod fixtures;
 mod import;
 mod info;
 mod lossless;
@@ -116,6 +131,7 @@ mod opc;
 mod options;
 mod package;
 mod reader;
+pub mod validate;
 mod worksheet;
 mod writer;
 mod xml;

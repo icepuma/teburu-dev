@@ -19,3 +19,6 @@ zip = { workspace = true, features = ["deflate", "unreserved"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+teburu-wire = { workspace = true }
