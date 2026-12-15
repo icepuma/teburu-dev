@@ -329,7 +329,7 @@ fn range_end_current_region_clear_contents_and_clear() {
 }
 
 #[test]
-fn range_formula_r1c1_and_formatting_are_fail_closed() {
+fn range_formula_r1c1_and_formatting_wave_a_supported_with_search_fail_closed() {
     let source = concat!(
         "Function Main() As String\n",
         "    Dim r As Range\n",
@@ -342,26 +342,39 @@ fn range_formula_r1c1_and_formatting_are_fail_closed() {
     let error = interpreter.run("Main", &[]).expect_err("r1c1 unsupported");
     assert_eq!(error.code(), "vba.object.r1c1_unsupported");
 
+    let supported = concat!(
+        "Function Main() As String\n",
+        "    Dim r As Range\n",
+        "    Set r = Sheet1.Range(\"A1\")\n",
+        "    r.Interior.Color = RGB(255, 0, 0)\n",
+        "    r.NumberFormat = \"0.00\"\n",
+        "    r.Font.Bold = True\n",
+        "    r.Validation.Type = 1\n",
+        "    r.Validation.Formula1 = \"1\"\n",
+        "    r.Sort Key1:=Sheet1.Range(\"A2\"), Header:=2\n",
+        "    Main = CStr(r.Interior.Color) & \"|\" & r.NumberFormat & \"|\" & CStr(r.Font.Bold) & \"|\" & CStr(r.Validation.Type)\n",
+        "End Function\n",
+    );
+    let mut interpreter = object_interpreter(supported);
+    let value = interpreter.run("Main", &[]).expect("wave A supported");
+    assert_eq!(value, Value::String("255|0.00|True|1".to_string()));
+
     for (source, code) in [
         (
-            "Function F() As Long\nF = Sheet1.Range(\"A1\").Interior.Color\nEnd Function\n",
-            "vba.object.formatting_unsupported",
+            "Sub F()\nSheet1.Range(\"A1\").AdvancedFilter 1\nEnd Sub\n",
+            "vba.object.advanced_filter_unsupported",
         ),
         (
-            "Sub F()\nSheet1.Range(\"A1\").NumberFormat = \"0.00\"\nEnd Sub\n",
-            "vba.object.formatting_unsupported",
+            "Sub F()\nSheet1.Range(\"A1\").Find \"x\"\nEnd Sub\n",
+            "vba.object.search_unsupported",
         ),
         (
-            "Function F() As Long\nF = Sheet1.Range(\"A1\").Validation.Count\nEnd Function\n",
-            "vba.object.formatting_unsupported",
+            "Sub F()\nSheet1.Range(\"A1\").Replace \"a\", \"b\"\nEnd Sub\n",
+            "vba.object.search_unsupported",
         ),
         (
-            "Sub F()\nSheet1.Range(\"A1\").Font.Bold = True\nEnd Sub\n",
-            "vba.object.formatting_unsupported",
-        ),
-        (
-            "Sub F()\nSheet1.Range(\"A1\").Sort Key1:=Sheet1.Range(\"A2\")\nEnd Sub\n",
-            "vba.object.unsupported_member",
+            "Sub F()\nSheet1.Range(\"A1\").SpecialCells 2\nEnd Sub\n",
+            "vba.object.special_cells_unsupported",
         ),
     ] {
         let mut interpreter = object_interpreter(source);

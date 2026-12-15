@@ -114,10 +114,109 @@ pub trait HostServices {
         None
     }
 
-    /// Deterministic locale tag (for example `en-US`). Locale-sensitive
-    /// formatting in this slice is fixed to invariant/en-US English forms.
+    /// Deterministic locale tag (for example `en-US`). Formatting and
+    /// date/time names derive from the locale helper methods below and never
+    /// read the host process locale.
     fn locale(&self) -> &str {
         "en-US"
+    }
+
+    /// Deterministic text code page used by `*B` byte-string functions and
+    /// `StrConv` ANSI/Unicode conversions. Defaults to UTF-8 (`65001`);
+    /// hosts may inject a legacy Windows code page such as `1252`.
+    fn code_page(&self) -> u16 {
+        65001
+    }
+
+    /// Localized month name (1..=12), full or abbreviated, derived from
+    /// [`Self::locale`] unless overridden by the host.
+    fn locale_month_name(&self, month: u32, abbreviate: bool) -> Option<String> {
+        crate::datetime::month_name_for_locale(self.locale(), month, abbreviate)
+    }
+
+    /// Localized weekday name (Sunday=1..Saturday=7), full or abbreviated.
+    fn locale_weekday_name(&self, weekday: u32, abbreviate: bool) -> Option<String> {
+        crate::datetime::weekday_name_for_locale(self.locale(), weekday, abbreviate)
+    }
+
+    /// Deterministic date separator character.
+    fn date_separator(&self) -> char {
+        '/'
+    }
+
+    /// Deterministic time separator character.
+    fn time_separator(&self) -> char {
+        ':'
+    }
+
+    /// Deterministic decimal separator character.
+    fn decimal_separator(&self) -> char {
+        if self.locale().to_ascii_lowercase().starts_with("fr")
+            || self.locale().to_ascii_lowercase().starts_with("de")
+            || self.locale().to_ascii_lowercase().starts_with("es")
+        {
+            ','
+        } else {
+            '.'
+        }
+    }
+
+    /// Deterministic thousands separator character.
+    fn thousands_separator(&self) -> char {
+        if self.decimal_separator() == ',' {
+            '.'
+        } else {
+            ','
+        }
+    }
+
+    /// Deterministic currency symbol for named/localized formats.
+    fn currency_symbol(&self) -> &str {
+        let lower = self.locale().to_ascii_lowercase();
+        if lower.starts_with("fr") || lower.starts_with("de") || lower.starts_with("es") {
+            "€"
+        } else if lower.starts_with("ja") {
+            "¥"
+        } else if lower == "en-gb" {
+            "£"
+        } else {
+            "$"
+        }
+    }
+
+    /// Deterministic short-date pattern for the injected locale.
+    fn locale_short_date_pattern(&self) -> String {
+        let lower = self.locale().to_ascii_lowercase();
+        if lower.starts_with("fr") || lower.starts_with("de") || lower.starts_with("es") {
+            "dd/mm/yyyy".to_string()
+        } else {
+            "m/d/yyyy".to_string()
+        }
+    }
+
+    /// Deterministic long-date pattern for the injected locale.
+    fn locale_long_date_pattern(&self) -> String {
+        let lower = self.locale().to_ascii_lowercase();
+        if lower.starts_with("fr") || lower.starts_with("de") || lower.starts_with("es") {
+            "dddd d mmmm yyyy".to_string()
+        } else {
+            "dddd, mmmm d, yyyy".to_string()
+        }
+    }
+
+    /// Deterministic long-time pattern for the injected locale.
+    fn locale_long_time_pattern(&self) -> String {
+        let lower = self.locale().to_ascii_lowercase();
+        if lower.starts_with("fr") || lower.starts_with("de") || lower.starts_with("es") {
+            "hh:mm:ss".to_string()
+        } else {
+            "h:mm:ss AM/PM".to_string()
+        }
+    }
+
+    /// Deterministic short-time pattern for the injected locale (24-hour).
+    fn locale_short_time_pattern(&self) -> String {
+        "hh:mm".to_string()
     }
 
     /// Seed used by `Randomize` without an argument.
@@ -178,6 +277,20 @@ pub trait HostServices {
                 },
             };
         }
+        if let crate::capability::CapabilityKind::HostControl(operation) = &request.kind {
+            return match operation {
+                crate::capability::HostControlOperation::DoEvents => {
+                    HostReply::Ready(CapabilityResult::HostControl)
+                }
+                other => HostReply::Denied {
+                    code: "vba.capability.host_control_unavailable".to_string(),
+                    detail: format!(
+                        "host did not accept deterministic control '{}'",
+                        other.name()
+                    ),
+                },
+            };
+        }
         HostReply::Denied {
             code: "vba.capability.unavailable".to_string(),
             detail: format!(
@@ -204,6 +317,8 @@ pub struct FixedHost {
     pub timer_seconds: Option<f64>,
     /// Locale tag.
     pub locale: String,
+    /// Deterministic text code page for `*B` byte functions (default UTF-8).
+    pub code_page: u16,
     /// Seed returned for argument-less `Randomize`.
     pub rng_seed: u64,
     /// Recorded message events.
@@ -230,6 +345,7 @@ impl FixedHost {
             now_serial: Some(now_serial),
             timer_seconds: Some(timer_seconds),
             locale: "en-US".to_string(),
+            code_page: 65001,
             rng_seed: 0x9E37_79B9_7F4A_7C15,
             messages: Vec::new(),
             accept_messages: false,
@@ -248,6 +364,7 @@ impl FixedHost {
             now_serial: None,
             timer_seconds: None,
             locale: "en-US".to_string(),
+            code_page: 65001,
             rng_seed: 0x9E37_79B9_7F4A_7C15,
             messages: Vec::new(),
             accept_messages: false,
@@ -293,6 +410,20 @@ impl FixedHost {
         self
     }
 
+    /// Sets the deterministic locale tag.
+    #[must_use]
+    pub fn with_locale(mut self, locale: impl Into<String>) -> Self {
+        self.locale = locale.into();
+        self
+    }
+
+    /// Sets the deterministic byte-string code page.
+    #[must_use]
+    pub const fn with_code_page(mut self, code_page: u16) -> Self {
+        self.code_page = code_page;
+        self
+    }
+
     /// Defers message responses (returns `HostReply::Pending`) until resumed.
     #[must_use]
     pub const fn deferring_messages(mut self) -> Self {
@@ -312,6 +443,10 @@ impl HostServices for FixedHost {
 
     fn locale(&self) -> &str {
         &self.locale
+    }
+
+    fn code_page(&self) -> u16 {
+        self.code_page
     }
 
     fn random_seed(&mut self) -> Option<u64> {
@@ -358,6 +493,29 @@ impl HostServices for FixedHost {
                 code: "vba.capability.message_unavailable".to_string(),
                 detail: format!("no host message sink accepted prompt '{}'", message.prompt),
             }
+        }
+    }
+
+    fn resolve_capability(&mut self, request: &CapabilityRequest) -> HostReply<CapabilityResult> {
+        if let crate::capability::CapabilityKind::HostControl(_) = &request.kind {
+            return HostReply::Ready(CapabilityResult::HostControl);
+        }
+        if let crate::capability::CapabilityKind::EnvironmentLookup { name } = &request.kind {
+            return match self.environ(name) {
+                Some(value) => HostReply::Ready(CapabilityResult::Environment(Some(value))),
+                None => HostReply::Denied {
+                    code: "vba.capability.environment_unavailable".to_string(),
+                    detail: format!("host environment map has no entry '{name}'"),
+                },
+            };
+        }
+        HostReply::Denied {
+            code: "vba.capability.unavailable".to_string(),
+            detail: format!(
+                "no host capability provider for {} request '{}'",
+                request.kind_name(),
+                request.id
+            ),
         }
     }
 }

@@ -1,0 +1,2911 @@
+{
+  "allowed_adrs": [
+    "ADR-0007",
+    "ADR-0009",
+    "ADR-0014",
+    "ADR-0016",
+    "ADR-0018",
+    "ADR-0022"
+  ],
+  "allowed_reasons": [
+    "capability",
+    "host_platform",
+    "os_sandbox",
+    "ui_automation",
+    "com_activex",
+    "structural_f3",
+    "partial",
+    "not_implemented",
+    "parity_unverified",
+    "bridge_unsupported"
+  ],
+  "allowed_statuses": [
+    "supported",
+    "input_or_capability_request",
+    "sandbox_blocked_by_adr",
+    "not_started",
+    "conformance_pending"
+  ],
+  "entries": [
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "abs",
+      "notes": "Implemented VBA math function Abs; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "ui_automation",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "appactivate",
+      "notes": "UI automation is blocked with vba.sandbox.ui_automation_blocked.",
+      "reason": "ui_automation",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "array",
+      "notes": "Implemented VBA type/information function Array; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "asc",
+      "notes": "Implemented deterministic VBA conversion/formatting function Asc; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ascb",
+      "notes": "Returns first encoded byte in the injected host code page.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ascw",
+      "notes": "Implemented deterministic VBA conversion/formatting function Ascw; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "atan",
+      "notes": "Implemented VBA math function Atan; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014",
+        "ADR-0014"
+      ],
+      "capability": "host_control",
+      "category": "interaction",
+      "host_dependency": "host_control",
+      "kind": "function",
+      "name": "beep",
+      "notes": "Host capability mediated: host_control.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [],
+      "capability": "",
+      "category": "object_helper",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "callbyname",
+      "notes": "Dynamic member dispatch via CallByName is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
+      "reason": "not_implemented",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "not_started",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cbool",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cbool; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cbyte",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cbyte; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ccur",
+      "notes": "Implemented deterministic VBA conversion/formatting function Ccur; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cdate",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cdate; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cdbl",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cdbl; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cdec",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cdec; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "chdir",
+      "notes": "VFS-backed file function/statement Chdir routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "chdrive",
+      "notes": "Deterministic VFS drive statement (no ambient drive access).",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "misc",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "choose",
+      "notes": "Implemented deterministic VBA runtime function Choose; tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "chr",
+      "notes": "Implemented deterministic VBA conversion/formatting function Chr; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "chrb",
+      "notes": "Maps byte code to Unicode in UTF-8 mode or decodes via the injected legacy code page.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "chrw",
+      "notes": "Implemented deterministic VBA conversion/formatting function Chrw; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cint",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cint; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014",
+        "ADR-0014"
+      ],
+      "capability": "clipboard",
+      "category": "clipboard",
+      "host_dependency": "clipboard",
+      "kind": "function",
+      "name": "clipboard",
+      "notes": "Clipboard access is host-capability-only; builtin returns typed capability_required and CreateObject(\"Teburu.Clipboard\") provides bounded text/blob access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "clng",
+      "notes": "Implemented deterministic VBA conversion/formatting function Clng; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "clnglng",
+      "notes": "Implemented deterministic VBA conversion/formatting function Clnglng; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "clngptr",
+      "notes": "Implemented deterministic VBA conversion/formatting function Clngptr; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "command",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "command",
+      "notes": "Returns a deterministic empty command line; no ambient process arguments are read.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cos",
+      "notes": "Implemented VBA math function Cos; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "createobject",
+      "notes": "Arbitrary COM activation is denied; only opt-in allowlisted sandbox-safe factories (ADR-0014) are permitted with vba.sandbox.createobject_blocked.",
+      "reason": "com_activex",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "csng",
+      "notes": "Implemented deterministic VBA conversion/formatting function Csng; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cstr",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cstr; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "curdir",
+      "notes": "VFS current directory capability.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cvar",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cvar; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cvdate",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cvdate; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "cverr",
+      "notes": "Implemented deterministic VBA conversion/formatting function Cverr; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "clock",
+      "kind": "function",
+      "name": "date",
+      "notes": "Injected clock; missing clock returns vba.capability.clock_unavailable.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "injected_clock"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "dateadd",
+      "notes": "Implemented VBA date/time function Dateadd; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "datediff",
+      "notes": "Deterministic interval arithmetic; firstdayofweek/firstweekofyear approximations tracked in UNVERIFIED-PARITY VBA-003.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "datepart",
+      "notes": "Deterministic interval arithmetic; regional week rules documented as unverified.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "dateserial",
+      "notes": "Implemented VBA date/time function Dateserial; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "datevalue",
+      "notes": "Implemented VBA date/time function Datevalue; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "day",
+      "notes": "Implemented VBA date/time function Day; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ddb",
+      "notes": "Requires integer periods in 1..=life; deterministic closed-form loop.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "deletesetting",
+      "notes": "Registry deletes are blocked with vba.sandbox.registry_blocked.",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "dir",
+      "notes": "VFS-backed directory enumeration with deterministic Dir iteration; capability required.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014",
+        "ADR-0014"
+      ],
+      "capability": "host_control",
+      "category": "interaction",
+      "host_dependency": "host_control",
+      "kind": "function",
+      "name": "doevents",
+      "notes": "Host capability mediated: host_control.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014",
+        "ADR-0014"
+      ],
+      "capability": "environment",
+      "category": "environment",
+      "host_dependency": "environment",
+      "kind": "function",
+      "name": "environ",
+      "notes": "Bounded host-supplied environment map through capability request; default denies with vba.capability.environment_unavailable.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "eof",
+      "notes": "VFS-backed file function/statement Eof routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "error",
+      "notes": "Maps VBA error numbers to documented deterministic descriptions.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "exp",
+      "notes": "Implemented VBA math function Exp; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [],
+      "capability": "",
+      "category": "legacy_platform",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "fileattr",
+      "notes": "FileAttr(file_number, return_type) is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
+      "reason": "not_implemented",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "not_started",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "filecopy",
+      "notes": "VFS-backed file function/statement Filecopy routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "filedatetime",
+      "notes": "VFS-backed file function/statement Filedatetime routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "filelen",
+      "notes": "VFS-backed file function/statement Filelen routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "filter",
+      "notes": "Implemented VBA string function Filter over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "fix",
+      "notes": "Implemented VBA math function Fix; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "format",
+      "notes": "Named numeric/date formats, 0/#/? placeholders, grouping/scaling, percent, scientific E+/E-, @/&/<</>/! string formats, sections 1-4, conditional [op n], color/currency brackets, locale-injected names/separators; DBNum/fill (*, _) fail with typed vba.runtime.unsupported_format.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/format-function-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "formatcurrency",
+      "notes": "Locale-injected symbol/separators; negative parentheses option.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/format-function-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "formatdatetime",
+      "notes": "Formats 0..=4 using locale-injected date/time patterns.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/format-function-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "formatnumber",
+      "notes": "Locale-injected separators; digits -1..=15; leading-zero/parentheses/grouping tri-state; invalid digits fail VBA error 5.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/format-function-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "formatpercent",
+      "notes": "Locale-injected separators and percent scaling.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/format-function-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "freefile",
+      "notes": "Deterministic free file-handle selection for VFS-backed Open/Close.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "fv",
+      "notes": "Implemented VBA financial function FV; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "getallsettings",
+      "notes": "Registry reads are blocked with vba.sandbox.registry_blocked.",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "getattr",
+      "notes": "VFS-backed file function/statement Getattr routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "getobject",
+      "notes": "GetObject is always denied with vba.sandbox.getobject_blocked (no shared running-object model).",
+      "reason": "com_activex",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "getsetting",
+      "notes": "Registry reads are blocked with vba.sandbox.registry_blocked.",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "hex",
+      "notes": "Implemented deterministic VBA conversion/formatting function Hex; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "hour",
+      "notes": "Implemented VBA date/time function Hour; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "misc",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "iif",
+      "notes": "Implemented deterministic VBA runtime function Iif; tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "imestatus",
+      "notes": "OS/IME platform integration is blocked with vba.sandbox.os_platform_blocked.",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "input",
+      "notes": "VFS-backed byte/text Input function on open For Input handles.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0009",
+        "ADR-0014"
+      ],
+      "capability": "input",
+      "category": "interaction",
+      "host_dependency": "input",
+      "kind": "function",
+      "name": "inputbox",
+      "notes": "Typed input request through HostServices; default denies; suspendable via VbaSession.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "instr",
+      "notes": "Implemented VBA string function Instr over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "instrb",
+      "notes": "Byte-offset search in the injected host code page; deterministic ASCII case folding for text compare.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "instrrev",
+      "notes": "Implemented VBA string function Instrrev over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "int",
+      "notes": "Implemented VBA math function Int; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ipmt",
+      "notes": "Implemented VBA financial function IPMT; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "irr",
+      "notes": "Deterministic Newton with bounded bisection fallback.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "isarray",
+      "notes": "Implemented VBA type/information function Isarray; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "isdate",
+      "notes": "Implemented VBA type/information function Isdate; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "isempty",
+      "notes": "Implemented VBA type/information function Isempty; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "iserror",
+      "notes": "Implemented VBA type/information function Iserror; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ismissing",
+      "notes": "Implemented VBA type/information function Ismissing; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "isnull",
+      "notes": "Implemented VBA type/information function Isnull; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "isnumeric",
+      "notes": "Implemented VBA type/information function Isnumeric; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "isobject",
+      "notes": "Implemented VBA type/information function Isobject; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "join",
+      "notes": "Implemented VBA string function Join over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "kill",
+      "notes": "VFS-backed file function/statement Kill routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "lbound",
+      "notes": "Implemented VBA type/information function Lbound; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "lcase",
+      "notes": "Implemented VBA string function Lcase over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "left",
+      "notes": "Implemented VBA string function Left over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "leftb",
+      "notes": "Byte slicing in the injected host code page; lossy replacement on split multi-byte sequences.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "len",
+      "notes": "Implemented VBA string function Len over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "lenb",
+      "notes": "Counts encoded bytes in the injected host code page (default UTF-8); safe lossy decode on split boundaries.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [],
+      "capability": "",
+      "category": "legacy_platform",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "loc",
+      "notes": "Loc(file_number) is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
+      "reason": "not_implemented",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "not_started",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "lof",
+      "notes": "VFS-backed file function/statement Lof routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "log",
+      "notes": "Implemented VBA math function Log; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ltrim",
+      "notes": "Implemented VBA string function Ltrim over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "macid",
+      "notes": "macOS platform integration is blocked with vba.sandbox.os_platform_blocked.",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "macscript",
+      "notes": "macOS script execution is blocked with vba.sandbox.os_platform_blocked.",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "mid",
+      "notes": "Implemented VBA string function Mid over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "midb",
+      "notes": "Byte slicing in the injected host code page; lossy replacement on split multi-byte sequences.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "minute",
+      "notes": "Implemented VBA date/time function Minute; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "mirr",
+      "notes": "Implemented VBA financial function MIRR; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "mkdir",
+      "notes": "VFS-backed file function/statement Mkdir routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "month",
+      "notes": "Implemented VBA date/time function Month; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "monthname",
+      "notes": "English/injected locale names.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0009",
+        "ADR-0014"
+      ],
+      "capability": "input",
+      "category": "interaction",
+      "host_dependency": "input",
+      "kind": "function",
+      "name": "msgbox",
+      "notes": "Message event through HostServices; host renders UI; default denies with vba.capability.message_unavailable; suspendable.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "name",
+      "notes": "File rename statement routed through VFS capability.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "clock",
+      "kind": "function",
+      "name": "now",
+      "notes": "Injected clock; missing clock returns vba.capability.clock_unavailable.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "injected_clock"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "nper",
+      "notes": "Implemented VBA financial function NPER; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "npv",
+      "notes": "Implemented VBA financial function NPV; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "oct",
+      "notes": "Implemented deterministic VBA conversion/formatting function Oct; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "misc",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "partition",
+      "notes": "Implemented deterministic VBA runtime function Partition; tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "pmt",
+      "notes": "Implemented VBA financial function PMT; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ppmt",
+      "notes": "Implemented VBA financial function PPMT; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "pv",
+      "notes": "Implemented VBA financial function PV; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "misc",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "qbcolor",
+      "notes": "Implemented deterministic VBA runtime function Qbcolor; tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "rng_seed",
+      "kind": "function",
+      "name": "randomize",
+      "notes": "Seeds RNG from argument or injected host seed; no ambient time.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "injected_rng"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "rate",
+      "notes": "Deterministic Newton with bounded bisection fallback.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "replace",
+      "notes": "Implemented VBA string function Replace over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "reset",
+      "notes": "Closes all VFS-backed open handles and flushes writes.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "misc",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "rgb",
+      "notes": "Implemented deterministic VBA runtime function Rgb; tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "right",
+      "notes": "Implemented VBA string function Right over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "rightb",
+      "notes": "Byte slicing in the injected host code page; lossy replacement on split multi-byte sequences.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "rmdir",
+      "notes": "VFS-backed file function/statement Rmdir routed through host capability; no ambient filesystem access.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "rng_seed",
+      "kind": "function",
+      "name": "rnd",
+      "notes": "Deterministic SplitMix64 generator (not Excel historical algorithm); volatility injected RNG.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "injected_rng"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "round",
+      "notes": "Implemented VBA math function Round; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "rtrim",
+      "notes": "Implemented VBA string function Rtrim over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "savesetting",
+      "notes": "Registry writes are blocked with vba.sandbox.registry_blocked.",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "second",
+      "notes": "Implemented VBA date/time function Second; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "seek",
+      "notes": "VFS-backed file position/seek on open handles; capability required.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "ui_automation",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "sendkeys",
+      "notes": "UI automation is blocked with vba.sandbox.ui_automation_blocked.",
+      "reason": "ui_automation",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "file",
+      "host_dependency": "vfs",
+      "kind": "function",
+      "name": "setattr",
+      "notes": "SetAttr is parsed/handled as a typed unsupported capability (vba.capability.file_attributes_unsupported) because the VFS does not model file attributes.",
+      "reason": "bridge_unsupported",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "conformance_pending",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "sgn",
+      "notes": "Implemented VBA math function Sgn; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "shell",
+      "notes": "Process spawning via Shell is denied statically and at runtime with vba.sandbox.shell_blocked.",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "sin",
+      "notes": "Implemented VBA math function Sin; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "sln",
+      "notes": "Implemented VBA financial function SLN; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "space",
+      "notes": "Implemented VBA string function Space over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [],
+      "capability": "",
+      "category": "legacy_platform",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "spc",
+      "notes": "Spc(n) printer spacing is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
+      "reason": "not_implemented",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "not_started",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "split",
+      "notes": "Implemented VBA string function Split over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "sqr",
+      "notes": "Implemented VBA math function Sqr; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "str",
+      "notes": "Implemented deterministic VBA conversion/formatting function Str; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "strcomp",
+      "notes": "Implemented VBA string function Strcomp over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "strconv",
+      "notes": "Flags 1/2/3 (case), vbUnicode 64 and vbFromUnicode 128 use the injected host code page (default UTF-8 65001); wide/narrow/kana flags fail typed VBA error 5.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "string",
+      "notes": "Implemented VBA string function String over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "strreverse",
+      "notes": "Implemented VBA string function Strreverse over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "misc",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "switch",
+      "notes": "Implemented deterministic VBA runtime function Switch; tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "financial",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "syd",
+      "notes": "Implemented VBA financial function SYD; deterministic convergence/domain diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [],
+      "capability": "",
+      "category": "legacy_platform",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "tab",
+      "notes": "Tab(n) printer column positioning is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
+      "reason": "not_implemented",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "not_started",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "tan",
+      "notes": "Implemented VBA math function Tan; deterministic domain/overflow diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "clock",
+      "kind": "function",
+      "name": "time",
+      "notes": "Injected clock; missing clock returns vba.capability.clock_unavailable.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "injected_clock"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "clock",
+      "kind": "function",
+      "name": "timer",
+      "notes": "Injected clock/timer; missing clock returns vba.capability.clock_unavailable.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "injected_clock"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "timeserial",
+      "notes": "Implemented VBA date/time function Timeserial; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "timevalue",
+      "notes": "Implemented VBA date/time function Timevalue; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "trim",
+      "notes": "Implemented VBA string function Trim over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "typename",
+      "notes": "TypeName reflects class names, Collection, ErrObject, Object, and scalar type names.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ubound",
+      "notes": "Implemented VBA type/information function Ubound; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "ucase",
+      "notes": "Implemented VBA string function Ucase over Unicode scalars; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "conversion",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "val",
+      "notes": "Implemented deterministic VBA conversion/formatting function Val; tested in teburu-vba.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "type_info",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "vartype",
+      "notes": "Implemented VBA type/information function Vartype; deterministic and tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014",
+        "ADR-0014"
+      ],
+      "capability": "host_control",
+      "category": "interaction",
+      "host_dependency": "host_control",
+      "kind": "function",
+      "name": "wait",
+      "notes": "Host capability mediated: host_control.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014",
+        "ADR-0014"
+      ],
+      "capability": "http",
+      "category": "network",
+      "host_dependency": "http",
+      "kind": "function",
+      "name": "webservice",
+      "notes": "HTTP(S) request through host transport capability with allowlist/SSRF/size limits.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "weekday",
+      "notes": "Implemented VBA date/time function Weekday; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "weekdayname",
+      "notes": "English/injected locale names with deterministic firstdayofweek handling.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "date_time",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "year",
+      "notes": "Implemented VBA date/time function Year; OLE date semantics and injections tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [],
+      "capability": "",
+      "category": "error_handling",
+      "host_dependency": "none",
+      "kind": "function",
+      "name": "Erl",
+      "notes": "VBA Erl line-number function is inventoried but not implemented; line numbers parse but Erl is not tracked in Err state.",
+      "reason": "not_implemented",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "not_started",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [],
+      "capability": "",
+      "category": "string",
+      "host_dependency": "none",
+      "kind": "baseline_note",
+      "name": "InStrRev (no InStrRevB variant)",
+      "notes": "Microsoft Learn VBA functions list defines InStrRev only; there is no InStrRevB byte variant in the baseline, so none is exposed. Byte InStrB is implemented.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    }
+  ],
+  "schema": "teburu.vba.runtime-library-inventory.v1",
+  "source": {
+    "baseline": "Microsoft Learn VBA functions index and Format page (page updated_at 2024-02-01T20:12:00Z); retrieved live 2026-12-15.",
+    "retrieval_notes": "Live retrieval succeeded on 2026-12-15 via web fetch of the Microsoft Learn functions index and Format function page. Entry names follow the documented function names plus the *B variants documented on the corresponding function pages (LenB/LeftB/RightB/MidB/InStrB/AscB/ChrB) and VBA Interaction/runtime functions (Beep, Wait, file/registry/security functions). Per-entry source_url links to the Microsoft Learn functions index (or the Format page for Format* entries); individual doctrinal HTML hashes are not stored, so source_set_sha256 hashes this canonical source manifest. InStrRevB is absent from the baseline list and is documented as a note entry. Implemented/blocked statuses are derived from this repository and are not claims of Excel-validated parity.",
+    "retrieved": "2026-12-15",
+    "source_set_sha256": "07bf0edeae7a03983b4aa6f6201882267ba75713394f43b5f37d055ed60a804c",
+    "title": "Microsoft Learn VBA language reference — Functions (Visual Basic for Applications) and Format function pages",
+    "urls": [
+      "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/format-function-visual-basic-for-applications",
+      "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications"
+    ]
+  }
+}

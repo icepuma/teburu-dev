@@ -1,6 +1,7 @@
 # VBA runtime capabilities, resumable bridge, events, forms, and protection
 
-> **Status:** Implemented slice overview (2026-12-15) for `crates/teburu-vba`.
+> **Status:** Implemented slice overview (updated 2026-12-15) for `crates/teburu-vba`.
+> **See also:** [runtime-library-coverage.md](runtime-library-coverage.md) (Format/byte-string/host-control/gap closure), [object-model-matrix.md](object-model-matrix.md) (V3 formatting/validation/CF/comments/protection/tables/sort/filter/shapes/charts/windows + representability matrix), [forms-inputs-messages.md](forms-inputs-messages.md), [events-trust.md](events-trust.md), [capabilities-security.md](capabilities-security.md), [diagnostics.md](diagnostics.md), [invoking-macros.md](invoking-macros.md). Coverage inventories/dashboards: [runtime-library-dashboard.md](runtime-library-dashboard.md), [object-model-dashboard.md](object-model-dashboard.md), [language-dashboard.md](language-dashboard.md).
 > **Related:** [ADR-0007](../adr/0007-vba-sandbox-and-coverage.md), [ADR-0009](../adr/0009-input-and-capability-api.md), [ADR-0014](../adr/0014-vba-capability-sandbox.md), [ADR-0018](../adr/0018-vba-resumable-interpreter.md), [ADR-0022](../adr/0022-vba-language-and-runtime-semantics.md), [UNVERIFIED-PARITY.md](../UNVERIFIED-PARITY.md), [object-model-matrix.md](./object-model-matrix.md).
 
 ## 1. Typed capability requests and sandbox host
@@ -275,3 +276,11 @@ boundary. Consequences:
   validation/comment/shape metadata, table/name mutations); native/browser
   `HostServices` adapters; real binary UserForm designer support; chart/control
   event families; coverage dashboard CI gate wired to the inventories.
+
+## 11. Slice updates (2026-12-15)
+
+- **Runtime library gaps:** `Format`/`Format*` now cover named/user-defined numeric/date/time/string patterns, scientific, `?`/`@`/`&`, conditional sections, four sections/Null, color/currency brackets, locale-injected month/weekday/separator/currency patterns, and explicit typed `vba.runtime.unsupported_format` for DBNum/fill/elapsed/unknown patterns. `*B` functions and `StrConv` use an injected deterministic code page (`HostServices::code_page`, default UTF-8 `65001`, `FixedHost::with_code_page`/`SandboxHost::with_code_page`) with safe UTF-8 lossy boundaries. Financial/date/conversion/collection edges and typed `not_started` diagnostics are covered in [runtime-library-coverage.md](runtime-library-coverage.md).
+- **Host controls:** `DoEvents`/`Beep`/`Wait` are `CapabilityKind::HostControl` requests with `CapabilityResult::HostControl` and `ExecutionEvent::HostControl` effects; default `DoEvents` is acknowledged while `Beep`/`Wait` deny unless host provides them; no sleeping/ambient clock.
+- **V3 wave A:** `WorkbookHost` hooks + `MemoryWorkbook` metadata/effect log for Interior/Font/Borders/NumberFormat, Validation, FormatConditions/FormatCondition, Comment, sheet/workbook Protection, BuiltinDocumentProperties, sheet view/tab-color/visibility. Core/Document hosts fail closed with `vba.object.unrepresentable`.
+- **V3 wave B:** Tables (`ListObjects.Add/Delete/Resize/rename/showHeader/showTotals`), scoped/hidden Names, `Range.Sort`, `Range.AutoFilter`/`Worksheet.ShowAllData`, Windows/Panes, shapes/charts metadata (`AddShape`, `ChartObjects.Add`, geometry/visibility/title/text/ChartTitle, Delete). Explicit representability/round-trip matrix and unsupported-member diagnostics are in [object-model-matrix.md](object-model-matrix.md).
+- **Coverage inventories:** checked-in JSON + deterministic dashboards under `docs/vba/`, embedded/validated by `teburu_vba::coverage`; CLI `vba-inventory check|render|summary`; see [docs/VBA.md](../VBA.md).

@@ -520,6 +520,51 @@ impl Interpreter {
         }
     }
 
+    /// Issues a deterministic host-control request (`DoEvents`, `Beep`, `Wait`).
+    pub(crate) fn bridge_host_control(
+        &mut self,
+        operation: crate::capability::HostControlOperation,
+        feature: &str,
+    ) -> Result<(), RuntimeError> {
+        let description = format!(
+            "host control {} ({} ms)",
+            operation.name(),
+            operation.milliseconds()
+        );
+        match self.bridge_capability(
+            CapabilityKind::HostControl(operation),
+            CapabilityPolicy::default(),
+            &description,
+        )? {
+            CapabilityResult::HostControl => Ok(()),
+            CapabilityResult::Denied { code, detail } => Err(RuntimeError::Unsupported {
+                code: "vba.capability.host_control_unavailable",
+                feature: feature.to_string(),
+                detail: format!("{code}: {detail}"),
+            }),
+            CapabilityResult::Failed { detail } => Err(RuntimeError::Unsupported {
+                code: "vba.capability.host_control_failed",
+                feature: feature.to_string(),
+                detail,
+            }),
+            CapabilityResult::Timeout { detail } => Err(RuntimeError::Unsupported {
+                code: "vba.capability.timeout",
+                feature: feature.to_string(),
+                detail,
+            }),
+            CapabilityResult::Cancelled => Err(RuntimeError::Unsupported {
+                code: "vba.capability.cancelled",
+                feature: feature.to_string(),
+                detail: "host control was cancelled".to_string(),
+            }),
+            _ => Err(RuntimeError::Unsupported {
+                code: "vba.capability.reply_mismatch",
+                feature: feature.to_string(),
+                detail: "host returned a non-control capability result".to_string(),
+            }),
+        }
+    }
+
     /// Reads the injected clock serial through the journal.
     pub(crate) fn bridge_now(&mut self) -> Result<Option<f64>, RuntimeError> {
         match self.resolve_interaction(InteractionRequest::Clock)? {
@@ -733,6 +778,12 @@ fn capability_events(kind: &CapabilityKind, result: &CapabilityResult) -> Vec<Ex
         (CapabilityKind::HostObject(request), CapabilityResult::HostObject { .. }) => {
             events.push(ExecutionEvent::HostObjectCreated {
                 prog_id: request.prog_id.clone(),
+            });
+        }
+        (CapabilityKind::HostControl(operation), CapabilityResult::HostControl) => {
+            events.push(ExecutionEvent::HostControl {
+                operation: operation.name(),
+                milliseconds: operation.milliseconds(),
             });
         }
         (_, CapabilityResult::Denied { code, detail }) => {

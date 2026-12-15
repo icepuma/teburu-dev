@@ -1,102 +1,176 @@
-# VBA core object-model matrix (V2/V3 slice)
+# VBA Excel object-model matrix (V2/V3 slice)
 
 > **Status:** Implementation inventory for `crates/teburu-vba/src/object_model.rs` (2026-12-15).
-> **Companion:** [runtime-capabilities.md](./runtime-capabilities.md).
-> **Legend:** **S** supported; **F** fail-closed typed unsupported member; **H** host/capability-request; **N** not implemented in this slice (unsupported member diagnostic). Structural edits depend on F3.
+> **Companion dashboards/inventory:** [object-model-dashboard.md](object-model-dashboard.md) · [object-model-inventory.json](object-model-inventory.json) · [runtime-capabilities.md](runtime-capabilities.md) · [runtime-library-coverage.md](runtime-library-coverage.md).
+> **Source:** Microsoft Learn Excel object-model overview (retrieved 2026-12-15; baseline updated 2024-03-26) plus this repository matrix. Machine inventory records source URL/date/baseline/retrieval notes/SHA-256 (`source_set_sha256`); per-member Excel page HTML hashes are not stored. Real Excel parity remains **unverified** ([UNVERIFIED-PARITY.md](../UNVERIFIED-PARITY.md) VBA-013; [excel-acceptance-vba.md](excel-acceptance-vba.md)).
 
-The bridge is `WorkbookHost` (`clone_box`, workbook/sheet metadata, active sheet, cell/range reads, value/formula writes, clear, names, tables, evaluate, worksheet-function, recalculate, events flag, calculation mode, used bounds, checkpoint/rollback hint). Built-in implementations: `MemoryWorkbook` (deterministic test/in-memory), `CoreWorkbookHost` (`teburu_core::Workbook`), `DocumentWorkbookHost` (`teburu_core::WorkbookDocument`, edits through `apply_edit` guardrails/revisions). A facade/runtime adapter implementing `WorkbookHost` is a follow-up.
+## Legend and bridge architecture
+
+- **S supported**; **H host capability/capability-request** (explicit typed request); **P partial/conformance-pending** (typed fail-closed for unmodelled parts); **B sandbox-blocked by ADR-0007/0014/0016** (typed denial/unsupported, no ambient OS/COM/UI).
+- The interpreter talks to workbooks exclusively through `WorkbookHost` (`clone_box`, sheet metadata, active sheet, cell/range reads/writes, clear, names, tables, evaluate, worksheet-function, recalculate, events flag, calculation mode, used bounds, checkpoint/rollback). Built-in implementations: `MemoryWorkbook` (deterministic test/headless host with in-memory V3 metadata + `ObjectEffect` log), `CoreWorkbookHost` (`teburu_core::Workbook`), `DocumentWorkbookHost` (`teburu_core::WorkbookDocument` with lossless edit guardrails/revisions). A runtime/calc adapter is a follow-up.
+- V3 metadata mutations call new `WorkbookHost` hooks. `MemoryWorkbook` stores per-cell/range metadata and records deterministic `ObjectEffect { kind, target, detail }` entries (available via `WorkbookHost::effects()`). `CoreWorkbookHost`/`DocumentWorkbookHost` do **not** persist metadata yet and fail closed with `HostError::Unrepresentable` -> typed diagnostic `vba.object.unrepresentable`; edits are never silently dropped.
+- `vbaProject.bin` is never modified by the bridge; structural workbook edits (adding/removing/renaming/moving sheets/rows/columns) fail closed until F3.
 
 ## Application / global objects
 
 | Object / member | Status | Notes |
 |---|---|---|
-| `Application` | S | Global host handle (opt-in object model). |
-| `Application.EnableEvents` (get/set) | S | Mirrors host events flag; suppresses event dispatch when False. |
-| `Application.Calculation` (get/set) | S | `-4105` automatic, `-4135` manual, `2` automatic_except_tables; host bridge `set_calculation_mode`. |
-| `Application.ScreenUpdating`, `DisplayAlerts`, `Interactive`, `StatusBar` | S | Stored deterministic state; no rendering/UI. |
+| `Application` global handle | S | Opt-in object model (`enable_object_model`/`set_workbook_host`). |
+| `Application.EnableEvents` (get/set) | S | Mirrors host flag; suppresses automatic event dispatch when False. |
+| `Application.Calculation` (get/set) | S | `-4105` automatic, `-4135` manual, `2` automatic_except_tables; host `set_calculation_mode`. |
+| `Application.ScreenUpdating`, `DisplayAlerts`, `Interactive`, `StatusBar` | S | Deterministic stored state; no rendering/UI. |
 | `Application.Version`, `Build`, `Name`, `Path`, `OperatingSystem`, `OSVersion`, `Caption` | S | Deterministic values (`16.0`, `Microsoft Excel`, `Teburu Sandbox`, ...). |
-| `Application.ActiveWorkbook`, `ThisWorkbook` | S | Workbook object (single-workbook bridge). |
-| `Application.ActiveSheet`, `Sheets`, `Worksheets`, `Workbooks`, `Names` | S | Collections/indexers/iteration. |
-| `Application.WorksheetFunction` | S | Method dispatch to `WorkbookHost::worksheet_function`; deterministic MemoryWorkbook functions `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `ABS`, `LEN`, `UPPER`, `LOWER`; unknown -> `vba.object.worksheet_function_unavailable`. |
-| `Application.Run(macro[, args...])` | S | `"Proc"`, `"Module.Proc"`, `"'Module'.Proc"`; positional/named/omitted args; recursion bounded by `max_call_depth`. |
-| `Application.Evaluate(expr)` | S | Delegates to `WorkbookHost::evaluate`; MemoryWorkbook supports deterministic literals, cell refs, arithmetic `+ - * /`, parentheses, and test hooks. |
-| `Application.Calculate`, `CalculateFull` | S | Calls host recalculate and triggers automatic `SheetCalculate` (non-reentrant). |
-| `Application.GetOpenFilename`, `GetSaveAsFilename` | H | File picker capability request (suspendable), returns path(s)/`False`. |
+| `Application.UserName`, `DefaultFilePath`, `StartupPath`, `StandardFont`, `StandardFontSize`, `DecimalSeparator`, `ThousandsSeparator`, `UseSystemSeparators` | S | Deterministic sandbox values; no ambient system locale/user. |
+| `Application.ActiveWorkbook`, `ThisWorkbook`, `ActiveSheet`, `Sheets`, `Worksheets`, `Workbooks`, `Names` | S | Workbook/sheet/collection handles. |
+| `Application.WorksheetFunction` | S | Dispatch to `WorkbookHost::worksheet_function`; deterministic MemoryWorkbook functions `SUM/AVERAGE/MIN/MAX/COUNT/ABS/LEN/UPPER/LOWER`; unknown -> `vba.object.worksheet_function_unavailable`. |
+| `Application.Run(macro[, args...])` | S | `"Proc"`, `"Module.Proc"`, `"'Module'.Proc"`; positional/named/omitted args; recursion bounded by call depth. |
+| `Application.Evaluate(expr)` | S | Delegates to `WorkbookHost::evaluate`; MemoryWorkbook deterministic literals/cell refs/arithmetic hooks. |
+| `Application.Calculate`, `CalculateFull` | S | Host recalculate + automatic `SheetCalculate` (non-reentrant). |
 | `Application.Intersect`, `Union` | S | Range host objects (same sheet). |
-| `Application.Quit`, `UserControl`, `Visible`, `WindowState`, other window/UI members | F/N | Typed unsupported/no window model. |
-| `ActiveWorkbook`, `ThisWorkbook`, `ActiveSheet`, `Sheets`, `Worksheets`, `Workbooks`, `Names`, `Range`, `Cells`, `WorksheetFunction` globals | S | Global name resolution when object model enabled; module code-name references (`Sheet1`) resolve to Worksheet objects. |
-| `Debug`, `Selection`, `Screen`, `CommandBars`, `Excel`, `VBA`, `Interaction`, `ActiveWindow`, `Rows`/`Columns` at global level | F/N | Legacy placeholder `vba.runtime.unsupported_host_object`/`unsupported_object_member` (or disabled when object model off). |
+| `Application.ActiveWindow`, `Application.Windows` | S | Window/pane metadata handles (Memory host; Core/Document fail closed). |
+| `Application.GetOpenFilename`, `GetSaveAsFilename` | H | File picker capability request; cancellable/suspendable; returns path(s)/`False`. |
+| `Application.Quit` | B | Typed sandbox denial (`vba.sandbox.quit_blocked`). |
+| `Application.Visible`, `WindowState`, `OnTime`, `EnableCancelKey` | P | UI/host scheduling state not modelled headlessly; typed unsupported members. |
+| `Application.CommandBars`, `FileDialog`, `SendKeys`, `AppActivate`, `OnKey` | B | UI automation blocked by sandbox (typed denial/unsupported). |
+| `Application.Shell`, `ExecuteExcel4Macro`, `RegisterXLL`, `DDEInitiate`, `DDEExecute` | B | Process/COM/Excel4/native integration blocked by ADR-0007. |
+| `Application.Workbooks(...)`/`Names(...)` with args | S | Collection item lookup. |
 
-## Workbook / Worksheet / sheets
+## Workbooks / Workbook / Worksheets / Worksheet / Sheets
 
 | Member | Status | Notes |
 |---|---|---|
-| `Workbook.Name`, `FullName`, `Path`, `ReadOnly`, `Saved`, `Revision`, `Protected`, `HasVBProject` | S | Deterministic host metadata. |
-| `Workbook.Sheets`, `Worksheets`, `ActiveSheet`, `Names` | S | Collections. |
-| `Workbook.Save`, `SaveAs`, `Close`, `Activate` | F | Persistence/close host-controlled; macros cannot save/close. |
-| `Workbook.Worksheets.Add`, sheet/row/column structural edits | F | Fail closed until F3. |
-| `Worksheet.Name`, `CodeName`, `Index`, `Visible` (get) | S | Visibility maps `visible` -> -1, `hidden` -> 0, `very_hidden` -> 2. |
-| `Worksheet.Name`/`Visible` set, rename/move/copy/delete | F | Structural edits unsupported until F3. |
-| `Worksheet.Range(cell1[, cell2])`, `Cells(row, col)`, `UsedRange`, `ListObjects([name])`, `Names` | S | A1 refs incl. `$`, sheet-qualified, quoted sheet names, multiple areas, whole rows/columns, `Cell1, Cell2` corners. |
-| `Worksheet.Calculate`, `Activate`, `Select` | S | Recalculate + automatic calculate event; active-sheet update. |
-| `Worksheet` formatting/validation/shapes/charts/comments | F/N | Unsupported-member diagnostics. |
-| Collection `.Count`, `.Item(i|name)`, default call/indexing, `For Each` | S | Workbooks (1), Worksheets/Sheets (tab order, name or 1-based index), Names (name/index), ListObjects (per-sheet, name/index), ListColumns (name/index), ListRows (1-based index), Areas (index). |
-| Collection `.Add` (Names), `.Delete` (Names) | S | Names.Add(Name, RefersTo); Names.Delete; host name mutation may be unsupported on Document bridge (fail closed). |
-| `For Each` over non-collection host objects | F | Typed unsupported. |
+| `References`: `Workbook.Name`, `FullName`, `Path`, `ReadOnly`, `Saved`, `Revision`, `HasVBProject` | S | Deterministic/host metadata. |
+| `Workbook.Sheets`, `Worksheets`, `ActiveSheet`, `Names`, `Windows` | S | Collections/window collection. |
+| `Workbook.BuiltinDocumentProperties` | S | Collection of `Title`, `Subject`, `Author`, `Keywords`, `Comments`, `Category`, `Manager`, `Company`, `LastAuthor`, `RevisionNumber`; get/set `Value` via Memory host effect log; invalid names rejected. Core/Document fail closed. |
+| `Workbook.Protected`, `ProtectStructure`, `ProtectWindows`, `Protect`, `Unprotect` | S | Host protection metadata; password stored as SHA-256 hash token (never plaintext); wrong password VBA 1004; Memory effect log. |
+| `Workbook.Activate` | S | No-op object context. |
+| `Workbook.Save`, `SaveAs`, `Close` | P | Host-controlled persistence/close; macros cannot save/close (fail closed). |
+| `Workbook.Open` | H | Would require file-picker/VFS capability; not started (typed fail closed until wired). |
+| `Workbook.Add`, `Worksheets.Add`, `Sheets.Add`, sheet Copy/Move/Delete | P | Structural edits unsupported until F3 (fail closed). |
+| `Workbook.ExportAsFixedFormat` | P | Host printing/emission capability not started. |
+| `Sheets`, `Worksheets`, `Worksheet` handles/collections | S | Tab-order iteration/name/index/For Each. |
+| `Worksheet.Name` (get), `CodeName`, `Index`, `Parent`, `Application` | S | Rename is F3 fail-closed structural edit. |
+| `Worksheet.Visible` (get/set) | S | `-1` visible, `0` hidden, `2` very_hidden; Memory host effect log; Core/Document fail closed. Invalid values VBA 5. |
+| `Worksheet.TabColor` (get/set) | S | Tab color metadata, `xlNone`/empty clears; Memory effect log; Core/Document fail closed. |
+| `Worksheet.DisplayRightToLeft` (get/set) | S | Sheet view flag metadata; Memory effect log; Core/Document fail closed. |
+| `Worksheet.Range(cell1[, cell2])`, `Cells(row,col)`, `Rows`, `Columns`, `UsedRange` | S | A1 refs with `$`, sheet-qualified/quoted names, multiple areas, whole rows/columns; Cell1/Cell2 corner combination. |
+| `Worksheet.ListObjects([name])` | S | Table collection/item/For Each; `.Add` creates table metadata on Memory host. |
+| `Worksheet.Names([name])` | S | Names collection filtered to workbook + worksheet-scoped names; scoped Add supported on Memory host. |
+| `Worksheet.Shapes([name|index])`, `Worksheet.ChartObjects([name|index])` | S | Metadata collections (Memory host effect log; Core/Document fail closed); see shapes/charts below. |
+| `Worksheet.AutoFilter`, `AutoFilterMode`, `ShowAllData` | S | AutoFilter metadata handle/mode; ShowAllData clears through host. |
+| `Worksheet.Calculate`, `Activate`, `Select` | S | Recalculate + automatic calculate event (non-reentrant); active-sheet update. |
+| `Worksheet.Protect`, `Unprotect`, `ProtectContents`, `ProtectDrawingObjects`, `ProtectScenarios`, `ProtectionMode` | S | Protection metadata + allow flags + password hash token; wrong password VBA 1004; Memory effect log. |
+| `Worksheet.Paste`, `PrintOut`, `ExportAsFixedFormat` | P | Interactive clipboard/print/emission not modelled; fail closed. |
 
 ## Range / Cells / Areas
 
 | Member | Status | Notes |
 |---|---|---|
-| `Range.Value`, `Value2` (get/set) | S | Single cell scalar; multi-cell 1-based 2-D Variant array; scalar broadcast; array shape validation (VBA error 13); 1-D array to row/column; `Empty`, `Error` (`CVErr` mapping), numeric/boolean/string/date-as-serial. |
-| `Range.Formula`, `Formula2` (get/set) | S | Get: formula text or display text; set: strings starting `=` set formulas, other strings/values set values; array shapes validated. |
-| `Range.FormulaR1C1` (get/set) | F | `vba.object.r1c1_unsupported` (ADR-0016 A1 scope). |
-| `Range.Address(RowAbsolute, ColumnAbsolute, ReferenceStyle, External, RelativeTo)` | S | Defaults `$A$1`; named args via `bind_args`; `xlR1C1` -> `vba.object.r1c1_unsupported`; external includes `Sheet!`. |
-| `Range.Row`, `Column`, `Count`, `CountLarge` | S | Top-left row/column; Count honours `.Rows`/`.Columns` axis views (row/column count); multi-cell count as i32. |
-| `Range.Offset(row, col)`, `Resize(rows, cols)` | S | Bounds validated; positive sizes. |
-| `Range.End(direction)` | S | `xlUp` -4162, `xlDown` -4121, `xlToLeft` -4159, `xlToRight` -4161 (used-bounds optimized; contiguous block/boundary behavior documented in code). |
-| `Range.Cells([row, col])`, `Item(index[, col])`, default indexing | S | 1-based within range; default 1-based flat index or row/col; default call on single-cell range returns `Value`. |
-| `Range.Rows`, `Range.Columns` | S | Axis views: `.Count`, index call `Rows(i)`/`Columns(j)`, `.Address`, `.Cells`; `Range.Rows(1).Address` slices original row. |
-| `Range.Areas`, `Areas.Count`, `Areas(i)` | S | From multi-area references. |
-| `Range.CurrentRegion` | S | Contiguous filled block expansion from top-left, bounded by host used bounds. |
-| `Range.ClearContents`, `Range.Clear` | S | Clears values/formulas; formats not modeled (`Clear` passes clear-formats hint). |
-| `Range.Worksheet`, `Range.Parent` | S | Worksheet object. |
-| `Range.Interior`, `Font`, `Borders`, `NumberFormat`, `Validation`, `FormatConditions`, `Comment` | F | `vba.object.formatting_unsupported` (metadata not persisted by this bridge). |
-| `Range.Sort`, `AutoFilter`, `AdvancedFilter`, `Find`, `Replace`, `SpecialCells`, `Copy`, `Cut`, `Select`/`Activate` | F/N | Sort/filter/find/SpecialCells typed unsupported; `Select`/`Activate` no-op returns True; Copy/Cut unsupported (no interactive clipboard of ranges). |
-| Range default call with string on multi-cell range | S | Parses sub-range reference on the same sheet. |
+| `Range.Value`, `Value2` (get/set) | S | Single cell scalar; multi-cell 1-based 2-D Variant array; scalar broadcast; array shape validation (VBA 13); 1-D row/column; Empty/Error mapping; numeric/boolean/string/date serial. |
+| `Range.Formula`, `Formula2` (get/set) | S | Get formula text/display; set `=`-prefixed formulas, plain strings/values as values; array shapes validated. |
+| `Range.FormulaR1C1` (get/set) | P | Typed `vba.object.r1c1_unsupported` (ADR-0016 A1 scope). |
+| `Range.Address(RowAbsolute, ColumnAbsolute, ReferenceStyle, External, RelativeTo)` | S | Defaults `$A$1`; named args via `bind_args`; `xlR1C1` -> `vba.object.r1c1_unsupported`; external includes sheet. |
+| `Range.Row`, `Column`, `Count`, `CountLarge` | S | Top-left row/column; Count honours Rows/Columns axis views. |
+| `Range.Offset(row,col)`, `Resize(rows,cols)`, `End(direction)` | S | Bounds validated; End directions xlUp/xlDown/xlToLeft/xlToRight. |
+| `Range.Cells([r,c])`, `Item`, default indexing/call | S | 1-based flat or row/col; default call on single cell returns Value; string default call parses sub-range. |
+| `Range.Rows`, `Range.Columns`, `Range.Areas`, `Areas.Count/Item` | S | Axis views with Count/index/slice/Address; multi-area collection. |
+| `Range.CurrentRegion`, `Worksheet`, `Parent` | S | Contiguous filled block; parent worksheet handle. |
+| `Range.ClearContents`, `Clear` | S | ClearContents clears content preserving formats; Clear also removes in-memory format metadata when clear_formats hint supported. |
+| `Range.Interior` (`Color`, `ColorIndex`, `Pattern`, `PatternColorIndex`) | S | Get/set host metadata per cell with validation (color index -4142/-4105/1..56; pattern -4142/-4105/-4124..-4126/1..18); Memory effect log; Core/Document `vba.object.unrepresentable`. |
+| `Range.Font` (`Name`, `Size`, `Bold`, `Italic`, `Underline`, `Strikethrough`, `Color`, `ColorIndex`, `Superscript`, `Subscript`) | S | Defaults (Calibri 11, False, -4142, etc.); validation (name 1..255, size (0,409], underline -4142/2/-4119/4/5, color index); Memory effect log. |
+| `Range.Borders` (`Count`, `Item(edge)`, direct LineStyle/Weight/Color/ColorIndex) | S | 8 edges; xlEdgeLeft..Right/Inside/Diagonal; LineStyle -4142/1..13, Weight -4138/1..4, color/color index validation; direct properties apply to all edges. |
+| `Range.NumberFormat` (get/set) | S | Default `General`; 1..255 chars without NUL; multi-cell apply; Memory effect log; Core/Document fail closed. |
+| `Range.Validation` (`Type`, `Operator`, `Formula1`, `Formula2`, `IgnoreBlank`, `InCellDropdown`, `InputTitle`, `InputMessage`, `ErrorTitle`, `ErrorMessage`, `ShowInput`, `ShowError`, `ErrorStyle`, `Count`, `Delete`) | S | Types 0..7, operator 1..8, ErrorStyle 0..3; per-range rule storage + effect log; Core/Document fail closed. |
+| `Range.FormatConditions` (`Count`, `Item`, `Add(Type,Operator,Formula1,Formula2)`, `Delete`) and `FormatCondition` (`Type`, `Operator`, `Formula1`, `Formula2`, `Enabled`, `StopIfTrue`, `Priority`, `NumberFormat`, `Interior.Color/ColorIndex/Pattern/PatternColorIndex`, `Font.Bold/Italic/Underline/Strikethrough/Color/ColorIndex/Name/Size`, `Delete`, `Modify`) | S | Supported types xlCellValue(1)/xlExpression(2); other CF types typed `vba.object.format_condition_type_unsupported`; priority >=1; effect log; Core/Document fail closed. |
+| `Range.Comment` (Nothing when absent), `AddComment(Text[,Author])`, `ClearComments`; `Comment.Text`, `Author`, `Visible`, `Delete` | S | Note metadata per cell; single-cell/length limits; Memory effect log; Core/Document fail closed. |
+| `Range.Sort(Key1, Order1, Key2, Order2, Key3, Order3, Header, MatchCase, ...)` | S | Deterministic stable multi-key sort on Memory host (Range/numeric/address keys, xlAscending/xlDescending, Header xlYes/xlNo/xlGuess, MatchCase); effect log; invalid keys/order/header VBA 5; Core/Document fail closed. |
+| `Range.AutoFilter(Field, Criteria1, Operator, Criteria2, VisibleDropDown)`; `Worksheet.AutoFilter`/`AutoFilterMode`/`ShowAllData`; `AutoFilter.Range`/`ShowAllData` | S | Stores range/field criteria/operator/criteria2/dropdown metadata (replacing same field); invalid field/operator VBA 5; effect log; Core/Document fail closed. |
+| `Range.Select`, `Activate` | S | No-op returns True (no UI selection). |
+| `Range.Copy`, `Cut` | P | Interactive clipboard of range shapes/formats not represented (fail closed). |
+| `Range.AdvancedFilter` | P | Typed `vba.object.advanced_filter_unsupported`. |
+| `Range.Find`, `Range.Replace` | P | Typed `vba.object.search_unsupported` in this slice. |
+| `Range.SpecialCells` | P | Typed `vba.object.special_cells_unsupported`. |
+| `Range.Merge`/merge metadata | P | Not represented (fail closed). |
+| `Worksheet.Comments`, `Comment.Shape` | P | Threaded comments/notes collection and comment shape formatting not exposed (Range APIs cover notes metadata). |
 
 ## Names / ListObjects / ListColumns / ListRows
 
 | Member | Status | Notes |
 |---|---|---|
-| `Names.Count`, `Names(name|index)`, `For Each`, `Names.Add`, `Names.Delete` | S | Memory/Core host: add/delete supported; Document host: add/delete fail closed. |
-| `Name.Name`, `Name.RefersTo`, `Name.Value`, `Name.Visible`, `Name.WorksheetIndex` (get) | S | `RefersTo` returned with leading `=`. |
-| `Name.RefersTo` (set) | S/F | Rewrites via delete+define on host; fails closed where host mutation unsupported. |
-| `Name.Delete` | S/F | Host-dependent (Memory/Core supported; Document unsupported). |
+| `Names.Count`, `Names(name|index)`, `For Each`, `Names.Add(Name, RefersTo[, Visible[, Scope]])`, `Names.Delete` | S | Scoped/hidden names supported on Memory host (`Visible` bool, `Scope` sheet name or Worksheet handle); Core/Document scoped/hidden fail closed; effect log. |
+| `Name.Name`, `RefersTo`, `Value`, `Visible`, `WorksheetIndex` (get) | S | `RefersTo` includes leading `=`; `WorksheetIndex` resolves scope sheet index (default 1). |
+| `Name.RefersTo` (set), `Name.Visible` (set), `Name.Delete` | S/P | Memory host supports rewrite/visibility/delete; Core/Document fail closed where host mutation unavailable. |
 | `Worksheet.ListObjects([name])`, `ListObject` indexed/For Each | S | From `WorkbookHost::tables`. |
-| `ListObject.Name`, `Range`, `HeaderRowRange`, `DataBodyRange`, `TotalsRowRange` (Nothing if none), `ShowHeader`, `ShowTotals` | S | Ranges computed from table metadata (header/totals flags). |
-| `ListObject.ListColumns([name|index])`, `ListColumns.Count/Item/For Each` | S | Named lookup supported. |
-| `ListColumn.Name`, `Index`, `Range`, `DataBodyRange` | S | Column address arithmetic. |
-| `ListObject.ListRows([index])`, `ListRows.Count/Item/For Each`; `ListRow.Index`, `Range` | S | Data-body rows. |
-| Table/sheet mutation (resize, add/remove rows/columns, rename) | F | Structural/table mutation unsupported until host mutation API/F3. |
-| `TotalsCalculation`, structured-reference formula evaluation | F/N | Formula text preserved; calculation/structured-ref parser integration delegated to runtime/formula follow-up. |
+| `ListObjects.Add(SourceType, Source, LinkSource, Headers, Destination)` | S | Creates table metadata from Range/address source; Destination single-cell anchor or matching range; auto `TableN` name; headers xlYes/xlNo/xlGuess; Memory host effect log. |
+| `ListObject.Name` (get/set), `Range`, `HeaderRowRange`, `DataBodyRange`, `TotalsRowRange` (Nothing if none), `ShowHeader`, `ShowTotals` (get/set), `Delete`, `Resize(Range)` | S | Metadata updates via host (`rename_table`/`update_table`/`delete_table`); column count fixed on resize; same-sheet validation; totals range requires >=2 rows; effect log. |
+| `ListObject.ListColumns([name|index])`, `ListColumns.Count/Item/For Each`; `ListColumn.Name`, `Index`, `Range`, `DataBodyRange` | S | Named/index lookup; address arithmetic. |
+| `ListObject.ListRows([index])`, `ListRows.Count/Item/For Each`; `ListRow.Index`, `Range` | S | Data-body rows excluding header/totals. |
+| Table/column/row structural mutations (add/delete columns/rows, totals calculation/formulas, structured-ref calc) | P | Column/row add/remove and formula evaluation delegated to host/formula follow-up; fail closed. |
+
+## Windows / Panes
+
+| Member | Status | Notes |
+|---|---|---|
+| `Application.ActiveWindow`, `Application.Windows`, `Workbook.Windows`, `Windows.Count/Item/For Each` | S | Memory host window metadata; invalid index VBA 9; Core/Document fail closed. |
+| `Window.Caption`, `Visible`, `WindowState` (`-4140` normal, `-4141` minimized, `-4137` maximized), `FreezePanes`, `Split`, `SplitRow`, `SplitColumn`, `Zoom` (10..400), `ScrollRow`, `ScrollColumn`, `ActiveSheet`, `ActiveCell`, `Activate` | S | Get/set metadata with validation and effect log; Activate no-op True. `ActiveCell` accepts A1 address. |
+| `Window.Panes`, `Panes.Count/Item`, `Pane.ScrollRow`, `ScrollColumn`, `Visible` | S | Deterministic pane count: 1 (no split), 2 (single-axis split), 4 (freeze or both-axis split); first pane reflects window scroll, other panes deterministic. |
+| Window arrangement/UI activation | P | Not modelled headlessly. |
+
+## Shapes / Charts / Drawings
+
+| Member | Status | Notes |
+|---|---|---|
+| `Worksheet.Shapes`, `Shapes.Count`, `Shapes(name|index)`, `Shapes.AddShape(Type, Left, Top, Width, Height)` | S | Auto `ShapeN` names; geometry finite/non-negative; type positive; Memory host effect log; Core/Document fail closed. |
+| `Shape.Name`, `Type`, `Left`, `Top`, `Width`, `Height`, `Visible`, `ZOrderPosition`, `AlternativeText`, `Title`, `TextFrame.Text`, `TextFrame.Characters.Text`, `Delete` | S | Metadata get/set/delete with validation; `TextFrame.Characters` yields same text handle; effect log. |
+| `Shape.Nodes`, `Hyperlink`, `Line`, `Fill`, `Group`; `Shapes.Range`; `Worksheet.Drawings` | P | Detailed vector/group/format/hyperlink metadata not represented (typed unsupported/fail closed). |
+| `Worksheet.ChartObjects`, `ChartObjects.Count/Item/Add(Left,Top,Width,Height)`, `ChartObject.Name`, `Left/Top/Width/Height/Visible`, `Chart`, `Delete` | S | Auto `Chart N` names; geometry validation; effect log; Core/Document fail closed. |
+| `Chart.ChartType`, `HasTitle`, `ChartTitle.Text` (`ChartTitle` metadata handle), `Title` convenience, `Left/Top/Width/Height/Visible`, `SeriesCollection` count, `ChartTitle` text sets HasTitle | S | Metadata get/set; series count metadata only (no chart calculation engine). |
+| `Chart.Export`, `Refresh`, `Paste`, `SetSourceData`, `ChartObject.Activate` | P | Rendering/export/interactive/chart-data binding not modelled (typed unsupported/fail closed). |
+
+## UserForms / controls / events
+
+| Member | Status | Notes |
+|---|---|---|
+| `UserForm` definition | H | Synthetic textual designer stream -> structured `FormSpec`; host renders, library never renders. |
+| `Load`/`Unload`, `UserForm.Show`, `Hide`, `UserForm_Initialize`, `_Click`, `_Terminate` | S/H | Form runtime state + capability FormShow; suspend/resume; validated submissions; Initialize/Terminate/change events. |
+| Form controls (`TextBox`, `ComboBox`, `ListBox`, `CheckBox`, `OptionButton`, `ToggleButton`, `SpinButton`, `ScrollBar`, `DTPicker`, `RefEdit`, buttons/labels/frames) | H | Structured fields types/defaults/validation/options/control events; host renders; labels/buttons/frames remain controls not input fields. |
+| `<Control>_Change` events | S | After validated form submission for changed fields. |
+| Binary VB6 developer streams | P | Rejected with `vba.forms.binary_designer_unsupported`; synthetic textual designer supported. |
+| ActiveX controls / `Controls.Add` arbitrary ActiveX / MSForms COM | B | Arbitrary ActiveX/COM blocked by sandbox (`sandbox_blocked_by_adr`); only parsed synthetic designer controls supported. |
+| `MSForms.DataObject` clipboard | H | Clipboard only via bounded `Teburu.Clipboard` host object capability. |
+| Workbook/sheet/application/form/custom/`WithEvents` events | S | Explicit triggers only; ordering, EnableEvents, non-reentrant automatic events, depth/handler limits; see [events-trust.md](events-trust.md). |
+| Chart events, ActiveX events, full `Implements` interface identity | P | Fail closed/conformance pending. |
 
 ## Typed host objects / factories
 
 | ProgID / object | Status | Notes |
 |---|---|---|
-| `Scripting.Dictionary` | S (opt-in factory) | `Add`, `Exists`, `Item`/indexed get/set, `Keys`, `Items` (property or call), `Remove`, `RemoveAll`, `Count`, `CompareMode` (0/1), `HashKey`; max entries 10,000; duplicate key 457; missing key 5. |
-| `Scripting.FileSystemObject` (+ `TextStream`) | S (opt-in factory) | VFS-backed methods listed in runtime-capabilities doc; unsupported members -> `vba.object.fso_member_unsupported`. |
-| `ADODB.Stream` | S (opt-in factory) | Blob-backed; `SaveToFile`/`LoadFromFile` via VFS; 1 MiB payload cap; `Charset` utf-8/ascii/utf-16. |
-| `MSXML2.XMLHTTP`, `MSXML2.XMLHTTP.6.0`, `MSXML2.ServerXMLHTTP`, `MSXML2.ServerXMLHTTP.6.0`, `WinHttp.WinHttpRequest`, `WinHttp.WinHttpRequest.5.1` | H (opt-in factory + network capability) | HTTP policy + mock/native transport; `Send` suspendable; `responseXML` unsupported. |
-| `Teburu.Clipboard` / `Clipboard` / `New:{1C3B4210-F441-11CE-B9EA-00AA006B1A69}` | H (opt-in factory + clipboard capability) | Text/blob clipboard with bounds. |
-| Host-registered external objects (`CapabilityKind::HostObject`) | H | `SandboxHost::with_external_object` or custom host; typed `HostObject::External` handle/properties; method calls unsupported (`vba.object.unsupported_member`). |
-| Arbitrary ProgID / `WScript.Shell` / ActiveX / COM | Denied | `vba.sandbox.createobject_blocked`; factories disabled by default. |
-| `GetObject` | Denied | `vba.sandbox.getobject_blocked` (no shared running-object model). |
+| `Scripting.Dictionary` | S (opt-in factory) | `Add`, `Exists`, `Item`/indexed get/set, `Keys`, `Items`, `Remove`, `RemoveAll`, `Count`, `CompareMode` (0/1), `HashKey`; max 10,000 entries; duplicate key 457, missing key 5. |
+| `Scripting.FileSystemObject` + `TextStream` | H (opt-in factory + VFS) | VFS-backed methods listed in [runtime-capabilities.md](runtime-capabilities.md); unsupported FSO members -> `vba.object.fso_member_unsupported`. |
+| `ADODB.Stream` | H (opt-in factory + VFS) | Blob-backed; `SaveToFile`/`LoadFromFile` via VFS; 1 MiB cap; charset utf-8/ascii/utf-16. |
+| `MSXML2.XMLHTTP`/`XMLHTTP.6.0`/`ServerXMLHTTP`/`ServerXMLHTTP.6.0`, `WinHttp.WinHttpRequest`/`5.1` | H (opt-in factory + network) | HTTP policy + mock/native transport; `Send` suspendable; `responseXML` unsupported. |
+| `Teburu.Clipboard`/`Clipboard`/`New:{1C3B4210-...}` | H (opt-in factory + clipboard) | Bounded text/blob clipboard methods. |
+| Host-registered external objects | H | `CapabilityKind::HostObject` typed handle/string properties; method calls unsupported (`vba.object.unsupported_member`). |
+| Arbitrary ProgID / `WScript.Shell` / ActiveX / COM / `GetObject` | B | `vba.sandbox.createobject_blocked`/`getobject_blocked`; factories disabled by default; remote DCOM denied. |
 
-## Persistence / document boundaries
+## V3 representability / round-trip matrix
 
-- `vbaProject.bin` is never modified by this crate; structured file/name/table edits flow only through `WorkbookHost` implementations.
-- `DocumentWorkbookHost` uses `WorkbookDocument::apply_edit` with fidelity/edit-blocker/revision handling; unsupported structural edits fail closed.
-- `checkpoint()` returns revision; `rollback(checkpoint)` default returns `vba.object.unsupported_operation` (host/calc integration follow-up).
-- Formatting/validation/conditional formatting/comments/shapes/charts/windows/panes are not persisted by this bridge and return typed unsupported diagnostics rather than silent no-ops.
+| V3 family | MemoryWorkbook behavior | Core/Document host | Emission/OOXML round-trip | Fail-closed behavior |
+|---|---|---|---|---|
+| Formatting (`Interior`/`Font`/`Borders`/`NumberFormat`) | Per-cell metadata stored; deterministic effect log | `vba.object.unrepresentable` | Metadata only; OOXML styles emission not wired | Typed `vba.object.unrepresentable`; invalid values VBA 5/13 |
+| Validation rules | Per-range rule metadata + effect log | `vba.object.unrepresentable` | Metadata only; OOXML dataValidations not emitted | Typed `vba.object.unrepresentable`; invalid type/operator/style VBA 5 |
+| Conditional formatting | Cell-value/expression rules + nested Interior/Font/NumberFormat metadata + effect log | `vba.object.unrepresentable` | Metadata only; OOXML conditionalFormatting not emitted | Unsupported CF types `vba.object.format_condition_type_unsupported` |
+| Comments/Notes | Text/author/visible metadata per cell + effect log | `vba.object.unrepresentable` | Metadata only; OOXML comments/VML not emitted | Single-cell/length validation VBA 5; no comment -> Nothing |
+| Protection | Sheet/workbook flags + password SHA-256 token + effect log | `vba.object.unrepresentable` | Metadata only; OOXML protection not emitted | Wrong password VBA 1004; never stores plaintext |
+| Document properties | Built-in property map + effect log | `vba.object.unrepresentable` | Metadata only; OOXML docProps not emitted | Invalid names rejected; unknown property VBA 9 |
+| Sort/AutoFilter | Sort mutates cell values/formulas deterministically; AutoFilter stores criteria metadata; effect log | `vba.object.unrepresentable` | Sort round-trips via cell values; AutoFilter state not emitted | Invalid keys/fields VBA 5; AdvancedFilter fail-closed |
+| Tables/Names/sheets/views/windows/panes | Table add/rename/resize/delete + scoped/hidden names + sheet visibility/tab color/RTL + window/pane metadata + effect log | `vba.object.unrepresentable` (cell edits still flow via document API) | Metadata only; OOXML table/definedName/window emission not wired; structural sheet edits fail closed until F3 | Typed `vba.object.unrepresentable`/unsupported structural diagnostics |
+| Shapes/Charts/Drawings metadata | Shape/chart geometry/visibility/type/text/title metadata add/update/delete + effect log | `vba.object.unrepresentable` | Metadata only; OOXML drawing/chart XML not emitted | Typed unsupported for unrepresented shape/chart operations |
+| UserForms/controls | Synthetic designer FormSpec + runtime state | Same capability path (no document mutation) | Host renders via capability, returns validated inputs; project bytes never rewritten | Binary designer streams `vba.forms.binary_designer_unsupported` |
+
+## Persistence/document boundaries and follow-ups
+
+- `vbaProject.bin` is never modified; structured cell/name/table edits flow only through `WorkbookHost`.
+- `DocumentWorkbookHost` uses `WorkbookDocument::apply_edit` with fidelity/edit-blocker/revision guardrails; representable cell edits remain supported while V3 metadata fails closed.
+- Pending host/emission integration: map MemoryWorkbook V3 metadata/effects onto `teburu-core::WorkbookDocument`/`teburu-ooxml` styles, validations, conditional formatting, comments/VML, protection, tables, defined names, views/windows, drawing/chart XML; wire recalculation/worksheet-function/evaluate through `teburu-runtime`/`teburu-calc`; implement F3 structural edits; add chart/ActiveX event families if desired; expose richer chart series/CF visual models as host/document APIs land.
+- Real Excel parity for all above remains unverified; see [excel-acceptance-vba.md](excel-acceptance-vba.md).

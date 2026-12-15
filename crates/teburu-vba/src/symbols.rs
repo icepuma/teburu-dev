@@ -1702,11 +1702,15 @@ pub fn denied_builtin(lower_name: &str) -> Option<(&'static str, &'static str)> 
             "vba.sandbox.getobject_blocked",
             "arbitrary COM object activation via GetObject",
         )),
-        "savesetting" | "getsetting" | "deletesetting" => Some((
+        "savesetting" | "getsetting" | "deletesetting" | "getallsettings" => Some((
             "vba.sandbox.registry_blocked",
-            "registry access via SaveSetting/GetSetting/DeleteSetting",
+            "registry access via SaveSetting/GetSetting/DeleteSetting/GetAllSettings",
         )),
         "sendkeys" | "appactivate" => Some(("vba.sandbox.ui_automation_blocked", "UI automation")),
+        "imestatus" | "macid" | "macscript" => Some((
+            "vba.sandbox.os_platform_blocked",
+            "OS/IME platform integration",
+        )),
         _ => None,
     }
 }

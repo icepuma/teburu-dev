@@ -1,0 +1,2264 @@
+{
+  "allowed_adrs": [
+    "ADR-0007",
+    "ADR-0009",
+    "ADR-0014",
+    "ADR-0016",
+    "ADR-0018",
+    "ADR-0022"
+  ],
+  "allowed_reasons": [
+    "capability",
+    "host_platform",
+    "os_sandbox",
+    "ui_automation",
+    "com_activex",
+    "structural_f3",
+    "partial",
+    "not_implemented",
+    "parity_unverified",
+    "bridge_unsupported"
+  ],
+  "allowed_statuses": [
+    "supported",
+    "input_or_capability_request",
+    "sandbox_blocked_by_adr",
+    "not_started",
+    "conformance_pending"
+  ],
+  "entries": [
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "options",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Implicit/explicit variable typing and Option Explicit",
+      "notes": "Option Explicit diagnostics and default Variant/dynamic typing supported.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "modules",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Standard/class/document/form modules",
+      "notes": "Module header attributes, standard/class/document/form kinds, document code-name resolution supported.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "procedures",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Procedures Sub/Function/Property Get/Let/Set",
+      "notes": "Including parameterized/default properties, visibility, recursion, ByRef/ByVal copy-out.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "procedures",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Optional parameters and IsMissing",
+      "notes": "Defaults, omission, IsMissing, and required-argument diagnostics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "procedures",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "ParamArray variadic parameters",
+      "notes": "Typed Variant array binding and copy semantics tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "events",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "WithEvents module-level event sinks",
+      "notes": "Module-level WithEvents variables bind to class instances on Set; class-field/local WithEvents remain conformance_pending.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "events",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "WithEvents class-field/local variables",
+      "notes": "Only module-level WithEvents variables are sunk; class-field/local sinks are documented follow-ups (UNVERIFIED-PARITY VBA-010).",
+      "reason": "partial",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "conformance_pending",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "procedures",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Implements interfaces",
+      "notes": "Prefixed-method fallback is supported; full interface type identity is not implemented (UNVERIFIED-PARITY VBA-010).",
+      "reason": "partial",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "conformance_pending",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "events",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "RaiseEvent custom events",
+      "notes": "Class Public Event + RaiseEvent with sink ordering and depth limits.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "classes",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Class modules, Me, Class_Initialize/Terminate",
+      "notes": "Fields, methods, properties, default members, Me, lifecycle events; best-effort reference scan noted in ADR-0022.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "User-defined types (Type)",
+      "notes": "Field records with copy semantics, UDT arrays/fields, ByRef copy-out.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Enum declarations",
+      "notes": "Module enum member constants resolved at compile time.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "arrays",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Arrays: fixed/dynamic/multi-dimensional, Option Base, ReDim Preserve, Erase",
+      "notes": "Bounds, option base 0/1, trailing-dimension Preserve, error 9 behavior tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Variant Empty/Null/Error/Bool/numeric/string/date/Currency/Decimal",
+      "notes": "Three-valued logic, Null propagation, CVErr data semantics, conversions.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Decimal arithmetic",
+      "notes": "Decimal storage/parse/conversion is base-10; arithmetic currently promotes through f64 (ADR-0022).",
+      "reason": "partial",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "conformance_pending",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "errors",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Error handling On Error Resume Next/GoTo/0, Resume, Err, CVErr",
+      "notes": "Resume Next/Retry/Label/0, Err properties/methods, catchable error numbers, handler reentrancy.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [],
+      "capability": "",
+      "category": "errors",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "On Error GoTo -1",
+      "notes": "On Error GoTo -1 / disabling active error handler is not parsed as a distinct mode.",
+      "reason": "not_implemented",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "not_started",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "options",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Option Compare Binary/Text/Database",
+      "notes": "Binary scalar order and Text Unicode lowercase; Database mode follows Text deterministically with documented conformance caveat.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "preprocessor",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Conditional compilation #If/#Const",
+      "notes": "Basic #If/#Const parsing exists; full expression/definitions matrix remains partial.",
+      "reason": "partial",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "conformance_pending",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "syntax",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Line continuations, comments, labels, line numbers",
+      "notes": "Lexer/parser support with source spans and diagnostics.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "modules",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Attributes (VB_Name, VB_Base, etc.)",
+      "notes": "Attribute lines parsed and module metadata exposed.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "constants",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Intrinsic VBA constants (vb*)",
+      "notes": "String/type/MsgBox/Form/Compare/Tristate constants plus common Excel enum constants supported.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "runtime",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Resumable input/capability suspension",
+      "notes": "VbaSession pending requests, journal replay, snapshot/restore, cancellation/timeouts tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "runtime",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Fuel/step/call-depth/array/string/object limits",
+      "notes": "Deterministic typed limit diagnostics; no panics on hostile inputs.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "runtime",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Deterministic injected clock/RNG/locale/host services",
+      "notes": "No ambient time, RNG, locale, filesystem, network, threads, or UI.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "No auto-run policy and read-only vbaProject.bin",
+      "notes": "Macros run only via explicit host invocation/event triggers; project bytes are never modified.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "security",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Protected VBA project execution with host password",
+      "notes": "MS-OVBA DPB hash verification over project code page; wrong/missing password rejected without cracking.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "procedures",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Default member resolution and parameterized properties",
+      "notes": "Default properties and indexed/default member dispatch across classes and host objects.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "declarations",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Dim As New auto-instantiation",
+      "notes": "As New type references parse; automatic instantiation semantics remain follow-up (ADR-0022).",
+      "reason": "partial",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "conformance_pending",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "TypeOf ... Is / New / object identity Is/IsNot",
+      "notes": "Object/class/interface matching and Nothing identity tested.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "math",
+      "host_dependency": "none",
+      "kind": "feature",
+      "name": "Derived math functions (Sec/Cosec/Cot/...)",
+      "notes": "Microsoft documents derived math as formulas in terms of built-in functions rather than separate runtime functions; built-in primitives are implemented.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Boolean",
+      "notes": "-1 True / 0 False semantics with numeric coercion.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Byte",
+      "notes": "8-bit unsigned integer 0..255 with checked overflow.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Integer",
+      "notes": "16-bit signed integer with overflow error 6.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Long",
+      "notes": "32-bit signed integer.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "LongLong",
+      "notes": "64-bit signed integer.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "LongPtr",
+      "notes": "Pointer-sized integer (64-bit deterministic value model).",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Single",
+      "notes": "IEEE-754 f32 arithmetic.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Double",
+      "notes": "IEEE-754 f64 arithmetic.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Currency",
+      "notes": "Fixed 4-decimal scaled i64 currency.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Decimal",
+      "notes": "Base-10 coefficient/scale storage; arithmetic promotes via f64.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Date",
+      "notes": "OLE Automation serial, epoch 1899-12-30, Gregorian 0100..9999.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "String",
+      "notes": "Unicode scalar string with deterministic byte/ANSI code-page variants.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Variant",
+      "notes": "Typed dynamic value including Empty/Null/Error/arrays/objects.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Object",
+      "notes": "Object reference or Nothing.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Empty",
+      "notes": "Uninitialized Variant value.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Null",
+      "notes": "SQL Null propagation semantics.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Nothing",
+      "notes": "Null object reference.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Error (CVErr)",
+      "notes": "VBA error value data with Excel error mapping.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "Collection",
+      "notes": "Ordered keyed/1-based keyless Collection object.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "types",
+      "host_dependency": "none",
+      "kind": "type",
+      "name": "UDT Type declarations",
+      "notes": "Named field records with copy semantics.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Dim",
+      "notes": "Local/static variable declarations with types, arrays, initializers.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Private/Public/Global declarations",
+      "notes": "Module-level visibility and globals with persistence.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Static",
+      "notes": "Persistent procedure-static locals.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Const",
+      "notes": "Compile-time constant declarations.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "ReDim",
+      "notes": "Dynamic array allocation and ReDim Preserve.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Erase",
+      "notes": "Array reset/clear.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Let",
+      "notes": "Value assignment including default member assignment.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Set",
+      "notes": "Object reference assignment including Nothing/default member set.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Call",
+      "notes": "Call statement and bare procedure invocation forms.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "If ... Then ... ElseIf ... Else ... End If",
+      "notes": "Block and single-line If.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Select Case",
+      "notes": "Multi-pattern Case clauses including ranges/comparisons.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "For ... Next",
+      "notes": "Numeric For loops with Step and Exit For.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "For Each ... Next",
+      "notes": "Collection/array/host-collection iteration.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Do ... Loop",
+      "notes": "Pre/post-condition While/Until loops and Exit Do.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "While ... Wend",
+      "notes": "Legacy While loop.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "With ... End With",
+      "notes": "Object context blocks with nested With.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Exit Sub/Function/Property/For/Do",
+      "notes": "Early exits with loop cleanup.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "GoTo",
+      "notes": "Label and line-number jumps.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "GoSub ... Return",
+      "notes": "Bounded subroutine jumps with return stack.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "On Error",
+      "notes": "Resume Next, GoTo label/0, and handler modes.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Resume",
+      "notes": "Resume, Resume Next, Resume label, Resume 0.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Stop",
+      "notes": "Execution halt returning Empty for function.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "End",
+      "notes": "Terminate execution.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Error statement",
+      "notes": "Raise VBA runtime error by number.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "RaiseEvent",
+      "notes": "Raise declared class event to WithEvents sinks.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "form_show",
+      "category": "statements",
+      "host_dependency": "form",
+      "kind": "statement",
+      "name": "Load/Unload/Hide/Show UserForm",
+      "notes": "Synthetic designer forms via capability bridge.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "statements",
+      "host_dependency": "vfs",
+      "kind": "statement",
+      "name": "Print/Write/Input/Line Input/Get/Put/Seek/Close/Open/Reset file statements",
+      "notes": "Structured VFS-backed file statements with Access/Len/modes.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "statements",
+      "host_dependency": "vfs",
+      "kind": "statement",
+      "name": "Kill/MkDir/RmDir/ChDir/ChDrive/FileCopy/Name file statements",
+      "notes": "VFS-backed file/directory management statements.",
+      "reason": "capability",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "input_or_capability_request",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "SaveSetting/DeleteSetting registry statements",
+      "notes": "Blocked statically and at runtime with a typed sandbox diagnostic.",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "SendKeys/AppActivate UI automation statements",
+      "notes": "Blocked statically and at runtime with a typed sandbox diagnostic.",
+      "reason": "ui_automation",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0014"
+      ],
+      "capability": "vfs",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Lock/Unlock file statements",
+      "notes": "Parser preserves as unsupported statement and returns typed vba.capability.file_unavailable; record locking is not modelled by VFS.",
+      "reason": "bridge_unsupported",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "conformance_pending",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "DefInt/DefLng/DefBool type-declaration statements",
+      "notes": "Legacy default-type statements are not parsed; explicit As types are supported.",
+      "reason": "not_implemented",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "not_started",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Label and numeric line-number statements",
+      "notes": "Labels/line numbers for GoTo/GoSub/Resume.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "options",
+      "host_dependency": "none",
+      "kind": "option",
+      "name": "Option Explicit",
+      "notes": "Require declared variables; diagnostics with spans.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "options",
+      "host_dependency": "none",
+      "kind": "option",
+      "name": "Option Base 0/1",
+      "notes": "Array lower-bound default.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "options",
+      "host_dependency": "none",
+      "kind": "option",
+      "name": "Option Compare Binary/Text",
+      "notes": "String comparison mode.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "options",
+      "host_dependency": "none",
+      "kind": "option",
+      "name": "Option Private Module",
+      "notes": "Module visibility from host.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "options",
+      "host_dependency": "none",
+      "kind": "option",
+      "name": "Attribute declarations",
+      "notes": "Module header metadata attributes.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "options",
+      "host_dependency": "none",
+      "kind": "option",
+      "name": "#Const / #If conditional compilation",
+      "notes": "Basic conditional compilation support.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "+",
+      "notes": "Addition and string coercion rules.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "-",
+      "notes": "Subtraction and unary negation.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "*",
+      "notes": "Multiplication.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "/",
+      "notes": "Floating-point division producing Double; division by zero error 11.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "\\",
+      "notes": "Integer division with banker rounding/overflow checks.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "Mod",
+      "notes": "Integer remainder with VBA sign rules.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "^",
+      "notes": "Exponentiation producing Double.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "&",
+      "notes": "String concatenation with Null propagation.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "=",
+      "notes": "Equality/assignment with type ordering and Null propagation.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "<>",
+      "notes": "Inequality with Null propagation.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "<",
+      "notes": "Less-than comparison.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "<=",
+      "notes": "Less-than-or-equal comparison.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": ">",
+      "notes": "Greater-than comparison.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": ">=",
+      "notes": "Greater-than-or-equal comparison.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "Like",
+      "notes": "Pattern matching with Option Compare Text/Binary.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "Is",
+      "notes": "Object reference identity.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "IsNot",
+      "notes": "Object reference identity negation.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "Not",
+      "notes": "Logical/bitwise complement with three-valued Null.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "And",
+      "notes": "Eager logical/bitwise with Null semantics.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "Or",
+      "notes": "Eager logical/bitwise with Null semantics.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "Xor",
+      "notes": "Logical/bitwise exclusive-or.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "Eqv",
+      "notes": "Logical equivalence.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "Imp",
+      "notes": "Logical implication.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "AndAlso",
+      "notes": "Short-circuit logical extension.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "OrElse",
+      "notes": "Short-circuit logical extension.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "TypeOf ... Is",
+      "notes": "Runtime object type test.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007",
+        "ADR-0018",
+        "ADR-0022"
+      ],
+      "capability": "",
+      "category": "operators",
+      "host_dependency": "none",
+      "kind": "operator",
+      "name": "New",
+      "notes": "Object instantiation expression.",
+      "reason": "",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "supported",
+      "volatility": "deterministic"
+    },
+    {
+      "adr": [
+        "ADR-0007"
+      ],
+      "capability": "",
+      "category": "statements",
+      "host_dependency": "none",
+      "kind": "statement",
+      "name": "Declare (Win32/DLL external calls)",
+      "notes": "Declare statements parse with metadata and are denied statically and at runtime with vba.sandbox.declare_blocked (no native FFI/DLL calls).",
+      "reason": "os_sandbox",
+      "representation": "",
+      "round_trip": "",
+      "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "status": "sandbox_blocked_by_adr",
+      "volatility": "deterministic"
+    }
+  ],
+  "schema": "teburu.vba.language-inventory.v1",
+  "source": {
+    "baseline": "Microsoft Learn VBA language reference index and linked function/statement pages (page updated_at 2024-02-01T20:12:00Z); retrieved live 2026-12-15.",
+    "retrieval_notes": "Live retrieval succeeded 2026-12-15 for the Microsoft Learn functions index, Format function page, and Excel object-model overview. Statement/operator/type entries are derived from the Microsoft VBA language reference scope and this repository ADR-0007/0018/0022; per-statement pages were not individually fetched, so status notes are repository-derived, not Excel-validated parity. source_set_sha256 hashes this canonical source manifest.",
+    "retrieved": "2026-12-15",
+    "source_set_sha256": "ae6c20b9dcbed2c260ff9bde19c2188c0ed190fb7f2056ed7d6861832a4eb3c9",
+    "title": "Microsoft Learn VBA language reference (language reference index, functions/statements concepts, ICU/VBA semantics docs via ADR-0022)",
+    "urls": [
+      "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
+      "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
+      "https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/format-function-visual-basic-for-applications"
+    ]
+  }
+}

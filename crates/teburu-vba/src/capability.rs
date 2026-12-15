@@ -228,6 +228,42 @@ pub struct ClipboardData {
     pub bytes: Option<Vec<u8>>,
 }
 
+/// Deterministic host-control operation (`DoEvents`, `Beep`, `Wait`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HostControlOperation {
+    /// Yield control to the host event loop (`DoEvents`).
+    DoEvents,
+    /// Request a host-acknowledged beep (`Beep`); no audio is produced by the library.
+    Beep,
+    /// Request a bounded wait for `milliseconds` (`Wait`); hosts decide how the
+    /// deterministic wait is resolved (immediate, suspended, or denied).
+    Wait {
+        /// Requested wait in milliseconds.
+        milliseconds: u64,
+    },
+}
+
+impl HostControlOperation {
+    /// Returns the stable operation name used in diagnostics/events.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::DoEvents => "doevents",
+            Self::Beep => "beep",
+            Self::Wait { .. } => "wait",
+        }
+    }
+
+    /// Returns the requested wait in milliseconds (0 for non-wait controls).
+    #[must_use]
+    pub const fn milliseconds(&self) -> u64 {
+        match self {
+            Self::Wait { milliseconds } => *milliseconds,
+            _ => 0,
+        }
+    }
+}
+
 /// File picker mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FilePickerMode {
@@ -355,6 +391,8 @@ pub enum CapabilityKind {
         /// Optional query.
         query: Option<String>,
     },
+    /// Deterministic host-control request (`DoEvents`, `Beep`, `Wait`).
+    HostControl(HostControlOperation),
 }
 
 /// Structured form field type.
@@ -494,6 +532,8 @@ pub enum CapabilityResult {
     },
     /// External data payload.
     ExternalData(Vec<u8>),
+    /// Host acknowledged a deterministic control operation.
+    HostControl,
     /// Host denied the capability.
     Denied {
         /// Stable diagnostic code.
@@ -532,6 +572,7 @@ impl CapabilityResult {
                 | (Self::Form(_), CapabilityKind::FormShow { .. })
                 | (Self::HostObject { .. }, CapabilityKind::HostObject(_))
                 | (Self::ExternalData(_), CapabilityKind::ExternalData { .. })
+                | (Self::HostControl, CapabilityKind::HostControl(_))
                 | (Self::Denied { .. }, _)
                 | (Self::Failed { .. }, _)
                 | (Self::Timeout { .. }, _)
@@ -610,6 +651,7 @@ impl CapabilityRequest {
             CapabilityKind::FormShow { .. } => "form",
             CapabilityKind::HostObject(_) => "host_object",
             CapabilityKind::ExternalData { .. } => "external_data",
+            CapabilityKind::HostControl(_) => "host_control",
         }
     }
 }
@@ -681,6 +723,13 @@ pub enum ExecutionEvent {
         /// Registered ProgID.
         prog_id: String,
     },
+    /// Deterministic host-control acknowledgement (`DoEvents`, `Beep`, `Wait`).
+    HostControl {
+        /// Operation name (`doevents`, `beep`, `wait`).
+        operation: &'static str,
+        /// Requested wait in milliseconds (0 for non-wait controls).
+        milliseconds: u64,
+    },
     /// Capability policy denial.
     PolicyDenied {
         /// Stable diagnostic code.
@@ -730,6 +779,10 @@ impl fmt::Display for ExecutionEvent {
             }
             Self::FilePicker { selected } => write!(formatter, "file picker: {selected:?}"),
             Self::HostObjectCreated { prog_id } => write!(formatter, "host object: {prog_id}"),
+            Self::HostControl {
+                operation,
+                milliseconds,
+            } => write!(formatter, "host control: {operation} ({milliseconds} ms)"),
             Self::PolicyDenied { code, detail } => write!(formatter, "denied {code}: {detail}"),
         }
     }

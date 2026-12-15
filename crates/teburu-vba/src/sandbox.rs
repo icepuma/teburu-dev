@@ -75,6 +75,8 @@ pub struct SandboxHost {
     pub timer_seconds: Option<f64>,
     /// Deterministic locale tag.
     pub locale: String,
+    /// Deterministic text code page for `*B` byte functions (default UTF-8).
+    pub code_page: u16,
     /// Deterministic RNG seed.
     pub rng_seed: u64,
     /// Host-registered external object capabilities (ProgID -> properties).
@@ -117,6 +119,7 @@ impl SandboxHost {
             now_serial: None,
             timer_seconds: None,
             locale: "en-US".to_string(),
+            code_page: 65001,
             rng_seed: 0x9E37_79B9_7F4A_7C15,
             external_objects: BTreeMap::new(),
             external_data: BTreeMap::new(),
@@ -171,6 +174,20 @@ impl SandboxHost {
     #[must_use]
     pub fn with_form_response(mut self, response: FormResponse) -> Self {
         self.form_responses.push_back(response);
+        self
+    }
+
+    /// Sets the deterministic locale tag.
+    #[must_use]
+    pub fn with_locale(mut self, locale: impl Into<String>) -> Self {
+        self.locale = locale.into();
+        self
+    }
+
+    /// Sets the deterministic byte-string code page.
+    #[must_use]
+    pub const fn with_code_page(mut self, code_page: u16) -> Self {
+        self.code_page = code_page;
         self
     }
 
@@ -291,6 +308,10 @@ impl HostServices for SandboxHost {
 
     fn locale(&self) -> &str {
         &self.locale
+    }
+
+    fn code_page(&self) -> u16 {
+        self.code_page
     }
 
     fn random_seed(&mut self) -> Option<u64> {
@@ -461,6 +482,7 @@ impl HostServices for SandboxHost {
                     },
                 }
             }
+            CapabilityKind::HostControl(_) => HostReply::Ready(CapabilityResult::HostControl),
             CapabilityKind::ExternalData { source, .. } => match self.external_data.get(source) {
                 Some(payload) => HostReply::Ready(CapabilityResult::ExternalData(payload.clone())),
                 None => HostReply::Denied {

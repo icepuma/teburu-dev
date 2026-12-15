@@ -93,6 +93,395 @@ pub struct TableInfo {
     pub columns: Vec<TableColumnInfo>,
 }
 
+/// Deterministic in-memory V3 edit/effect record produced by a workbook host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectEffect {
+    /// Stable effect category (for example `interior.set`, `validation.set`).
+    pub kind: String,
+    /// Deterministic target (for example `Sheet1!$A$1`).
+    pub target: String,
+    /// Human-readable deterministic detail.
+    pub detail: String,
+}
+
+/// Interior formatting metadata for a cell/range.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct InteriorFormat {
+    /// Fill color value (`RGB(...)`/Excel color integer), if set.
+    pub color: Option<i32>,
+    /// Color index (`1..=56`, `-4142` none, `-4105` automatic), if set.
+    pub color_index: Option<i32>,
+    /// Pattern constant (`-4142` none or `1..=18`), if set.
+    pub pattern: Option<i32>,
+    /// Pattern color index, if set.
+    pub pattern_color_index: Option<i32>,
+}
+
+/// Font formatting metadata for a cell/range.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct FontFormat {
+    /// Font family name.
+    pub name: Option<String>,
+    /// Font size in points (`> 0`, `<= 409`).
+    pub size: Option<f64>,
+    /// Bold flag.
+    pub bold: Option<bool>,
+    /// Italic flag.
+    pub italic: Option<bool>,
+    /// Underline style constant (`-4142` none, `2` single, `-4119` double, `4`, `5`).
+    pub underline: Option<i32>,
+    /// Strikethrough flag.
+    pub strikethrough: Option<bool>,
+    /// Font color.
+    pub color: Option<i32>,
+    /// Font color index.
+    pub color_index: Option<i32>,
+    /// Superscript flag.
+    pub superscript: Option<bool>,
+    /// Subscript flag.
+    pub subscript: Option<bool>,
+}
+
+impl FontFormat {
+    /// Returns the deterministic default font used when no formatting was set.
+    #[must_use]
+    pub fn default_style() -> Self {
+        Self {
+            name: Some("Calibri".to_string()),
+            size: Some(11.0),
+            bold: Some(false),
+            italic: Some(false),
+            underline: Some(-4142),
+            strikethrough: Some(false),
+            color: Some(0),
+            color_index: Some(-4105),
+            superscript: Some(false),
+            subscript: Some(false),
+        }
+    }
+}
+
+/// Border formatting metadata for one edge of a cell/range.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BorderFormat {
+    /// Line style constant (`-4142` none, `1..=13`).
+    pub line_style: Option<i32>,
+    /// Border weight (`1..=4`).
+    pub weight: Option<i32>,
+    /// Border color.
+    pub color: Option<i32>,
+    /// Border color index.
+    pub color_index: Option<i32>,
+}
+
+/// Comment/note metadata attached to a cell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentInfo {
+    /// Note text.
+    pub text: String,
+    /// Author name.
+    pub author: String,
+    /// Whether the note is visible.
+    pub visible: bool,
+}
+
+/// Data-validation rule metadata for a range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationRule {
+    /// Validation type constant (`0` input-only, `1` whole, `2` decimal,
+    /// `3` list, `4` date, `5` time, `6` text length, `7` custom).
+    pub rule_type: i32,
+    /// Operator constant (`1..=8`).
+    pub operator: i32,
+    /// First formula/value.
+    pub formula1: String,
+    /// Optional second formula/value.
+    pub formula2: Option<String>,
+    /// Ignore blank cells.
+    pub ignore_blank: bool,
+    /// Show in-cell dropdown.
+    pub in_cell_dropdown: bool,
+    /// Input prompt title.
+    pub input_title: Option<String>,
+    /// Input prompt message.
+    pub input_message: Option<String>,
+    /// Error dialog title.
+    pub error_title: Option<String>,
+    /// Error dialog message.
+    pub error_message: Option<String>,
+    /// Show input prompt.
+    pub show_input: bool,
+    /// Show error alert.
+    pub show_error: bool,
+    /// Error style (`0` stop, `1` warning, `2` information).
+    pub error_style: i32,
+}
+
+impl Default for ValidationRule {
+    fn default() -> Self {
+        Self {
+            rule_type: 0,
+            operator: 1,
+            formula1: String::new(),
+            formula2: None,
+            ignore_blank: true,
+            in_cell_dropdown: true,
+            input_title: None,
+            input_message: None,
+            error_title: None,
+            error_message: None,
+            show_input: true,
+            show_error: true,
+            error_style: 0,
+        }
+    }
+}
+
+/// Conditional-formatting rule metadata (cell-value or expression rules).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConditionalFormatRule {
+    /// Rule type (`1` cell value, `2` expression).
+    pub rule_type: i32,
+    /// Comparison operator for cell-value rules (`1..=8`).
+    pub operator: Option<i32>,
+    /// First formula/value.
+    pub formula1: Option<String>,
+    /// Optional second formula/value.
+    pub formula2: Option<String>,
+    /// Whether the rule is enabled.
+    pub enabled: bool,
+    /// Stop evaluating lower-priority rules when true.
+    pub stop_if_true: bool,
+    /// Evaluation priority (1 = highest).
+    pub priority: i32,
+    /// Interior fill applied when matched.
+    pub interior: Option<InteriorFormat>,
+    /// Font applied when matched.
+    pub font: Option<FontFormat>,
+    /// Number format applied when matched.
+    pub number_format: Option<String>,
+}
+
+/// Worksheet protection metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SheetProtection {
+    /// Whether the sheet is protected.
+    pub protected: bool,
+    /// Optional password verifier token (never plaintext; host-defined).
+    pub password: Option<String>,
+    /// Protect drawing objects.
+    pub drawing_objects: bool,
+    /// Protect cell contents.
+    pub contents: bool,
+    /// Protect scenarios.
+    pub scenarios: bool,
+    /// UI-only protection.
+    pub user_interface_only: bool,
+    /// Allow formatting cells.
+    pub allow_formatting_cells: bool,
+    /// Allow formatting columns.
+    pub allow_formatting_columns: bool,
+    /// Allow formatting rows.
+    pub allow_formatting_rows: bool,
+    /// Allow inserting columns.
+    pub allow_inserting_columns: bool,
+    /// Allow inserting rows.
+    pub allow_inserting_rows: bool,
+    /// Allow sorting.
+    pub allow_sorting: bool,
+    /// Allow filtering.
+    pub allow_filtering: bool,
+    /// Allow using pivot tables.
+    pub allow_using_pivot_tables: bool,
+    /// Allow editing objects.
+    pub allow_edit_objects: bool,
+}
+
+/// Workbook structure/windows protection metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WorkbookProtection {
+    /// Protect workbook structure.
+    pub structure: bool,
+    /// Protect workbook windows.
+    pub windows: bool,
+    /// Optional password verifier token (never plaintext).
+    pub password: Option<String>,
+}
+
+/// Window/view metadata for a workbook window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowInfo {
+    /// Window caption.
+    pub caption: String,
+    /// Whether the window is visible.
+    pub visible: bool,
+    /// Window state constant (`-4140` normal, `-4141` minimized, `-4137` maximized).
+    pub window_state: i32,
+    /// Freeze panes enabled.
+    pub freeze_panes: bool,
+    /// Split view enabled.
+    pub split: bool,
+    /// Horizontal split row.
+    pub split_row: u32,
+    /// Vertical split column.
+    pub split_column: u32,
+    /// Zoom percentage (`10..=400`).
+    pub zoom: i32,
+    /// Active sheet shown in the window.
+    pub active_sheet: String,
+    /// Top visible row.
+    pub scroll_row: u32,
+    /// Left visible column.
+    pub scroll_column: u32,
+    /// Active cell address on the active sheet (A1, e.g. `A1`).
+    pub active_cell: String,
+}
+
+impl Default for WindowInfo {
+    fn default() -> Self {
+        Self {
+            caption: String::new(),
+            visible: true,
+            window_state: -4140,
+            freeze_panes: false,
+            split: false,
+            split_row: 0,
+            split_column: 0,
+            zoom: 100,
+            active_sheet: String::new(),
+            scroll_row: 1,
+            scroll_column: 1,
+            active_cell: "A1".to_string(),
+        }
+    }
+}
+
+/// Shape/drawing metadata record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeInfo {
+    /// Shape name.
+    pub name: String,
+    /// Shape type constant (for example `1` auto shape, `17` text box).
+    pub shape_type: i32,
+    /// Left position in points.
+    pub left: f64,
+    /// Top position in points.
+    pub top: f64,
+    /// Width in points.
+    pub width: f64,
+    /// Height in points.
+    pub height: f64,
+    /// Visibility flag.
+    pub visible: bool,
+    /// Z-order position.
+    pub z_order_position: i32,
+    /// Alternative text.
+    pub alternative_text: String,
+    /// Shape title.
+    pub title: String,
+    /// Shape text (for text-bearing shapes).
+    pub text: String,
+}
+
+impl ShapeInfo {
+    /// Creates a shape metadata record with deterministic defaults.
+    #[must_use]
+    pub fn new(name: impl Into<String>, shape_type: i32) -> Self {
+        Self {
+            name: name.into(),
+            shape_type,
+            left: 0.0,
+            top: 0.0,
+            width: 100.0,
+            height: 50.0,
+            visible: true,
+            z_order_position: 1,
+            alternative_text: String::new(),
+            title: String::new(),
+            text: String::new(),
+        }
+    }
+}
+
+/// Chart metadata record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartInfo {
+    /// Chart object name.
+    pub name: String,
+    /// Chart type constant (for example `4` column clustered, `-4100` default).
+    pub chart_type: i32,
+    /// Whether the chart has a title.
+    pub has_title: bool,
+    /// Chart title text.
+    pub title: String,
+    /// Left position in points.
+    pub left: f64,
+    /// Top position in points.
+    pub top: f64,
+    /// Width in points.
+    pub width: f64,
+    /// Height in points.
+    pub height: f64,
+    /// Visibility flag.
+    pub visible: bool,
+    /// Series count metadata.
+    pub series_count: usize,
+}
+
+impl ChartInfo {
+    /// Creates an empty chart metadata record with deterministic defaults.
+    #[must_use]
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            chart_type: -4100,
+            has_title: false,
+            title: String::new(),
+            left: 0.0,
+            top: 0.0,
+            width: 300.0,
+            height: 200.0,
+            visible: true,
+            series_count: 0,
+        }
+    }
+}
+
+/// AutoFilter criterion for one field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutoFilterCriterion {
+    /// 1-based field index within the filtered range.
+    pub field: i32,
+    /// First criteria string/value.
+    pub criteria1: Option<String>,
+    /// Comparison operator constant (`0` or `1..=8`).
+    pub operator: Option<i32>,
+    /// Optional second criteria.
+    pub criteria2: Option<String>,
+    /// Whether the dropdown is visible.
+    pub visible_dropdown: bool,
+}
+
+/// AutoFilter state for a sheet range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutoFilterInfo {
+    /// Filtered range.
+    pub range: RangeRef,
+    /// Field criteria in application order.
+    pub criteria: Vec<AutoFilterCriterion>,
+}
+
+/// One sort key for deterministic range sorting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SortKeySpec {
+    /// 0-based column offset within the sorted range.
+    pub column_offset: u32,
+    /// Ascending when true, descending when false.
+    pub ascending: bool,
+    /// Case-sensitive text comparison when true.
+    pub match_case: bool,
+}
+
 /// Typed host bridge error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostError {
@@ -115,6 +504,8 @@ pub enum HostError {
     EditBlocked(String),
     /// Evaluation/function failure.
     Evaluation(String),
+    /// Operation cannot be represented/persisted by this host (fail closed).
+    Unrepresentable(String),
 }
 
 impl HostError {
@@ -129,6 +520,7 @@ impl HostError {
             Self::RangeTooLarge { .. } => "vba.object.range_too_large",
             Self::EditBlocked(_) => "vba.object.edit_blocked",
             Self::Evaluation(_) => "vba.object.evaluation_failed",
+            Self::Unrepresentable(_) => "vba.object.unrepresentable",
         }
     }
 }
@@ -148,6 +540,9 @@ impl fmt::Display for HostError {
             }
             Self::EditBlocked(detail) => write!(formatter, "edit blocked: {detail}"),
             Self::Evaluation(detail) => write!(formatter, "evaluation failed: {detail}"),
+            Self::Unrepresentable(detail) => {
+                write!(formatter, "unrepresentable/unpersisted host edit: {detail}")
+            }
         }
     }
 }
@@ -322,6 +717,400 @@ pub trait WorkbookHost: fmt::Debug {
         let _ = sheet;
         Ok(None)
     }
+    /// Deterministic in-memory effect log for mutations handled by this host.
+    fn effects(&self) -> Vec<ObjectEffect> {
+        Vec::new()
+    }
+    /// Reads interior formatting (top-left cell for multi-cell ranges).
+    fn interior(&self, sheet: &str, range: RangeRef) -> Result<InteriorFormat, HostError> {
+        let _ = (sheet, range);
+        Err(HostError::Unrepresentable(
+            "interior formatting is not persisted by this host".to_string(),
+        ))
+    }
+    /// Applies interior formatting to a range.
+    fn set_interior(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        format: &InteriorFormat,
+    ) -> Result<(), HostError> {
+        let _ = (sheet, range, format);
+        Err(HostError::Unrepresentable(
+            "interior formatting is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads font formatting (top-left cell for multi-cell ranges).
+    fn font(&self, sheet: &str, range: RangeRef) -> Result<FontFormat, HostError> {
+        let _ = (sheet, range);
+        Err(HostError::Unrepresentable(
+            "font formatting is not persisted by this host".to_string(),
+        ))
+    }
+    /// Applies font formatting to a range.
+    fn set_font(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        format: &FontFormat,
+    ) -> Result<(), HostError> {
+        let _ = (sheet, range, format);
+        Err(HostError::Unrepresentable(
+            "font formatting is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads border formatting for an edge (top-left cell for ranges).
+    fn border(&self, sheet: &str, range: RangeRef, edge: i32) -> Result<BorderFormat, HostError> {
+        let _ = (sheet, range, edge);
+        Err(HostError::Unrepresentable(
+            "border formatting is not persisted by this host".to_string(),
+        ))
+    }
+    /// Applies border formatting for an edge to a range.
+    fn set_border(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        edge: i32,
+        format: &BorderFormat,
+    ) -> Result<(), HostError> {
+        let _ = (sheet, range, edge, format);
+        Err(HostError::Unrepresentable(
+            "border formatting is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads a number format (top-left cell for ranges).
+    fn number_format(&self, sheet: &str, range: RangeRef) -> Result<String, HostError> {
+        let _ = (sheet, range);
+        Err(HostError::Unrepresentable(
+            "number formats are not persisted by this host".to_string(),
+        ))
+    }
+    /// Applies a number format to a range.
+    fn set_number_format(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        format: &str,
+    ) -> Result<(), HostError> {
+        let _ = (sheet, range, format);
+        Err(HostError::Unrepresentable(
+            "number formats are not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads the validation rule for a range.
+    fn validation(
+        &self,
+        sheet: &str,
+        range: RangeRef,
+    ) -> Result<Option<ValidationRule>, HostError> {
+        let _ = (sheet, range);
+        Err(HostError::Unrepresentable(
+            "validation rules are not persisted by this host".to_string(),
+        ))
+    }
+    /// Sets/replaces the validation rule for a range.
+    fn set_validation(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        rule: &ValidationRule,
+    ) -> Result<(), HostError> {
+        let _ = (sheet, range, rule);
+        Err(HostError::Unrepresentable(
+            "validation rules are not persisted by this host".to_string(),
+        ))
+    }
+    /// Deletes validation for a range.
+    fn delete_validation(&mut self, sheet: &str, range: RangeRef) -> Result<(), HostError> {
+        let _ = (sheet, range);
+        Err(HostError::Unrepresentable(
+            "validation rules are not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads conditional-formatting rules for a range.
+    fn format_conditions(
+        &self,
+        sheet: &str,
+        range: RangeRef,
+    ) -> Result<Vec<ConditionalFormatRule>, HostError> {
+        let _ = (sheet, range);
+        Err(HostError::Unrepresentable(
+            "conditional formatting is not persisted by this host".to_string(),
+        ))
+    }
+    /// Replaces conditional-formatting rules for a range.
+    fn set_format_conditions(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        rules: &[ConditionalFormatRule],
+    ) -> Result<(), HostError> {
+        let _ = (sheet, range, rules);
+        Err(HostError::Unrepresentable(
+            "conditional formatting is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads a comment/note at a cell.
+    fn comment(&self, sheet: &str, addr: CellAddr) -> Result<Option<CommentInfo>, HostError> {
+        let _ = (sheet, addr);
+        Err(HostError::Unrepresentable(
+            "comments/notes are not persisted by this host".to_string(),
+        ))
+    }
+    /// Sets or replaces a comment/note at a cell.
+    fn set_comment(
+        &mut self,
+        sheet: &str,
+        addr: CellAddr,
+        comment: &CommentInfo,
+    ) -> Result<(), HostError> {
+        let _ = (sheet, addr, comment);
+        Err(HostError::Unrepresentable(
+            "comments/notes are not persisted by this host".to_string(),
+        ))
+    }
+    /// Deletes a comment/note at a cell.
+    fn delete_comment(&mut self, sheet: &str, addr: CellAddr) -> Result<(), HostError> {
+        let _ = (sheet, addr);
+        Err(HostError::Unrepresentable(
+            "comments/notes are not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads worksheet protection metadata.
+    fn sheet_protection(&self, sheet: &str) -> Result<SheetProtection, HostError> {
+        let _ = sheet;
+        Err(HostError::Unrepresentable(
+            "worksheet protection is not persisted by this host".to_string(),
+        ))
+    }
+    /// Sets worksheet protection metadata.
+    fn set_sheet_protection(
+        &mut self,
+        sheet: &str,
+        protection: &SheetProtection,
+    ) -> Result<(), HostError> {
+        let _ = (sheet, protection);
+        Err(HostError::Unrepresentable(
+            "worksheet protection is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads workbook protection metadata.
+    fn workbook_protection(&self) -> Result<WorkbookProtection, HostError> {
+        Err(HostError::Unrepresentable(
+            "workbook protection is not persisted by this host".to_string(),
+        ))
+    }
+    /// Sets workbook protection metadata.
+    fn set_workbook_protection(
+        &mut self,
+        protection: &WorkbookProtection,
+    ) -> Result<(), HostError> {
+        let _ = protection;
+        Err(HostError::Unrepresentable(
+            "workbook protection is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads built-in document properties.
+    fn document_properties(&self) -> Result<BTreeMap<String, String>, HostError> {
+        Err(HostError::Unrepresentable(
+            "workbook document properties are not persisted by this host".to_string(),
+        ))
+    }
+    /// Sets one built-in document property.
+    fn set_document_property(&mut self, name: &str, value: &str) -> Result<(), HostError> {
+        let _ = (name, value);
+        Err(HostError::Unrepresentable(
+            "workbook document properties are not persisted by this host".to_string(),
+        ))
+    }
+    /// Sets worksheet visibility (`visible`, `hidden`, `very_hidden`).
+    fn set_sheet_visibility(&mut self, sheet: &str, visibility: &str) -> Result<(), HostError> {
+        let _ = (sheet, visibility);
+        Err(HostError::Unrepresentable(
+            "worksheet visibility mutation is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads worksheet tab color (`None` = default).
+    fn sheet_tab_color(&self, sheet: &str) -> Result<Option<i32>, HostError> {
+        let _ = sheet;
+        Err(HostError::Unrepresentable(
+            "worksheet tab colors are not persisted by this host".to_string(),
+        ))
+    }
+    /// Sets worksheet tab color (`None` clears).
+    fn set_sheet_tab_color(&mut self, sheet: &str, color: Option<i32>) -> Result<(), HostError> {
+        let _ = (sheet, color);
+        Err(HostError::Unrepresentable(
+            "worksheet tab colors are not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads worksheet right-to-left display flag.
+    fn sheet_right_to_left(&self, sheet: &str) -> Result<bool, HostError> {
+        let _ = sheet;
+        Err(HostError::Unrepresentable(
+            "worksheet view flags are not persisted by this host".to_string(),
+        ))
+    }
+    /// Sets worksheet right-to-left display flag.
+    fn set_sheet_right_to_left(&mut self, sheet: &str, flag: bool) -> Result<(), HostError> {
+        let _ = (sheet, flag);
+        Err(HostError::Unrepresentable(
+            "worksheet view flags are not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads workbook windows metadata.
+    fn windows(&self) -> Result<Vec<WindowInfo>, HostError> {
+        Err(HostError::Unrepresentable(
+            "window metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Updates a window metadata record.
+    fn set_window(&mut self, index: usize, window: &WindowInfo) -> Result<(), HostError> {
+        let _ = (index, window);
+        Err(HostError::Unrepresentable(
+            "window metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads shape/drawing metadata for a sheet.
+    fn shapes(&self, sheet: &str) -> Result<Vec<ShapeInfo>, HostError> {
+        let _ = sheet;
+        Err(HostError::Unrepresentable(
+            "shape metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Adds a shape metadata record.
+    fn add_shape(&mut self, sheet: &str, shape: &ShapeInfo) -> Result<(), HostError> {
+        let _ = (sheet, shape);
+        Err(HostError::Unrepresentable(
+            "shape metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Updates a shape metadata record by name.
+    fn update_shape(&mut self, sheet: &str, shape: &ShapeInfo) -> Result<(), HostError> {
+        let _ = (sheet, shape);
+        Err(HostError::Unrepresentable(
+            "shape metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Deletes a shape metadata record by name.
+    fn delete_shape(&mut self, sheet: &str, name: &str) -> Result<(), HostError> {
+        let _ = (sheet, name);
+        Err(HostError::Unrepresentable(
+            "shape metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads chart metadata for a sheet.
+    fn charts(&self, sheet: &str) -> Result<Vec<ChartInfo>, HostError> {
+        let _ = sheet;
+        Err(HostError::Unrepresentable(
+            "chart metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Adds a chart metadata record.
+    fn add_chart(&mut self, sheet: &str, chart: &ChartInfo) -> Result<(), HostError> {
+        let _ = (sheet, chart);
+        Err(HostError::Unrepresentable(
+            "chart metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Updates a chart metadata record by name.
+    fn update_chart(&mut self, sheet: &str, chart: &ChartInfo) -> Result<(), HostError> {
+        let _ = (sheet, chart);
+        Err(HostError::Unrepresentable(
+            "chart metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Deletes a chart metadata record by name.
+    fn delete_chart(&mut self, sheet: &str, name: &str) -> Result<(), HostError> {
+        let _ = (sheet, name);
+        Err(HostError::Unrepresentable(
+            "chart metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Reads the AutoFilter state for a sheet.
+    fn auto_filter(&self, sheet: &str) -> Result<Option<AutoFilterInfo>, HostError> {
+        let _ = sheet;
+        Err(HostError::Unrepresentable(
+            "AutoFilter metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Sets or clears the AutoFilter state for a sheet.
+    fn set_auto_filter(
+        &mut self,
+        sheet: &str,
+        filter: Option<&AutoFilterInfo>,
+    ) -> Result<(), HostError> {
+        let _ = (sheet, filter);
+        Err(HostError::Unrepresentable(
+            "AutoFilter metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Sorts a range in place using deterministic keys.
+    fn sort_range(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        keys: &[SortKeySpec],
+        has_header: bool,
+    ) -> Result<(), HostError> {
+        let _ = (sheet, range, keys, has_header);
+        Err(HostError::Unrepresentable(
+            "range sorting is not persisted by this host".to_string(),
+        ))
+    }
+    /// Adds a table metadata record.
+    fn add_table(
+        &mut self,
+        sheet: &str,
+        name: &str,
+        range: RangeRef,
+        has_header: bool,
+    ) -> Result<TableInfo, HostError> {
+        let _ = (sheet, name, range, has_header);
+        Err(HostError::Unrepresentable(
+            "table creation is not persisted by this host".to_string(),
+        ))
+    }
+    /// Updates table metadata by name.
+    fn update_table(&mut self, table: &TableInfo) -> Result<(), HostError> {
+        let _ = table;
+        Err(HostError::Unrepresentable(
+            "table mutation is not persisted by this host".to_string(),
+        ))
+    }
+    /// Renames a table metadata record.
+    fn rename_table(&mut self, old_name: &str, new_name: &str) -> Result<(), HostError> {
+        let _ = (old_name, new_name);
+        Err(HostError::Unrepresentable(
+            "table rename is not persisted by this host".to_string(),
+        ))
+    }
+    /// Deletes a table by name.
+    fn delete_table(&mut self, name: &str) -> Result<(), HostError> {
+        let _ = name;
+        Err(HostError::Unrepresentable(
+            "table deletion is not persisted by this host".to_string(),
+        ))
+    }
+    /// Adds/updates a defined name with optional sheet scope and hidden flag.
+    fn define_name_full(
+        &mut self,
+        name: &str,
+        refers_to: &str,
+        scope_sheet: Option<&str>,
+        hidden: bool,
+    ) -> Result<(), HostError> {
+        if scope_sheet.is_none() && !hidden {
+            self.define_name(name, refers_to)
+        } else {
+            let _ = (name, refers_to, scope_sheet, hidden);
+            Err(HostError::Unrepresentable(
+                "scoped/hidden defined names are not persisted by this host".to_string(),
+            ))
+        }
+    }
+
     /// Transaction checkpoint hook (host/calc integration).
     fn checkpoint(&self) -> Result<u64, HostError> {
         Ok(self.revision())
@@ -349,6 +1138,21 @@ pub struct MemoryWorkbook {
     calculation_mode: String,
     evaluate_results: BTreeMap<String, CellValue>,
     function_results: BTreeMap<String, CellValue>,
+    interiors: BTreeMap<(String, u32, u32), InteriorFormat>,
+    fonts: BTreeMap<(String, u32, u32), FontFormat>,
+    borders: BTreeMap<(String, u32, u32, i32), BorderFormat>,
+    number_formats: BTreeMap<(String, u32, u32), String>,
+    validations: BTreeMap<(String, RangeRef), ValidationRule>,
+    format_conditions: BTreeMap<(String, RangeRef), Vec<ConditionalFormatRule>>,
+    comments: BTreeMap<(String, u32, u32), CommentInfo>,
+    sheet_protections: BTreeMap<String, SheetProtection>,
+    workbook_protection: WorkbookProtection,
+    document_properties: BTreeMap<String, String>,
+    auto_filters: BTreeMap<String, AutoFilterInfo>,
+    shapes: BTreeMap<String, Vec<ShapeInfo>>,
+    charts: BTreeMap<String, Vec<ChartInfo>>,
+    windows: Vec<WindowInfo>,
+    effects: Vec<ObjectEffect>,
 }
 
 #[derive(Debug, Clone)]
@@ -356,18 +1160,43 @@ struct MemorySheet {
     name: String,
     visibility: String,
     cells: BTreeMap<(u32, u32), CellSnapshot>,
+    tab_color: Option<i32>,
+    right_to_left: bool,
 }
 
 impl MemoryWorkbook {
     /// Creates a workbook with one visible sheet named `Sheet1`.
     #[must_use]
     pub fn new(name: impl Into<String>) -> Self {
+        let name = name.into();
+        let mut document_properties = BTreeMap::new();
+        for key in [
+            "Title",
+            "Subject",
+            "Author",
+            "Keywords",
+            "Comments",
+            "Category",
+            "Manager",
+            "Company",
+            "LastAuthor",
+            "RevisionNumber",
+        ] {
+            document_properties.insert(key.to_string(), String::new());
+        }
+        let window = WindowInfo {
+            caption: name.clone(),
+            active_sheet: "Sheet1".to_string(),
+            ..WindowInfo::default()
+        };
         Self {
-            name: name.into(),
+            name,
             sheets: vec![MemorySheet {
                 name: "Sheet1".to_string(),
                 visibility: "visible".to_string(),
                 cells: BTreeMap::new(),
+                tab_color: None,
+                right_to_left: false,
             }],
             active_sheet: "Sheet1".to_string(),
             names: Vec::new(),
@@ -377,6 +1206,21 @@ impl MemoryWorkbook {
             calculation_mode: "automatic".to_string(),
             evaluate_results: BTreeMap::new(),
             function_results: BTreeMap::new(),
+            interiors: BTreeMap::new(),
+            fonts: BTreeMap::new(),
+            borders: BTreeMap::new(),
+            number_formats: BTreeMap::new(),
+            validations: BTreeMap::new(),
+            format_conditions: BTreeMap::new(),
+            comments: BTreeMap::new(),
+            sheet_protections: BTreeMap::new(),
+            workbook_protection: WorkbookProtection::default(),
+            document_properties,
+            auto_filters: BTreeMap::new(),
+            shapes: BTreeMap::new(),
+            charts: BTreeMap::new(),
+            windows: vec![window],
+            effects: Vec::new(),
         }
     }
 
@@ -392,6 +1236,8 @@ impl MemoryWorkbook {
                 name: name.clone(),
                 visibility: "visible".to_string(),
                 cells: BTreeMap::new(),
+                tab_color: None,
+                right_to_left: false,
             });
             if self.sheets.len() == 1 {
                 self.active_sheet = name;
@@ -481,6 +1327,53 @@ impl MemoryWorkbook {
         self.revision
     }
 
+    /// Returns recorded deterministic metadata mutation effects.
+    #[must_use]
+    pub fn effect_log(&self) -> &[ObjectEffect] {
+        &self.effects
+    }
+
+    fn record_effect(&mut self, kind: &str, target: impl Into<String>, detail: impl Into<String>) {
+        self.effects.push(ObjectEffect {
+            kind: kind.to_string(),
+            target: target.into(),
+            detail: detail.into(),
+        });
+    }
+
+    fn range_cells(&self, sheet: &str, range: RangeRef) -> Result<Vec<(u32, u32)>, HostError> {
+        if self.sheet_index(sheet).is_none() {
+            return Err(HostError::UnknownSheet(sheet.to_string()));
+        }
+        if range.cell_count() > MAX_BRIDGE_RANGE_CELLS {
+            return Err(HostError::RangeTooLarge {
+                cells: range.cell_count(),
+                limit: MAX_BRIDGE_RANGE_CELLS,
+            });
+        }
+        let top = range.top_left();
+        let bottom = range.bottom_right();
+        let mut cells = Vec::new();
+        for row in top.row()..=bottom.row() {
+            for col in top.col()..=bottom.col() {
+                cells.push((row, col));
+            }
+        }
+        Ok(cells)
+    }
+
+    fn sheet_target(sheet: &str, cells: &[(u32, u32)]) -> String {
+        if let (Some((r1, c1)), Some((r2, c2))) = (cells.first(), cells.last()) {
+            if cells.len() == 1 {
+                format!("{sheet}!R{r1}C{c1}")
+            } else {
+                format!("{sheet}!R{r1}C{c1}:R{r2}C{c2}")
+            }
+        } else {
+            sheet.to_string()
+        }
+    }
+
     fn sheet_index(&self, sheet: &str) -> Option<usize> {
         self.sheets
             .iter()
@@ -499,10 +1392,92 @@ impl Default for MemoryWorkbook {
     }
 }
 
+impl WindowInfo {
+    fn coords_ok(&self) -> bool {
+        self.scroll_row >= 1 && self.scroll_column >= 1
+    }
+}
+
+fn validate_shape(shape: &ShapeInfo) -> Result<(), String> {
+    if shape.name.trim().is_empty() || shape.name.len() > 255 || shape.name.contains('\0') {
+        return Err("shape name must be 1..=255 characters".to_string());
+    }
+    if !shape.left.is_finite()
+        || !shape.top.is_finite()
+        || !shape.width.is_finite()
+        || !shape.height.is_finite()
+        || shape.width < 0.0
+        || shape.height < 0.0
+    {
+        return Err("shape geometry must be finite and non-negative".to_string());
+    }
+    Ok(())
+}
+
+fn validate_chart(chart: &ChartInfo) -> Result<(), String> {
+    if chart.name.trim().is_empty() || chart.name.len() > 255 || chart.name.contains('\0') {
+        return Err("chart name must be 1..=255 characters".to_string());
+    }
+    if !chart.left.is_finite()
+        || !chart.top.is_finite()
+        || !chart.width.is_finite()
+        || !chart.height.is_finite()
+        || chart.width < 0.0
+        || chart.height < 0.0
+    {
+        return Err("chart geometry must be finite and non-negative".to_string());
+    }
+    Ok(())
+}
+
+fn compare_cell_values(
+    left: &CellValue,
+    right: &CellValue,
+    match_case: bool,
+) -> std::cmp::Ordering {
+    fn rank(value: &CellValue) -> u8 {
+        match value {
+            CellValue::Empty => 0,
+            CellValue::Number(_) => 1,
+            CellValue::Text(_) => 2,
+            CellValue::Bool(_) => 3,
+            CellValue::Error(_) => 4,
+        }
+    }
+    let left_rank = rank(left);
+    let right_rank = rank(right);
+    if left_rank != right_rank {
+        return left_rank.cmp(&right_rank);
+    }
+    match (left, right) {
+        (CellValue::Empty, CellValue::Empty) => std::cmp::Ordering::Equal,
+        (CellValue::Number(a), CellValue::Number(b)) => {
+            a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+        }
+        (CellValue::Text(a), CellValue::Text(b)) => {
+            if match_case {
+                a.cmp(b)
+            } else {
+                a.to_lowercase().cmp(&b.to_lowercase())
+            }
+        }
+        (CellValue::Bool(a), CellValue::Bool(b)) => a.cmp(b),
+        (CellValue::Error(a), CellValue::Error(b)) => format!("{a:?}").cmp(&format!("{b:?}")),
+        _ => std::cmp::Ordering::Equal,
+    }
+}
+
 fn host_error_vba(error: HostError) -> ObjectError {
-    ObjectError::Vba {
-        number: 1004,
-        description: error.to_string(),
+    match error {
+        HostError::Unrepresentable(detail) => ObjectError::Unsupported {
+            code: "vba.object.unrepresentable",
+            feature: "host persistence".to_string(),
+            detail,
+        },
+        other => ObjectError::Vba {
+            number: 1004,
+            description: other.to_string(),
+        },
     }
 }
 
@@ -636,9 +1611,18 @@ impl WorkbookHost for MemoryWorkbook {
                 limit: MAX_BRIDGE_RANGE_CELLS,
             });
         }
+        let sheet_name = self.sheets[index].name.clone();
         for row in range.top_left().row()..=range.bottom_right().row() {
             for col in range.top_left().col()..=range.bottom_right().col() {
                 self.sheets[index].cells.remove(&(row, col));
+                if clear_formats {
+                    self.interiors.remove(&(sheet_name.clone(), row, col));
+                    self.fonts.remove(&(sheet_name.clone(), row, col));
+                    self.number_formats.remove(&(sheet_name.clone(), row, col));
+                    self.borders.retain(|(sheet, r, c, _), _| {
+                        !(sheet == &sheet_name && *r == row && *c == col)
+                    });
+                }
             }
         }
         self.revision += 1;
@@ -736,6 +1720,932 @@ impl WorkbookHost for MemoryWorkbook {
             ));
         }
         self.calculation_mode = lower;
+        Ok(())
+    }
+
+    fn effects(&self) -> Vec<ObjectEffect> {
+        self.effects.clone()
+    }
+
+    fn interior(&self, sheet: &str, range: RangeRef) -> Result<InteriorFormat, HostError> {
+        let cells = self.range_cells(sheet, range)?;
+        let (row, col) = cells.first().copied().unwrap_or((1, 1));
+        Ok(self
+            .interiors
+            .get(&(sheet.to_string(), row, col))
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn set_interior(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        format: &InteriorFormat,
+    ) -> Result<(), HostError> {
+        let cells = self.range_cells(sheet, range)?;
+        let canonical = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        for (row, col) in &cells {
+            self.interiors
+                .insert((canonical.clone(), *row, *col), format.clone());
+        }
+        self.revision += 1;
+        self.record_effect(
+            "interior.set",
+            Self::sheet_target(&canonical, &cells),
+            format!("{format:?}"),
+        );
+        Ok(())
+    }
+
+    fn font(&self, sheet: &str, range: RangeRef) -> Result<FontFormat, HostError> {
+        let cells = self.range_cells(sheet, range)?;
+        let (row, col) = cells.first().copied().unwrap_or((1, 1));
+        Ok(self
+            .fonts
+            .get(&(sheet.to_string(), row, col))
+            .cloned()
+            .unwrap_or_else(FontFormat::default_style))
+    }
+
+    fn set_font(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        format: &FontFormat,
+    ) -> Result<(), HostError> {
+        let cells = self.range_cells(sheet, range)?;
+        let canonical = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        for (row, col) in &cells {
+            self.fonts
+                .insert((canonical.clone(), *row, *col), format.clone());
+        }
+        self.revision += 1;
+        self.record_effect(
+            "font.set",
+            Self::sheet_target(&canonical, &cells),
+            format!("{format:?}"),
+        );
+        Ok(())
+    }
+
+    fn border(&self, sheet: &str, range: RangeRef, edge: i32) -> Result<BorderFormat, HostError> {
+        let cells = self.range_cells(sheet, range)?;
+        let (row, col) = cells.first().copied().unwrap_or((1, 1));
+        Ok(self
+            .borders
+            .get(&(sheet.to_string(), row, col, edge))
+            .cloned()
+            .unwrap_or(BorderFormat {
+                line_style: Some(-4142),
+                weight: Some(2),
+                color: Some(0),
+                color_index: Some(-4105),
+            }))
+    }
+
+    fn set_border(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        edge: i32,
+        format: &BorderFormat,
+    ) -> Result<(), HostError> {
+        let cells = self.range_cells(sheet, range)?;
+        let canonical = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        for (row, col) in &cells {
+            self.borders
+                .insert((canonical.clone(), *row, *col, edge), format.clone());
+        }
+        self.revision += 1;
+        self.record_effect(
+            "border.set",
+            Self::sheet_target(&canonical, &cells),
+            format!("edge={edge} {format:?}"),
+        );
+        Ok(())
+    }
+
+    fn number_format(&self, sheet: &str, range: RangeRef) -> Result<String, HostError> {
+        let cells = self.range_cells(sheet, range)?;
+        let (row, col) = cells.first().copied().unwrap_or((1, 1));
+        Ok(self
+            .number_formats
+            .get(&(sheet.to_string(), row, col))
+            .cloned()
+            .unwrap_or_else(|| "General".to_string()))
+    }
+
+    fn set_number_format(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        format: &str,
+    ) -> Result<(), HostError> {
+        if format.is_empty() || format.len() > 255 || format.contains('\0') {
+            return Err(HostError::InvalidArgument(
+                "number format must be 1..=255 characters without NUL".to_string(),
+            ));
+        }
+        let cells = self.range_cells(sheet, range)?;
+        let canonical = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        for (row, col) in &cells {
+            self.number_formats
+                .insert((canonical.clone(), *row, *col), format.to_string());
+        }
+        self.revision += 1;
+        self.record_effect(
+            "number_format.set",
+            Self::sheet_target(&canonical, &cells),
+            format.to_string(),
+        );
+        Ok(())
+    }
+
+    fn validation(
+        &self,
+        sheet: &str,
+        range: RangeRef,
+    ) -> Result<Option<ValidationRule>, HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        Ok(self.validations.get(&(name, range)).cloned())
+    }
+
+    fn set_validation(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        rule: &ValidationRule,
+    ) -> Result<(), HostError> {
+        self.range_cells(sheet, range)?;
+        let name = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        self.validations.insert((name.clone(), range), rule.clone());
+        self.revision += 1;
+        self.record_effect(
+            "validation.set",
+            format!("{name}!{range}"),
+            format!("{rule:?}"),
+        );
+        Ok(())
+    }
+
+    fn delete_validation(&mut self, sheet: &str, range: RangeRef) -> Result<(), HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        self.validations.remove(&(name.clone(), range));
+        self.revision += 1;
+        self.record_effect("validation.delete", format!("{name}!{range}"), "");
+        Ok(())
+    }
+
+    fn format_conditions(
+        &self,
+        sheet: &str,
+        range: RangeRef,
+    ) -> Result<Vec<ConditionalFormatRule>, HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        Ok(self
+            .format_conditions
+            .get(&(name, range))
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn set_format_conditions(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        rules: &[ConditionalFormatRule],
+    ) -> Result<(), HostError> {
+        self.range_cells(sheet, range)?;
+        let name = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        if rules.is_empty() {
+            self.format_conditions.remove(&(name.clone(), range));
+        } else {
+            self.format_conditions
+                .insert((name.clone(), range), rules.to_vec());
+        }
+        self.revision += 1;
+        self.record_effect(
+            "format_conditions.set",
+            format!("{name}!{range}"),
+            format!("rules={}", rules.len()),
+        );
+        Ok(())
+    }
+
+    fn comment(&self, sheet: &str, addr: CellAddr) -> Result<Option<CommentInfo>, HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        Ok(self.comments.get(&(name, addr.row(), addr.col())).cloned())
+    }
+
+    fn set_comment(
+        &mut self,
+        sheet: &str,
+        addr: CellAddr,
+        comment: &CommentInfo,
+    ) -> Result<(), HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        self.comments
+            .insert((name.clone(), addr.row(), addr.col()), comment.clone());
+        self.revision += 1;
+        self.record_effect(
+            "comment.set",
+            format!("{name}!R{}C{}", addr.row(), addr.col()),
+            format!("author={} text={}", comment.author, comment.text),
+        );
+        Ok(())
+    }
+
+    fn delete_comment(&mut self, sheet: &str, addr: CellAddr) -> Result<(), HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        self.comments
+            .remove(&(name.clone(), addr.row(), addr.col()));
+        self.revision += 1;
+        self.record_effect(
+            "comment.delete",
+            format!("{name}!R{}C{}", addr.row(), addr.col()),
+            "",
+        );
+        Ok(())
+    }
+
+    fn sheet_protection(&self, sheet: &str) -> Result<SheetProtection, HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        Ok(self
+            .sheet_protections
+            .get(&name)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn set_sheet_protection(
+        &mut self,
+        sheet: &str,
+        protection: &SheetProtection,
+    ) -> Result<(), HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        self.sheet_protections
+            .insert(name.clone(), protection.clone());
+        self.revision += 1;
+        self.record_effect(
+            "protection.sheet",
+            name,
+            format!(
+                "protected={} contents={}",
+                protection.protected, protection.contents
+            ),
+        );
+        Ok(())
+    }
+
+    fn workbook_protection(&self) -> Result<WorkbookProtection, HostError> {
+        Ok(self.workbook_protection.clone())
+    }
+
+    fn set_workbook_protection(
+        &mut self,
+        protection: &WorkbookProtection,
+    ) -> Result<(), HostError> {
+        self.workbook_protection = protection.clone();
+        self.revision += 1;
+        self.record_effect(
+            "protection.workbook",
+            self.name.clone(),
+            format!(
+                "structure={} windows={}",
+                protection.structure, protection.windows
+            ),
+        );
+        Ok(())
+    }
+
+    fn document_properties(&self) -> Result<BTreeMap<String, String>, HostError> {
+        Ok(self.document_properties.clone())
+    }
+
+    fn set_document_property(&mut self, name: &str, value: &str) -> Result<(), HostError> {
+        let canonical = self
+            .document_properties
+            .keys()
+            .find(|key| key.eq_ignore_ascii_case(name))
+            .cloned()
+            .unwrap_or_else(|| name.to_string());
+        if canonical.is_empty() || canonical.len() > 255 || canonical.contains('\0') {
+            return Err(HostError::InvalidArgument(
+                "invalid document property name".to_string(),
+            ));
+        }
+        self.document_properties
+            .insert(canonical.clone(), value.to_string());
+        self.revision += 1;
+        self.record_effect("document_property.set", canonical, value.to_string());
+        Ok(())
+    }
+
+    fn set_sheet_visibility(&mut self, sheet: &str, visibility: &str) -> Result<(), HostError> {
+        let normalized = match visibility {
+            "visible" => "visible",
+            "hidden" => "hidden",
+            "very_hidden" => "very_hidden",
+            _ => {
+                return Err(HostError::InvalidArgument(format!(
+                    "invalid worksheet visibility '{visibility}'"
+                )));
+            }
+        };
+        let target = self
+            .sheets
+            .iter_mut()
+            .find(|candidate| candidate.name.eq_ignore_ascii_case(sheet))
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
+        target.visibility = normalized.to_string();
+        let target_name = target.name.clone();
+        self.revision += 1;
+        self.record_effect("sheet.visibility", target_name, normalized);
+        Ok(())
+    }
+
+    fn sheet_tab_color(&self, sheet: &str) -> Result<Option<i32>, HostError> {
+        let index = self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
+        Ok(self.sheets[index].tab_color)
+    }
+
+    fn set_sheet_tab_color(&mut self, sheet: &str, color: Option<i32>) -> Result<(), HostError> {
+        let index = self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
+        self.sheets[index].tab_color = color;
+        let name = self.sheets[index].name.clone();
+        self.revision += 1;
+        self.record_effect(
+            "sheet.tab_color",
+            name,
+            color.map_or_else(|| "none".to_string(), |value| value.to_string()),
+        );
+        Ok(())
+    }
+
+    fn sheet_right_to_left(&self, sheet: &str) -> Result<bool, HostError> {
+        let index = self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
+        Ok(self.sheets[index].right_to_left)
+    }
+
+    fn set_sheet_right_to_left(&mut self, sheet: &str, flag: bool) -> Result<(), HostError> {
+        let index = self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
+        self.sheets[index].right_to_left = flag;
+        let name = self.sheets[index].name.clone();
+        self.revision += 1;
+        self.record_effect("sheet.right_to_left", name, flag.to_string());
+        Ok(())
+    }
+
+    fn windows(&self) -> Result<Vec<WindowInfo>, HostError> {
+        Ok(self.windows.clone())
+    }
+
+    fn set_window(&mut self, index: usize, window: &WindowInfo) -> Result<(), HostError> {
+        if index >= self.windows.len() {
+            return Err(HostError::InvalidArgument(format!(
+                "window index {index} out of range"
+            )));
+        }
+        if !(10..=400).contains(&window.zoom) || !window.coords_ok() {
+            return Err(HostError::InvalidArgument(
+                "invalid window state/zoom/scroll values".to_string(),
+            ));
+        }
+        self.windows[index] = window.clone();
+        self.revision += 1;
+        self.record_effect(
+            "window.set",
+            window.caption.clone(),
+            format!(
+                "freeze={} split={} zoom={}",
+                window.freeze_panes, window.split, window.zoom
+            ),
+        );
+        Ok(())
+    }
+
+    fn shapes(&self, sheet: &str) -> Result<Vec<ShapeInfo>, HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        Ok(self.shapes.get(&name).cloned().unwrap_or_default())
+    }
+
+    fn add_shape(&mut self, sheet: &str, shape: &ShapeInfo) -> Result<(), HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        validate_shape(shape).map_err(HostError::InvalidArgument)?;
+        let list = self.shapes.entry(name.clone()).or_default();
+        if list
+            .iter()
+            .any(|existing| existing.name.eq_ignore_ascii_case(&shape.name))
+        {
+            return Err(HostError::InvalidArgument(format!(
+                "shape '{}' already exists",
+                shape.name
+            )));
+        }
+        list.push(shape.clone());
+        self.revision += 1;
+        self.record_effect(
+            "shape.add",
+            format!("{name}!{}", shape.name),
+            format!(
+                "type={} {:.1}x{:.1}",
+                shape.shape_type, shape.width, shape.height
+            ),
+        );
+        Ok(())
+    }
+
+    fn update_shape(&mut self, sheet: &str, shape: &ShapeInfo) -> Result<(), HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        validate_shape(shape).map_err(HostError::InvalidArgument)?;
+        let list = self.shapes.entry(name.clone()).or_default();
+        let Some(existing) = list
+            .iter_mut()
+            .find(|existing| existing.name.eq_ignore_ascii_case(&shape.name))
+        else {
+            return Err(HostError::InvalidArgument(format!(
+                "shape '{}' not found",
+                shape.name
+            )));
+        };
+        *existing = shape.clone();
+        self.revision += 1;
+        self.record_effect(
+            "shape.update",
+            format!("{name}!{}", shape.name),
+            format!("visible={} title={}", shape.visible, shape.title),
+        );
+        Ok(())
+    }
+
+    fn delete_shape(&mut self, sheet: &str, name: &str) -> Result<(), HostError> {
+        let sheet_name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        let list = self.shapes.entry(sheet_name.clone()).or_default();
+        let before = list.len();
+        list.retain(|shape| !shape.name.eq_ignore_ascii_case(name));
+        if list.len() == before {
+            return Err(HostError::InvalidArgument(format!(
+                "shape '{name}' not found"
+            )));
+        }
+        self.revision += 1;
+        self.record_effect("shape.delete", format!("{sheet_name}!{name}"), "");
+        Ok(())
+    }
+
+    fn charts(&self, sheet: &str) -> Result<Vec<ChartInfo>, HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        Ok(self.charts.get(&name).cloned().unwrap_or_default())
+    }
+
+    fn add_chart(&mut self, sheet: &str, chart: &ChartInfo) -> Result<(), HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        validate_chart(chart).map_err(HostError::InvalidArgument)?;
+        let list = self.charts.entry(name.clone()).or_default();
+        if list
+            .iter()
+            .any(|existing| existing.name.eq_ignore_ascii_case(&chart.name))
+        {
+            return Err(HostError::InvalidArgument(format!(
+                "chart object '{}' already exists",
+                chart.name
+            )));
+        }
+        list.push(chart.clone());
+        self.revision += 1;
+        self.record_effect(
+            "chart.add",
+            format!("{name}!{}", chart.name),
+            format!(
+                "type={} {:.1}x{:.1}",
+                chart.chart_type, chart.width, chart.height
+            ),
+        );
+        Ok(())
+    }
+
+    fn update_chart(&mut self, sheet: &str, chart: &ChartInfo) -> Result<(), HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        validate_chart(chart).map_err(HostError::InvalidArgument)?;
+        let list = self.charts.entry(name.clone()).or_default();
+        let Some(existing) = list
+            .iter_mut()
+            .find(|existing| existing.name.eq_ignore_ascii_case(&chart.name))
+        else {
+            return Err(HostError::InvalidArgument(format!(
+                "chart object '{}' not found",
+                chart.name
+            )));
+        };
+        *existing = chart.clone();
+        self.revision += 1;
+        self.record_effect(
+            "chart.update",
+            format!("{name}!{}", chart.name),
+            format!("type={} has_title={}", chart.chart_type, chart.has_title),
+        );
+        Ok(())
+    }
+
+    fn delete_chart(&mut self, sheet: &str, name: &str) -> Result<(), HostError> {
+        let sheet_name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        let list = self.charts.entry(sheet_name.clone()).or_default();
+        let before = list.len();
+        list.retain(|chart| !chart.name.eq_ignore_ascii_case(name));
+        if list.len() == before {
+            return Err(HostError::InvalidArgument(format!(
+                "chart object '{name}' not found"
+            )));
+        }
+        self.revision += 1;
+        self.record_effect("chart.delete", format!("{sheet_name}!{name}"), "");
+        Ok(())
+    }
+
+    fn auto_filter(&self, sheet: &str) -> Result<Option<AutoFilterInfo>, HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        Ok(self.auto_filters.get(&name).cloned())
+    }
+
+    fn set_auto_filter(
+        &mut self,
+        sheet: &str,
+        filter: Option<&AutoFilterInfo>,
+    ) -> Result<(), HostError> {
+        let name = self.sheets[self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+        .name
+        .clone();
+        match filter {
+            Some(info) => {
+                self.range_cells(sheet, info.range)?;
+                for criterion in &info.criteria {
+                    if criterion.field < 1 {
+                        return Err(HostError::InvalidArgument(
+                            "AutoFilter field must be >= 1".to_string(),
+                        ));
+                    }
+                }
+                self.auto_filters.insert(name.clone(), info.clone());
+                self.revision += 1;
+                self.record_effect(
+                    "autofilter.set",
+                    format!("{name}!{}", info.range),
+                    format!("criteria={}", info.criteria.len()),
+                );
+            }
+            None => {
+                self.auto_filters.remove(&name);
+                self.revision += 1;
+                self.record_effect("autofilter.clear", name, "");
+            }
+        }
+        Ok(())
+    }
+
+    fn sort_range(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        keys: &[SortKeySpec],
+        has_header: bool,
+    ) -> Result<(), HostError> {
+        let cells = self.range_cells(sheet, range)?;
+        let index = self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
+        let sheet_name = self.sheets[index].name.clone();
+        let rows = range.row_count() as usize;
+        let cols = range.col_count() as usize;
+        if keys.is_empty() {
+            return Err(HostError::InvalidArgument(
+                "sort requires at least one key".to_string(),
+            ));
+        }
+        for key in keys {
+            if key.column_offset as usize >= cols {
+                return Err(HostError::InvalidArgument(format!(
+                    "sort key column offset {} outside range width {cols}",
+                    key.column_offset
+                )));
+            }
+        }
+        let start_row = range.top_left().row();
+        let start_col = range.top_left().col();
+        let header_rows = usize::from(has_header);
+        if header_rows >= rows && rows > 0 && has_header {
+            return Err(HostError::InvalidArgument(
+                "sort range has no data rows below header".to_string(),
+            ));
+        }
+        let mut matrix: Vec<Vec<(CellSnapshot, (u32, u32))>> = Vec::with_capacity(rows);
+        for row_offset in 0..rows {
+            let mut row_cells = Vec::with_capacity(cols);
+            for col_offset in 0..cols {
+                let row = start_row + row_offset as u32;
+                let col = start_col + col_offset as u32;
+                let snapshot = self.sheets[index]
+                    .cells
+                    .get(&(row, col))
+                    .cloned()
+                    .unwrap_or_else(|| CellSnapshot::value(CellValue::Empty));
+                row_cells.push((snapshot, (row, col)));
+            }
+            matrix.push(row_cells);
+        }
+        let body = &mut matrix[header_rows..];
+        body.sort_by(|left, right| {
+            for key in keys {
+                let col = key.column_offset as usize;
+                let ordering =
+                    compare_cell_values(&left[col].0.value, &right[col].0.value, key.match_case);
+                let ordering = if key.ascending {
+                    ordering
+                } else {
+                    ordering.reverse()
+                };
+                if ordering != std::cmp::Ordering::Equal {
+                    return ordering;
+                }
+            }
+            std::cmp::Ordering::Equal
+        });
+        for (row_offset, row_cells) in matrix.iter().enumerate() {
+            for (col_offset, (snapshot, _)) in row_cells.iter().enumerate() {
+                let row = start_row + row_offset as u32;
+                let col = start_col + col_offset as u32;
+                let key = (row, col);
+                if matches!(snapshot.value, CellValue::Empty) && snapshot.formula.is_none() {
+                    self.sheets[index].cells.remove(&key);
+                } else {
+                    self.sheets[index].cells.insert(key, snapshot.clone());
+                }
+            }
+        }
+        let _ = cells;
+        self.revision += 1;
+        self.record_effect(
+            "range.sort",
+            format!("{sheet_name}!{range}"),
+            format!("keys={} header={has_header}", keys.len()),
+        );
+        Ok(())
+    }
+
+    fn add_table(
+        &mut self,
+        sheet: &str,
+        name: &str,
+        range: RangeRef,
+        has_header: bool,
+    ) -> Result<TableInfo, HostError> {
+        self.range_cells(sheet, range)?;
+        let sheet_name = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        let trimmed = name.trim();
+        if trimmed.is_empty() || trimmed.len() > 255 || trimmed.contains('\0') {
+            return Err(HostError::InvalidArgument(
+                "table name must be 1..=255 characters".to_string(),
+            ));
+        }
+        if self
+            .tables
+            .iter()
+            .any(|table| table.name.eq_ignore_ascii_case(trimmed))
+        {
+            return Err(HostError::InvalidArgument(format!(
+                "table '{trimmed}' already exists"
+            )));
+        }
+        let mut columns = Vec::new();
+        let top = range.top_left();
+        let cols = range.col_count();
+        for offset in 0..cols {
+            let column_name = if has_header {
+                self.sheets[self.sheet_index(sheet).unwrap()]
+                    .cells
+                    .get(&(top.row(), top.col() + offset))
+                    .map(|cell| match &cell.value {
+                        CellValue::Text(text) => text.clone(),
+                        CellValue::Number(number) => format!("{number}"),
+                        CellValue::Bool(flag) => flag.to_string(),
+                        _ => String::new(),
+                    })
+                    .filter(|text| !text.trim().is_empty())
+                    .unwrap_or_else(|| format!("Column{}", offset + 1))
+            } else {
+                format!("Column{}", offset + 1)
+            };
+            columns.push(TableColumnInfo {
+                name: column_name,
+                index: offset as usize + 1,
+                calculated_formula: None,
+                totals_function: None,
+            });
+        }
+        let info = TableInfo {
+            name: trimmed.to_string(),
+            sheet: sheet_name.clone(),
+            range,
+            has_header,
+            has_totals: false,
+            columns,
+        };
+        self.tables.push(info.clone());
+        self.revision += 1;
+        self.record_effect(
+            "table.add",
+            trimmed.to_string(),
+            format!("{sheet_name}!{range} header={has_header}"),
+        );
+        Ok(info)
+    }
+
+    fn update_table(&mut self, table: &TableInfo) -> Result<(), HostError> {
+        let Some(existing) = self
+            .tables
+            .iter_mut()
+            .find(|candidate| candidate.name.eq_ignore_ascii_case(&table.name))
+        else {
+            return Err(HostError::InvalidArgument(format!(
+                "table '{}' not found",
+                table.name
+            )));
+        };
+        *existing = table.clone();
+        self.revision += 1;
+        self.record_effect(
+            "table.update",
+            table.name.clone(),
+            format!("header={} totals={}", table.has_header, table.has_totals),
+        );
+        Ok(())
+    }
+
+    fn rename_table(&mut self, old_name: &str, new_name: &str) -> Result<(), HostError> {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() || trimmed.len() > 255 || trimmed.contains('\0') {
+            return Err(HostError::InvalidArgument(
+                "table name must be 1..=255 characters".to_string(),
+            ));
+        }
+        if self.tables.iter().any(|table| {
+            table.name.eq_ignore_ascii_case(trimmed) && !table.name.eq_ignore_ascii_case(old_name)
+        }) {
+            return Err(HostError::InvalidArgument(format!(
+                "table '{trimmed}' already exists"
+            )));
+        }
+        let Some(table) = self
+            .tables
+            .iter_mut()
+            .find(|candidate| candidate.name.eq_ignore_ascii_case(old_name))
+        else {
+            return Err(HostError::InvalidArgument(format!(
+                "table '{old_name}' not found"
+            )));
+        };
+        table.name = trimmed.to_string();
+        self.revision += 1;
+        self.record_effect(
+            "table.update",
+            trimmed.to_string(),
+            format!("renamed_from={old_name}"),
+        );
+        Ok(())
+    }
+
+    fn delete_table(&mut self, name: &str) -> Result<(), HostError> {
+        let before = self.tables.len();
+        self.tables
+            .retain(|table| !table.name.eq_ignore_ascii_case(name));
+        if self.tables.len() == before {
+            return Err(HostError::InvalidArgument(format!(
+                "table '{name}' not found"
+            )));
+        }
+        self.revision += 1;
+        self.record_effect("table.delete", name.to_string(), "");
+        Ok(())
+    }
+
+    fn define_name_full(
+        &mut self,
+        name: &str,
+        refers_to: &str,
+        scope_sheet: Option<&str>,
+        hidden: bool,
+    ) -> Result<(), HostError> {
+        if name.trim().is_empty() || refers_to.trim().is_empty() {
+            return Err(HostError::InvalidArgument(
+                "name and RefersTo must be non-empty".to_string(),
+            ));
+        }
+        let scope = match scope_sheet {
+            Some(sheet) => Some(
+                self.sheets[self
+                    .sheet_index(sheet)
+                    .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
+                .name
+                .clone(),
+            ),
+            None => None,
+        };
+        self.names.retain(|existing| {
+            !(existing.name.eq_ignore_ascii_case(name) && existing.scope_sheet == scope)
+        });
+        self.names.push(NameInfo {
+            name: name.to_string(),
+            refers_to: refers_to.to_string(),
+            scope_sheet: scope.clone(),
+            hidden,
+        });
+        self.revision += 1;
+        self.record_effect(
+            "name.define",
+            name.to_string(),
+            format!(
+                "scope={} hidden={hidden} refers_to={refers_to}",
+                scope.unwrap_or_default()
+            ),
+        );
         Ok(())
     }
 
@@ -2120,6 +4030,160 @@ pub enum HostObject {
         /// Form name.
         name: String,
     },
+    /// `Range.Interior` formatting object.
+    Interior {
+        /// Worksheet name.
+        sheet: String,
+        /// Target range.
+        range: RangeRef,
+    },
+    /// `Range.Font` formatting object.
+    Font {
+        /// Worksheet name.
+        sheet: String,
+        /// Target range.
+        range: RangeRef,
+    },
+    /// `Range.Borders` collection/object.
+    Borders {
+        /// Worksheet name.
+        sheet: String,
+        /// Target range.
+        range: RangeRef,
+    },
+    /// One border edge (`Range.Borders(edge)`).
+    Border {
+        /// Worksheet name.
+        sheet: String,
+        /// Target range.
+        range: RangeRef,
+        /// Edge constant (7..=12, 5, 6).
+        edge: i32,
+    },
+    /// `Range.Validation` object.
+    Validation {
+        /// Worksheet name.
+        sheet: String,
+        /// Target range.
+        range: RangeRef,
+    },
+    /// `Range.FormatConditions` collection.
+    FormatConditions {
+        /// Worksheet name.
+        sheet: String,
+        /// Target range.
+        range: RangeRef,
+    },
+    /// One `FormatCondition` rule object.
+    FormatCondition {
+        /// Worksheet name.
+        sheet: String,
+        /// Target range.
+        range: RangeRef,
+        /// 1-based rule index.
+        index: usize,
+    },
+    /// `FormatCondition.Interior` formatting object.
+    FormatConditionInterior {
+        /// Worksheet name.
+        sheet: String,
+        /// Target range.
+        range: RangeRef,
+        /// 1-based rule index.
+        index: usize,
+    },
+    /// `FormatCondition.Font` formatting object.
+    FormatConditionFont {
+        /// Worksheet name.
+        sheet: String,
+        /// Target range.
+        range: RangeRef,
+        /// 1-based rule index.
+        index: usize,
+    },
+    /// `Range.Comment` note object.
+    Comment {
+        /// Worksheet name.
+        sheet: String,
+        /// Single-cell range.
+        range: RangeRef,
+    },
+    /// `Worksheet.AutoFilter` metadata object.
+    AutoFilter {
+        /// Worksheet name.
+        sheet: String,
+    },
+    /// `Application.Windows` / `Workbook.Windows` collection.
+    Windows,
+    /// Workbook window object.
+    Window {
+        /// 0-based window index.
+        index: usize,
+    },
+    /// `Window.Panes` collection.
+    Panes {
+        /// 0-based window index.
+        window_index: usize,
+    },
+    /// One pane in a window.
+    Pane {
+        /// 0-based window index.
+        window_index: usize,
+        /// 0-based pane index.
+        index: usize,
+    },
+    /// `Worksheet.Shapes` collection.
+    Shapes {
+        /// Worksheet name.
+        sheet: String,
+    },
+    /// One shape/drawing metadata object.
+    Shape {
+        /// Worksheet name.
+        sheet: String,
+        /// Shape name.
+        name: String,
+    },
+    /// Shape text-frame metadata (`Shape.TextFrame`).
+    ShapeTextFrame {
+        /// Worksheet name.
+        sheet: String,
+        /// Shape name.
+        name: String,
+    },
+    /// `Worksheet.ChartObjects` collection.
+    ChartObjects {
+        /// Worksheet name.
+        sheet: String,
+    },
+    /// One chart object metadata handle.
+    ChartObject {
+        /// Worksheet name.
+        sheet: String,
+        /// Chart object name.
+        name: String,
+    },
+    /// Chart metadata object (`ChartObject.Chart`).
+    Chart {
+        /// Worksheet name.
+        sheet: String,
+        /// Chart object name.
+        name: String,
+    },
+    /// `Chart.ChartTitle` metadata object.
+    ChartTitle {
+        /// Worksheet name.
+        sheet: String,
+        /// Chart object name.
+        name: String,
+    },
+    /// `Workbook.BuiltinDocumentProperties` collection.
+    DocumentProperties,
+    /// One built-in document property.
+    DocumentProperty {
+        /// Property name (for example `Title`).
+        name: String,
+    },
     /// Host-provided external object capability (registered factory result).
     External {
         /// Registered ProgID.
@@ -2937,6 +5001,12 @@ fn value_to_string(value: &Value) -> Result<String, ObjectError> {
     }
 }
 
+fn value_to_f64(value: &Value) -> Result<f64, ObjectError> {
+    value
+        .to_f64()
+        .map_err(|error| vba_error(error.number, error.message))
+}
+
 fn value_to_i64(value: &Value) -> Result<i64, ObjectError> {
     value
         .to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))
@@ -3032,6 +5102,267 @@ pub fn get_member(
             "Clipboard members are called as methods",
         )),
         HostObject::Form { name: form } => get_form_member(state, form, name, &lower),
+        HostObject::Interior { sheet, range } => get_interior_member(state, sheet, *range, &lower),
+        HostObject::Font { sheet, range } => get_font_member(state, sheet, *range, &lower),
+        HostObject::Borders { sheet, range } => {
+            if lower == "count" {
+                return Ok(Value::Long(8));
+            }
+            get_border_member(state, sheet, *range, 7, &lower)
+        }
+        HostObject::Border { sheet, range, edge } => {
+            get_border_member(state, sheet, *range, *edge, &lower)
+        }
+        HostObject::Validation { sheet, range } => {
+            get_validation_member(state, sheet, *range, &lower)
+        }
+        HostObject::FormatConditions { sheet, range } => match lower.as_str() {
+            "count" => Ok(Value::Long(
+                get_conditional_rules(state, sheet, *range)?.len() as i32,
+            )),
+            _ => Err(ObjectError::unsupported(
+                format!("FormatConditions.{lower}"),
+                "FormatConditions member is not supported",
+            )),
+        },
+        HostObject::FormatCondition {
+            sheet,
+            range,
+            index,
+        } => {
+            let rule = get_conditional_rule(state, sheet, *range, *index)?;
+            match lower.as_str() {
+                "type" => Ok(Value::Long(rule.rule_type)),
+                "operator" => Ok(Value::Long(rule.operator.unwrap_or(0))),
+                "formula1" => Ok(Value::String(rule.formula1.unwrap_or_default())),
+                "formula2" => Ok(Value::String(rule.formula2.unwrap_or_default())),
+                "enabled" => Ok(Value::Bool(rule.enabled)),
+                "stopiftrue" => Ok(Value::Bool(rule.stop_if_true)),
+                "priority" => Ok(Value::Long(rule.priority)),
+                "numberformat" => Ok(Value::String(
+                    rule.number_format.unwrap_or_else(|| "General".to_string()),
+                )),
+                "interior" => {
+                    let object = HostObject::FormatConditionInterior {
+                        sheet: sheet.clone(),
+                        range: *range,
+                        index: *index,
+                    };
+                    Ok(Value::Object(Some(ObjectRef::HostObject(
+                        state.alloc(object),
+                    ))))
+                }
+                "font" => {
+                    let object = HostObject::FormatConditionFont {
+                        sheet: sheet.clone(),
+                        range: *range,
+                        index: *index,
+                    };
+                    Ok(Value::Object(Some(ObjectRef::HostObject(
+                        state.alloc(object),
+                    ))))
+                }
+                _ => Err(ObjectError::unsupported(
+                    format!("FormatCondition.{lower}"),
+                    "FormatCondition member is not supported",
+                )),
+            }
+        }
+        HostObject::FormatConditionInterior {
+            sheet,
+            range,
+            index,
+        } => {
+            let rule = get_conditional_rule(state, sheet, *range, *index)?;
+            let format = rule.interior.unwrap_or_default();
+            match lower.as_str() {
+                "color" => Ok(Value::Long(format.color.unwrap_or(0))),
+                "colorindex" => Ok(Value::Long(format.color_index.unwrap_or(-4142))),
+                "pattern" => Ok(Value::Long(format.pattern.unwrap_or(-4142))),
+                "patterncolorindex" => Ok(Value::Long(format.pattern_color_index.unwrap_or(-4142))),
+                _ => Err(ObjectError::unsupported(
+                    format!("FormatCondition.Interior.{lower}"),
+                    "FormatCondition interior member is not supported",
+                )),
+            }
+        }
+        HostObject::FormatConditionFont {
+            sheet,
+            range,
+            index,
+        } => {
+            let rule = get_conditional_rule(state, sheet, *range, *index)?;
+            let format = rule.font.unwrap_or_else(FontFormat::default_style);
+            match lower.as_str() {
+                "bold" => Ok(Value::Bool(format.bold.unwrap_or(false))),
+                "italic" => Ok(Value::Bool(format.italic.unwrap_or(false))),
+                "underline" => Ok(Value::Long(format.underline.unwrap_or(-4142))),
+                "strikethrough" => Ok(Value::Bool(format.strikethrough.unwrap_or(false))),
+                "color" => Ok(Value::Long(format.color.unwrap_or(0))),
+                "colorindex" => Ok(Value::Long(format.color_index.unwrap_or(-4105))),
+                "name" => Ok(Value::String(
+                    format.name.unwrap_or_else(|| "Calibri".to_string()),
+                )),
+                "size" => Ok(Value::Double(format.size.unwrap_or(11.0))),
+                _ => Err(ObjectError::unsupported(
+                    format!("FormatCondition.Font.{lower}"),
+                    "FormatCondition font member is not supported",
+                )),
+            }
+        }
+        HostObject::Comment { sheet, range } => get_comment_member(state, sheet, *range, &lower),
+        HostObject::AutoFilter { sheet } => match lower.as_str() {
+            "range" => {
+                let Some(filter) = state.host.auto_filter(sheet).map_err(host_error_vba)? else {
+                    return Ok(Value::Object(None));
+                };
+                Ok(Value::Object(Some(state.alloc_range(sheet, filter.range))))
+            }
+            _ => Err(ObjectError::unsupported(
+                format!("AutoFilter.{lower}"),
+                "AutoFilter member is not supported",
+            )),
+        },
+        HostObject::Windows => match lower.as_str() {
+            "count" => Ok(Value::Long(
+                state.host.windows().map_err(host_error_vba)?.len() as i32,
+            )),
+            _ => Err(ObjectError::unsupported(
+                format!("Windows.{lower}"),
+                "Windows member is not supported",
+            )),
+        },
+        HostObject::Window { index } => get_window_member(state, *index, &lower),
+        HostObject::Panes { window_index } => match lower.as_str() {
+            "count" => {
+                let info = get_window_at(state, *window_index)?;
+                Ok(Value::Long(auto_filter_pane_count(&info) as i32))
+            }
+            _ => Err(ObjectError::unsupported(
+                format!("Panes.{lower}"),
+                "Panes member is not supported",
+            )),
+        },
+        HostObject::Pane {
+            window_index,
+            index,
+        } => {
+            let info = get_window_at(state, *window_index)?;
+            match lower.as_str() {
+                "scrollrow" => Ok(Value::Long(
+                    if *index == 0 { info.scroll_row } else { 1 } as i32
+                )),
+                "scrollcolumn" => Ok(Value::Long(
+                    if *index == 0 { info.scroll_column } else { 1 } as i32,
+                )),
+                "visible" => Ok(Value::Bool(*index < auto_filter_pane_count(&info))),
+                _ => Err(ObjectError::unsupported(
+                    format!("Pane.{lower}"),
+                    "Pane member is not supported",
+                )),
+            }
+        }
+        HostObject::Shapes { sheet } => match lower.as_str() {
+            "count" => Ok(Value::Long(
+                state.host.shapes(sheet).map_err(host_error_vba)?.len() as i32,
+            )),
+            _ => Err(ObjectError::unsupported(
+                format!("Shapes.{lower}"),
+                "Shapes member is not supported",
+            )),
+        },
+        HostObject::Shape { sheet, name } => get_shape_member(state, sheet, name, &lower),
+        HostObject::ShapeTextFrame { sheet, name } => {
+            let shape = get_shape_record(state, sheet, name)?;
+            match lower.as_str() {
+                "text" => Ok(Value::String(shape.text)),
+                "characters" => {
+                    let object = HostObject::ShapeTextFrame {
+                        sheet: sheet.clone(),
+                        name: name.clone(),
+                    };
+                    Ok(Value::Object(Some(ObjectRef::HostObject(
+                        state.alloc(object),
+                    ))))
+                }
+                _ => Err(ObjectError::unsupported(
+                    format!("TextFrame.{lower}"),
+                    "TextFrame member is not supported",
+                )),
+            }
+        }
+        HostObject::ChartObjects { sheet } => match lower.as_str() {
+            "count" => Ok(Value::Long(
+                state.host.charts(sheet).map_err(host_error_vba)?.len() as i32,
+            )),
+            _ => Err(ObjectError::unsupported(
+                format!("ChartObjects.{lower}"),
+                "ChartObjects member is not supported",
+            )),
+        },
+        HostObject::ChartObject { sheet, name } => {
+            let chart = get_chart_record(state, sheet, name)?;
+            match lower.as_str() {
+                "name" => Ok(Value::String(chart.name)),
+                "left" => Ok(Value::Double(chart.left)),
+                "top" => Ok(Value::Double(chart.top)),
+                "width" => Ok(Value::Double(chart.width)),
+                "height" => Ok(Value::Double(chart.height)),
+                "visible" => Ok(Value::Bool(chart.visible)),
+                "chart" => {
+                    let object = HostObject::Chart {
+                        sheet: sheet.clone(),
+                        name: name.clone(),
+                    };
+                    Ok(Value::Object(Some(ObjectRef::HostObject(
+                        state.alloc(object),
+                    ))))
+                }
+                _ => Err(ObjectError::unsupported(
+                    format!("ChartObject.{lower}"),
+                    "ChartObject member is not supported",
+                )),
+            }
+        }
+        HostObject::Chart { sheet, name } => get_chart_member(state, sheet, name, &lower),
+        HostObject::ChartTitle { sheet, name } => {
+            let chart = get_chart_record(state, sheet, name)?;
+            match lower.as_str() {
+                "text" => Ok(Value::String(chart.title)),
+                "caption" => Ok(Value::String(chart.title)),
+                _ => Err(ObjectError::unsupported(
+                    format!("ChartTitle.{lower}"),
+                    "ChartTitle member is not supported",
+                )),
+            }
+        }
+        HostObject::DocumentProperties => match lower.as_str() {
+            "count" => Ok(Value::Long(document_property_names(state)?.len() as i32)),
+            _ => Err(ObjectError::unsupported(
+                format!("DocumentProperties.{lower}"),
+                "DocumentProperties member is not supported",
+            )),
+        },
+        HostObject::DocumentProperty { name } => {
+            let properties = state.host.document_properties().map_err(host_error_vba)?;
+            let Some((canonical, value)) = properties
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            else {
+                return Err(vba_error(
+                    9,
+                    format!("document property '{name}' not found"),
+                ));
+            };
+            match lower.as_str() {
+                "name" => Ok(Value::String(canonical.clone())),
+                "value" => Ok(Value::String(value.clone())),
+                _ => Err(ObjectError::unsupported(
+                    format!("DocumentProperty.{lower}"),
+                    "DocumentProperty member is not supported",
+                )),
+            }
+        }
         HostObject::External {
             prog_id,
             handle,
@@ -3117,36 +5448,84 @@ pub fn set_member(
         },
         HostObject::Workbook => Err(ObjectError::unsupported(
             format!("Workbook.{name}"),
-            "workbook properties are read-only in this bridge",
+            "workbook property is read-only or unsupported in this bridge",
         )),
-        HostObject::Worksheet { name: sheet } => match lower.as_str() {
-            "name" => {
-                let new_name = value_to_string(&value)?;
-                if new_name.trim().is_empty() {
-                    return Err(ObjectError::Vba {
-                        number: 1004,
-                        description: "worksheet name cannot be empty".to_string(),
-                    });
+        HostObject::Worksheet { name: sheet } => {
+            let resolved = state
+                .resolve_sheet(sheet)
+                .ok_or_else(|| host_error_vba(HostError::UnknownSheet(sheet.clone())))?;
+            match lower.as_str() {
+                "name" => {
+                    let new_name = value_to_string(&value)?;
+                    if new_name.trim().is_empty() {
+                        return Err(ObjectError::Vba {
+                            number: 1004,
+                            description: "worksheet name cannot be empty".to_string(),
+                        });
+                    }
+                    Err(ObjectError::unsupported(
+                        "Worksheet.Name",
+                        format!(
+                            "renaming worksheet '{sheet}' is a structural edit unsupported until F3"
+                        ),
+                    ))
                 }
-                Err(ObjectError::unsupported(
-                    "Worksheet.Name",
-                    format!(
-                        "renaming worksheet '{sheet}' is a structural edit unsupported until F3"
-                    ),
-                ))
+                "visible" => {
+                    let code = match &value {
+                        Value::Bool(true) => -1,
+                        Value::Bool(false) => 0,
+                        Value::Empty | Value::Missing => -1,
+                        other => value_to_i64(other)?,
+                    };
+                    let visibility = match code {
+                        -1 | 1 => "visible",
+                        0 => "hidden",
+                        2 => "very_hidden",
+                        _ => {
+                            return Err(vba_error(
+                                5,
+                                "Worksheet.Visible must be xlSheetVisible (-1), xlSheetHidden (0), or xlSheetVeryHidden (2)",
+                            ));
+                        }
+                    };
+                    state
+                        .host
+                        .set_sheet_visibility(&resolved, visibility)
+                        .map_err(host_error_vba)
+                }
+                "tabcolor" => {
+                    let color = match &value {
+                        Value::Empty | Value::Missing => None,
+                        other => {
+                            let number = value_to_i64(other)?;
+                            if number == -4142 {
+                                None
+                            } else {
+                                Some(
+                                    i32::try_from(number)
+                                        .map_err(|_| vba_error(5, "tab color out of range"))?,
+                                )
+                            }
+                        }
+                    };
+                    state
+                        .host
+                        .set_sheet_tab_color(&resolved, color)
+                        .map_err(host_error_vba)
+                }
+                "displayrighttoleft" => {
+                    let flag = value_truthy(&value)?;
+                    state
+                        .host
+                        .set_sheet_right_to_left(&resolved, flag)
+                        .map_err(host_error_vba)
+                }
+                _ => Err(ObjectError::unsupported(
+                    format!("Worksheet.{name}"),
+                    "worksheet property is read-only or unsupported",
+                )),
             }
-            "visible" => {
-                let _ = value;
-                Err(ObjectError::unsupported(
-                    "Worksheet.Visible",
-                    "worksheet visibility mutation requires a host document adapter",
-                ))
-            }
-            _ => Err(ObjectError::unsupported(
-                format!("Worksheet.{name}"),
-                "worksheet property is read-only or unsupported",
-            )),
-        },
+        }
         HostObject::Range(range) => set_range_member(state, range, &lower, value),
         HostObject::Name { name: name_text } => match lower.as_str() {
             "refers_to" | "refersto" => {
@@ -3167,24 +5546,65 @@ pub fn set_member(
                     .define_name(name_text, &refers_to)
                     .map_err(host_error_vba)
             }
+            "visible" => {
+                let visible = value_truthy(&value)?;
+                let info = state
+                    .host
+                    .names()
+                    .into_iter()
+                    .find(|candidate| candidate.name.eq_ignore_ascii_case(name_text))
+                    .ok_or_else(|| ObjectError::Vba {
+                        number: 1004,
+                        description: format!("defined name '{name_text}' not found"),
+                    })?;
+                state
+                    .host
+                    .define_name_full(
+                        &info.name,
+                        &info.refers_to,
+                        info.scope_sheet.as_deref(),
+                        !visible,
+                    )
+                    .map_err(host_error_vba)
+            }
             _ => Err(ObjectError::unsupported(
                 format!("Name.{name}"),
                 "name property is read-only or unsupported",
             )),
         },
-        HostObject::ListObject { name: table } => match lower.as_str() {
-            "name" => {
-                let _ = value;
-                Err(ObjectError::unsupported(
-                    "ListObject.Name",
-                    format!("renaming table '{table}' is not supported by this bridge"),
-                ))
+        HostObject::ListObject { name: table } => {
+            let mut info = find_table(state, table)?;
+            match lower.as_str() {
+                "name" => {
+                    let new_name = value_to_string(&value)?;
+                    if new_name.trim().is_empty() || new_name.len() > 255 {
+                        return Err(vba_error(5, "table name must be 1..=255 characters"));
+                    }
+                    state
+                        .host
+                        .rename_table(table, &new_name)
+                        .map_err(host_error_vba)?;
+                    *table = new_name;
+                    Ok(())
+                }
+                "showheader" => {
+                    info.has_header = value_truthy(&value)?;
+                    state.host.update_table(&info).map_err(host_error_vba)
+                }
+                "showtotals" => {
+                    let flag = value_truthy(&value)?;
+                    if flag && info.range.row_count() < 2 {
+                        return Err(vba_error(5, "table range is too small for a totals row"));
+                    }
+                    info.has_totals = flag;
+                    state.host.update_table(&info).map_err(host_error_vba)
+                }
+                _ => Err(ObjectError::unsupported(
+                    format!("ListObject.{name}"),
+                    "table property is read-only or unsupported",
+                )),
             }
-            _ => Err(ObjectError::unsupported(
-                format!("ListObject.{name}"),
-                "table property is read-only or unsupported",
-            )),
-        },
+        }
         HostObject::Dictionary(dictionary) => {
             if lower == "comparemode" {
                 let mode = value_to_i64(&value)?;
@@ -3223,6 +5643,211 @@ pub fn set_member(
             let control = name.to_string();
             set_form_member(state, &form, &control, &value)
         }
+        HostObject::Interior { sheet, range } => {
+            set_interior_member(state, sheet, *range, &lower, value)
+        }
+        HostObject::Font { sheet, range } => set_font_member(state, sheet, *range, &lower, value),
+        HostObject::Borders { sheet, range } => {
+            let edges = [7, 8, 9, 10, 11, 12];
+            set_border_property(state, sheet, *range, &edges, &lower, value)
+        }
+        HostObject::Border { sheet, range, edge } => {
+            set_border_property(state, sheet, *range, &[*edge], &lower, value)
+        }
+        HostObject::Validation { sheet, range } => {
+            set_validation_member(state, sheet, *range, &lower, value)
+        }
+        HostObject::FormatCondition {
+            sheet,
+            range,
+            index,
+        } => {
+            let mut rule = get_conditional_rule(state, sheet, *range, *index)?;
+            match lower.as_str() {
+                "operator" => {
+                    rule.operator = Some(validate_validation_operator(value_to_i64(&value)?)?)
+                }
+                "formula1" => rule.formula1 = Some(value_to_string(&value)?),
+                "formula2" => rule.formula2 = Some(value_to_string(&value)?),
+                "enabled" => rule.enabled = value_truthy(&value)?,
+                "stopiftrue" => rule.stop_if_true = value_truthy(&value)?,
+                "priority" => {
+                    let priority = value_to_i64(&value)?;
+                    if !(1..=1_000_000).contains(&priority) {
+                        return Err(vba_error(5, "Priority must be >= 1"));
+                    }
+                    rule.priority = priority as i32;
+                }
+                "numberformat" => {
+                    let text = value_to_string(&value)?;
+                    if text.is_empty() || text.len() > 255 || text.contains('\0') {
+                        return Err(vba_error(5, "number format must be 1..=255 characters"));
+                    }
+                    rule.number_format = Some(text);
+                }
+                _ => {
+                    return Err(ObjectError::unsupported(
+                        format!("FormatCondition.{lower}"),
+                        "FormatCondition property is read-only or unsupported",
+                    ));
+                }
+            }
+            update_conditional_rule(state, sheet, *range, *index, &rule)
+        }
+        HostObject::FormatConditionInterior {
+            sheet,
+            range,
+            index,
+        } => {
+            let mut rule = get_conditional_rule(state, sheet, *range, *index)?;
+            let mut format = rule.interior.unwrap_or_default();
+            match lower.as_str() {
+                "color" => {
+                    format.color = Some(
+                        i32::try_from(value_to_i64(&value)?)
+                            .map_err(|_| vba_error(5, "color out of range"))?,
+                    );
+                }
+                "colorindex" => {
+                    format.color_index = Some(validate_color_index(value_to_i64(&value)?)?);
+                }
+                "pattern" => format.pattern = Some(validate_pattern(value_to_i64(&value)?)?),
+                "patterncolorindex" => {
+                    format.pattern_color_index = Some(validate_color_index(value_to_i64(&value)?)?);
+                }
+                _ => {
+                    return Err(ObjectError::unsupported(
+                        format!("FormatCondition.Interior.{lower}"),
+                        "FormatCondition interior property is read-only or unsupported",
+                    ));
+                }
+            }
+            rule.interior = Some(format);
+            update_conditional_rule(state, sheet, *range, *index, &rule)
+        }
+        HostObject::FormatConditionFont {
+            sheet,
+            range,
+            index,
+        } => {
+            let mut rule = get_conditional_rule(state, sheet, *range, *index)?;
+            let mut format = rule.font.unwrap_or_else(FontFormat::default_style);
+            match lower.as_str() {
+                "bold" => format.bold = Some(value_truthy(&value)?),
+                "italic" => format.italic = Some(value_truthy(&value)?),
+                "underline" => {
+                    format.underline = Some(validate_underline(value_to_i64(&value)?)?);
+                }
+                "strikethrough" => format.strikethrough = Some(value_truthy(&value)?),
+                "color" => {
+                    format.color = Some(
+                        i32::try_from(value_to_i64(&value)?)
+                            .map_err(|_| vba_error(5, "color out of range"))?,
+                    );
+                }
+                "colorindex" => {
+                    format.color_index = Some(validate_color_index(value_to_i64(&value)?)?);
+                }
+                "name" => {
+                    let text = value_to_string(&value)?;
+                    if text.trim().is_empty() || text.len() > 255 {
+                        return Err(vba_error(5, "font name must be non-empty"));
+                    }
+                    format.name = Some(text);
+                }
+                "size" => format.size = Some(validate_font_size(value_to_f64(&value)?)?),
+                _ => {
+                    return Err(ObjectError::unsupported(
+                        format!("FormatCondition.Font.{lower}"),
+                        "FormatCondition font property is read-only or unsupported",
+                    ));
+                }
+            }
+            rule.font = Some(format);
+            update_conditional_rule(state, sheet, *range, *index, &rule)
+        }
+        HostObject::Comment { sheet, range } => {
+            set_comment_member(state, sheet, *range, &lower, value)
+        }
+        HostObject::Window { index } => set_window_member(state, *index, &lower, value),
+        HostObject::Shape { sheet, name } => {
+            set_shape_member(state, sheet, &name.clone(), &lower, value)
+        }
+        HostObject::ShapeTextFrame { sheet, name } => match lower.as_str() {
+            "text" => {
+                let mut shape = get_shape_record(state, sheet, name)?;
+                shape.text = value_to_string(&value)?;
+                state
+                    .host
+                    .update_shape(sheet, &shape)
+                    .map_err(host_error_vba)
+            }
+            _ => Err(ObjectError::unsupported(
+                format!("TextFrame.{lower}"),
+                "TextFrame property is read-only or unsupported",
+            )),
+        },
+        HostObject::ChartObject { sheet, name } => {
+            let mut chart = get_chart_record(state, sheet, name)?;
+            match lower.as_str() {
+                "left" => chart.left = value_to_f64(&value)?,
+                "top" => chart.top = value_to_f64(&value)?,
+                "width" => chart.width = value_to_f64(&value)?,
+                "height" => chart.height = value_to_f64(&value)?,
+                "visible" => chart.visible = value_truthy(&value)?,
+                _ => {
+                    return Err(ObjectError::unsupported(
+                        format!("ChartObject.{lower}"),
+                        "ChartObject property is read-only or unsupported",
+                    ));
+                }
+            }
+            if !chart.left.is_finite()
+                || !chart.top.is_finite()
+                || !chart.width.is_finite()
+                || !chart.height.is_finite()
+                || chart.width < 0.0
+                || chart.height < 0.0
+            {
+                return Err(vba_error(
+                    5,
+                    "chart geometry must be finite and non-negative",
+                ));
+            }
+            state
+                .host
+                .update_chart(sheet, &chart)
+                .map_err(host_error_vba)
+        }
+        HostObject::Chart { sheet, name } => set_chart_member(state, sheet, name, &lower, value),
+        HostObject::ChartTitle { sheet, name } => match lower.as_str() {
+            "text" | "caption" => {
+                let mut chart = get_chart_record(state, sheet, name)?;
+                chart.title = value_to_string(&value)?;
+                chart.has_title = true;
+                state
+                    .host
+                    .update_chart(sheet, &chart)
+                    .map_err(host_error_vba)
+            }
+            _ => Err(ObjectError::unsupported(
+                format!("ChartTitle.{lower}"),
+                "ChartTitle property is read-only or unsupported",
+            )),
+        },
+        HostObject::DocumentProperty { name } => match lower.as_str() {
+            "value" => {
+                let value = value_to_string(&value)?;
+                state
+                    .host
+                    .set_document_property(name, &value)
+                    .map_err(host_error_vba)
+            }
+            _ => Err(ObjectError::unsupported(
+                format!("DocumentProperty.{lower}"),
+                "DocumentProperty property is read-only or unsupported",
+            )),
+        },
         HostObject::External {
             prog_id,
             properties,
@@ -3248,7 +5873,15 @@ pub fn set_member(
         )),
         HostObject::Collection { .. }
         | HostObject::ListColumn { .. }
-        | HostObject::ListRow { .. } => Err(ObjectError::unsupported(
+        | HostObject::ListRow { .. }
+        | HostObject::AutoFilter { .. }
+        | HostObject::FormatConditions { .. }
+        | HostObject::Windows
+        | HostObject::Panes { .. }
+        | HostObject::Pane { .. }
+        | HostObject::Shapes { .. }
+        | HostObject::ChartObjects { .. }
+        | HostObject::DocumentProperties => Err(ObjectError::unsupported(
             "object",
             "property is read-only or unsupported",
         )),
@@ -3297,10 +5930,29 @@ fn get_application_member(state: &mut ObjectModelState, lower: &str) -> Result<V
             let index = state.alloc(HostObject::WorksheetFunction);
             Ok(Value::Object(Some(ObjectRef::HostObject(index))))
         }
-        "path" => Ok(Value::String(String::new())),
         "name" => Ok(Value::String("Microsoft Excel".to_string())),
         "operatingsystem" | "osversion" => Ok(Value::String("Teburu Sandbox".to_string())),
         "caption" => Ok(Value::String("Teburu".to_string())),
+        "username" => Ok(Value::String("Teburu".to_string())),
+        "defaultfilepath" | "startuppath" | "path" => Ok(Value::String(String::new())),
+        "standardfont" => Ok(Value::String("Calibri".to_string())),
+        "standardfontsize" => Ok(Value::Double(11.0)),
+        "decimalseparator" => Ok(Value::String(".".to_string())),
+        "thousandsseparator" => Ok(Value::String(",".to_string())),
+        "usesystemseparators" => Ok(Value::Bool(true)),
+        "windows" => {
+            let index = state.alloc(HostObject::Windows);
+            Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+        }
+        "activewindow" => {
+            let windows = state.host.windows().map_err(host_error_vba)?;
+            if windows.is_empty() {
+                Ok(Value::Object(None))
+            } else {
+                let index = state.alloc(HostObject::Window { index: 0 });
+                Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+            }
+        }
         "usercontrol" | "visible" | "windowstate" => Err(ObjectError::unsupported(
             format!("Application.{lower}"),
             "window/UI state is not modelled in the headless sandbox",
@@ -3332,7 +5984,27 @@ fn get_workbook_member(state: &mut ObjectModelState, lower: &str) -> Result<Valu
         ))),
         "readonly" | "saved" => Ok(Value::Bool(true)),
         "revision" => Ok(Value::Double(state.host.revision() as f64)),
-        "protected" | "hasvbproject" => Ok(Value::Bool(false)),
+        "protected" => {
+            let protection = state.host.workbook_protection().map_err(host_error_vba)?;
+            Ok(Value::Bool(protection.structure || protection.windows))
+        }
+        "protectstructure" => {
+            let protection = state.host.workbook_protection().map_err(host_error_vba)?;
+            Ok(Value::Bool(protection.structure))
+        }
+        "protectwindows" => {
+            let protection = state.host.workbook_protection().map_err(host_error_vba)?;
+            Ok(Value::Bool(protection.windows))
+        }
+        "hasvbproject" => Ok(Value::Bool(false)),
+        "builtindocumentproperties" => {
+            let index = state.alloc(HostObject::DocumentProperties);
+            Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+        }
+        "windows" => {
+            let index = state.alloc(HostObject::Windows);
+            Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+        }
         _ => Err(ObjectError::unsupported(
             format!("Workbook.{lower}"),
             "Workbook member is not supported by the V2 bridge",
@@ -3430,9 +6102,89 @@ fn get_worksheet_member(
                 );
             Ok(Value::Object(Some(state.alloc_range(&resolved, range))))
         }
-        "names" => Ok(Value::Object(Some(
-            state.alloc_collection(CollectionKind::Names),
-        ))),
+        "names" => {
+            let index = state.alloc(HostObject::Collection {
+                kind: CollectionKind::Names,
+                sheet: Some(resolved.clone()),
+                table: None,
+                areas: Vec::new(),
+                area_sheet: None,
+            });
+            Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+        }
+        "protectcontents" => {
+            let protection = state
+                .host
+                .sheet_protection(&resolved)
+                .map_err(host_error_vba)?;
+            Ok(Value::Bool(protection.protected && protection.contents))
+        }
+        "protectdrawingobjects" => {
+            let protection = state
+                .host
+                .sheet_protection(&resolved)
+                .map_err(host_error_vba)?;
+            Ok(Value::Bool(
+                protection.protected && protection.drawing_objects,
+            ))
+        }
+        "protectscenarios" => {
+            let protection = state
+                .host
+                .sheet_protection(&resolved)
+                .map_err(host_error_vba)?;
+            Ok(Value::Bool(protection.protected && protection.scenarios))
+        }
+        "protectionmode" => {
+            let protection = state
+                .host
+                .sheet_protection(&resolved)
+                .map_err(host_error_vba)?;
+            Ok(Value::Bool(protection.protected))
+        }
+        "tabcolor" => {
+            let color = state
+                .host
+                .sheet_tab_color(&resolved)
+                .map_err(host_error_vba)?;
+            Ok(match color {
+                Some(value) => Value::Long(value),
+                None => Value::Empty,
+            })
+        }
+        "displayrighttoleft" => {
+            let flag = state
+                .host
+                .sheet_right_to_left(&resolved)
+                .map_err(host_error_vba)?;
+            Ok(Value::Bool(flag))
+        }
+        "shapes" => {
+            let index = state.alloc(HostObject::Shapes {
+                sheet: resolved.clone(),
+            });
+            Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+        }
+        "chartobjects" => {
+            let index = state.alloc(HostObject::ChartObjects {
+                sheet: resolved.clone(),
+            });
+            Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+        }
+        "autofilter" => {
+            let filter = state.host.auto_filter(&resolved).map_err(host_error_vba)?;
+            if filter.is_none() {
+                return Ok(Value::Object(None));
+            }
+            let index = state.alloc(HostObject::AutoFilter {
+                sheet: resolved.clone(),
+            });
+            Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+        }
+        "autofiltermode" => {
+            let filter = state.host.auto_filter(&resolved).map_err(host_error_vba)?;
+            Ok(Value::Bool(filter.is_some()))
+        }
         _ => Err(ObjectError::unsupported(
             format!("Worksheet.{lower}"),
             "Worksheet member is not supported by the V2 bridge",
@@ -3476,7 +6228,21 @@ fn collection_len(state: &ObjectModelState, object: &HostObject) -> Result<usize
     Ok(match kind {
         CollectionKind::Workbooks => 1,
         CollectionKind::Worksheets | CollectionKind::Sheets => state.host.sheet_names().len(),
-        CollectionKind::Names => state.host.names().len(),
+        CollectionKind::Names => {
+            let filter = sheet.as_deref();
+            state
+                .host
+                .names()
+                .into_iter()
+                .filter(|name| {
+                    filter.is_none_or(|sheet| {
+                        name.scope_sheet
+                            .as_deref()
+                            .is_none_or(|scope| scope.eq_ignore_ascii_case(sheet))
+                    })
+                })
+                .count()
+        }
         CollectionKind::ListObjects => {
             let filter = sheet.as_deref();
             state
@@ -3526,9 +6292,7 @@ fn get_name_member(
         .host
         .names()
         .into_iter()
-        .find(|candidate| {
-            candidate.name.eq_ignore_ascii_case(name_text) && candidate.scope_sheet.is_none()
-        })
+        .find(|candidate| candidate.name.eq_ignore_ascii_case(name_text))
         .ok_or_else(|| ObjectError::Vba {
             number: 1004,
             description: format!("defined name '{name_text}' not found"),
@@ -3540,7 +6304,20 @@ fn get_name_member(
             info.refers_to.trim_start_matches('=')
         ))),
         "visible" => Ok(Value::Bool(!info.hidden)),
-        "worksheetindex" => Ok(Value::Long(1)),
+        "worksheetindex" => {
+            let index = info
+                .scope_sheet
+                .as_deref()
+                .and_then(|scope| {
+                    state
+                        .host
+                        .sheet_names()
+                        .iter()
+                        .position(|name| name.eq_ignore_ascii_case(scope))
+                })
+                .map_or(1, |position| position + 1);
+            Ok(Value::Long(index as i32))
+        }
         _ => Err(ObjectError::unsupported(
             format!("Name.{lower}"),
             "Name member is not supported",
@@ -3857,13 +6634,73 @@ fn get_range_member(
             let region = current_region(state, &range.sheet, primary)?;
             Ok(Value::Object(Some(state.alloc_range(&range.sheet, region))))
         }
-        "interior" | "font" | "borders" | "validation" | "formatconditions" | "comment"
-        | "numberformat" => Err(ObjectError::Unsupported {
-            code: "vba.object.formatting_unsupported",
-            feature: format!("Range.{lower}"),
-            detail: "formatting/validation/comment metadata is not persisted by this object bridge slice"
-                .to_string(),
-        }),
+        "interior" => {
+            let object = HostObject::Interior {
+                sheet: range.sheet.clone(),
+                range: primary,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        "font" => {
+            let object = HostObject::Font {
+                sheet: range.sheet.clone(),
+                range: primary,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        "borders" => {
+            let object = HostObject::Borders {
+                sheet: range.sheet.clone(),
+                range: primary,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        "validation" => {
+            let object = HostObject::Validation {
+                sheet: range.sheet.clone(),
+                range: primary,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        "formatconditions" => {
+            let object = HostObject::FormatConditions {
+                sheet: range.sheet.clone(),
+                range: primary,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        "comment" => {
+            let existing = state
+                .host
+                .comment(&range.sheet, primary.top_left())
+                .map_err(host_error_vba)?;
+            if existing.is_none() {
+                return Ok(Value::Object(None));
+            }
+            let object = HostObject::Comment {
+                sheet: range.sheet.clone(),
+                range: primary,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        "numberformat" => Ok(Value::String(
+            state
+                .host
+                .number_format(&range.sheet, primary)
+                .map_err(host_error_vba)?,
+        )),
         "worksheet" => {
             let object = state.alloc(HostObject::Worksheet {
                 name: range.sheet.clone(),
@@ -3938,11 +6775,19 @@ fn set_range_member(
             feature: "Range.FormulaR1C1".to_string(),
             detail: "R1C1 formula assignment is unsupported (ADR-0016)".to_string(),
         }),
-        "numberformat" => Err(ObjectError::Unsupported {
-            code: "vba.object.formatting_unsupported",
-            feature: "Range.NumberFormat".to_string(),
-            detail: "number format persistence is not modelled by this bridge slice".to_string(),
-        }),
+        "numberformat" => {
+            let text = value_to_string(&value)?;
+            if text.is_empty() || text.len() > 255 || text.contains('\0') {
+                return Err(vba_error(
+                    5,
+                    "NumberFormat must be 1..=255 characters without NUL",
+                ));
+            }
+            state
+                .host
+                .set_number_format(&range.sheet, primary, &text)
+                .map_err(host_error_vba)
+        }
         _ => Err(ObjectError::unsupported(
             format!("Range.{lower}"),
             "Range property is read-only or unsupported",
@@ -4179,6 +7024,495 @@ fn method_unsupported(object: &str, name: &str) -> ObjectError {
     )
 }
 
+fn call_format_conditions_method(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    name: Option<&str>,
+    args: &[CallArg],
+) -> Result<Value, ObjectError> {
+    match name.map(str::to_ascii_lowercase).as_deref() {
+        None | Some("item") => {
+            let Some(value) = args.first().and_then(|arg| arg.value.as_ref()) else {
+                return Err(vba_error(9, "FormatConditions.Item requires an index"));
+            };
+            let position = value_to_i64(value)?;
+            if position < 1 {
+                return Err(vba_error(9, "format condition index must be >= 1"));
+            }
+            let object = HostObject::FormatCondition {
+                sheet: sheet.to_string(),
+                range,
+                index: position as usize,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        Some("add") => {
+            let bound = bind_args(
+                "FormatConditions.Add",
+                &["Type", "Operator", "Formula1", "Formula2"],
+                2,
+                args,
+            )?;
+            let rule_type = validate_validation_type(value_to_i64(
+                bound[0]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Type is required"))?,
+            )?)?;
+            if rule_type != 1 && rule_type != 2 {
+                return Err(ObjectError::Unsupported {
+                    code: "vba.object.format_condition_type_unsupported",
+                    feature: "FormatConditions.Add".to_string(),
+                    detail: format!(
+                        "conditional formatting type {rule_type} is not representable (supported: xlCellValue=1, xlExpression=2)"
+                    ),
+                });
+            }
+            let operator = match bound[1].as_ref() {
+                Some(value) => Some(validate_validation_operator(value_to_i64(value)?)?),
+                None if rule_type == 1 => Some(1),
+                None => None,
+            };
+            let formula1 = match bound[2].as_ref() {
+                Some(value) => Some(value_to_string(value)?),
+                None if rule_type == 2 => None,
+                None => return Err(vba_error(5, "FormatConditions.Add requires Formula1")),
+            };
+            let formula2 = match bound[3].as_ref() {
+                Some(value) => Some(value_to_string(value)?),
+                None => None,
+            };
+            if rule_type == 2 && formula1.as_deref().is_none_or(str::is_empty) {
+                return Err(vba_error(
+                    5,
+                    "expression format condition requires Formula1",
+                ));
+            }
+            let mut rules = get_conditional_rules(state, sheet, range)?;
+            if rules.len() >= 64 {
+                return Err(vba_error(5, "conditional formatting rule limit exceeded"));
+            }
+            let priority = rules.iter().map(|rule| rule.priority).max().unwrap_or(0) + 1;
+            rules.push(ConditionalFormatRule {
+                rule_type,
+                operator,
+                formula1,
+                formula2,
+                enabled: true,
+                stop_if_true: false,
+                priority,
+                interior: None,
+                font: None,
+                number_format: None,
+            });
+            let index = rules.len();
+            state
+                .host
+                .set_format_conditions(sheet, range, &rules)
+                .map_err(host_error_vba)?;
+            let object = HostObject::FormatCondition {
+                sheet: sheet.to_string(),
+                range,
+                index,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        Some("delete") => {
+            let position = match args.first().and_then(|arg| arg.value.as_ref()) {
+                Some(value) => value_to_i64(value)? as usize,
+                None => {
+                    state
+                        .host
+                        .set_format_conditions(sheet, range, &[])
+                        .map_err(host_error_vba)?;
+                    return Ok(Value::Empty);
+                }
+            };
+            let mut rules = get_conditional_rules(state, sheet, range)?;
+            if position == 0 || position > rules.len() {
+                return Err(vba_error(9, "format condition index out of range"));
+            }
+            rules.remove(position - 1);
+            state
+                .host
+                .set_format_conditions(sheet, range, &rules)
+                .map_err(host_error_vba)?;
+            Ok(Value::Empty)
+        }
+        Some(other) => Err(method_unsupported("FormatConditions", other)),
+    }
+}
+
+fn call_document_properties_method(
+    state: &mut ObjectModelState,
+    name: Option<&str>,
+    args: &[CallArg],
+) -> Result<Value, ObjectError> {
+    match name.map(str::to_ascii_lowercase).as_deref() {
+        None | Some("item") => {
+            let Some(value) = args.first().and_then(|arg| arg.value.as_ref()) else {
+                return Err(vba_error(
+                    9,
+                    "DocumentProperties.Item requires a name or index",
+                ));
+            };
+            let names = document_property_names(state)?;
+            let selected = match value {
+                Value::String(text) => names
+                    .iter()
+                    .find(|name| name.eq_ignore_ascii_case(text))
+                    .cloned()
+                    .ok_or_else(|| vba_error(9, format!("document property '{text}' not found")))?,
+                other => {
+                    let position = value_to_i64(other)?;
+                    if position < 1 || position as usize > names.len() {
+                        return Err(vba_error(9, "document property index out of range"));
+                    }
+                    names[position as usize - 1].clone()
+                }
+            };
+            let object = HostObject::DocumentProperty { name: selected };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        Some(other) => Err(method_unsupported("DocumentProperties", other)),
+    }
+}
+
+fn call_windows_method(
+    state: &mut ObjectModelState,
+    name: Option<&str>,
+    args: &[CallArg],
+) -> Result<Value, ObjectError> {
+    match name.map(str::to_ascii_lowercase).as_deref() {
+        None | Some("item") => {
+            let windows = state.host.windows().map_err(host_error_vba)?;
+            let index = match args.first().and_then(|arg| arg.value.as_ref()) {
+                None => 0usize,
+                Some(value) => {
+                    let position = value_to_i64(value)?;
+                    if position < 1 || position as usize > windows.len() {
+                        return Err(vba_error(9, "window index out of range"));
+                    }
+                    position as usize - 1
+                }
+            };
+            if index >= windows.len() {
+                return Err(vba_error(9, "window index out of range"));
+            }
+            let object = HostObject::Window { index };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        Some(other) => Err(method_unsupported("Windows", other)),
+    }
+}
+
+fn call_panes_method(
+    state: &mut ObjectModelState,
+    window_index: usize,
+    name: Option<&str>,
+    args: &[CallArg],
+) -> Result<Value, ObjectError> {
+    match name.map(str::to_ascii_lowercase).as_deref() {
+        None | Some("item") => {
+            let info = get_window_at(state, window_index)?;
+            let count = auto_filter_pane_count(&info);
+            let position = match args.first().and_then(|arg| arg.value.as_ref()) {
+                None => 1,
+                Some(value) => value_to_i64(value)?,
+            };
+            if position < 1 || position as usize > count {
+                return Err(vba_error(9, "pane index out of range"));
+            }
+            let object = HostObject::Pane {
+                window_index,
+                index: position as usize - 1,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        Some(other) => Err(method_unsupported("Panes", other)),
+    }
+}
+
+fn call_shapes_method(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    name: Option<&str>,
+    args: &[CallArg],
+) -> Result<Value, ObjectError> {
+    match name.map(str::to_ascii_lowercase).as_deref() {
+        None | Some("item") => {
+            let shapes = state.host.shapes(sheet).map_err(host_error_vba)?;
+            let selected = match args.first().and_then(|arg| arg.value.as_ref()) {
+                Some(Value::String(text)) => shapes
+                    .iter()
+                    .find(|shape| shape.name.eq_ignore_ascii_case(text))
+                    .map(|shape| shape.name.clone())
+                    .ok_or_else(|| vba_error(9, format!("shape '{text}' not found")))?,
+                Some(other) => {
+                    let position = value_to_i64(other)?;
+                    if position < 1 || position as usize > shapes.len() {
+                        return Err(vba_error(9, "shape index out of range"));
+                    }
+                    shapes[position as usize - 1].name.clone()
+                }
+                None => return Err(vba_error(9, "Shapes.Item requires a name or index")),
+            };
+            let object = HostObject::Shape {
+                sheet: sheet.to_string(),
+                name: selected,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        Some("addshape") => {
+            let bound = bind_args(
+                "Shapes.AddShape",
+                &["Type", "Left", "Top", "Width", "Height"],
+                5,
+                args,
+            )?;
+            let shape_type = value_to_i64(
+                bound[0]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Shape Type is required"))?,
+            )?;
+            if shape_type <= 0 {
+                return Err(vba_error(5, "shape type must be positive"));
+            }
+            let left = value_to_f64(
+                bound[1]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Left is required"))?,
+            )?;
+            let top = value_to_f64(
+                bound[2]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Top is required"))?,
+            )?;
+            let width = value_to_f64(
+                bound[3]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Width is required"))?,
+            )?;
+            let height = value_to_f64(
+                bound[4]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Height is required"))?,
+            )?;
+            if !left.is_finite()
+                || !top.is_finite()
+                || !width.is_finite()
+                || !height.is_finite()
+                || width < 0.0
+                || height < 0.0
+            {
+                return Err(vba_error(
+                    5,
+                    "shape geometry must be finite and non-negative",
+                ));
+            }
+            let existing = state.host.shapes(sheet).map_err(host_error_vba)?;
+            let mut counter = existing.len() + 1;
+            let mut shape_name = format!("Shape{counter}");
+            while existing
+                .iter()
+                .any(|shape| shape.name.eq_ignore_ascii_case(&shape_name))
+            {
+                counter += 1;
+                shape_name = format!("Shape{counter}");
+            }
+            let mut shape = ShapeInfo::new(shape_name.clone(), shape_type as i32);
+            shape.left = left;
+            shape.top = top;
+            shape.width = width;
+            shape.height = height;
+            shape.z_order_position = existing.len() as i32 + 1;
+            state
+                .host
+                .add_shape(sheet, &shape)
+                .map_err(host_error_vba)?;
+            let object = HostObject::Shape {
+                sheet: sheet.to_string(),
+                name: shape_name,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        Some(other) => Err(method_unsupported("Shapes", other)),
+    }
+}
+
+fn call_chart_objects_method(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    name: Option<&str>,
+    args: &[CallArg],
+) -> Result<Value, ObjectError> {
+    match name.map(str::to_ascii_lowercase).as_deref() {
+        None | Some("item") => {
+            let charts = state.host.charts(sheet).map_err(host_error_vba)?;
+            let selected = match args.first().and_then(|arg| arg.value.as_ref()) {
+                Some(Value::String(text)) => charts
+                    .iter()
+                    .find(|chart| chart.name.eq_ignore_ascii_case(text))
+                    .map(|chart| chart.name.clone())
+                    .ok_or_else(|| vba_error(9, format!("chart object '{text}' not found")))?,
+                Some(other) => {
+                    let position = value_to_i64(other)?;
+                    if position < 1 || position as usize > charts.len() {
+                        return Err(vba_error(9, "chart object index out of range"));
+                    }
+                    charts[position as usize - 1].name.clone()
+                }
+                None => return Err(vba_error(9, "ChartObjects.Item requires a name or index")),
+            };
+            let object = HostObject::ChartObject {
+                sheet: sheet.to_string(),
+                name: selected,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        Some("add") => {
+            let bound = bind_args(
+                "ChartObjects.Add",
+                &["Left", "Top", "Width", "Height"],
+                4,
+                args,
+            )?;
+            let left = value_to_f64(
+                bound[0]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Left is required"))?,
+            )?;
+            let top = value_to_f64(
+                bound[1]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Top is required"))?,
+            )?;
+            let width = value_to_f64(
+                bound[2]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Width is required"))?,
+            )?;
+            let height = value_to_f64(
+                bound[3]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "Height is required"))?,
+            )?;
+            if !left.is_finite()
+                || !top.is_finite()
+                || !width.is_finite()
+                || !height.is_finite()
+                || width < 0.0
+                || height < 0.0
+            {
+                return Err(vba_error(
+                    5,
+                    "chart geometry must be finite and non-negative",
+                ));
+            }
+            let existing = state.host.charts(sheet).map_err(host_error_vba)?;
+            let mut counter = existing.len() + 1;
+            let mut chart_name = format!("Chart {counter}");
+            while existing
+                .iter()
+                .any(|chart| chart.name.eq_ignore_ascii_case(&chart_name))
+            {
+                counter += 1;
+                chart_name = format!("Chart {counter}");
+            }
+            let mut chart = ChartInfo::new(chart_name.clone());
+            chart.left = left;
+            chart.top = top;
+            chart.width = width;
+            chart.height = height;
+            state
+                .host
+                .add_chart(sheet, &chart)
+                .map_err(host_error_vba)?;
+            let object = HostObject::ChartObject {
+                sheet: sheet.to_string(),
+                name: chart_name,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        Some(other) => Err(method_unsupported("ChartObjects", other)),
+    }
+}
+
+fn extract_sort_column(
+    state: &ObjectModelState,
+    value: &Value,
+    sheet: &str,
+    target_range: RangeRef,
+) -> Result<u32, ObjectError> {
+    let top_left = target_range.top_left();
+    let cols = target_range.col_count();
+    match value {
+        Value::Object(Some(ObjectRef::HostObject(id))) => {
+            let Some(HostObject::Range(range)) = state.object(*id) else {
+                return Err(vba_error(
+                    13,
+                    "Sort key must be a Range, column index, or address",
+                ));
+            };
+            let key_sheet = state
+                .resolve_sheet(&range.sheet)
+                .unwrap_or_else(|| range.sheet.clone());
+            let target_sheet = state
+                .resolve_sheet(sheet)
+                .unwrap_or_else(|| sheet.to_string());
+            if !key_sheet.eq_ignore_ascii_case(&target_sheet) {
+                return Err(vba_error(5, "Sort key must be on the same worksheet"));
+            }
+            let key_range = range.primary();
+            let key_col = key_range.top_left().col();
+            if key_col < top_left.col() || key_col >= top_left.col() + cols {
+                return Err(vba_error(5, "Sort key column is outside the sort range"));
+            }
+            Ok(key_col - top_left.col())
+        }
+        Value::String(text) => {
+            let text = text.trim();
+            let column = if let Ok(col_num) = text.parse::<u32>() {
+                col_num
+            } else {
+                let reference = format!("{text}1");
+                let addr = CellAddr::parse_a1(&reference)
+                    .map_err(|_| vba_error(5, "invalid sort key column reference"))?;
+                addr.col()
+            };
+            if column == 0 || column > cols {
+                return Err(vba_error(5, "sort key column out of range"));
+            }
+            Ok(column - 1)
+        }
+        other => {
+            let column = value_to_i64(other)?;
+            if column < 1 || column as u32 > cols {
+                return Err(vba_error(5, "sort key column out of range"));
+            }
+            Ok(column as u32 - 1)
+        }
+    }
+}
+
 /// Dispatches a method call on a host object (`obj.Method(args)` or indexed
 /// default member `obj(args)`).
 #[allow(clippy::too_many_lines)]
@@ -4225,47 +7559,85 @@ pub fn call_method(
             }
         }
         HostObject::ListObject { name: table } => {
-            let table = table.clone();
-            match name {
-                Some(method)
-                    if method.eq_ignore_ascii_case("listcolumns")
-                        || method.eq_ignore_ascii_case("listrows") =>
-                {
-                    let temp = HostObject::ListObject { name: table };
-                    let collection = get_member(state, &temp, &method.to_ascii_lowercase())?;
-                    if args.is_empty() {
-                        return Ok(collection);
-                    }
-                    let Some(ObjectRef::HostObject(collection_id)) =
-                        collection_value_id(&collection)
-                    else {
-                        return Err(ObjectError::Vba {
-                            number: error_number::OBJECT_REQUIRED,
-                            description: "table collection handle is invalid".to_string(),
-                        });
-                    };
-                    let collection_object =
-                        state
-                            .object(collection_id)
-                            .cloned()
-                            .ok_or_else(|| ObjectError::Vba {
-                                number: error_number::OBJECT_REQUIRED,
-                                description: "table collection is missing".to_string(),
-                            })?;
-                    let HostObject::Collection { kind, .. } = &collection_object else {
-                        return Err(ObjectError::Vba {
-                            number: error_number::OBJECT_REQUIRED,
-                            description: "table collection is invalid".to_string(),
-                        });
-                    };
-                    let kind = *kind;
-                    call_collection_method(state, &collection_object, kind, None, &args[..1])
+            let table_name = table.clone();
+            match name.map(str::to_ascii_lowercase).as_deref() {
+                Some("delete") => {
+                    state
+                        .host
+                        .delete_table(&table_name)
+                        .map_err(host_error_vba)?;
+                    Ok(Value::Empty)
                 }
-                Some(method) => Err(method_unsupported("ListObject", method)),
-                None => Err(ObjectError::Vba {
-                    number: error_number::OBJECT_REQUIRED,
-                    description: format!("ListObject '{table}' has no default member"),
-                }),
+                Some("resize") => {
+                    let bound = bind_args("ListObject.Resize", &["Range"], 1, args)?;
+                    let Some(range_value) = bound[0].as_ref() else {
+                        return Err(vba_error(449, "Resize requires a Range"));
+                    };
+                    let (new_sheet, new_range) = match range_value {
+                        Value::Object(Some(ObjectRef::HostObject(id))) => match state.object(*id) {
+                            Some(HostObject::Range(range)) => {
+                                (range.sheet.clone(), range.primary())
+                            }
+                            _ => return Err(vba_error(13, "Resize requires a Range")),
+                        },
+                        _ => return Err(vba_error(13, "Resize requires a Range")),
+                    };
+                    let mut info = find_table(state, &table_name)?;
+                    if !new_sheet.eq_ignore_ascii_case(&info.sheet) {
+                        return Err(vba_error(5, "table resize must stay on the same worksheet"));
+                    }
+                    if new_range.col_count() as usize != info.columns.len() {
+                        return Err(vba_error(
+                            5,
+                            "table column count cannot change in this bridge",
+                        ));
+                    }
+                    info.range = new_range;
+                    state.host.update_table(&info).map_err(host_error_vba)?;
+                    Ok(Value::Empty)
+                }
+                // Earlier arm handles listcolumns/listrows when Some(method)
+                _ => {
+                    // Reconstruct handling for listcolumns/listrows methods.
+                    if let Some(method_name) = name {
+                        if method_name.eq_ignore_ascii_case("listcolumns")
+                            || method_name.eq_ignore_ascii_case("listrows")
+                        {
+                            let temp = HostObject::ListObject { name: table_name };
+                            let collection =
+                                get_member(state, &temp, &method_name.to_ascii_lowercase())?;
+                            if args.is_empty() {
+                                return Ok(collection);
+                            }
+                            let Some(ObjectRef::HostObject(collection_id)) =
+                                collection_value_id(&collection)
+                            else {
+                                return Err(vba_error(424, "table collection handle is invalid"));
+                            };
+                            let collection_object = state
+                                .object(collection_id)
+                                .cloned()
+                                .ok_or_else(|| vba_error(424, "table collection is missing"))?;
+                            let HostObject::Collection { kind, .. } = &collection_object else {
+                                return Err(vba_error(424, "table collection is invalid"));
+                            };
+                            let kind = *kind;
+                            return call_collection_method(
+                                state,
+                                &collection_object,
+                                kind,
+                                None,
+                                &args[..1],
+                            );
+                        }
+                        Err(method_unsupported("ListObject", method_name))
+                    } else {
+                        Err(vba_error(
+                            424,
+                            format!("ListObject '{table_name}' has no default member"),
+                        ))
+                    }
+                }
             }
         }
         HostObject::ListColumn { table, index } => match name {
@@ -4295,10 +7667,188 @@ pub fn call_method(
             let form = form.clone();
             call_form_method(state, &form, name, args)
         }
+        HostObject::Validation { sheet, range } => {
+            match name.map(str::to_ascii_lowercase).as_deref() {
+                Some("delete") => {
+                    state
+                        .host
+                        .delete_validation(sheet, *range)
+                        .map_err(host_error_vba)?;
+                    Ok(Value::Empty)
+                }
+                Some(other) => Err(method_unsupported("Validation", other)),
+                None => Err(vba_error(424, "Validation is not callable")),
+            }
+        }
+        HostObject::FormatConditions { sheet, range } => {
+            call_format_conditions_method(state, sheet, *range, name, args)
+        }
+        HostObject::FormatCondition {
+            sheet,
+            range,
+            index,
+        } => match name.map(str::to_ascii_lowercase).as_deref() {
+            Some("delete") => {
+                let mut rules = get_conditional_rules(state, sheet, *range)?;
+                if *index == 0 || *index > rules.len() {
+                    return Err(vba_error(9, "format condition index out of range"));
+                }
+                rules.remove(*index - 1);
+                state
+                    .host
+                    .set_format_conditions(sheet, *range, &rules)
+                    .map_err(host_error_vba)?;
+                Ok(Value::Empty)
+            }
+            Some("modify") => {
+                let bound = bind_args(
+                    "FormatCondition.Modify",
+                    &["Type", "Operator", "Formula1", "Formula2"],
+                    2,
+                    args,
+                )?;
+                let mut rule = get_conditional_rule(state, sheet, *range, *index)?;
+                let rule_type = validate_validation_type(value_to_i64(
+                    bound[0]
+                        .as_ref()
+                        .ok_or_else(|| vba_error(449, "Type is required"))?,
+                )?)?;
+                if rule_type != 1 && rule_type != 2 {
+                    return Err(ObjectError::Unsupported {
+                        code: "vba.object.format_condition_type_unsupported",
+                        feature: "FormatCondition.Modify".to_string(),
+                        detail: format!(
+                            "conditional formatting type {rule_type} is not representable"
+                        ),
+                    });
+                }
+                rule.rule_type = rule_type;
+                rule.operator = match bound[1].as_ref() {
+                    Some(value) => Some(validate_validation_operator(value_to_i64(value)?)?),
+                    None => rule.operator,
+                };
+                rule.formula1 = match bound[2].as_ref() {
+                    Some(value) => Some(value_to_string(value)?),
+                    None => rule.formula1,
+                };
+                rule.formula2 = match bound[3].as_ref() {
+                    Some(value) => Some(value_to_string(value)?),
+                    None => rule.formula2,
+                };
+                update_conditional_rule(state, sheet, *range, *index, &rule)?;
+                Ok(Value::Empty)
+            }
+            Some(other) => Err(method_unsupported("FormatCondition", other)),
+            None => Err(vba_error(424, "FormatCondition is not callable")),
+        },
+        HostObject::Comment { sheet, range } => {
+            match name.map(str::to_ascii_lowercase).as_deref() {
+                Some("delete") => {
+                    state
+                        .host
+                        .delete_comment(sheet, range.top_left())
+                        .map_err(host_error_vba)?;
+                    Ok(Value::Empty)
+                }
+                Some(other) => Err(method_unsupported("Comment", other)),
+                None => Err(vba_error(424, "Comment is not callable")),
+            }
+        }
+        HostObject::AutoFilter { sheet } => match name.map(str::to_ascii_lowercase).as_deref() {
+            Some("showalldata") => {
+                state
+                    .host
+                    .set_auto_filter(sheet, None)
+                    .map_err(host_error_vba)?;
+                Ok(Value::Empty)
+            }
+            Some(other) => Err(method_unsupported("AutoFilter", other)),
+            None => Err(vba_error(424, "AutoFilter is not callable")),
+        },
+        HostObject::Windows => call_windows_method(state, name, args),
+        HostObject::Window { index } => match name.map(str::to_ascii_lowercase).as_deref() {
+            Some("activate") => Ok(Value::Bool(true)),
+            Some("panes") => {
+                if args.is_empty() {
+                    let object = HostObject::Panes {
+                        window_index: *index,
+                    };
+                    Ok(Value::Object(Some(ObjectRef::HostObject(
+                        state.alloc(object),
+                    ))))
+                } else {
+                    call_panes_method(state, *index, Some("item"), args)
+                }
+            }
+            Some(other) => Err(method_unsupported("Window", other)),
+            None => Err(vba_error(424, "Window is not callable")),
+        },
+        HostObject::Panes { window_index } => call_panes_method(state, *window_index, name, args),
+        HostObject::Shapes { sheet } => call_shapes_method(state, &sheet.clone(), name, args),
+        HostObject::Shape {
+            sheet,
+            name: shape_name,
+        } => {
+            let sheet = sheet.clone();
+            let shape_name = shape_name.clone();
+            match name.map(str::to_ascii_lowercase).as_deref() {
+                Some("delete") => {
+                    state
+                        .host
+                        .delete_shape(&sheet, &shape_name)
+                        .map_err(host_error_vba)?;
+                    Ok(Value::Empty)
+                }
+                Some(other) => Err(method_unsupported("Shape", other)),
+                None => Err(vba_error(424, "Shape is not callable")),
+            }
+        }
+        HostObject::ChartObjects { sheet } => {
+            call_chart_objects_method(state, &sheet.clone(), name, args)
+        }
+        HostObject::ChartObject {
+            sheet,
+            name: chart_name,
+        } => {
+            let sheet = sheet.clone();
+            let chart_name = chart_name.clone();
+            match name.map(str::to_ascii_lowercase).as_deref() {
+                Some("delete") => {
+                    state
+                        .host
+                        .delete_chart(&sheet, &chart_name)
+                        .map_err(host_error_vba)?;
+                    Ok(Value::Empty)
+                }
+                Some(other) => Err(method_unsupported("ChartObject", other)),
+                None => Err(vba_error(424, "ChartObject is not callable")),
+            }
+        }
+        HostObject::DocumentProperties => call_document_properties_method(state, name, args),
+        HostObject::Borders { sheet, range } => {
+            match name.map(str::to_ascii_lowercase).as_deref() {
+                None | Some("item") => {
+                    let Some(value) = args.first().and_then(|arg| arg.value.as_ref()) else {
+                        return Err(vba_error(449, "Borders.Item requires an edge constant"));
+                    };
+                    let edge = validate_border_edge(value_to_i64(value)?)?;
+                    let object = HostObject::Border {
+                        sheet: sheet.clone(),
+                        range: *range,
+                        edge,
+                    };
+                    Ok(Value::Object(Some(ObjectRef::HostObject(
+                        state.alloc(object),
+                    ))))
+                }
+                Some(other) => Err(method_unsupported("Borders", other)),
+            }
+        }
         HostObject::External { prog_id, .. } => Err(method_unsupported(
             "External",
             &format!("{prog_id}.{}", name.unwrap_or("default")),
         )),
+        _ => Err(method_unsupported("object", name.unwrap_or("default"))),
     }
 }
 
@@ -4349,6 +7899,14 @@ fn call_application_method(
         }
         "workbooks" => collection_member_with_args(state, CollectionKind::Workbooks, None, args),
         "names" => collection_member_with_args(state, CollectionKind::Names, None, args),
+        "windows" => {
+            if args.is_empty() {
+                let index = state.alloc(HostObject::Windows);
+                Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+            } else {
+                call_windows_method(state, Some("item"), args)
+            }
+        }
         "run" => {
             // Handled by the interpreter (needs procedure invocation). This
             // path is reached only if called with an unsupported shape.
@@ -4409,6 +7967,65 @@ fn call_workbook_method(
         }
         "names" => collection_member_with_args(state, CollectionKind::Names, None, args),
         "activate" => Ok(Value::Object(None)),
+        "windows" => {
+            if args.is_empty() {
+                let index = state.alloc(HostObject::Windows);
+                Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+            } else {
+                call_windows_method(state, Some("item"), args)
+            }
+        }
+        "protect" => {
+            let bound = bind_args(
+                "Workbook.Protect",
+                &["Password", "Structure", "Windows"],
+                0,
+                args,
+            )?;
+            let mut protection = state.host.workbook_protection().map_err(host_error_vba)?;
+            if let Some(password) = bound[0].as_ref() {
+                let password = value_to_string(password)?;
+                protection.password = if password.is_empty() {
+                    None
+                } else {
+                    Some(teburu_core::sha256_hex(password.as_bytes()))
+                };
+            }
+            protection.structure = bound[1]
+                .as_ref()
+                .map(value_truthy)
+                .transpose()?
+                .unwrap_or(true);
+            protection.windows = bound[2]
+                .as_ref()
+                .map(value_truthy)
+                .transpose()?
+                .unwrap_or(false);
+            state
+                .host
+                .set_workbook_protection(&protection)
+                .map_err(host_error_vba)?;
+            Ok(Value::Empty)
+        }
+        "unprotect" => {
+            let bound = bind_args("Workbook.Unprotect", &["Password"], 0, args)?;
+            let protection = state.host.workbook_protection().map_err(host_error_vba)?;
+            if let Some(expected) = &protection.password {
+                let supplied = bound[0]
+                    .as_ref()
+                    .map(value_to_string)
+                    .transpose()?
+                    .unwrap_or_default();
+                if teburu_core::sha256_hex(supplied.as_bytes()) != *expected {
+                    return Err(vba_error(1004, "workbook password is incorrect"));
+                }
+            }
+            state
+                .host
+                .set_workbook_protection(&WorkbookProtection::default())
+                .map_err(host_error_vba)?;
+            Ok(Value::Empty)
+        }
         "save" | "saveas" | "close" => Err(ObjectError::unsupported(
             format!("Workbook.{method}"),
             "workbook persistence/open-close operations are host-controlled; macros cannot save or close workbooks",
@@ -4510,6 +8127,125 @@ fn call_worksheet_method(
         }
         "listobjects" => {
             collection_member_with_args(state, CollectionKind::ListObjects, Some(resolved), args)
+        }
+        "names" => {
+            let collection = HostObject::Collection {
+                kind: CollectionKind::Names,
+                sheet: Some(resolved),
+                table: None,
+                areas: Vec::new(),
+                area_sheet: None,
+            };
+            if args.is_empty() {
+                let index = state.alloc(collection);
+                Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+            } else {
+                call_collection_method(state, &collection, CollectionKind::Names, None, &args[..1])
+            }
+        }
+        "shapes" => {
+            if args.is_empty() {
+                let index = state.alloc(HostObject::Shapes { sheet: resolved });
+                Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+            } else {
+                call_shapes_method(state, &resolved, None, args)
+            }
+        }
+        "chartobjects" => {
+            if args.is_empty() {
+                let index = state.alloc(HostObject::ChartObjects { sheet: resolved });
+                Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+            } else {
+                call_chart_objects_method(state, &resolved, None, args)
+            }
+        }
+        "protect" => {
+            let bound = bind_args(
+                "Worksheet.Protect",
+                &[
+                    "Password",
+                    "DrawingObjects",
+                    "Contents",
+                    "Scenarios",
+                    "UserInterfaceOnly",
+                    "AllowFormattingCells",
+                    "AllowFormattingColumns",
+                    "AllowFormattingRows",
+                    "AllowInsertingColumns",
+                    "AllowInsertingRows",
+                    "AllowSorting",
+                    "AllowFiltering",
+                    "AllowUsingPivotTables",
+                ],
+                0,
+                args,
+            )?;
+            let mut protection = state
+                .host
+                .sheet_protection(&resolved)
+                .map_err(host_error_vba)?;
+            if let Some(password) = bound[0].as_ref() {
+                let password = value_to_string(password)?;
+                protection.password = if password.is_empty() {
+                    None
+                } else {
+                    Some(teburu_core::sha256_hex(password.as_bytes()))
+                };
+            }
+            let boolean = |index: usize, default: bool| -> Result<bool, ObjectError> {
+                bound[index]
+                    .as_ref()
+                    .map(value_truthy)
+                    .transpose()
+                    .map(|value| value.unwrap_or(default))
+            };
+            protection.protected = true;
+            protection.drawing_objects = boolean(1, true)?;
+            protection.contents = boolean(2, true)?;
+            protection.scenarios = boolean(3, true)?;
+            protection.user_interface_only = boolean(4, false)?;
+            protection.allow_formatting_cells = boolean(5, false)?;
+            protection.allow_formatting_columns = boolean(6, false)?;
+            protection.allow_formatting_rows = boolean(7, false)?;
+            protection.allow_inserting_columns = boolean(8, false)?;
+            protection.allow_inserting_rows = boolean(9, false)?;
+            protection.allow_sorting = boolean(10, false)?;
+            protection.allow_filtering = boolean(11, false)?;
+            protection.allow_using_pivot_tables = boolean(12, false)?;
+            state
+                .host
+                .set_sheet_protection(&resolved, &protection)
+                .map_err(host_error_vba)?;
+            Ok(Value::Empty)
+        }
+        "unprotect" => {
+            let bound = bind_args("Worksheet.Unprotect", &["Password"], 0, args)?;
+            let protection = state
+                .host
+                .sheet_protection(&resolved)
+                .map_err(host_error_vba)?;
+            if let Some(expected) = &protection.password {
+                let supplied = bound[0]
+                    .as_ref()
+                    .map(value_to_string)
+                    .transpose()?
+                    .unwrap_or_default();
+                if teburu_core::sha256_hex(supplied.as_bytes()) != *expected {
+                    return Err(vba_error(1004, "worksheet password is incorrect"));
+                }
+            }
+            state
+                .host
+                .set_sheet_protection(&resolved, &SheetProtection::default())
+                .map_err(host_error_vba)?;
+            Ok(Value::Empty)
+        }
+        "showalldata" => {
+            state
+                .host
+                .set_auto_filter(&resolved, None)
+                .map_err(host_error_vba)?;
+            Ok(Value::Empty)
         }
         "range_named" => Err(method_unsupported("Worksheet", "Range")),
         other => Err(method_unsupported("Worksheet", other)),
@@ -4685,6 +8421,32 @@ fn call_range_method(
     };
     let lower = method.to_ascii_lowercase();
     match lower.as_str() {
+        "borders" => {
+            if args.is_empty() {
+                let object = HostObject::Borders {
+                    sheet: range.sheet.clone(),
+                    range: range.primary(),
+                };
+                return Ok(Value::Object(Some(ObjectRef::HostObject(
+                    state.alloc(object),
+                ))));
+            }
+            let Some(value) = args.first().and_then(|arg| arg.value.as_ref()) else {
+                return Err(vba_error(449, "Borders requires an edge constant"));
+            };
+            let edge = validate_border_edge(value_to_i64(value)?)?;
+            let object = HostObject::Border {
+                sheet: range.sheet.clone(),
+                range: range.primary(),
+                edge,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        "formatconditions" => {
+            call_format_conditions_method(state, &range.sheet.clone(), range.primary(), None, args)
+        }
         "item" => {
             let primary = range.primary();
             let (row_offset, col_offset) = match args {
@@ -4974,16 +8736,228 @@ fn call_range_method(
             format!("Range.{method}"),
             "clipboard copy/cut of ranges requires an interactive host and is not modelled",
         )),
-        "autofilter" | "sort" | "advancedfilter" | "find" | "replace" => {
-            Err(ObjectError::unsupported(
-                format!("Range.{method}"),
-                "sorting/filtering/find operations are not implemented in this V2/V3 wave-A bridge",
-            ))
+        "addcomment" => {
+            let bound = bind_args("Range.AddComment", &["Text", "Author"], 1, args)?;
+            let primary = range.primary();
+            if primary.cell_count() != 1 {
+                return Err(vba_error(5, "AddComment requires a single-cell range"));
+            }
+            let text = value_to_string(
+                bound[0]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "AddComment requires Text"))?,
+            )?;
+            if text.len() > 32_767 || text.contains('\0') {
+                return Err(vba_error(5, "comment text exceeds limits"));
+            }
+            let author = match bound[1].as_ref() {
+                Some(value) => value_to_string(value)?,
+                None => "Teburu".to_string(),
+            };
+            let comment = CommentInfo {
+                text,
+                author,
+                visible: false,
+            };
+            state
+                .host
+                .set_comment(&range.sheet, primary.top_left(), &comment)
+                .map_err(host_error_vba)?;
+            let object = HostObject::Comment {
+                sheet: range.sheet.clone(),
+                range: primary,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
         }
-        "specialcells" => Err(ObjectError::unsupported(
-            "Range.SpecialCells",
-            "SpecialCells is not implemented in this bridge slice",
-        )),
+        "clearcomments" => {
+            let primary = range.primary();
+            if primary.cell_count() > MAX_BRIDGE_RANGE_CELLS {
+                return Err(host_error_vba(HostError::RangeTooLarge {
+                    cells: primary.cell_count(),
+                    limit: MAX_BRIDGE_RANGE_CELLS,
+                }));
+            }
+            for row in primary.top_left().row()..=primary.bottom_right().row() {
+                for col in primary.top_left().col()..=primary.bottom_right().col() {
+                    let addr = CellAddr::new(row, col).map_err(|err| {
+                        host_error_vba(HostError::InvalidReference(err.to_string()))
+                    })?;
+                    state
+                        .host
+                        .delete_comment(&range.sheet, addr)
+                        .map_err(host_error_vba)?;
+                }
+            }
+            Ok(Value::Empty)
+        }
+        "sort" => {
+            let bound = bind_args(
+                "Range.Sort",
+                &[
+                    "Key1",
+                    "Order1",
+                    "Key2",
+                    "Type",
+                    "Order2",
+                    "Key3",
+                    "Order3",
+                    "Header",
+                    "OrderCustom",
+                    "MatchCase",
+                    "Orientation",
+                    "SortMethod",
+                    "DataOption1",
+                    "DataOption2",
+                    "DataOption3",
+                ],
+                0,
+                args,
+            )?;
+            let primary = range.primary();
+            let has_header = match bound[7].as_ref() {
+                Some(value) => match value_to_i64(value)? {
+                    1 => true,
+                    2 | 0 => false,
+                    _ => {
+                        return Err(vba_error(
+                            5,
+                            "Header must be xlYes (1), xlNo (2), or xlGuess (0)",
+                        ));
+                    }
+                },
+                None => false,
+            };
+            let match_case = bound[9]
+                .as_ref()
+                .map(value_truthy)
+                .transpose()?
+                .unwrap_or(false);
+            let mut keys = Vec::new();
+            for (key_index, order_index) in [(0usize, 1usize), (2, 4), (5, 6)] {
+                if let Some(key_value) = bound[key_index].as_ref() {
+                    let column_offset =
+                        extract_sort_column(state, key_value, &range.sheet, primary)?;
+                    let ascending = match bound[order_index].as_ref() {
+                        Some(value) => match value_to_i64(value)? {
+                            1 => true,
+                            2 => false,
+                            _ => {
+                                return Err(vba_error(
+                                    5,
+                                    "Order must be xlAscending (1) or xlDescending (2)",
+                                ));
+                            }
+                        },
+                        None => true,
+                    };
+                    keys.push(SortKeySpec {
+                        column_offset,
+                        ascending,
+                        match_case,
+                    });
+                }
+            }
+            if keys.is_empty() {
+                return Err(vba_error(5, "Range.Sort requires Key1"));
+            }
+            state
+                .host
+                .sort_range(&range.sheet, primary, &keys, has_header)
+                .map_err(host_error_vba)?;
+            Ok(Value::Empty)
+        }
+        "autofilter" => {
+            let bound = bind_args(
+                "Range.AutoFilter",
+                &[
+                    "Field",
+                    "Criteria1",
+                    "Operator",
+                    "Criteria2",
+                    "VisibleDropDown",
+                ],
+                0,
+                args,
+            )?;
+            let primary = range.primary();
+            let existing = state
+                .host
+                .auto_filter(&range.sheet)
+                .map_err(host_error_vba)?;
+            let mut criteria = existing
+                .filter(|filter| filter.range == primary)
+                .map(|filter| filter.criteria)
+                .unwrap_or_default();
+            if let Some(field_value) = bound[0].as_ref() {
+                let field = value_to_i64(field_value)?;
+                if field < 1 || field > i64::from(primary.col_count()) {
+                    return Err(vba_error(5, "AutoFilter Field out of range"));
+                }
+                let criteria1 = match bound[1].as_ref() {
+                    Some(value) if !matches!(value, Value::Missing) => {
+                        Some(value_to_string(value)?)
+                    }
+                    _ => None,
+                };
+                let operator = match bound[2].as_ref() {
+                    Some(value) if !matches!(value, Value::Missing) => {
+                        let op = value_to_i64(value)?;
+                        if op != 0 && !(1..=8).contains(&op) {
+                            return Err(vba_error(5, "AutoFilter operator out of range"));
+                        }
+                        Some(op as i32)
+                    }
+                    _ => None,
+                };
+                let criteria2 = match bound[3].as_ref() {
+                    Some(value) if !matches!(value, Value::Missing) => {
+                        Some(value_to_string(value)?)
+                    }
+                    _ => None,
+                };
+                let visible_dropdown = bound[4]
+                    .as_ref()
+                    .map(value_truthy)
+                    .transpose()?
+                    .unwrap_or(true);
+                criteria.retain(|existing| existing.field != field as i32);
+                criteria.push(AutoFilterCriterion {
+                    field: field as i32,
+                    criteria1,
+                    operator,
+                    criteria2,
+                    visible_dropdown,
+                });
+            }
+            let info = AutoFilterInfo {
+                range: primary,
+                criteria,
+            };
+            state
+                .host
+                .set_auto_filter(&range.sheet, Some(&info))
+                .map_err(host_error_vba)?;
+            Ok(Value::Empty)
+        }
+        "advancedfilter" => Err(ObjectError::Unsupported {
+            code: "vba.object.advanced_filter_unsupported",
+            feature: "Range.AdvancedFilter".to_string(),
+            detail: "AdvancedFilter criteria ranges are not representable in the in-memory bridge"
+                .to_string(),
+        }),
+        "find" | "replace" => Err(ObjectError::Unsupported {
+            code: "vba.object.search_unsupported",
+            feature: format!("Range.{method}"),
+            detail: "Range.Find/Replace are fail-closed unsupported in this bridge slice"
+                .to_string(),
+        }),
+        "specialcells" => Err(ObjectError::Unsupported {
+            code: "vba.object.special_cells_unsupported",
+            feature: "Range.SpecialCells".to_string(),
+            detail: "SpecialCells is not represented by the workbook host".to_string(),
+        }),
         other => Err(method_unsupported("Range", other)),
     }
 }
@@ -5162,7 +9136,12 @@ fn call_collection_method(
         }
         Some("add") => match kind {
             CollectionKind::Names => {
-                let bound = bind_args("Names.Add", &["Name", "RefersTo"], 2, args)?;
+                let bound = bind_args(
+                    "Names.Add",
+                    &["Name", "RefersTo", "Visible", "Scope"],
+                    2,
+                    args,
+                )?;
                 let name = value_to_string(bound[0].as_ref().ok_or_else(|| ObjectError::Vba {
                     number: error_number::ARGUMENT_NOT_OPTIONAL,
                     description: "Names.Add requires Name".to_string(),
@@ -5172,11 +9151,172 @@ fn call_collection_method(
                         number: error_number::ARGUMENT_NOT_OPTIONAL,
                         description: "Names.Add requires RefersTo".to_string(),
                     })?)?;
+                let visible = bound[2]
+                    .as_ref()
+                    .map(value_truthy)
+                    .transpose()?
+                    .unwrap_or(true);
+                let scope_sheet = match bound[3].as_ref() {
+                    None => None,
+                    Some(Value::String(text)) if text.is_empty() => None,
+                    Some(Value::String(text)) => Some(text.clone()),
+                    Some(Value::Object(Some(ObjectRef::HostObject(id)))) => {
+                        match state.object(*id) {
+                            Some(HostObject::Worksheet { name }) => Some(name.clone()),
+                            _ => {
+                                return Err(vba_error(
+                                    13,
+                                    "Names.Add Scope must be a worksheet object or sheet name",
+                                ));
+                            }
+                        }
+                    }
+                    Some(_) => {
+                        return Err(vba_error(
+                            13,
+                            "Names.Add Scope must be a worksheet object or sheet name",
+                        ));
+                    }
+                };
                 state
                     .host
-                    .define_name(&name, &refers_to)
+                    .define_name_full(&name, &refers_to, scope_sheet.as_deref(), !visible)
                     .map_err(host_error_vba)?;
                 let index = state.alloc(HostObject::Name { name });
+                Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+            }
+            CollectionKind::ListObjects => {
+                let sheet = match collection {
+                    HostObject::Collection {
+                        sheet: Some(sheet), ..
+                    } => sheet.clone(),
+                    _ => state.active_sheet_name(),
+                };
+                let bound = bind_args(
+                    "ListObjects.Add",
+                    &[
+                        "SourceType",
+                        "Source",
+                        "LinkSource",
+                        "XlListObjectHasHeaders",
+                        "Destination",
+                    ],
+                    2,
+                    args,
+                )?;
+                let source = bound[1]
+                    .as_ref()
+                    .ok_or_else(|| vba_error(449, "ListObjects.Add requires Source"))?;
+                let (source_sheet, source_range) = match source {
+                    Value::Object(Some(ObjectRef::HostObject(id))) => match state.object(*id) {
+                        Some(HostObject::Range(range)) => (range.sheet.clone(), range.primary()),
+                        _ => return Err(vba_error(13, "ListObjects.Add Source must be a Range")),
+                    },
+                    Value::String(text) => {
+                        let areas = parse_range_reference(&sheet, text)?;
+                        let (area_sheet, range) = areas
+                            .first()
+                            .cloned()
+                            .ok_or_else(|| vba_error(5, "empty ListObjects.Add source"))?;
+                        let resolved = state
+                            .resolve_sheet(&area_sheet)
+                            .ok_or_else(|| vba_error(1004, "source sheet not found"))?;
+                        (resolved, range)
+                    }
+                    _ => {
+                        return Err(vba_error(
+                            13,
+                            "ListObjects.Add Source must be a Range or address",
+                        ));
+                    }
+                };
+                let destination_range = match bound[4].as_ref() {
+                    Some(Value::Object(Some(ObjectRef::HostObject(id)))) => match state.object(*id)
+                    {
+                        Some(HostObject::Range(range)) => {
+                            Some((range.sheet.clone(), range.primary()))
+                        }
+                        _ => return Err(vba_error(13, "Destination must be a Range")),
+                    },
+                    Some(Value::String(text)) => {
+                        let areas = parse_range_reference(&source_sheet, text)?;
+                        let (area_sheet, range) = areas
+                            .first()
+                            .cloned()
+                            .ok_or_else(|| vba_error(5, "empty ListObjects.Add destination"))?;
+                        let resolved = state
+                            .resolve_sheet(&area_sheet)
+                            .ok_or_else(|| vba_error(1004, "destination sheet not found"))?;
+                        Some((resolved, range))
+                    }
+                    _ => None,
+                };
+                let (target_sheet, target_range) = match destination_range {
+                    Some((dest_sheet, dest_range)) => {
+                        if !dest_sheet.eq_ignore_ascii_case(&source_sheet) {
+                            return Err(vba_error(
+                                5,
+                                "ListObjects.Add Destination must be on the same sheet",
+                            ));
+                        }
+                        if dest_range.cell_count() == 1 {
+                            let top_left = dest_range.top_left();
+                            let bottom_right = CellAddr::new(
+                                top_left
+                                    .row()
+                                    .saturating_add(source_range.row_count())
+                                    .saturating_sub(1),
+                                top_left
+                                    .col()
+                                    .saturating_add(source_range.col_count())
+                                    .saturating_sub(1),
+                            )
+                            .map_err(|err| {
+                                host_error_vba(HostError::InvalidReference(err.to_string()))
+                            })?;
+                            let expanded =
+                                RangeRef::from_addrs(top_left, bottom_right).map_err(|err| {
+                                    host_error_vba(HostError::InvalidReference(err.to_string()))
+                                })?;
+                            (dest_sheet, expanded)
+                        } else if dest_range.row_count() != source_range.row_count()
+                            || dest_range.col_count() != source_range.col_count()
+                        {
+                            return Err(vba_error(
+                                5,
+                                "ListObjects.Add Destination size must match Source",
+                            ));
+                        } else {
+                            (dest_sheet, dest_range)
+                        }
+                    }
+                    None => (source_sheet, source_range),
+                };
+                let has_header = match bound[3].as_ref() {
+                    Some(value) => match value_to_i64(value)? {
+                        1 | 0 => true,
+                        2 => false,
+                        _ => {
+                            return Err(vba_error(5, "hasHeaders must be xlYes, xlNo, or xlGuess"));
+                        }
+                    },
+                    None => true,
+                };
+                let existing = state.host.tables();
+                let mut counter = existing.len() + 1;
+                let mut table_name = format!("Table{counter}");
+                while existing
+                    .iter()
+                    .any(|table| table.name.eq_ignore_ascii_case(&table_name))
+                {
+                    counter += 1;
+                    table_name = format!("Table{counter}");
+                }
+                let info = state
+                    .host
+                    .add_table(&target_sheet, &table_name, target_range, has_header)
+                    .map_err(host_error_vba)?;
+                let index = state.alloc(HostObject::ListObject { name: info.name });
                 Ok(Value::Object(Some(ObjectRef::HostObject(index))))
             }
             _ => Err(method_unsupported("Collection", "Add")),
@@ -5258,11 +9398,22 @@ fn collection_item(
             Ok(Value::Object(Some(object)))
         }
         CollectionKind::Names => {
-            let names = state.host.names();
+            let all_names = state.host.names();
+            let names: Vec<NameInfo> = all_names
+                .iter()
+                .filter(|name| {
+                    sheet.as_deref().is_none_or(|sheet| {
+                        name.scope_sheet
+                            .as_deref()
+                            .is_none_or(|scope| scope.eq_ignore_ascii_case(sheet))
+                    })
+                })
+                .cloned()
+                .collect();
             let selected = match index {
                 Value::String(text) => names
                     .iter()
-                    .find(|name| name.name.eq_ignore_ascii_case(text) && name.scope_sheet.is_none())
+                    .find(|name| name.name.eq_ignore_ascii_case(text))
                     .map(|name| name.name.clone())
                     .ok_or_else(|| ObjectError::Vba {
                         number: 9,
@@ -6327,6 +10478,839 @@ fn call_form_method(
 
 // ---------------------------------------------------------------------------
 // Host object iteration (For Each) and default-member assignment support
+// ---------------------------------------------------------------------------
+// V3 formatting / validation / CF / comments / protection / windows /
+// shapes / charts helper dispatch
+// ---------------------------------------------------------------------------
+
+fn vba_error(number: i32, description: impl Into<String>) -> ObjectError {
+    ObjectError::Vba {
+        number,
+        description: description.into(),
+    }
+}
+
+fn validate_color_index(value: i64) -> Result<i32, ObjectError> {
+    if value == -4142 || value == -4105 || (1..=56).contains(&value) {
+        Ok(value as i32)
+    } else {
+        Err(vba_error(
+            5,
+            "color index must be 1..=56, xlColorIndexNone (-4142), or xlColorIndexAutomatic (-4105)",
+        ))
+    }
+}
+
+fn validate_pattern(value: i64) -> Result<i32, ObjectError> {
+    if matches!(value, -4142 | -4105 | -4124 | -4125 | -4126) || (1..=18).contains(&value) {
+        Ok(value as i32)
+    } else {
+        Err(vba_error(5, "interior pattern must be -4142 or 1..=18"))
+    }
+}
+
+fn validate_border_edge(value: i64) -> Result<i32, ObjectError> {
+    if (5..=12).contains(&value) {
+        Ok(value as i32)
+    } else {
+        Err(vba_error(
+            5,
+            "border edge must be xlDiagonalDown (5), xlDiagonalUp (6), xlEdgeLeft..Right (7..10), or xlInsideVertical/Horizontal (11..12)",
+        ))
+    }
+}
+
+fn validate_border_line_style(value: i64) -> Result<i32, ObjectError> {
+    if value == -4142 || (1..=13).contains(&value) {
+        Ok(value as i32)
+    } else {
+        Err(vba_error(
+            5,
+            "border LineStyle must be xlNone (-4142) or 1..=13",
+        ))
+    }
+}
+
+fn validate_border_weight(value: i64) -> Result<i32, ObjectError> {
+    if value == -4138 || (1..=4).contains(&value) {
+        Ok(value as i32)
+    } else {
+        Err(vba_error(5, "border Weight must be 1..=4"))
+    }
+}
+
+fn validate_underline(value: i64) -> Result<i32, ObjectError> {
+    match value {
+        0 => Ok(-4142),
+        -4142 | 2 | -4119 | 4 | 5 => Ok(value as i32),
+        _ => Err(vba_error(
+            5,
+            "underline style must be -4142, 2, -4119, 4, or 5",
+        )),
+    }
+}
+
+fn validate_font_size(value: f64) -> Result<f64, ObjectError> {
+    if value.is_finite() && value > 0.0 && value <= 409.0 {
+        Ok(value)
+    } else {
+        Err(vba_error(5, "font size must be finite and in (0, 409]"))
+    }
+}
+
+fn validate_validation_type(value: i64) -> Result<i32, ObjectError> {
+    if (0..=7).contains(&value) {
+        Ok(value as i32)
+    } else {
+        Err(vba_error(5, "validation type must be 0..=7"))
+    }
+}
+
+fn validate_validation_operator(value: i64) -> Result<i32, ObjectError> {
+    if (1..=8).contains(&value) {
+        Ok(value as i32)
+    } else {
+        Err(vba_error(5, "validation operator must be 1..=8"))
+    }
+}
+
+fn validate_error_style(value: i64) -> Result<i32, ObjectError> {
+    if (0..=3).contains(&value) {
+        Ok(value as i32)
+    } else {
+        Err(vba_error(5, "validation ErrorStyle must be 0..=3"))
+    }
+}
+
+fn get_interior_member(
+    state: &ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    lower: &str,
+) -> Result<Value, ObjectError> {
+    let format = state.host.interior(sheet, range).map_err(host_error_vba)?;
+    match lower {
+        "color" => Ok(Value::Long(format.color.unwrap_or(0))),
+        "colorindex" => Ok(Value::Long(format.color_index.unwrap_or(-4142))),
+        "pattern" => Ok(Value::Long(format.pattern.unwrap_or(-4142))),
+        "patterncolorindex" => Ok(Value::Long(format.pattern_color_index.unwrap_or(-4142))),
+        _ => Err(ObjectError::unsupported(
+            format!("Interior.{lower}"),
+            "Interior member is not supported",
+        )),
+    }
+}
+
+fn set_interior_member(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    lower: &str,
+    value: Value,
+) -> Result<(), ObjectError> {
+    let mut format = state.host.interior(sheet, range).map_err(host_error_vba)?;
+    match lower {
+        "color" => {
+            let number = value_to_i64(&value)?;
+            format.color =
+                Some(i32::try_from(number).map_err(|_| vba_error(5, "color out of range"))?);
+        }
+        "colorindex" => {
+            format.color_index = Some(validate_color_index(value_to_i64(&value)?)?);
+        }
+        "pattern" => {
+            format.pattern = Some(validate_pattern(value_to_i64(&value)?)?);
+        }
+        "patterncolorindex" => {
+            format.pattern_color_index = Some(validate_color_index(value_to_i64(&value)?)?);
+        }
+        _ => {
+            return Err(ObjectError::unsupported(
+                format!("Interior.{lower}"),
+                "Interior property is read-only or unsupported",
+            ));
+        }
+    }
+    state
+        .host
+        .set_interior(sheet, range, &format)
+        .map_err(host_error_vba)
+}
+
+fn get_font_member(
+    state: &ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    lower: &str,
+) -> Result<Value, ObjectError> {
+    let format = state.host.font(sheet, range).map_err(host_error_vba)?;
+    let style_default = FontFormat::default_style();
+    match lower {
+        "name" => Ok(Value::String(
+            format
+                .name
+                .or(style_default.name)
+                .unwrap_or_else(|| "Calibri".to_string()),
+        )),
+        "size" => Ok(Value::Double(
+            format.size.or(style_default.size).unwrap_or(11.0),
+        )),
+        "bold" => Ok(Value::Bool(format.bold.unwrap_or(false))),
+        "italic" => Ok(Value::Bool(format.italic.unwrap_or(false))),
+        "underline" => Ok(Value::Long(format.underline.unwrap_or(-4142))),
+        "strikethrough" => Ok(Value::Bool(format.strikethrough.unwrap_or(false))),
+        "color" => Ok(Value::Long(format.color.unwrap_or(0))),
+        "colorindex" => Ok(Value::Long(format.color_index.unwrap_or(-4105))),
+        "superscript" => Ok(Value::Bool(format.superscript.unwrap_or(false))),
+        "subscript" => Ok(Value::Bool(format.subscript.unwrap_or(false))),
+        _ => Err(ObjectError::unsupported(
+            format!("Font.{lower}"),
+            "Font member is not supported",
+        )),
+    }
+}
+
+fn set_font_member(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    lower: &str,
+    value: Value,
+) -> Result<(), ObjectError> {
+    let mut format = state.host.font(sheet, range).map_err(host_error_vba)?;
+    match lower {
+        "name" => {
+            let name = value_to_string(&value)?;
+            if name.trim().is_empty() || name.len() > 255 || name.contains('\0') {
+                return Err(vba_error(
+                    5,
+                    "font name must be 1..=255 characters without NUL",
+                ));
+            }
+            format.name = Some(name);
+        }
+        "size" => {
+            let size = validate_font_size(value_to_f64(&value)?)?;
+            format.size = Some(size);
+        }
+        "bold" => format.bold = Some(value_truthy(&value)?),
+        "italic" => format.italic = Some(value_truthy(&value)?),
+        "underline" => format.underline = Some(validate_underline(value_to_i64(&value)?)?),
+        "strikethrough" => format.strikethrough = Some(value_truthy(&value)?),
+        "color" => {
+            let number = value_to_i64(&value)?;
+            format.color =
+                Some(i32::try_from(number).map_err(|_| vba_error(5, "color out of range"))?);
+        }
+        "colorindex" => format.color_index = Some(validate_color_index(value_to_i64(&value)?)?),
+        "superscript" => format.superscript = Some(value_truthy(&value)?),
+        "subscript" => format.subscript = Some(value_truthy(&value)?),
+        _ => {
+            return Err(ObjectError::unsupported(
+                format!("Font.{lower}"),
+                "Font property is read-only or unsupported",
+            ));
+        }
+    }
+    state
+        .host
+        .set_font(sheet, range, &format)
+        .map_err(host_error_vba)
+}
+
+fn get_border_member(
+    state: &ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    edge: i32,
+    lower: &str,
+) -> Result<Value, ObjectError> {
+    let format = state
+        .host
+        .border(sheet, range, edge)
+        .map_err(host_error_vba)?;
+    match lower {
+        "linestyle" => Ok(Value::Long(format.line_style.unwrap_or(-4142))),
+        "weight" => Ok(Value::Long(format.weight.unwrap_or(2))),
+        "color" => Ok(Value::Long(format.color.unwrap_or(0))),
+        "colorindex" => Ok(Value::Long(format.color_index.unwrap_or(-4105))),
+        _ => Err(ObjectError::unsupported(
+            format!("Border.{lower}"),
+            "Border member is not supported",
+        )),
+    }
+}
+
+fn set_border_property(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    edges: &[i32],
+    lower: &str,
+    value: Value,
+) -> Result<(), ObjectError> {
+    for edge in edges {
+        let mut format = state
+            .host
+            .border(sheet, range, *edge)
+            .map_err(host_error_vba)?;
+        match lower {
+            "linestyle" => {
+                format.line_style = Some(validate_border_line_style(value_to_i64(&value)?)?);
+            }
+            "weight" => format.weight = Some(validate_border_weight(value_to_i64(&value)?)?),
+            "color" => {
+                let number = value_to_i64(&value)?;
+                format.color = Some(
+                    i32::try_from(number).map_err(|_| vba_error(5, "border color out of range"))?,
+                );
+            }
+            "colorindex" => {
+                format.color_index = Some(validate_color_index(value_to_i64(&value)?)?);
+            }
+            _ => {
+                return Err(ObjectError::unsupported(
+                    format!("Border.{lower}"),
+                    "Border property is read-only or unsupported",
+                ));
+            }
+        }
+        state
+            .host
+            .set_border(sheet, range, *edge, &format)
+            .map_err(host_error_vba)?;
+    }
+    Ok(())
+}
+
+fn get_validation_rule(
+    state: &ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+) -> Result<ValidationRule, ObjectError> {
+    Ok(state
+        .host
+        .validation(sheet, range)
+        .map_err(host_error_vba)?
+        .unwrap_or_default())
+}
+
+fn get_validation_member(
+    state: &ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    lower: &str,
+) -> Result<Value, ObjectError> {
+    let rule = get_validation_rule(state, sheet, range)?;
+    match lower {
+        "type" => Ok(Value::Long(rule.rule_type)),
+        "operator" => Ok(Value::Long(rule.operator)),
+        "formula1" => Ok(Value::String(rule.formula1)),
+        "formula2" => Ok(Value::String(rule.formula2.unwrap_or_default())),
+        "ignoreblank" => Ok(Value::Bool(rule.ignore_blank)),
+        "incelldropdown" => Ok(Value::Bool(rule.in_cell_dropdown)),
+        "inputtitle" => Ok(Value::String(rule.input_title.unwrap_or_default())),
+        "inputmessage" => Ok(Value::String(rule.input_message.unwrap_or_default())),
+        "errortitle" => Ok(Value::String(rule.error_title.unwrap_or_default())),
+        "errormessage" => Ok(Value::String(rule.error_message.unwrap_or_default())),
+        "showinput" => Ok(Value::Bool(rule.show_input)),
+        "showerror" => Ok(Value::Bool(rule.show_error)),
+        "errorstyle" => Ok(Value::Long(rule.error_style)),
+        "count" => Ok(Value::Long(i32::from(
+            state
+                .host
+                .validation(sheet, range)
+                .map_err(host_error_vba)?
+                .is_some(),
+        ))),
+        _ => Err(ObjectError::unsupported(
+            format!("Validation.{lower}"),
+            "Validation member is not supported",
+        )),
+    }
+}
+
+fn set_validation_member(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    lower: &str,
+    value: Value,
+) -> Result<(), ObjectError> {
+    let mut rule = get_validation_rule(state, sheet, range)?;
+    match lower {
+        "type" => rule.rule_type = validate_validation_type(value_to_i64(&value)?)?,
+        "operator" => rule.operator = validate_validation_operator(value_to_i64(&value)?)?,
+        "formula1" => rule.formula1 = value_to_string(&value)?,
+        "formula2" => rule.formula2 = Some(value_to_string(&value)?),
+        "ignoreblank" => rule.ignore_blank = value_truthy(&value)?,
+        "incelldropdown" => rule.in_cell_dropdown = value_truthy(&value)?,
+        "inputtitle" => rule.input_title = Some(value_to_string(&value)?),
+        "inputmessage" => rule.input_message = Some(value_to_string(&value)?),
+        "errortitle" => rule.error_title = Some(value_to_string(&value)?),
+        "errormessage" => rule.error_message = Some(value_to_string(&value)?),
+        "showinput" => rule.show_input = value_truthy(&value)?,
+        "showerror" => rule.show_error = value_truthy(&value)?,
+        "errorstyle" => rule.error_style = validate_error_style(value_to_i64(&value)?)?,
+        _ => {
+            return Err(ObjectError::unsupported(
+                format!("Validation.{lower}"),
+                "Validation property is read-only or unsupported",
+            ));
+        }
+    }
+    state
+        .host
+        .set_validation(sheet, range, &rule)
+        .map_err(host_error_vba)
+}
+
+fn get_conditional_rules(
+    state: &ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+) -> Result<Vec<ConditionalFormatRule>, ObjectError> {
+    state
+        .host
+        .format_conditions(sheet, range)
+        .map_err(host_error_vba)
+}
+
+fn update_conditional_rule(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    index: usize,
+    rule: &ConditionalFormatRule,
+) -> Result<(), ObjectError> {
+    let mut rules = get_conditional_rules(state, sheet, range)?;
+    if index == 0 || index > rules.len() {
+        return Err(vba_error(
+            9,
+            format!("format condition index {index} out of range"),
+        ));
+    }
+    rules[index - 1] = rule.clone();
+    state
+        .host
+        .set_format_conditions(sheet, range, &rules)
+        .map_err(host_error_vba)
+}
+
+fn get_conditional_rule(
+    state: &ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    index: usize,
+) -> Result<ConditionalFormatRule, ObjectError> {
+    let rules = get_conditional_rules(state, sheet, range)?;
+    rules
+        .get(index.saturating_sub(1))
+        .cloned()
+        .ok_or_else(|| vba_error(9, format!("format condition index {index} out of range")))
+}
+
+fn get_comment_member(
+    state: &ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    lower: &str,
+) -> Result<Value, ObjectError> {
+    let addr = range.top_left();
+    let comment = state
+        .host
+        .comment(sheet, addr)
+        .map_err(host_error_vba)?
+        .ok_or_else(|| vba_error(9, "comment not found"))?;
+    match lower {
+        "text" => Ok(Value::String(comment.text)),
+        "author" => Ok(Value::String(comment.author)),
+        "visible" => Ok(Value::Bool(comment.visible)),
+        _ => Err(ObjectError::unsupported(
+            format!("Comment.{lower}"),
+            "Comment member is not supported",
+        )),
+    }
+}
+
+fn set_comment_member(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    range: RangeRef,
+    lower: &str,
+    value: Value,
+) -> Result<(), ObjectError> {
+    let addr = range.top_left();
+    let mut comment = state
+        .host
+        .comment(sheet, addr)
+        .map_err(host_error_vba)?
+        .ok_or_else(|| vba_error(9, "comment not found"))?;
+    match lower {
+        "text" => comment.text = value_to_string(&value)?,
+        "author" => comment.author = value_to_string(&value)?,
+        "visible" => comment.visible = value_truthy(&value)?,
+        _ => {
+            return Err(ObjectError::unsupported(
+                format!("Comment.{lower}"),
+                "Comment property is read-only or unsupported",
+            ));
+        }
+    }
+    state
+        .host
+        .set_comment(sheet, addr, &comment)
+        .map_err(host_error_vba)
+}
+
+fn get_window_at(state: &ObjectModelState, index: usize) -> Result<WindowInfo, ObjectError> {
+    let windows = state.host.windows().map_err(host_error_vba)?;
+    windows
+        .get(index)
+        .cloned()
+        .ok_or_else(|| vba_error(9, format!("window index {} out of range", index + 1)))
+}
+
+fn get_window_member(
+    state: &mut ObjectModelState,
+    index: usize,
+    lower: &str,
+) -> Result<Value, ObjectError> {
+    let info = get_window_at(state, index)?;
+    match lower {
+        "caption" => Ok(Value::String(info.caption)),
+        "visible" => Ok(Value::Bool(info.visible)),
+        "windowstate" => Ok(Value::Long(info.window_state)),
+        "freezepanes" => Ok(Value::Bool(info.freeze_panes)),
+        "split" => Ok(Value::Bool(info.split)),
+        "splitrow" => Ok(Value::Long(info.split_row as i32)),
+        "splitcolumn" => Ok(Value::Long(info.split_column as i32)),
+        "zoom" => Ok(Value::Long(info.zoom)),
+        "scrollrow" => Ok(Value::Long(info.scroll_row as i32)),
+        "scrollcolumn" => Ok(Value::Long(info.scroll_column as i32)),
+        "activesheet" => {
+            let sheet = if info.active_sheet.is_empty() {
+                state.active_sheet_name()
+            } else {
+                info.active_sheet
+            };
+            let object = state.alloc_worksheet(&sheet);
+            Ok(Value::Object(Some(object)))
+        }
+        "activecell" => {
+            let sheet = if info.active_sheet.is_empty() {
+                state.active_sheet_name()
+            } else {
+                info.active_sheet.clone()
+            };
+            let addr = CellAddr::parse_a1(&info.active_cell)
+                .map_err(|err| host_error_vba(HostError::InvalidReference(err.to_string())))?;
+            let range = RangeRef::single(teburu_core::CellRef::new(addr));
+            Ok(Value::Object(Some(state.alloc_range(&sheet, range))))
+        }
+        "panes" => {
+            let object = HostObject::Panes {
+                window_index: index,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        "parent" => {
+            let object = state.alloc(HostObject::Workbook);
+            Ok(Value::Object(Some(ObjectRef::HostObject(object))))
+        }
+        _ => Err(ObjectError::unsupported(
+            format!("Window.{lower}"),
+            "Window member is not supported",
+        )),
+    }
+}
+
+fn set_window_member(
+    state: &mut ObjectModelState,
+    index: usize,
+    lower: &str,
+    value: Value,
+) -> Result<(), ObjectError> {
+    let mut info = get_window_at(state, index)?;
+    match lower {
+        "caption" => info.caption = value_to_string(&value)?,
+        "visible" => info.visible = value_truthy(&value)?,
+        "windowstate" => {
+            let state_code = value_to_i64(&value)?;
+            if !matches!(state_code, -4140 | -4141 | -4137) {
+                return Err(vba_error(5, "WindowState must be -4140, -4141, or -4137"));
+            }
+            info.window_state = state_code as i32;
+        }
+        "freezepanes" => info.freeze_panes = value_truthy(&value)?,
+        "split" => info.split = value_truthy(&value)?,
+        "splitrow" => {
+            let row = value_to_i64(&value)?;
+            if row < 0 || row > i64::from(teburu_core::MAX_ROWS) {
+                return Err(vba_error(5, "SplitRow out of range"));
+            }
+            info.split_row = row as u32;
+        }
+        "splitcolumn" => {
+            let col = value_to_i64(&value)?;
+            if col < 0 || col > i64::from(teburu_core::MAX_COLS) {
+                return Err(vba_error(5, "SplitColumn out of range"));
+            }
+            info.split_column = col as u32;
+        }
+        "zoom" => {
+            let zoom = value_to_i64(&value)?;
+            if !(10..=400).contains(&zoom) {
+                return Err(vba_error(5, "Zoom must be 10..=400"));
+            }
+            info.zoom = zoom as i32;
+        }
+        "scrollrow" => {
+            let row = value_to_i64(&value)?;
+            if row < 1 || row > i64::from(teburu_core::MAX_ROWS) {
+                return Err(vba_error(5, "ScrollRow out of range"));
+            }
+            info.scroll_row = row as u32;
+        }
+        "scrollcolumn" => {
+            let col = value_to_i64(&value)?;
+            if col < 1 || col > i64::from(teburu_core::MAX_COLS) {
+                return Err(vba_error(5, "ScrollColumn out of range"));
+            }
+            info.scroll_column = col as u32;
+        }
+        "activecell" => {
+            let reference = value_to_string(&value)?;
+            let addr = CellAddr::parse_a1(&reference)
+                .map_err(|_| vba_error(5, "ActiveCell must be an A1 address"))?;
+            info.active_cell = addr.to_string();
+        }
+        _ => {
+            return Err(ObjectError::unsupported(
+                format!("Window.{lower}"),
+                "Window property is read-only or unsupported",
+            ));
+        }
+    }
+    state.host.set_window(index, &info).map_err(host_error_vba)
+}
+
+fn get_shape_record(
+    state: &ObjectModelState,
+    sheet: &str,
+    name: &str,
+) -> Result<ShapeInfo, ObjectError> {
+    state
+        .host
+        .shapes(sheet)
+        .map_err(host_error_vba)?
+        .into_iter()
+        .find(|shape| shape.name.eq_ignore_ascii_case(name))
+        .ok_or_else(|| vba_error(9, format!("shape '{name}' not found")))
+}
+
+fn get_shape_member(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    name: &str,
+    lower: &str,
+) -> Result<Value, ObjectError> {
+    let shape = get_shape_record(state, sheet, name)?;
+    match lower {
+        "name" => Ok(Value::String(shape.name)),
+        "type" => Ok(Value::Long(shape.shape_type)),
+        "left" => Ok(Value::Double(shape.left)),
+        "top" => Ok(Value::Double(shape.top)),
+        "width" => Ok(Value::Double(shape.width)),
+        "height" => Ok(Value::Double(shape.height)),
+        "visible" => Ok(Value::Bool(shape.visible)),
+        "zorderposition" => Ok(Value::Long(shape.z_order_position)),
+        "alternativetext" => Ok(Value::String(shape.alternative_text)),
+        "title" => Ok(Value::String(shape.title)),
+        "text" => Ok(Value::String(shape.text)),
+        "textframe" => {
+            let object = HostObject::ShapeTextFrame {
+                sheet: sheet.to_string(),
+                name: shape.name,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        _ => Err(ObjectError::unsupported(
+            format!("Shape.{lower}"),
+            "Shape member is not supported",
+        )),
+    }
+}
+
+fn set_shape_member(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    name: &str,
+    lower: &str,
+    value: Value,
+) -> Result<(), ObjectError> {
+    let mut shape = get_shape_record(state, sheet, name)?;
+    match lower {
+        "left" => shape.left = value_to_f64(&value)?,
+        "top" => shape.top = value_to_f64(&value)?,
+        "width" => shape.width = value_to_f64(&value)?,
+        "height" => shape.height = value_to_f64(&value)?,
+        "visible" => shape.visible = value_truthy(&value)?,
+        "alternativetext" => shape.alternative_text = value_to_string(&value)?,
+        "title" => shape.title = value_to_string(&value)?,
+        "text" => shape.text = value_to_string(&value)?,
+        "zorderposition" => {
+            let z = value_to_i64(&value)?;
+            if !(1..=1_000_000).contains(&z) {
+                return Err(vba_error(5, "ZOrderPosition out of range"));
+            }
+            shape.z_order_position = z as i32;
+        }
+        _ => {
+            return Err(ObjectError::unsupported(
+                format!("Shape.{lower}"),
+                "Shape property is read-only or unsupported",
+            ));
+        }
+    }
+    if !shape.left.is_finite()
+        || !shape.top.is_finite()
+        || !shape.width.is_finite()
+        || !shape.height.is_finite()
+        || shape.width < 0.0
+        || shape.height < 0.0
+    {
+        return Err(vba_error(
+            5,
+            "shape geometry must be finite and non-negative",
+        ));
+    }
+    state
+        .host
+        .update_shape(sheet, &shape)
+        .map_err(host_error_vba)
+}
+
+fn get_chart_record(
+    state: &ObjectModelState,
+    sheet: &str,
+    name: &str,
+) -> Result<ChartInfo, ObjectError> {
+    state
+        .host
+        .charts(sheet)
+        .map_err(host_error_vba)?
+        .into_iter()
+        .find(|chart| chart.name.eq_ignore_ascii_case(name))
+        .ok_or_else(|| vba_error(9, format!("chart object '{name}' not found")))
+}
+
+fn get_chart_member(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    name: &str,
+    lower: &str,
+) -> Result<Value, ObjectError> {
+    let chart = get_chart_record(state, sheet, name)?;
+    match lower {
+        "name" => Ok(Value::String(chart.name)),
+        "charttype" => Ok(Value::Long(chart.chart_type)),
+        "hastitle" => Ok(Value::Bool(chart.has_title)),
+        "title" => Ok(Value::String(chart.title.clone())),
+        "charttitle" => {
+            let object = HostObject::ChartTitle {
+                sheet: sheet.to_string(),
+                name: chart.name,
+            };
+            Ok(Value::Object(Some(ObjectRef::HostObject(
+                state.alloc(object),
+            ))))
+        }
+        "left" => Ok(Value::Double(chart.left)),
+        "top" => Ok(Value::Double(chart.top)),
+        "width" => Ok(Value::Double(chart.width)),
+        "height" => Ok(Value::Double(chart.height)),
+        "visible" => Ok(Value::Bool(chart.visible)),
+        "seriescollection" => Ok(Value::Long(chart.series_count as i32)),
+        _ => Err(ObjectError::unsupported(
+            format!("Chart.{lower}"),
+            "Chart member is not supported",
+        )),
+    }
+}
+
+fn set_chart_member(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    name: &str,
+    lower: &str,
+    value: Value,
+) -> Result<(), ObjectError> {
+    let mut chart = get_chart_record(state, sheet, name)?;
+    match lower {
+        "charttype" => {
+            let chart_type = value_to_i64(&value)?;
+            chart.chart_type =
+                i32::try_from(chart_type).map_err(|_| vba_error(5, "ChartType out of range"))?;
+        }
+        "hastitle" => chart.has_title = value_truthy(&value)?,
+        "title" | "charttitle" => {
+            chart.title = value_to_string(&value)?;
+            chart.has_title = true;
+        }
+        "left" => chart.left = value_to_f64(&value)?,
+        "top" => chart.top = value_to_f64(&value)?,
+        "width" => chart.width = value_to_f64(&value)?,
+        "height" => chart.height = value_to_f64(&value)?,
+        "visible" => chart.visible = value_truthy(&value)?,
+        _ => {
+            return Err(ObjectError::unsupported(
+                format!("Chart.{lower}"),
+                "Chart property is read-only or unsupported",
+            ));
+        }
+    }
+    if !chart.left.is_finite()
+        || !chart.top.is_finite()
+        || !chart.width.is_finite()
+        || !chart.height.is_finite()
+        || chart.width < 0.0
+        || chart.height < 0.0
+    {
+        return Err(vba_error(
+            5,
+            "chart geometry must be finite and non-negative",
+        ));
+    }
+    state
+        .host
+        .update_chart(sheet, &chart)
+        .map_err(host_error_vba)
+}
+
+fn document_property_names(state: &ObjectModelState) -> Result<Vec<String>, ObjectError> {
+    Ok(state
+        .host
+        .document_properties()
+        .map_err(host_error_vba)?
+        .into_keys()
+        .collect())
+}
+
+fn auto_filter_pane_count(info: &WindowInfo) -> usize {
+    if info.freeze_panes || (info.split_row > 0 && info.split_column > 0) {
+        4
+    } else if info.split_row > 0 || info.split_column > 0 {
+        2
+    } else {
+        1
+    }
+}
+
 // ---------------------------------------------------------------------------
 
 /// Collects iterable items for `For Each` over host collections.

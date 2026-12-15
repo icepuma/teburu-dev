@@ -210,6 +210,162 @@ pub(crate) fn weekday_name(weekday: u32, abbreviate: bool) -> Option<&'static st
     Some(if abbreviate { ABBR[index] } else { FULL[index] })
 }
 
+/// Localized month names for deterministic injected locales (French, German,
+/// Spanish, Japanese); unknown locales fall back to invariant English.
+pub(crate) fn month_name_for_locale(locale: &str, month: u32, abbreviate: bool) -> Option<String> {
+    if !(1..=12).contains(&month) {
+        return None;
+    }
+    let index = (month - 1) as usize;
+    let prefix = locale
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let table: Option<(&[&str; 12], &[&str; 12])> = match prefix.as_str() {
+        "fr" => Some((
+            &[
+                "janvier",
+                "février",
+                "mars",
+                "avril",
+                "mai",
+                "juin",
+                "juillet",
+                "août",
+                "septembre",
+                "octobre",
+                "novembre",
+                "décembre",
+            ],
+            &[
+                "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.",
+                "nov.", "déc.",
+            ],
+        )),
+        "de" => Some((
+            &[
+                "Januar",
+                "Februar",
+                "März",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember",
+            ],
+            &[
+                "Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez",
+            ],
+        )),
+        "es" => Some((
+            &[
+                "enero",
+                "febrero",
+                "marzo",
+                "abril",
+                "mayo",
+                "junio",
+                "julio",
+                "agosto",
+                "septiembre",
+                "octubre",
+                "noviembre",
+                "diciembre",
+            ],
+            &[
+                "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic",
+            ],
+        )),
+        "ja" => Some((
+            &[
+                "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月",
+                "12月",
+            ],
+            &[
+                "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月",
+                "12月",
+            ],
+        )),
+        _ => None,
+    };
+    if let Some((full, abbr)) = table {
+        return Some(if abbreviate { abbr[index] } else { full[index] }.to_string());
+    }
+    month_name(month, abbreviate).map(str::to_string)
+}
+
+/// Localized weekday names for deterministic injected locales; unknown locales
+/// fall back to invariant English. `weekday` is Sunday=1 .. Saturday=7.
+pub(crate) fn weekday_name_for_locale(
+    locale: &str,
+    weekday: u32,
+    abbreviate: bool,
+) -> Option<String> {
+    if !(1..=7).contains(&weekday) {
+        return None;
+    }
+    let index = (weekday - 1) as usize;
+    let prefix = locale
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let table: Option<(&[&str; 7], &[&str; 7])> = match prefix.as_str() {
+        "fr" => Some((
+            &[
+                "dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi",
+            ],
+            &["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."],
+        )),
+        "de" => Some((
+            &[
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag",
+            ],
+            &["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"],
+        )),
+        "es" => Some((
+            &[
+                "domingo",
+                "lunes",
+                "martes",
+                "miércoles",
+                "jueves",
+                "viernes",
+                "sábado",
+            ],
+            &["dom", "lun", "mar", "mié", "jue", "vie", "sáb"],
+        )),
+        "ja" => Some((
+            &[
+                "日曜日",
+                "月曜日",
+                "火曜日",
+                "水曜日",
+                "木曜日",
+                "金曜日",
+                "土曜日",
+            ],
+            &["日", "月", "火", "水", "木", "金", "土"],
+        )),
+        _ => None,
+    };
+    if let Some((full, abbr)) = table {
+        return Some(if abbreviate { abbr[index] } else { full[index] }.to_string());
+    }
+    weekday_name(weekday, abbreviate).map(str::to_string)
+}
+
 fn month_from_name(name: &str) -> Option<u32> {
     let lower = name.trim().trim_end_matches('.').to_ascii_lowercase();
     const FULL: [&str; 12] = [

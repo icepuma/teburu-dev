@@ -1398,8 +1398,16 @@ fn format_family_common_patterns_and_unsupported() {
     assert_eq!(text(&run(source, "F1", &[])), "1,234.50|50%|255");
     assert_eq!(text(&run(source, "F2", &[])), "1,234.57|12.5%|$12.50");
     assert_eq!(text(&run(source, "F3", &[])), "2020-01-02|1/2/2020");
+    assert_eq!(
+        text(&run(
+            "Function F() As String\nF = Format(1, \"??\")\nEnd Function\n",
+            "F",
+            &[]
+        )),
+        " 1"
+    );
     let error = run_err(
-        "Function Bad() As String\n    Bad = Format(1, \"??\")\nEnd Function\n",
+        "Function Bad() As String\n    Bad = Format(1, \"[DBNum1]0\")\nEnd Function\n",
         "Bad",
         &[],
     );

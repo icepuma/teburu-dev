@@ -67,163 +67,191 @@ use crate::interpreter::{Interpreter, RuntimeError};
 use crate::lexer::Span;
 use crate::value::{Decimal, ObjectRef, Value, ValueError, VbaArray, VbaType, error_number};
 
+/// Sorted canonical names of runtime builtin functions handled by this crate.
+///
+/// Kept in sync with [`dispatch_builtin`] and validated against the checked-in
+/// coverage inventory by [`crate::coverage`].
+pub(crate) const BUILTIN_FUNCTION_NAMES: &[&str] = &[
+    "abs",
+    "appactivate",
+    "array",
+    "asc",
+    "ascb",
+    "ascw",
+    "atan",
+    "beep",
+    "callbyname",
+    "cbool",
+    "cbyte",
+    "ccur",
+    "cdate",
+    "cdbl",
+    "cdec",
+    "chdir",
+    "chdrive",
+    "choose",
+    "chr",
+    "chrb",
+    "chrw",
+    "cint",
+    "clipboard",
+    "clng",
+    "clnglng",
+    "clngptr",
+    "command",
+    "cos",
+    "createobject",
+    "csng",
+    "cstr",
+    "curdir",
+    "cvar",
+    "cvdate",
+    "cverr",
+    "date",
+    "dateadd",
+    "datediff",
+    "datepart",
+    "dateserial",
+    "datevalue",
+    "day",
+    "ddb",
+    "deletesetting",
+    "dir",
+    "doevents",
+    "environ",
+    "eof",
+    "error",
+    "exp",
+    "fileattr",
+    "filecopy",
+    "filedatetime",
+    "filelen",
+    "filter",
+    "fix",
+    "format",
+    "formatcurrency",
+    "formatdatetime",
+    "formatnumber",
+    "formatpercent",
+    "freefile",
+    "fv",
+    "getallsettings",
+    "getattr",
+    "getobject",
+    "getsetting",
+    "hex",
+    "hour",
+    "iif",
+    "imestatus",
+    "input",
+    "inputbox",
+    "instr",
+    "instrb",
+    "instrrev",
+    "int",
+    "ipmt",
+    "irr",
+    "isarray",
+    "isdate",
+    "isempty",
+    "iserror",
+    "ismissing",
+    "isnull",
+    "isnumeric",
+    "isobject",
+    "join",
+    "kill",
+    "lbound",
+    "lcase",
+    "left",
+    "leftb",
+    "len",
+    "lenb",
+    "loc",
+    "lof",
+    "log",
+    "ltrim",
+    "macid",
+    "macscript",
+    "mid",
+    "midb",
+    "minute",
+    "mirr",
+    "mkdir",
+    "month",
+    "monthname",
+    "msgbox",
+    "name",
+    "now",
+    "nper",
+    "npv",
+    "oct",
+    "partition",
+    "pmt",
+    "ppmt",
+    "pv",
+    "qbcolor",
+    "randomize",
+    "rate",
+    "replace",
+    "reset",
+    "rgb",
+    "right",
+    "rightb",
+    "rmdir",
+    "rnd",
+    "round",
+    "rtrim",
+    "savesetting",
+    "second",
+    "seek",
+    "sendkeys",
+    "setattr",
+    "sgn",
+    "shell",
+    "sin",
+    "sln",
+    "space",
+    "spc",
+    "split",
+    "sqr",
+    "str",
+    "strcomp",
+    "strconv",
+    "string",
+    "strreverse",
+    "switch",
+    "syd",
+    "tab",
+    "tan",
+    "time",
+    "timer",
+    "timeserial",
+    "timevalue",
+    "trim",
+    "typename",
+    "ubound",
+    "ucase",
+    "val",
+    "vartype",
+    "wait",
+    "webservice",
+    "weekday",
+    "weekdayname",
+    "year",
+];
+
+/// Returns the canonical sorted runtime builtin names handled by this crate.
+#[must_use]
+pub(crate) const fn builtin_function_names() -> &'static [&'static str] {
+    BUILTIN_FUNCTION_NAMES
+}
+
 /// Returns whether `lower_name` names a built-in runtime function handled by
 /// this slice (including capability-gated file functions).
 #[must_use]
 pub(crate) fn is_builtin_function(lower_name: &str) -> bool {
-    matches!(
-        lower_name,
-        "cbool"
-            | "cbyte"
-            | "ccur"
-            | "cdate"
-            | "cdbl"
-            | "cdec"
-            | "cint"
-            | "clng"
-            | "clnglng"
-            | "clngptr"
-            | "csng"
-            | "cstr"
-            | "cvar"
-            | "cverr"
-            | "cvdate"
-            | "typename"
-            | "vartype"
-            | "isarray"
-            | "isdate"
-            | "isempty"
-            | "iserror"
-            | "ismissing"
-            | "isnull"
-            | "isnumeric"
-            | "isobject"
-            | "array"
-            | "lbound"
-            | "ubound"
-            | "hex"
-            | "oct"
-            | "str"
-            | "val"
-            | "len"
-            | "lenb"
-            | "left"
-            | "leftb"
-            | "right"
-            | "rightb"
-            | "mid"
-            | "midb"
-            | "instr"
-            | "instrb"
-            | "instrrev"
-            | "replace"
-            | "split"
-            | "join"
-            | "filter"
-            | "trim"
-            | "ltrim"
-            | "rtrim"
-            | "lcase"
-            | "ucase"
-            | "asc"
-            | "ascb"
-            | "ascw"
-            | "chr"
-            | "chrb"
-            | "chrw"
-            | "strcomp"
-            | "strreverse"
-            | "strconv"
-            | "space"
-            | "string"
-            | "format"
-            | "formatnumber"
-            | "formatpercent"
-            | "formatcurrency"
-            | "formatdatetime"
-            | "abs"
-            | "int"
-            | "fix"
-            | "round"
-            | "sgn"
-            | "sqr"
-            | "exp"
-            | "log"
-            | "sin"
-            | "cos"
-            | "tan"
-            | "atan"
-            | "ddb"
-            | "fv"
-            | "ipmt"
-            | "irr"
-            | "mirr"
-            | "nper"
-            | "npv"
-            | "pmt"
-            | "ppmt"
-            | "pv"
-            | "rate"
-            | "sln"
-            | "syd"
-            | "date"
-            | "time"
-            | "now"
-            | "timer"
-            | "dateadd"
-            | "datediff"
-            | "datepart"
-            | "dateserial"
-            | "datevalue"
-            | "timeserial"
-            | "timevalue"
-            | "monthname"
-            | "weekdayname"
-            | "weekday"
-            | "year"
-            | "month"
-            | "day"
-            | "hour"
-            | "minute"
-            | "second"
-            | "iif"
-            | "choose"
-            | "switch"
-            | "partition"
-            | "randomize"
-            | "rnd"
-            | "rgb"
-            | "qbcolor"
-            | "msgbox"
-            | "inputbox"
-            | "environ"
-            | "dir"
-            | "filelen"
-            | "filedatetime"
-            | "freefile"
-            | "eof"
-            | "lof"
-            | "seek"
-            | "input"
-            | "getattr"
-            | "setattr"
-            | "filecopy"
-            | "kill"
-            | "mkdir"
-            | "rmdir"
-            | "chdir"
-            | "curdir"
-            | "webservice"
-            | "clipboard"
-            | "shell"
-            | "createobject"
-            | "getobject"
-            | "savesetting"
-            | "getsetting"
-            | "deletesetting"
-            | "sendkeys"
-            | "appactivate"
-    )
+    BUILTIN_FUNCTION_NAMES.binary_search(&lower_name).is_ok()
 }
 
 /// Returns whether `lower_name` is a builtin function or intrinsic constant.
@@ -332,6 +360,87 @@ pub(crate) fn intrinsic_constant(lower_name: &str) -> Option<Value> {
         "vbtrue" => Value::Long(-1),
         "vbfalse" => Value::Long(0),
         "vbusedefault" => Value::Long(-2),
+        "vbdefaultbutton1" => Value::Long(0),
+        "vbdefaultbutton2" => Value::Long(256),
+        "vbdefaultbutton3" => Value::Long(512),
+        "vbdefaultbutton4" => Value::Long(768),
+        "vbapplicationmodal" => Value::Long(0),
+        "vbsystemmodal" => Value::Long(4096),
+        "vbmsgboxhelp" => Value::Long(16384),
+        "vbmsgboxforeground" => Value::Long(65536),
+        "vbmsgboxright" => Value::Long(524_288),
+        "vbmsgboxrtlreading" => Value::Long(1_048_576),
+        // Common Excel object-model enum constants (xl*/mso*) available in
+        // VBA host projects without explicit Const declarations.
+        "xlnormal" => Value::Long(-4140),
+        "xlminimized" => Value::Long(-4141),
+        "xlmaximized" => Value::Long(-4137),
+        "xlascending" => Value::Long(1),
+        "xldescending" => Value::Long(2),
+        "xlguess" => Value::Long(0),
+        "xlyes" => Value::Long(1),
+        "xlno" => Value::Long(2),
+        "xlnone" => Value::Long(-4142),
+        "xlcolorindexnone" => Value::Long(-4142),
+        "xlcolorindexautomatic" => Value::Long(-4105),
+        "xledgeleft" => Value::Long(7),
+        "xledgetop" => Value::Long(8),
+        "xledgebottom" => Value::Long(9),
+        "xledgeright" => Value::Long(10),
+        "xlinsidevertical" => Value::Long(11),
+        "xlinsidehorizontal" => Value::Long(12),
+        "xldiagonaldow" => Value::Long(5),
+        "xldiagonalup" => Value::Long(6),
+        "xlcontinuous" => Value::Long(1),
+        "xldash" => Value::Long(2),
+        "xldot" => Value::Long(3),
+        "xldashdot" => Value::Long(4),
+        "xldashdotdot" => Value::Long(5),
+        "xldouble" => Value::Long(-4115),
+        "xlhairline" => Value::Long(1),
+        "xlthin" => Value::Long(2),
+        "xlmedium" => Value::Long(-4138),
+        "xlthick" => Value::Long(4),
+        "xlsolid" => Value::Long(1),
+        "xlpatternnone" => Value::Long(-4142),
+        "xlpatternsolid" => Value::Long(1),
+        "xlpatterngray50" => Value::Long(-4125),
+        "xlpatterngray75" => Value::Long(-4126),
+        "xlpatterngray25" => Value::Long(-4124),
+        "xlsheetvisible" => Value::Long(-1),
+        "xlsheethidden" => Value::Long(0),
+        "xlsheetveryhidden" => Value::Long(2),
+        "xlvalidateinputonly" => Value::Long(0),
+        "xlvalidatewhole" => Value::Long(1),
+        "xlvalidatedecimal" => Value::Long(2),
+        "xlvalidatelist" => Value::Long(3),
+        "xlvalidatedate" => Value::Long(4),
+        "xlvalidatetime" => Value::Long(5),
+        "xlvalidatetextlength" => Value::Long(6),
+        "xlvalidatecustom" => Value::Long(7),
+        "xlbetween" => Value::Long(1),
+        "xlnotbetween" => Value::Long(2),
+        "xlequal" => Value::Long(3),
+        "xlnotequal" => Value::Long(4),
+        "xlgreater" => Value::Long(5),
+        "xlless" => Value::Long(6),
+        "xlgreaterequal" => Value::Long(7),
+        "xllessequal" => Value::Long(8),
+        "xlvalidalertstop" => Value::Long(1),
+        "xlvalidalertwarning" => Value::Long(2),
+        "xlvalidalertinformation" => Value::Long(2),
+        "xlcellvalue" => Value::Long(1),
+        "xlexpression" => Value::Long(2),
+        "xlcolumnclustered" => Value::Long(51),
+        "xlline" => Value::Long(4),
+        "xlpie" => Value::Long(5),
+        "xlxyscatter" => Value::Long(-4169),
+        "xldefault" => Value::Long(-4100),
+        "msoautoshape" => Value::Long(1),
+        "msotextbox" => Value::Long(17),
+        "msochart" => Value::Long(3),
+        "msoline" => Value::Long(9),
+        "msopicture" => Value::Long(13),
         _ => return None,
     })
 }
@@ -564,14 +673,14 @@ pub(crate) fn dispatch_builtin(
                 let length = if lower == "len" {
                     text.chars().count()
                 } else {
-                    text.len()
+                    encode_codepage(&text, code_page_for(interp))?.len()
                 };
                 Value::Long(length as i32)
             }
         }
-        "left" | "leftb" => string_left_right(&args, true, lower == "left")?,
-        "right" | "rightb" => string_left_right(&args, false, lower == "right")?,
-        "mid" | "midb" => string_mid(&args, lower == "mid")?,
+        "left" | "leftb" => string_left_right(interp, &args, true, lower == "left")?,
+        "right" | "rightb" => string_left_right(interp, &args, false, lower == "right")?,
+        "mid" | "midb" => string_mid(interp, &args, lower == "mid")?,
         "instr" | "instrb" => string_instr(interp, &args, lower == "instr", default_compare)?,
         "instrrev" => string_instrrev(interp, &args, default_compare)?,
         "replace" => string_replace(interp, &args, default_compare)?,
@@ -610,8 +719,11 @@ pub(crate) fn dispatch_builtin(
         "asc" | "ascb" | "ascw" => {
             require_args(&args, 1, 1)?;
             let text = to_text(arg_required(&args, 0)?)?;
+            let codepage = code_page_for(interp);
             let result = match lower {
-                "ascb" => text.as_bytes().first().map(|b| i32::from(*b)),
+                "ascb" => encode_codepage(&text, codepage)?
+                    .first()
+                    .map(|b| i32::from(*b)),
                 "asc" => text.chars().next().map(|c| c as i32),
                 _ => text.encode_utf16().next().map(i32::from),
             }
@@ -621,18 +733,31 @@ pub(crate) fn dispatch_builtin(
         "chr" | "chrb" | "chrw" => {
             require_args(&args, 1, 1)?;
             let code = to_i64(arg_required(&args, 0)?, 0, 65_535)?;
-            let ch = match lower {
+            let text = match lower {
                 "chr" => {
                     if code > 255 {
                         return Err(vba(error_number::INVALID_CALL, "Chr code must be 0..255"));
                     }
                     char::from_u32(code as u32)
+                        .map(|ch| ch.to_string())
+                        .unwrap_or_else(|| "\u{FFFD}".to_string())
                 }
-                "chrb" => char::from_u32((code & 0xFF) as u32),
-                _ => char::from_u32(code as u32),
-            }
-            .unwrap_or('\u{FFFD}');
-            Value::String(ch.to_string())
+                "chrb" => {
+                    let byte = (code & 0xFF) as u8;
+                    let codepage = code_page_for(interp);
+                    if codepage == 65001 {
+                        char::from_u32(u32::from(byte))
+                            .map(|ch| ch.to_string())
+                            .unwrap_or_else(|| "\u{FFFD}".to_string())
+                    } else {
+                        decode_codepage(&[byte], codepage)?
+                    }
+                }
+                _ => char::from_u32(code as u32)
+                    .map(|ch| ch.to_string())
+                    .unwrap_or_else(|| "\u{FFFD}".to_string()),
+            };
+            Value::String(text)
         }
         "strcomp" => string_strcomp(interp, &args, default_compare)?,
         "strreverse" => {
@@ -653,15 +778,35 @@ pub(crate) fn dispatch_builtin(
             } else {
                 let text = to_text(value)?;
                 let conversion = to_i32(arg_required(&args, 1)?)?;
+                let codepage = code_page_for(interp);
                 match conversion {
                     1 => Value::String(text.to_uppercase()),
                     2 => Value::String(text.to_lowercase()),
                     3 => Value::String(proper_case(&text)),
-                    64 | 128 => Value::String(text),
+                    64 => {
+                        let mut bytes = Vec::with_capacity(text.len());
+                        for ch in text.chars() {
+                            let code = u32::from(ch);
+                            if code > 0xFF {
+                                return Err(vba(
+                                    error_number::INVALID_CALL,
+                                    "StrConv vbUnicode input must be a byte string (chars 0..255)",
+                                ));
+                            }
+                            bytes.push(code as u8);
+                        }
+                        Value::String(decode_codepage(&bytes, codepage)?)
+                    }
+                    128 => {
+                        let bytes = encode_codepage(&text, codepage)?;
+                        Value::String(bytes.into_iter().map(char::from).collect())
+                    }
                     _ => {
                         return Err(vba(
                             error_number::INVALID_CALL,
-                            format!("StrConv conversion {conversion} is not supported"),
+                            format!(
+                                "StrConv conversion {conversion} is not supported (supported: 1, 2, 3, vbUnicode 64, vbFromUnicode 128)"
+                            ),
                         ));
                     }
                 }
@@ -699,9 +844,11 @@ pub(crate) fn dispatch_builtin(
             }
             Value::String(std::iter::repeat_n(ch, count).collect())
         }
-        "format" => format_function(&args)?,
-        "formatnumber" | "formatpercent" | "formatcurrency" => format_number_variant(lower, &args)?,
-        "formatdatetime" => format_datetime_variant(&args)?,
+        "format" => format_function(interp, &args)?,
+        "formatnumber" | "formatpercent" | "formatcurrency" => {
+            format_number_variant(interp, lower, &args)?
+        }
+        "formatdatetime" => format_datetime_variant(interp, &args)?,
 
         // ---- math ---------------------------------------------------------
         "abs" => math_abs(&args)?,
@@ -971,6 +1118,28 @@ pub(crate) fn dispatch_builtin(
                 _ => Value::String(String::new()),
             }
         }
+        "doevents" => {
+            require_args(&args, 0, 0)?;
+            interp.bridge_host_control(
+                crate::capability::HostControlOperation::DoEvents,
+                "DoEvents",
+            )?;
+            Value::Long(0)
+        }
+        "beep" => {
+            require_args(&args, 0, 0)?;
+            interp.bridge_host_control(crate::capability::HostControlOperation::Beep, "Beep")?;
+            Value::Empty
+        }
+        "wait" => {
+            require_args(&args, 1, 1)?;
+            let milliseconds = to_i64(arg_required(&args, 0)?, 0, i64::from(u32::MAX))? as u64;
+            interp.bridge_host_control(
+                crate::capability::HostControlOperation::Wait { milliseconds },
+                "Wait",
+            )?;
+            Value::Empty
+        }
         "shell" => {
             return Err(RuntimeError::Denied {
                 code: "vba.sandbox.shell_blocked",
@@ -1000,7 +1169,7 @@ pub(crate) fn dispatch_builtin(
                 detail: "arbitrary COM object activation via GetObject is blocked; use CreateObject with an allowlisted ProgID".to_string(),
             });
         }
-        "savesetting" | "getsetting" | "deletesetting" => {
+        "savesetting" | "getsetting" | "deletesetting" | "getallsettings" => {
             return Err(RuntimeError::Denied {
                 code: "vba.sandbox.registry_blocked",
                 construct: original.to_string(),
@@ -1013,6 +1182,33 @@ pub(crate) fn dispatch_builtin(
                 construct: original.to_string(),
                 detail: "UI automation is blocked by the VBA sandbox".to_string(),
             });
+        }
+        "imestatus" | "macid" | "macscript" => {
+            return Err(RuntimeError::Denied {
+                code: "vba.sandbox.os_platform_blocked",
+                construct: original.to_string(),
+                detail: "OS/IME platform integration is blocked by the VBA sandbox".to_string(),
+            });
+        }
+        "error" => {
+            require_args(&args, 0, 1)?;
+            let number = match arg_optional(&args, 0) {
+                Some(value) => to_i32(value)?,
+                None => 0,
+            };
+            Value::String(crate::value::vba_error_description(number))
+        }
+        "command" => {
+            require_args(&args, 0, 0)?;
+            // No ambient host command line exists in the deterministic sandbox.
+            Value::String(String::new())
+        }
+        "callbyname" | "fileattr" | "loc" | "spc" | "tab" => {
+            return Err(unsupported(
+                "vba.runtime.function_not_implemented",
+                original,
+                format!("runtime function '{original}' is inventoried as not_started"),
+            ));
         }
         "dir" | "filelen" | "filedatetime" | "freefile" | "eof" | "lof" | "seek" | "input"
         | "getattr" | "setattr" | "filecopy" | "kill" | "mkdir" | "rmdir" | "chdir" | "chdrive"
@@ -1181,7 +1377,49 @@ fn val_parse(text: &str) -> f64 {
         .unwrap_or(0.0)
 }
 
-fn string_left_right(args: &[Value], left: bool, chars: bool) -> Result<Value, RuntimeError> {
+fn code_page_for(interp: &Interpreter) -> u16 {
+    interp.host.code_page()
+}
+
+fn encode_codepage(text: &str, codepage: u16) -> Result<Vec<u8>, RuntimeError> {
+    if codepage == 65001 {
+        return Ok(text.as_bytes().to_vec());
+    }
+    let encoding = crate::encoding::encoding_for(codepage).map_err(|_| {
+        vba(
+            error_number::INVALID_CALL,
+            format!("unsupported code page {codepage}"),
+        )
+    })?;
+    let (encoded, _used, had_errors) = encoding.encode(text);
+    if had_errors {
+        return Err(vba(
+            error_number::INVALID_CALL,
+            format!("text cannot be represented in code page {codepage}"),
+        ));
+    }
+    Ok(encoded.into_owned())
+}
+
+fn decode_codepage(bytes: &[u8], codepage: u16) -> Result<String, RuntimeError> {
+    if codepage == 65001 {
+        return Ok(String::from_utf8_lossy(bytes).into_owned());
+    }
+    let encoding = crate::encoding::encoding_for(codepage).map_err(|_| {
+        vba(
+            error_number::INVALID_CALL,
+            format!("unsupported code page {codepage}"),
+        )
+    })?;
+    Ok(encoding.decode(bytes).0.into_owned())
+}
+
+fn string_left_right(
+    interp: &Interpreter,
+    args: &[Value],
+    left: bool,
+    chars: bool,
+) -> Result<Value, RuntimeError> {
     require_args(args, 2, 2)?;
     let value = arg_required(args, 0)?;
     if matches!(value, Value::Null) {
@@ -1199,18 +1437,19 @@ fn string_left_right(args: &[Value], left: bool, chars: bool) -> Result<Value, R
         };
         Ok(Value::String(result))
     } else {
-        let bytes = text.as_bytes();
+        let codepage = code_page_for(interp);
+        let bytes = encode_codepage(&text, codepage)?;
         let take = length.min(bytes.len());
         let slice = if left {
             &bytes[..take]
         } else {
             &bytes[bytes.len() - take..]
         };
-        Ok(Value::String(String::from_utf8_lossy(slice).into_owned()))
+        Ok(Value::String(decode_codepage(slice, codepage)?))
     }
 }
 
-fn string_mid(args: &[Value], chars: bool) -> Result<Value, RuntimeError> {
+fn string_mid(interp: &Interpreter, args: &[Value], chars: bool) -> Result<Value, RuntimeError> {
     require_args(args, 2, 3)?;
     let value = arg_required(args, 0)?;
     if matches!(value, Value::Null) {
@@ -1234,16 +1473,18 @@ fn string_mid(args: &[Value], chars: bool) -> Result<Value, RuntimeError> {
             chars_vec[start_index..start_index + take].iter().collect(),
         ))
     } else {
-        let bytes = text.as_bytes();
+        let codepage = code_page_for(interp);
+        let bytes = encode_codepage(&text, codepage)?;
         let start_index = start - 1;
         if start_index >= bytes.len() {
             return Ok(Value::String(String::new()));
         }
         let remaining = bytes.len() - start_index;
         let take = count.map_or(remaining, |count| count.min(remaining));
-        Ok(Value::String(
-            String::from_utf8_lossy(&bytes[start_index..start_index + take]).into_owned(),
-        ))
+        Ok(Value::String(decode_codepage(
+            &bytes[start_index..start_index + take],
+            codepage,
+        )?))
     }
 }
 
@@ -1302,10 +1543,13 @@ fn string_instr(
     let text_compare = compare_mode_from_value(compare_index, default_compare)?;
     let start_index = (start - 1) as usize;
     if !chars {
-        // Byte-mode search works on raw bytes so arbitrary byte offsets never
-        // split UTF-8 code points and never panic.
-        let hay_bytes = haystack.as_bytes();
-        let needle_bytes = needle.as_bytes();
+        // Byte-mode search works on encoded bytes in the deterministic code
+        // page (UTF-8 by default) so offsets never panic.
+        let codepage = code_page_for(interp);
+        let hay_bytes = encode_codepage(&haystack, codepage)?;
+        let needle_bytes = encode_codepage(&needle, codepage)?;
+        let hay_bytes = hay_bytes.as_slice();
+        let needle_bytes = needle_bytes.as_slice();
         let start_byte = start_index.min(hay_bytes.len());
         if needle_bytes.is_empty() {
             return Ok(Value::Long((start_byte + 1) as i32));
@@ -1663,47 +1907,182 @@ fn proper_case(text: &str) -> String {
 // Format / Format* family
 // ---------------------------------------------------------------------------
 
-fn format_function(args: &[Value]) -> Result<Value, RuntimeError> {
-    require_args(args, 1, 4)?;
-    let expression = arg_required(args, 0)?;
-    if matches!(expression, Value::Null) {
-        return Ok(Value::Null);
-    }
-    let format = match arg_optional(args, 1) {
-        Some(value) => to_text(value)?,
-        None => String::new(),
-    };
-    if format.is_empty() {
-        return Ok(Value::String(to_text(expression)?));
-    }
-    if is_date_format(&format) {
-        let serial = value_to_date_serial(expression)?;
-        return Ok(Value::String(format_datetime_pattern(serial, &format)?));
-    }
-    if let Value::String(text) = expression {
-        // Non-numeric expression formatted with a numeric pattern.
-        if text.trim().parse::<f64>().is_err() {
-            if format.eq_ignore_ascii_case("yes/no") {
-                return Ok(Value::String(
-                    if text.eq_ignore_ascii_case("true") || text.eq_ignore_ascii_case("yes") {
-                        "Yes"
-                    } else {
-                        "No"
-                    }
-                    .to_string(),
-                ));
-            }
-            return Ok(Value::String(text.clone()));
-        }
-    }
-    let number = to_f64(expression)?;
-    Ok(Value::String(format_numeric_pattern(number, &format)?))
+#[derive(Debug, Clone, Copy)]
+enum FormatCondition {
+    Lt(f64),
+    Le(f64),
+    Gt(f64),
+    Ge(f64),
+    Eq(f64),
+    Ne(f64),
 }
 
-fn is_date_format(format: &str) -> bool {
-    let lower = format.to_ascii_lowercase();
-    if matches!(
-        lower.as_str(),
+impl FormatCondition {
+    fn matches(self, number: f64) -> bool {
+        match self {
+            Self::Lt(bound) => number < bound,
+            Self::Le(bound) => number <= bound,
+            Self::Gt(bound) => number > bound,
+            Self::Ge(bound) => number >= bound,
+            Self::Eq(bound) => number == bound,
+            Self::Ne(bound) => number != bound,
+        }
+    }
+}
+
+fn parse_format_condition(text: &str) -> Option<FormatCondition> {
+    let trimmed = text.trim();
+    let (operator, rest) = if let Some(rest) = trimmed.strip_prefix("<>") {
+        ("<>", rest)
+    } else if let Some(rest) = trimmed.strip_prefix("<=") {
+        ("<=", rest)
+    } else if let Some(rest) = trimmed.strip_prefix(">=") {
+        (">=", rest)
+    } else if let Some(rest) = trimmed.strip_prefix('<') {
+        ("<", rest)
+    } else if let Some(rest) = trimmed.strip_prefix('>') {
+        (">", rest)
+    } else {
+        let rest = trimmed.strip_prefix('=')?;
+        ("=", rest)
+    };
+    let bound: f64 = rest.trim().parse().ok()?;
+    if !bound.is_finite() {
+        return None;
+    }
+    Some(match operator {
+        "<" => FormatCondition::Lt(bound),
+        "<=" => FormatCondition::Le(bound),
+        ">" => FormatCondition::Gt(bound),
+        ">=" => FormatCondition::Ge(bound),
+        "=" => FormatCondition::Eq(bound),
+        _ => FormatCondition::Ne(bound),
+    })
+}
+
+fn unsupported_format(pattern: &str, detail: impl Into<String>) -> RuntimeError {
+    unsupported(
+        "vba.runtime.unsupported_format",
+        "Format",
+        format!("format pattern '{pattern}': {}", detail.into()),
+    )
+}
+
+/// Expands bracketed format tags: strips color tags, turns currency/locale
+/// tags into escaped literals, parses conditional tags, and rejects
+/// `DBNum`/elapsed/unknown tags with typed diagnostics.
+fn expand_format_brackets(
+    pattern: &str,
+) -> Result<(Option<FormatCondition>, String), RuntimeError> {
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut out = String::new();
+    let mut condition: Option<FormatCondition> = None;
+    let mut index = 0usize;
+    while index < chars.len() {
+        let ch = chars[index];
+        if ch == '"' {
+            out.push(ch);
+            index += 1;
+            while index < chars.len() {
+                let inner = chars[index];
+                out.push(inner);
+                index += 1;
+                if inner == '"' {
+                    break;
+                }
+            }
+            continue;
+        }
+        if ch == '\\' {
+            out.push(ch);
+            index += 1;
+            if index < chars.len() {
+                out.push(chars[index]);
+                index += 1;
+            }
+            continue;
+        }
+        if ch == '[' {
+            let mut content = String::new();
+            index += 1;
+            let mut closed = false;
+            while index < chars.len() {
+                if chars[index] == ']' {
+                    closed = true;
+                    index += 1;
+                    break;
+                }
+                content.push(chars[index]);
+                index += 1;
+            }
+            if !closed {
+                return Err(unsupported_format(
+                    pattern,
+                    "unterminated '[' in format pattern",
+                ));
+            }
+            let trimmed = content.trim();
+            let lower = trimmed.to_ascii_lowercase();
+            if lower.starts_with("dbnum") {
+                return Err(unsupported_format(
+                    pattern,
+                    format!("DBNum tag '[{trimmed}]' is not supported deterministically"),
+                ));
+            }
+            if matches!(
+                lower.as_str(),
+                "black" | "white" | "red" | "green" | "blue" | "yellow" | "cyan" | "magenta"
+            ) || (lower.starts_with("color")
+                && lower["color".len()..]
+                    .trim()
+                    .parse::<u8>()
+                    .is_ok_and(|n| (1..=56).contains(&n)))
+            {
+                // Color tags do not change the returned plain string.
+                continue;
+            }
+            if let Some(after) = trimmed.strip_prefix('$') {
+                // Currency/locale tag: [$<symbol>-<locale>] or [$$-409].
+                let symbol = match after.rsplit_once('-') {
+                    Some((symbol, _locale)) => symbol,
+                    None => after,
+                };
+                for sym_char in symbol.chars() {
+                    out.push('\\');
+                    out.push(sym_char);
+                }
+                continue;
+            }
+            if let Some(parsed) = parse_format_condition(trimmed) {
+                if condition.is_some() {
+                    return Err(unsupported_format(
+                        pattern,
+                        "multiple conditional sections in one format section",
+                    ));
+                }
+                condition = Some(parsed);
+                continue;
+            }
+            if matches!(lower.as_str(), "h" | "hh" | "m" | "mm" | "s" | "ss") {
+                return Err(unsupported_format(
+                    pattern,
+                    format!("elapsed-time tag '[{trimmed}]' is not supported"),
+                ));
+            }
+            return Err(unsupported_format(
+                pattern,
+                format!("unsupported bracket tag '[{trimmed}]'"),
+            ));
+        }
+        out.push(ch);
+        index += 1;
+    }
+    Ok((condition, out))
+}
+
+fn is_named_date_format(lower: &str) -> bool {
+    matches!(
+        lower,
         "general date"
             | "long date"
             | "medium date"
@@ -1711,29 +2090,231 @@ fn is_date_format(format: &str) -> bool {
             | "long time"
             | "medium time"
             | "short time"
-    ) {
+    )
+}
+
+fn is_named_numeric_format(lower: &str) -> bool {
+    matches!(
+        lower,
+        "general number"
+            | "general"
+            | "fixed"
+            | "standard"
+            | "percent"
+            | "currency"
+            | "scientific"
+            | "yes/no"
+            | "true/false"
+            | "on/off"
+    )
+}
+
+fn format_function(interp: &Interpreter, args: &[Value]) -> Result<Value, RuntimeError> {
+    require_args(args, 1, 4)?;
+    let expression = arg_required(args, 0)?;
+    let format = match arg_optional(args, 1) {
+        Some(value) => to_text(value)?,
+        None => String::new(),
+    };
+    let first_day = match arg_optional(args, 2) {
+        Some(value) => {
+            let value = to_i64(value, 0, 7)?;
+            if value == 0 { 1 } else { value }
+        }
+        None => 1,
+    };
+    let first_week = match arg_optional(args, 3) {
+        Some(value) => {
+            let value = to_i64(value, 0, 3)?;
+            if value == 0 { 1 } else { value }
+        }
+        None => 1,
+    };
+    let host = interp.host.as_ref();
+    let trimmed_format = format.trim();
+    let lower_named = trimmed_format.to_ascii_lowercase();
+    if matches!(expression, Value::Null) {
+        let sections = split_format_sections(&format);
+        if sections.len() == 4 {
+            let (_condition, cleaned) = expand_format_brackets(sections[3])?;
+            if cleaned.is_empty() {
+                return Ok(Value::String(String::new()));
+            }
+            if let Some(literal) = format_string_pattern(expr_text_for_null(), &cleaned)? {
+                return Ok(Value::String(literal));
+            }
+            return Ok(Value::String(unescape_format_literals(&cleaned)?));
+        }
+        return Ok(Value::Null);
+    }
+    if format.is_empty() {
+        return Ok(Value::String(to_text(expression)?));
+    }
+    // Named formats.
+    if is_named_date_format(&lower_named) {
+        let serial = value_to_date_serial(expression)?;
+        return Ok(Value::String(format_named_date(
+            host,
+            serial,
+            &lower_named,
+            first_day,
+            first_week,
+        )?));
+    }
+    if is_named_numeric_format(&lower_named) {
+        if let Value::String(text) = expression {
+            let lower_text = text.trim().to_ascii_lowercase();
+            let is_truthy = matches!(lower_text.as_str(), "true" | "yes" | "on");
+            match lower_named.as_str() {
+                "yes/no" => {
+                    return Ok(Value::String(
+                        if is_truthy { "Yes" } else { "No" }.to_string(),
+                    ));
+                }
+                "true/false" => {
+                    return Ok(Value::String(
+                        if is_truthy { "True" } else { "False" }.to_string(),
+                    ));
+                }
+                "on/off" => {
+                    return Ok(Value::String(
+                        if is_truthy { "On" } else { "Off" }.to_string(),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        let number = to_f64(expression)?;
+        return Ok(Value::String(format_named_numeric(
+            host,
+            number,
+            &lower_named,
+        )?));
+    }
+    // User-defined string formats (for Null/string or any value with @/&).
+    let sections = split_format_sections(&format);
+    let string_pattern = format.contains('@')
+        || format.contains('&')
+        || sections
+            .iter()
+            .any(|section| is_case_directive_only(section));
+    if string_pattern {
+        let text = match expression {
+            Value::String(text) => text.clone(),
+            other => to_text(other)?,
+        };
+        let expanded: Vec<String> = sections
+            .iter()
+            .map(|section| expand_format_brackets(section).map(|(_, cleaned)| cleaned))
+            .collect::<Result<Vec<_>, _>>()?;
+        if expanded.len() > 2 {
+            return Err(unsupported_format(
+                &format,
+                "string formats support at most two sections",
+            ));
+        }
+        let chosen = if expanded.len() == 2 && text.is_empty() {
+            &expanded[1]
+        } else {
+            &expanded[0]
+        };
+        if let Some(result) = format_string_pattern(&text, chosen)? {
+            return Ok(Value::String(result));
+        }
+        return Err(unsupported_format(
+            &format,
+            "string placeholder expected in string format",
+        ));
+    }
+    // Date/time user-defined formats.
+    if is_date_format(&format) || is_date_format(sections[0]) {
+        let serial = value_to_date_serial(expression)?;
+        let (_, pattern) = expand_format_brackets(sections[0])?;
+        return Ok(Value::String(format_datetime_pattern(
+            host, serial, &pattern, first_day, first_week,
+        )?));
+    }
+    if let Value::String(text) = expression
+        && text.trim().parse::<f64>().is_err()
+    {
+        return Ok(Value::String(text.clone()));
+    }
+    let number = to_f64(expression)?;
+    Ok(Value::String(format_numeric_pattern(
+        host, number, &format,
+    )?))
+}
+
+fn expr_text_for_null() -> &'static str {
+    ""
+}
+
+fn is_case_directive_only(section: &str) -> bool {
+    let trimmed = section.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let mut saw_directive = false;
+    for ch in trimmed.chars() {
+        match ch {
+            '<' | '>' => saw_directive = true,
+            '!' | ' ' | '\t' => {}
+            _ => return false,
+        }
+    }
+    saw_directive
+}
+
+fn is_date_format(format: &str) -> bool {
+    let lower = format.to_ascii_lowercase();
+    if is_named_date_format(lower.trim()) {
         return true;
     }
-    let mut chars = lower.chars().peekable();
-    while let Some(ch) = chars.next() {
+    let chars: Vec<char> = format.chars().collect();
+    let mut index = 0usize;
+    let mut has_date_token = false;
+    let mut has_numeric_placeholder = false;
+    while index < chars.len() {
+        let ch = chars[index];
         if ch == '"' {
-            for inner in chars.by_ref() {
+            index += 1;
+            while index < chars.len() {
+                let inner = chars[index];
+                index += 1;
                 if inner == '"' {
                     break;
                 }
             }
             continue;
         }
-        if matches!(ch, 'y' | 'd' | 'h' | 'n' | 's') {
-            return true;
+        if ch == '\\' {
+            index += 2;
+            continue;
         }
-        if ch == 'm' {
-            // Treat 'm' as date/time unless it is clearly not a date pattern:
-            // numeric patterns never contain 'm'.
-            return true;
+        if ch == '[' {
+            index += 1;
+            while index < chars.len() && chars[index] != ']' {
+                index += 1;
+            }
+            index += 1;
+            continue;
         }
+        if matches!(ch, '0' | '#' | '?' | '@' | '&' | '%') {
+            has_numeric_placeholder = true;
+        }
+        let lower_ch = ch.to_ascii_lowercase();
+        if matches!(
+            lower_ch,
+            'y' | 'd' | 'h' | 'n' | 's' | 'm' | 'w' | 'q' | 't' | 'c'
+        ) {
+            has_date_token = true;
+        }
+        index += 1;
     }
-    false
+    if has_numeric_placeholder {
+        return false;
+    }
+    has_date_token
 }
 
 fn value_to_date_serial(value: &Value) -> Result<f64, RuntimeError> {
@@ -1746,38 +2327,75 @@ fn value_to_date_serial(value: &Value) -> Result<f64, RuntimeError> {
     }
 }
 
-fn format_datetime_pattern(serial: f64, pattern: &str) -> Result<String, RuntimeError> {
-    let lower = pattern.to_ascii_lowercase();
-    let named = match lower.as_str() {
+fn format_named_date(
+    host: &dyn crate::host::HostServices,
+    serial: f64,
+    lower: &str,
+    first_day: i64,
+    first_week: i64,
+) -> Result<String, RuntimeError> {
+    let key = lower.trim().to_ascii_lowercase();
+    match key.as_str() {
         "general date" => {
             let parts =
                 datetime::parts_from_serial(serial).ok_or_else(|| vba(5, "date out of range"))?;
-            if parts.hour == 0 && parts.minute == 0 && parts.second == 0 {
-                Some(format!("{}/{}/{}", parts.month, parts.day, parts.year))
-            } else {
-                Some(format!(
-                    "{}/{}/{} {}:{:02}:{:02}",
-                    parts.month, parts.day, parts.year, parts.hour, parts.minute, parts.second
-                ))
+            let has_date = serial.floor() != 0.0;
+            let has_time = (serial - serial.floor()).abs() > 0.0 || !has_date;
+            if has_date && !has_time {
+                let pattern = host.locale_short_date_pattern();
+                return format_datetime_pattern(host, serial, &pattern, first_day, first_week);
             }
+            if !has_date && has_time {
+                let pattern = host.locale_short_time_pattern();
+                let _ = parts;
+                return format_datetime_pattern(host, serial, &pattern, first_day, first_week);
+            }
+            let date_pattern = host.locale_short_date_pattern();
+            let date = format_datetime_pattern(host, serial, &date_pattern, first_day, first_week)?;
+            let time =
+                format_datetime_pattern(host, serial, "h:mm:ss AM/PM", first_day, first_week)?;
+            Ok(format!("{date} {time}"))
         }
-        "long date" => Some(format_datetime_pattern(serial, "dddd, mmmm d, yyyy")?),
-        "medium date" => Some(format_datetime_pattern(serial, "dd-mmm-yy")?),
-        "short date" => Some(format_datetime_pattern(serial, "m/d/yyyy")?),
-        "long time" => Some(format_datetime_pattern(serial, "h:mm:ss AM/PM")?),
-        "medium time" => Some(format_datetime_pattern(serial, "hh:mm AM/PM")?),
-        "short time" => Some(format_datetime_pattern(serial, "hh:mm")?),
-        _ => None,
-    };
-    if let Some(result) = named {
-        return Ok(result);
+        "long date" => {
+            let pattern = host.locale_long_date_pattern();
+            format_datetime_pattern(host, serial, &pattern, first_day, first_week)
+        }
+        "medium date" => format_datetime_pattern(host, serial, "dd-mmm-yy", first_day, first_week),
+        "short date" => {
+            let pattern = host.locale_short_date_pattern();
+            format_datetime_pattern(host, serial, &pattern, first_day, first_week)
+        }
+        "long time" => {
+            let pattern = host.locale_long_time_pattern();
+            format_datetime_pattern(host, serial, &pattern, first_day, first_week)
+        }
+        "medium time" => {
+            format_datetime_pattern(host, serial, "hh:mm AM/PM", first_day, first_week)
+        }
+        "short time" => {
+            let pattern = host.locale_short_time_pattern();
+            format_datetime_pattern(host, serial, &pattern, first_day, first_week)
+        }
+        _ => Err(unsupported_format(lower, "unknown named date format")),
     }
+}
+
+fn format_datetime_pattern(
+    host: &dyn crate::host::HostServices,
+    serial: f64,
+    pattern: &str,
+    first_day: i64,
+    first_week: i64,
+) -> Result<String, RuntimeError> {
     let parts = datetime::parts_from_serial(serial)
         .ok_or_else(|| vba(error_number::INVALID_CALL, "date out of range"))?;
     let chars: Vec<char> = pattern.chars().collect();
     let mut out = String::new();
     let mut index = 0usize;
     let mut last_token_hour = false;
+    let has_ampm = pattern.to_ascii_lowercase().contains("am/pm")
+        || pattern.to_ascii_lowercase().contains("a/p")
+        || pattern.to_ascii_lowercase().contains("ampm");
     while index < chars.len() {
         let ch = chars[index];
         if ch == '"' {
@@ -1801,15 +2419,30 @@ fn format_datetime_pattern(serial: f64, pattern: &str) -> Result<String, Runtime
             last_token_hour = false;
             continue;
         }
-        let lower_ch = ch.to_ascii_lowercase();
-        // AM/PM tokens (compare by chars to stay UTF-8 safe on arbitrary
-        // format strings).
-        if chars[index..].len() >= 5
-            && chars[index..index + 5]
-                .iter()
-                .collect::<String>()
-                .eq_ignore_ascii_case("am/pm")
-        {
+        if ch == '[' {
+            // Bracket tags were expanded before formatting, but tolerate a
+            // literal bracket in a quoted-equivalent context safely.
+            out.push(ch);
+            index += 1;
+            continue;
+        }
+        if ch == '/' {
+            out.push(host.date_separator());
+            index += 1;
+            continue;
+        }
+        if ch == ':' {
+            out.push(host.time_separator());
+            index += 1;
+            continue;
+        }
+        let slice_string = |range: std::ops::Range<usize>| -> String {
+            chars
+                .get(range)
+                .map(|slice| slice.iter().collect::<String>())
+                .unwrap_or_default()
+        };
+        if slice_string(index..index.saturating_add(5)).eq_ignore_ascii_case("am/pm") {
             let is_pm = parts.hour >= 12;
             if ch.is_uppercase() {
                 out.push_str(if is_pm { "PM" } else { "AM" });
@@ -1820,28 +2453,35 @@ fn format_datetime_pattern(serial: f64, pattern: &str) -> Result<String, Runtime
             last_token_hour = false;
             continue;
         }
-        if chars[index..]
-            .get(..3)
-            .is_some_and(|slice| slice.iter().collect::<String>().eq_ignore_ascii_case("a/p"))
-        {
+        if slice_string(index..index.saturating_add(4)).eq_ignore_ascii_case("ampm") {
+            let is_pm = parts.hour >= 12;
+            out.push_str(if is_pm { "PM" } else { "AM" });
+            index += 4;
+            last_token_hour = false;
+            continue;
+        }
+        if slice_string(index..index.saturating_add(3)).eq_ignore_ascii_case("a/p") {
             let is_pm = parts.hour >= 12;
             out.push_str(if is_pm { "P" } else { "A" });
             index += 3;
             last_token_hour = false;
             continue;
         }
+        let lower_ch = ch.to_ascii_lowercase();
         let run_len = chars[index..]
             .iter()
             .take_while(|c| c.to_ascii_lowercase() == lower_ch && c.is_ascii_alphabetic())
             .count();
         match lower_ch {
             'y' => {
-                if run_len >= 3 {
-                    out.push_str(&format!("{:04}", parts.year));
+                if run_len == 1 {
+                    let day_of_year =
+                        datetime::day_of_year(serial).ok_or_else(|| vba(5, "date out of range"))?;
+                    out.push_str(&day_of_year.to_string());
                 } else if run_len == 2 {
-                    out.push_str(&format!("{:02}", parts.year % 100));
+                    out.push_str(&format!("{:02}", parts.year.rem_euclid(100)));
                 } else {
-                    out.push_str(&parts.year.to_string());
+                    out.push_str(&format!("{:04}", parts.year));
                 }
                 index += run_len;
                 last_token_hour = false;
@@ -1852,19 +2492,29 @@ fn format_datetime_pattern(serial: f64, pattern: &str) -> Result<String, Runtime
                     2 => out.push_str(&format!("{:02}", parts.day)),
                     3 => {
                         let wd = datetime::weekday_sunday_zero(serial) + 1;
-                        out.push_str(datetime::weekday_name(wd, true).unwrap_or(""));
+                        out.push_str(&host.locale_weekday_name(wd, true).unwrap_or_default());
+                    }
+                    4 => {
+                        let wd = datetime::weekday_sunday_zero(serial) + 1;
+                        out.push_str(&host.locale_weekday_name(wd, false).unwrap_or_default());
+                    }
+                    5 => {
+                        let pattern = host.locale_short_date_pattern();
+                        out.push_str(&format_datetime_pattern(
+                            host, serial, &pattern, first_day, first_week,
+                        )?);
                     }
                     _ => {
-                        let wd = datetime::weekday_sunday_zero(serial) + 1;
-                        out.push_str(datetime::weekday_name(wd, false).unwrap_or(""));
+                        let pattern = host.locale_long_date_pattern();
+                        out.push_str(&format_datetime_pattern(
+                            host, serial, &pattern, first_day, first_week,
+                        )?);
                     }
                 }
                 index += run_len;
                 last_token_hour = false;
             }
             'm' => {
-                // Determine minute vs month based on context: text immediately
-                // before is 'h'/'hh' (or ':' following hour) or next is 's'.
                 let next_is_seconds = chars
                     .get(index + run_len)
                     .is_some_and(|c| c.eq_ignore_ascii_case(&'s'));
@@ -1877,8 +2527,16 @@ fn format_datetime_pattern(serial: f64, pattern: &str) -> Result<String, Runtime
                 } else {
                     match run_len {
                         1 | 2 => out.push_str(&format!("{:0width$}", parts.month, width = run_len)),
-                        3 => out.push_str(datetime::month_name(parts.month, true).unwrap_or("")),
-                        _ => out.push_str(datetime::month_name(parts.month, false).unwrap_or("")),
+                        3 => out.push_str(
+                            &host
+                                .locale_month_name(parts.month, true)
+                                .unwrap_or_default(),
+                        ),
+                        _ => out.push_str(
+                            &host
+                                .locale_month_name(parts.month, false)
+                                .unwrap_or_default(),
+                        ),
                     }
                 }
                 index += run_len;
@@ -1890,13 +2548,7 @@ fn format_datetime_pattern(serial: f64, pattern: &str) -> Result<String, Runtime
                 } else {
                     parts.hour % 12
                 };
-                let hour = if pattern.to_ascii_lowercase().contains("am/pm")
-                    || pattern.to_ascii_lowercase().contains("a/p")
-                {
-                    hour12
-                } else {
-                    parts.hour
-                };
+                let hour = if has_ampm { hour12 } else { parts.hour };
                 match run_len {
                     1 => out.push_str(&hour.to_string()),
                     _ => out.push_str(&format!("{hour:02}")),
@@ -1920,10 +2572,52 @@ fn format_datetime_pattern(serial: f64, pattern: &str) -> Result<String, Runtime
                 index += run_len;
                 last_token_hour = false;
             }
+            'w' => {
+                if run_len == 1 {
+                    let wd = weekday_with_first_day(serial, first_day);
+                    out.push_str(&wd.to_string());
+                } else {
+                    let week = week_of_year(serial, first_day, first_week)?;
+                    out.push_str(&week.to_string());
+                }
+                index += run_len;
+                last_token_hour = false;
+            }
+            'q' => {
+                out.push_str(&((parts.month - 1) / 3 + 1).to_string());
+                index += run_len;
+                last_token_hour = false;
+            }
+            'c' => {
+                let pattern = if serial.floor() == 0.0 && serial != 0.0 {
+                    "h:mm:ss AM/PM".to_string()
+                } else if parts.hour == 0 && parts.minute == 0 && parts.second == 0 {
+                    host.locale_short_date_pattern()
+                } else {
+                    format!("{} h:mm:ss AM/PM", host.locale_short_date_pattern())
+                };
+                out.push_str(&format_datetime_pattern(
+                    host, serial, &pattern, first_day, first_week,
+                )?);
+                index += run_len;
+                last_token_hour = false;
+            }
+            't' => {
+                if run_len >= 5 {
+                    let pattern = host.locale_long_time_pattern();
+                    out.push_str(&format_datetime_pattern(
+                        host, serial, &pattern, first_day, first_week,
+                    )?);
+                } else {
+                    out.push_str(&slice_string(index..index + run_len));
+                }
+                index += run_len;
+                last_token_hour = false;
+            }
             _ => {
                 out.push(ch);
                 index += 1;
-                if ch != ':' && ch != ' ' {
+                if ch != ' ' {
                     last_token_hour = false;
                 }
             }
@@ -1932,211 +2626,920 @@ fn format_datetime_pattern(serial: f64, pattern: &str) -> Result<String, Runtime
     Ok(out)
 }
 
-fn format_numeric_pattern(number: f64, pattern: &str) -> Result<String, RuntimeError> {
+fn weekday_with_first_day(serial: f64, first_day: i64) -> u32 {
+    let sunday_zero = datetime::weekday_sunday_zero(serial);
+    let offset = ((first_day - 1) % 7) as u32;
+    (sunday_zero + 7 - offset) % 7 + 1
+}
+
+fn week_of_year(serial: f64, first_day: i64, first_week: i64) -> Result<u32, RuntimeError> {
+    let parts = datetime::parts_from_serial(serial).ok_or_else(|| vba(5, "date out of range"))?;
+    let day_of_year = datetime::day_of_year(serial).ok_or_else(|| vba(5, "date out of range"))?;
+    let jan1 =
+        datetime::serial_from_ymd(parts.year, 1, 1).ok_or_else(|| vba(5, "date out of range"))?;
+    let jan1_wd = weekday_with_first_day(jan1, first_day);
+    let start_offset = i64::from(jan1_wd) - 1;
+    let mut week = (start_offset + i64::from(day_of_year) - 1) / 7 + 1;
+    if first_week >= 2 && start_offset > 3 {
+        week -= 1;
+    }
+    if first_week >= 3 && start_offset > 0 {
+        week -= 1;
+    }
+    Ok(week.max(1) as u32)
+}
+
+fn unescape_format_literals(pattern: &str) -> Result<String, RuntimeError> {
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut out = String::new();
+    let mut index = 0usize;
+    while index < chars.len() {
+        let ch = chars[index];
+        if ch == '"' {
+            index += 1;
+            while index < chars.len() && chars[index] != '"' {
+                out.push(chars[index]);
+                index += 1;
+            }
+            if index < chars.len() {
+                index += 1;
+            }
+            continue;
+        }
+        if ch == '\\' {
+            index += 1;
+            if index < chars.len() {
+                out.push(chars[index]);
+                index += 1;
+            }
+            continue;
+        }
+        if ch == '<' || ch == '>' || ch == '!' {
+            index += 1;
+            continue;
+        }
+        out.push(ch);
+        index += 1;
+    }
+    Ok(out)
+}
+
+fn chars_is_empty_directive(literal: &str) -> bool {
+    literal.is_empty()
+}
+
+fn format_string_pattern(text: &str, pattern: &str) -> Result<Option<String>, RuntimeError> {
+    let mut placeholder_count = 0usize;
+    let mut chars: Vec<char> = Vec::new();
+    let mut index = 0usize;
+    let pattern_chars: Vec<char> = pattern.chars().collect();
+    let mut left_align = false;
+    let mut lowercase = false;
+    let mut uppercase = false;
+    while index < pattern_chars.len() {
+        let ch = pattern_chars[index];
+        if ch == '"' {
+            index += 1;
+            while index < pattern_chars.len() && pattern_chars[index] != '"' {
+                chars.push(pattern_chars[index]);
+                index += 1;
+            }
+            if index < pattern_chars.len() {
+                index += 1;
+            }
+            continue;
+        }
+        if ch == '\\' {
+            index += 1;
+            if index < pattern_chars.len() {
+                chars.push(pattern_chars[index]);
+                index += 1;
+            }
+            continue;
+        }
+        match ch {
+            '@' | '&' => {
+                placeholder_count += 1;
+                chars.push(ch);
+                index += 1;
+            }
+            '!' => {
+                left_align = true;
+                index += 1;
+            }
+            '<' => {
+                lowercase = true;
+                index += 1;
+            }
+            '>' => {
+                uppercase = true;
+                index += 1;
+            }
+            other => {
+                chars.push(other);
+                index += 1;
+            }
+        }
+    }
+    if placeholder_count == 0 {
+        let mut literal: String = chars.into_iter().collect();
+        if chars_is_empty_directive(&literal) {
+            literal = if lowercase {
+                text.to_lowercase()
+            } else if uppercase {
+                text.to_uppercase()
+            } else {
+                text.to_string()
+            };
+        } else {
+            if lowercase {
+                literal = literal.to_lowercase();
+            }
+            if uppercase {
+                literal = literal.to_uppercase();
+            }
+        }
+        return Ok(Some(literal));
+    }
+    let mut text = text.to_string();
+    if lowercase {
+        text = text.to_lowercase();
+    }
+    if uppercase {
+        text = text.to_uppercase();
+    }
+    let text_chars: Vec<char> = text.chars().collect();
+    let mut filled: Vec<char> = Vec::with_capacity(placeholder_count);
+    if left_align {
+        for position in 0..placeholder_count {
+            filled.push(text_chars.get(position).copied().unwrap_or('\0'));
+        }
+    } else {
+        let padding = placeholder_count.saturating_sub(text_chars.len());
+        filled.extend(std::iter::repeat_n('\0', padding));
+        let start = text_chars.len().saturating_sub(placeholder_count);
+        for ch in &text_chars[start..] {
+            filled.push(*ch);
+        }
+    }
+    let mut placeholder_index = 0usize;
+    let mut out = String::new();
+    for ch in chars {
+        if ch == '@' || ch == '&' {
+            let filled_char = filled.get(placeholder_index).copied().unwrap_or('\0');
+            placeholder_index += 1;
+            if filled_char == '\0' {
+                if ch == '@' {
+                    out.push(' ');
+                }
+            } else {
+                out.push(filled_char);
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    Ok(Some(out))
+}
+
+#[derive(Debug, Clone)]
+enum NumToken {
+    Char(char),
+    Digit(char),
+    Dot,
+    Comma,
+    Percent,
+    Exp(char, bool),
+}
+
+#[derive(Debug, Clone)]
+struct ParsedNumericSection {
+    condition: Option<FormatCondition>,
+    prefix: String,
+    suffix: String,
+    int_spec: Vec<char>,
+    frac_spec: Vec<char>,
+    has_decimal: bool,
+    grouping: bool,
+    scale_commas: usize,
+    percents: usize,
+    scientific: Option<(char, bool, usize)>,
+    literal_only: Option<String>,
+    empty: bool,
+}
+
+fn tokenize_format_section(pattern: &str, section: &str) -> Result<Vec<NumToken>, RuntimeError> {
+    let chars: Vec<char> = section.chars().collect();
+    let mut tokens = Vec::new();
+    let mut index = 0usize;
+    while index < chars.len() {
+        let ch = chars[index];
+        if ch == '"' {
+            index += 1;
+            while index < chars.len() && chars[index] != '"' {
+                tokens.push(NumToken::Char(chars[index]));
+                index += 1;
+            }
+            if index < chars.len() {
+                index += 1;
+            }
+            continue;
+        }
+        if ch == '\\' {
+            index += 1;
+            if index < chars.len() {
+                tokens.push(NumToken::Char(chars[index]));
+                index += 1;
+            }
+            continue;
+        }
+        match ch {
+            '0' | '#' | '?' => {
+                tokens.push(NumToken::Digit(ch));
+                index += 1;
+            }
+            '.' => {
+                tokens.push(NumToken::Dot);
+                index += 1;
+            }
+            ',' => {
+                tokens.push(NumToken::Comma);
+                index += 1;
+            }
+            '%' => {
+                tokens.push(NumToken::Percent);
+                index += 1;
+            }
+            'E' | 'e' => {
+                let next = chars.get(index + 1).copied();
+                if matches!(next, Some('+') | Some('-')) {
+                    tokens.push(NumToken::Exp(ch, next == Some('+')));
+                    index += 2;
+                } else {
+                    tokens.push(NumToken::Char(ch));
+                    index += 1;
+                }
+            }
+            '*' | '_' => {
+                return Err(unsupported_format(
+                    pattern,
+                    "fill/space alignment directives ('*', '_') are not supported in plain Format output",
+                ));
+            }
+            '@' | '&' => {
+                return Err(unsupported_format(
+                    pattern,
+                    "string placeholder in numeric format",
+                ));
+            }
+            '<' | '>' | '!' => {
+                return Err(unsupported_format(
+                    pattern,
+                    "string alignment/case directive in numeric format",
+                ));
+            }
+            other => {
+                tokens.push(NumToken::Char(other));
+                index += 1;
+            }
+        }
+    }
+    Ok(tokens)
+}
+
+fn parse_numeric_section(
+    pattern: &str,
+    raw_section: &str,
+) -> Result<ParsedNumericSection, RuntimeError> {
+    let (condition, section) = expand_format_brackets(raw_section)?;
+    if section.is_empty() {
+        return Ok(ParsedNumericSection {
+            condition,
+            prefix: String::new(),
+            suffix: String::new(),
+            int_spec: Vec::new(),
+            frac_spec: Vec::new(),
+            has_decimal: false,
+            grouping: false,
+            scale_commas: 0,
+            percents: 0,
+            scientific: None,
+            literal_only: None,
+            empty: true,
+        });
+    }
+    let tokens = tokenize_format_section(pattern, &section)?;
+    let percents = tokens
+        .iter()
+        .filter(|token| matches!(token, NumToken::Percent))
+        .count();
+    let first_field = tokens
+        .iter()
+        .position(|token| matches!(token, NumToken::Digit(_) | NumToken::Dot));
+    let Some(start) = first_field else {
+        let mut literal = String::new();
+        for token in &tokens {
+            if let NumToken::Char(ch) = token {
+                literal.push(*ch);
+            } else if let NumToken::Percent = token {
+                literal.push('%');
+            } else if let NumToken::Comma = token {
+                literal.push(',');
+            } else if let NumToken::Dot = token {
+                literal.push('.');
+            } else if let NumToken::Digit(ch) = token {
+                literal.push(*ch);
+            }
+        }
+        return Ok(ParsedNumericSection {
+            condition,
+            prefix: String::new(),
+            suffix: String::new(),
+            int_spec: Vec::new(),
+            frac_spec: Vec::new(),
+            has_decimal: false,
+            grouping: false,
+            scale_commas: 0,
+            percents: 0,
+            scientific: None,
+            literal_only: Some(literal),
+            empty: false,
+        });
+    };
+    let mut prefix = String::new();
+    for token in &tokens[..start] {
+        match token {
+            NumToken::Char(ch) => prefix.push(*ch),
+            NumToken::Percent => prefix.push('%'),
+            NumToken::Comma => prefix.push(','),
+            NumToken::Dot => prefix.push('.'),
+            NumToken::Digit(ch) => prefix.push(*ch),
+            NumToken::Exp(ch, plus) => {
+                prefix.push(*ch);
+                prefix.push(if *plus { '+' } else { '-' });
+            }
+        }
+    }
+    let mut field: Vec<NumToken> = Vec::new();
+    let mut suffix = String::new();
+    let mut index = start;
+    let mut in_suffix = false;
+    while index < tokens.len() {
+        let token = &tokens[index];
+        if !in_suffix {
+            match token {
+                NumToken::Digit(_) | NumToken::Dot | NumToken::Comma | NumToken::Exp(_, _) => {
+                    field.push(token.clone());
+                }
+                NumToken::Percent => {
+                    in_suffix = true;
+                    suffix.push('%');
+                }
+                NumToken::Char(ch) => {
+                    in_suffix = true;
+                    suffix.push(*ch);
+                }
+            }
+        } else {
+            match token {
+                NumToken::Char(ch) => suffix.push(*ch),
+                NumToken::Percent => suffix.push('%'),
+                NumToken::Comma => suffix.push(','),
+                NumToken::Dot => suffix.push('.'),
+                NumToken::Digit(ch) => suffix.push(*ch),
+                NumToken::Exp(ch, plus) => {
+                    suffix.push(*ch);
+                    suffix.push(if *plus { '+' } else { '-' });
+                }
+            }
+        }
+        index += 1;
+    }
+    // Locate scientific marker.
+    let mut exp_index = None;
+    for (idx, token) in field.iter().enumerate() {
+        if matches!(token, NumToken::Exp(_, _)) {
+            if exp_index.is_some() {
+                return Err(unsupported_format(
+                    pattern,
+                    "multiple scientific markers in one section",
+                ));
+            }
+            exp_index = Some(idx);
+        }
+    }
+    let (mantissa_tokens, scientific) = match exp_index {
+        Some(idx) => {
+            let NumToken::Exp(letter, plus) = field[idx] else {
+                unreachable!("checked Exp token");
+            };
+            let exponent_tokens = &field[idx + 1..];
+            let mut exp_digits = 0usize;
+            for token in exponent_tokens {
+                match token {
+                    NumToken::Digit(_) => exp_digits += 1,
+                    _ => {
+                        return Err(unsupported_format(
+                            pattern,
+                            "exponent must contain only digit placeholders",
+                        ));
+                    }
+                }
+            }
+            if exp_digits == 0 {
+                return Err(unsupported_format(
+                    pattern,
+                    "scientific format requires exponent placeholders",
+                ));
+            }
+            (&field[..idx], Some((letter, plus, exp_digits.max(1))))
+        }
+        None => (&field[..], None),
+    };
+    let dot_count = mantissa_tokens
+        .iter()
+        .filter(|token| matches!(token, NumToken::Dot))
+        .count();
+    if dot_count > 1 {
+        return Err(unsupported_format(
+            pattern,
+            "multiple decimal placeholders in one section",
+        ));
+    }
+    let mut int_tokens: Vec<NumToken> = Vec::new();
+    let mut frac_tokens: Vec<NumToken> = Vec::new();
+    let mut seen_dot = false;
+    let mut has_decimal = false;
+    for token in mantissa_tokens {
+        match token {
+            NumToken::Dot => {
+                seen_dot = true;
+                has_decimal = true;
+            }
+            other => {
+                if seen_dot {
+                    frac_tokens.push(other.clone());
+                } else {
+                    int_tokens.push(other.clone());
+                }
+            }
+        }
+    }
+    if frac_tokens
+        .iter()
+        .any(|token| !matches!(token, NumToken::Digit(_)))
+    {
+        return Err(unsupported_format(
+            pattern,
+            "fractional part may only contain digit placeholders",
+        ));
+    }
+    let int_spec: Vec<char> = int_tokens
+        .iter()
+        .filter_map(|token| match token {
+            NumToken::Digit(ch) => Some(*ch),
+            _ => None,
+        })
+        .collect();
+    let frac_spec: Vec<char> = frac_tokens
+        .iter()
+        .filter_map(|token| match token {
+            NumToken::Digit(ch) => Some(*ch),
+            _ => None,
+        })
+        .collect();
+    if int_spec.is_empty() && frac_spec.is_empty() {
+        return Err(unsupported_format(
+            pattern,
+            "no numeric placeholders in format section",
+        ));
+    }
+    // Analyze commas in integer part: trailing commas scale, earlier commas group.
+    let last_digit_index = int_tokens
+        .iter()
+        .rposition(|token| matches!(token, NumToken::Digit(_)));
+    let mut scale_commas = 0usize;
+    let mut grouping = false;
+    if let Some(last_digit) = last_digit_index {
+        for (idx, token) in int_tokens.iter().enumerate() {
+            if matches!(token, NumToken::Comma) {
+                if idx > last_digit {
+                    scale_commas += 1;
+                } else if idx > 0
+                    && int_tokens[..idx]
+                        .iter()
+                        .any(|t| matches!(t, NumToken::Digit(_)))
+                {
+                    grouping = true;
+                }
+            }
+        }
+    }
+    Ok(ParsedNumericSection {
+        condition,
+        prefix,
+        suffix,
+        int_spec,
+        frac_spec,
+        has_decimal,
+        grouping,
+        scale_commas,
+        percents,
+        scientific,
+        literal_only: None,
+        empty: false,
+    })
+}
+
+fn format_named_numeric(
+    host: &dyn crate::host::HostServices,
+    number: f64,
+    lower: &str,
+) -> Result<String, RuntimeError> {
     if !number.is_finite() {
         return Err(vba(error_number::OVERFLOW, "Format value is not finite"));
     }
-    let lower = pattern.to_ascii_lowercase();
-    let named = match lower.as_str() {
-        "general number" | "general" => Some(format_f64_plain(number)),
-        "fixed" => Some(format!("{number:.2}")),
-        "standard" => Some(format_grouped_fixed(number, 2)),
-        "percent" => Some(format!("{}%", format_grouped_fixed(number * 100.0, 2))),
+    let grouped = |value: f64, digits: usize| format_grouped_localized(host, value, digits);
+    match lower {
+        "general number" | "general" => Ok(format_general_number(host, number)),
+        "fixed" => Ok(format_fixed_localized(host, number, 2)),
+        "standard" => Ok(grouped(number, 2)),
+        "percent" => Ok(format!("{}%", grouped(number * 100.0, 2))),
         "currency" => {
-            let body = format_grouped_fixed(number.abs(), 2);
-            Some(if number < 0.0 {
-                format!("(${body})")
+            let symbol = host.currency_symbol();
+            let body = grouped(number.abs(), 2);
+            Ok(if number < 0.0 {
+                format!("({symbol}{body})")
             } else {
-                format!("${body}")
+                format!("{symbol}{body}")
             })
         }
-        "yes/no" => Some(if number != 0.0 {
+        "scientific" => format_scientific_named(host, number),
+        "yes/no" => Ok(if number != 0.0 {
             "Yes".to_string()
         } else {
             "No".to_string()
         }),
-        "true/false" => Some(if number != 0.0 {
+        "true/false" => Ok(if number != 0.0 {
             "True".to_string()
         } else {
             "False".to_string()
         }),
-        "on/off" => Some(if number != 0.0 {
+        "on/off" => Ok(if number != 0.0 {
             "On".to_string()
         } else {
             "Off".to_string()
         }),
-        _ => None,
+        _ => Err(unsupported_format(lower, "unknown named numeric format")),
+    }
+}
+
+fn format_scientific_named(
+    host: &dyn crate::host::HostServices,
+    number: f64,
+) -> Result<String, RuntimeError> {
+    let (mantissa, exponent) = split_scientific(number.abs());
+    let body = format_fixed_localized(host, mantissa, 2);
+    let sign = if number < 0.0 { "-" } else { "" };
+    let exp_sign = if exponent >= 0 { "+" } else { "-" };
+    Ok(format!(
+        "{sign}{body}E{exp_sign}{:02}",
+        exponent.unsigned_abs()
+    ))
+}
+
+fn split_scientific(value: f64) -> (f64, i32) {
+    if value == 0.0 || !value.is_finite() {
+        return (value, 0);
+    }
+    let mut exponent = value.log10().floor() as i32;
+    let mut mantissa = value / 10f64.powi(exponent);
+    if mantissa >= 10.0 {
+        mantissa /= 10.0;
+        exponent += 1;
+    }
+    (mantissa, exponent)
+}
+
+fn format_general_number(host: &dyn crate::host::HostServices, value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let mut text = format!("{value}");
+    if host.decimal_separator() != '.' {
+        text = text.replace('.', &host.decimal_separator().to_string());
+    }
+    text
+}
+
+fn format_fixed_localized(
+    host: &dyn crate::host::HostServices,
+    value: f64,
+    digits: usize,
+) -> String {
+    let fixed = format!("{:.prec$}", value, prec = digits);
+    let (int_part, frac_part) = match fixed.split_once('.') {
+        Some((a, b)) => (a.to_string(), b.to_string()),
+        None => (fixed, String::new()),
     };
-    if let Some(result) = named {
-        return Ok(result);
+    let (sign, int_digits) = match int_part.strip_prefix('-') {
+        Some(rest) => ("-", rest.to_string()),
+        None => ("", int_part),
+    };
+    let mut out = format!("{sign}{int_digits}");
+    if !frac_part.is_empty() {
+        out.push(host.decimal_separator());
+        out.push_str(&frac_part);
     }
-    if pattern.contains('?')
-        || pattern.contains('@')
-        || pattern.contains('E')
-        || pattern.contains('e') && !pattern.contains('0') && !pattern.contains('#')
-    {
-        return Err(unsupported(
-            "vba.runtime.unsupported_format",
-            "Format",
-            format!("format pattern '{pattern}' is not supported in this slice"),
-        ));
+    out
+}
+
+fn format_grouped_localized(
+    host: &dyn crate::host::HostServices,
+    value: f64,
+    digits: usize,
+) -> String {
+    let negative = value < 0.0;
+    let fixed = format!("{:.prec$}", value.abs(), prec = digits);
+    let (int_part, frac_part) = match fixed.split_once('.') {
+        Some((a, b)) => (
+            group_digits_with(a, host.thousands_separator()),
+            Some(b.to_string()),
+        ),
+        None => (group_digits_with(&fixed, host.thousands_separator()), None),
+    };
+    let mut body = int_part;
+    if let Some(frac) = frac_part {
+        body.push(host.decimal_separator());
+        body.push_str(&frac);
     }
-    let sections: Vec<&str> = split_format_sections(pattern);
-    if sections.len() > 4 {
-        return Err(unsupported(
-            "vba.runtime.unsupported_format",
-            "Format",
-            "Format patterns with more than four sections are not supported",
-        ));
-    }
-    let (section, negative_with_section, zero_override) = if sections.len() >= 2 {
-        if number < 0.0 {
-            (sections[1], true, false)
-        } else if number == 0.0 && sections.len() >= 3 {
-            (sections[2], false, true)
-        } else {
-            (sections[0], false, false)
+    if negative { format!("-{body}") } else { body }
+}
+
+fn group_digits_with(digits: &str, separator: char) -> String {
+    let negative = digits.starts_with('-');
+    let digits = digits.strip_prefix('-').unwrap_or(digits);
+    let mut out = String::new();
+    let len = digits.len();
+    for (index, ch) in digits.chars().enumerate() {
+        if index > 0 && (len - index).is_multiple_of(3) {
+            out.push(separator);
         }
+        out.push(ch);
+    }
+    if negative { format!("-{out}") } else { out }
+}
+
+fn format_numeric_pattern(
+    host: &dyn crate::host::HostServices,
+    number: f64,
+    pattern: &str,
+) -> Result<String, RuntimeError> {
+    if !number.is_finite() {
+        return Err(vba(error_number::OVERFLOW, "Format value is not finite"));
+    }
+    let raw_sections = split_format_sections(pattern);
+    if raw_sections.len() > 4 {
+        return Err(unsupported_format(
+            pattern,
+            "Format patterns support at most four sections",
+        ));
+    }
+    let mut sections = Vec::with_capacity(raw_sections.len());
+    for raw in &raw_sections {
+        sections.push(parse_numeric_section(pattern, raw)?);
+    }
+    let has_conditions = sections.iter().any(|section| section.condition.is_some());
+    let chosen_index = if has_conditions {
+        let mut selected = None;
+        for (idx, section) in sections.iter().enumerate() {
+            if let Some(condition) = section.condition
+                && condition.matches(number)
+            {
+                selected = Some(idx);
+                break;
+            }
+        }
+        if selected.is_none() {
+            // An unconditional section is a fallback for unmatched values.
+            selected = sections
+                .iter()
+                .position(|section| section.condition.is_none());
+        }
+        selected
+    } else if number < 0.0 && sections.len() >= 2 {
+        Some(1)
+    } else if number == 0.0 && sections.len() >= 3 {
+        Some(2)
     } else {
-        (sections[0], false, false)
+        Some(0)
     };
+    let mut selected_index = chosen_index.ok_or_else(|| {
+        unsupported_format(pattern, "no conditional format section matches the value")
+    })?;
+    let mut suppress_sign = selected_index > 0 || has_conditions;
+    if sections[selected_index].empty {
+        // Missing section: fall back to the first section, preserving sign.
+        selected_index = 0;
+        suppress_sign = false;
+    }
+    let section = &sections[selected_index];
+    if let Some(literal) = &section.literal_only {
+        return Ok(literal.clone());
+    }
     let mut work = number.abs();
-    let mut prefix = String::new();
-    let mut suffix = String::new();
-    let mut percent_count = 0usize;
-    let mut digit_pattern = String::new();
-    let mut seen_digit = false;
-    let mut started_suffix = false;
-    let mut in_quotes = false;
-    for ch in section.chars() {
-        if ch == '"' {
-            in_quotes = !in_quotes;
-            if started_suffix {
-                suffix.push(ch);
-            } else {
-                prefix.push(ch);
-            }
-            continue;
-        }
-        if !in_quotes && matches!(ch, '0' | '#' | '.' | ',' | '%') {
-            if ch == '%' {
-                percent_count += 1;
-                if seen_digit {
-                    suffix.push(ch);
-                } else {
-                    prefix.push(ch);
-                }
-                continue;
-            }
-            if !started_suffix {
-                seen_digit = true;
-                digit_pattern.push(ch);
-            }
-            continue;
-        }
-        if seen_digit {
-            started_suffix = true;
-            suffix.push(ch);
-        } else {
-            prefix.push(ch);
-        }
+    for _ in 0..section.scale_commas {
+        work /= 1000.0;
     }
-    if !seen_digit {
-        return Err(unsupported(
-            "vba.runtime.unsupported_format",
-            "Format",
-            format!("no numeric placeholders in format pattern '{pattern}'"),
-        ));
-    }
-    for _ in 0..percent_count {
+    for _ in 0..section.percents {
         work *= 100.0;
     }
-    let has_decimal = digit_pattern.contains('.');
-    let (int_pattern, frac_pattern) = match digit_pattern.split_once('.') {
-        Some((int_part, frac_part)) => (int_part, frac_part),
-        None => (digit_pattern.as_str(), ""),
-    };
-    let min_int_digits = int_pattern.chars().filter(|c| *c == '0').count();
-    let max_frac_digits = frac_pattern
-        .chars()
-        .filter(|c| matches!(c, '0' | '#'))
-        .count();
-    let min_frac_digits = frac_pattern.chars().filter(|c| *c == '0').count();
-    let grouping = int_pattern.contains(',');
-    let fraction_digits = max_frac_digits.min(15);
-    let factor = 10f64.powi(i32::try_from(fraction_digits).unwrap_or(0));
-    let rounded = if fraction_digits == 0 {
-        work.round_ties_even()
-    } else {
-        (work * factor).round_ties_even() / factor
-    };
-    let mut body = format!("{rounded:.prec$}", prec = fraction_digits);
-    if has_decimal {
-        if let Some((mut int_part, frac_part)) = body
-            .split_once('.')
-            .map(|(a, b)| (a.to_string(), b.to_string()))
-        {
-            while int_part.len() < min_int_digits {
-                int_part.insert(0, '0');
-            }
-            let mut frac_trimmed = frac_part;
-            while frac_trimmed.len() > min_frac_digits && frac_trimmed.ends_with('0') {
-                frac_trimmed.pop();
-            }
-            if min_int_digits == 0 && int_part == "0" && !int_pattern.contains('0') {
-                int_part.clear();
-            }
-            body = if frac_trimmed.is_empty() {
-                int_part
-            } else if int_part.is_empty() {
-                format!(".{frac_trimmed}")
-            } else {
-                format!("{int_part}.{frac_trimmed}")
-            };
+    let frac_places = section.frac_spec.len().min(15);
+    let mut exponent = 0i32;
+    let mut body: String;
+    if let Some((letter, plus_sign, exponent_digits)) = section.scientific {
+        let (mantissa, mut exp) = split_scientific(work);
+        let mut mantissa = mantissa;
+        let mut rounded = round_fixed(mantissa, frac_places);
+        if rounded >= 10.0 {
+            rounded /= 10.0;
+            exp += 1;
         }
-    } else {
-        if let Some((int_part, _)) = body.split_once('.') {
-            body = int_part.to_string();
-        }
-        while body.len() < min_int_digits {
-            body.insert(0, '0');
-        }
-    }
-    if grouping {
-        let (int_part, frac_part) = match body.split_once('.') {
-            Some((a, b)) => (a.to_string(), Some(b.to_string())),
-            None => (body.clone(), None),
+        mantissa = rounded;
+        exponent = exp;
+        let mantissa_body = build_numeric_body(
+            host,
+            mantissa,
+            &section.int_spec,
+            &section.frac_spec,
+            section.has_decimal,
+            section.grouping,
+        );
+        let negative_exp = exponent < 0;
+        let exp_abs = exponent.unsigned_abs();
+        let mut exp_text = format!("{exp_abs:0width$}", width = exponent_digits);
+        let exp_sign = if negative_exp {
+            "-"
+        } else if plus_sign {
+            "+"
+        } else {
+            ""
         };
-        let grouped = group_digits(&int_part);
-        body = match frac_part {
-            Some(frac) => format!("{grouped}.{frac}"),
-            None => grouped,
-        };
+        body = format!("{mantissa_body}{letter}{exp_sign}{exp_text}");
+        let _ = &mut exp_text;
+        let _ = &mut rounded;
+    } else {
+        body = build_numeric_body(
+            host,
+            work,
+            &section.int_spec,
+            &section.frac_spec,
+            section.has_decimal,
+            section.grouping,
+        );
     }
-    if rounded == 0.0 && min_int_digits == 0 && !int_pattern.contains('0') && !has_decimal {
+    let rounded_value = if let Some((_, _, _)) = section.scientific {
+        exponent as f64
+    } else {
+        work
+    };
+    let min_int_digits = section.int_spec.iter().filter(|c| **c == '0').count();
+    if rounded_value == 0.0
+        && min_int_digits == 0
+        && !section.int_spec.contains(&'0')
+        && !section.has_decimal
+        && !section.scientific.is_some()
+    {
         body.clear();
     }
-    let sign = if negative_with_section {
-        String::new()
-    } else if number < 0.0 && rounded != 0.0 {
+    let sign = if !suppress_sign && number < 0.0 && body != "0" && !body.is_empty() {
         "-".to_string()
     } else {
         String::new()
     };
-    let mut core = format!("{sign}{body}");
-    if zero_override && number == 0.0 {
-        core = body.to_string();
+    Ok(format!(
+        "{}{sign}{}{}",
+        section.prefix, body, section.suffix
+    ))
+}
+
+fn round_fixed(value: f64, digits: usize) -> f64 {
+    if digits == 0 {
+        value.round_ties_even()
+    } else {
+        let factor = 10f64.powi(i32::try_from(digits).unwrap_or(0));
+        (value * factor).round_ties_even() / factor
     }
-    let prefix_clean = prefix.replace('"', "");
-    let suffix_clean = suffix.replace('"', "");
-    Ok(format!("{prefix_clean}{core}{suffix_clean}"))
+}
+
+fn build_numeric_body(
+    host: &dyn crate::host::HostServices,
+    value: f64,
+    int_spec: &[char],
+    frac_spec: &[char],
+    has_decimal: bool,
+    grouping: bool,
+) -> String {
+    let max_frac = frac_spec.len().min(15);
+    let factor = 10f64.powi(i32::try_from(max_frac).unwrap_or(0));
+    let rounded = if max_frac == 0 {
+        value.round_ties_even()
+    } else {
+        (value * factor).round_ties_even() / factor
+    };
+    let formatted = format!("{rounded:.prec$}", prec = max_frac);
+    let (int_digits_raw, frac_digits_raw) = match formatted.split_once('.') {
+        Some((a, b)) => (a.to_string(), b.to_string()),
+        None => (formatted, String::new()),
+    };
+    // Integer placeholders.
+    let mut int_digits = int_digits_raw;
+    if int_digits == "0" && !int_spec.contains(&'0') && (rounded != 0.0 || !frac_spec.is_empty()) {
+        int_digits.clear();
+    }
+    let mut int_out_rev: Vec<char> = Vec::new();
+    let mut digit_iter = int_digits.chars().rev();
+    let spec_iter = int_spec.iter().rev();
+    for spec in spec_iter {
+        if let Some(digit) = digit_iter.next() {
+            int_out_rev.push(digit);
+        } else {
+            match spec {
+                '0' => int_out_rev.push('0'),
+                '?' => int_out_rev.push(' '),
+                _ => {}
+            }
+        }
+    }
+    for digit in digit_iter {
+        int_out_rev.push(digit);
+    }
+    let mut int_out: String = int_out_rev.into_iter().rev().collect();
+    if int_spec.is_empty() && rounded < 1.0 {
+        int_out.clear();
+    }
+    if grouping && !int_out.is_empty() {
+        let leading_spaces = int_out.chars().take_while(|c| *c == ' ').count();
+        let rest: String = int_out.chars().skip(leading_spaces).collect();
+        let grouped = group_digits_with(&rest, host.thousands_separator());
+        int_out = format!("{}{grouped}", " ".repeat(leading_spaces));
+    }
+    // Fraction placeholders. Trailing zeros beyond the last significant digit
+    // follow placeholder type: '0' prints zero, '?' prints a space, '#' drops.
+    let frac_chars: Vec<char> = frac_digits_raw.chars().collect();
+    let last_nonzero = frac_chars.iter().rposition(|ch| *ch != '0');
+    let mut frac_out = String::new();
+    for (index, spec) in frac_spec.iter().enumerate() {
+        match frac_chars.get(index) {
+            Some(digit) => {
+                let significant = last_nonzero.is_some_and(|last| index <= last);
+                if significant || *spec == '0' {
+                    frac_out.push(*digit);
+                } else if *spec == '?' {
+                    frac_out.push(' ');
+                } else if *spec == '#' {
+                    // dropped
+                } else {
+                    frac_out.push(*digit);
+                }
+            }
+            None => match spec {
+                '0' => frac_out.push('0'),
+                '?' => frac_out.push(' '),
+                _ => {}
+            },
+        }
+    }
+    let show_decimal = has_decimal && (!frac_out.is_empty() || frac_spec.iter().any(|c| *c != '#'));
+    let mut result = int_out;
+    if show_decimal {
+        result.push(host.decimal_separator());
+        result.push_str(&frac_out);
+    }
+    if result.is_empty()
+        && rounded == 0.0
+        && int_spec.iter().all(|c| *c == '#')
+        && frac_spec.is_empty()
+    {
+        result.clear();
+    }
+    result
 }
 
 fn split_format_sections(pattern: &str) -> Vec<&str> {
     let mut sections = Vec::new();
     let mut start = 0usize;
     let mut in_quotes = false;
+    let mut escaped = false;
     for (index, ch) in pattern.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' && !in_quotes {
+            escaped = true;
+            continue;
+        }
         if ch == '"' {
             in_quotes = !in_quotes;
         } else if ch == ';' && !in_quotes {
@@ -2148,48 +3551,17 @@ fn split_format_sections(pattern: &str) -> Vec<&str> {
     sections
 }
 
-fn group_digits(digits: &str) -> String {
-    let negative = digits.starts_with('-');
-    let digits = digits.strip_prefix('-').unwrap_or(digits);
-    let mut out = String::new();
-    let len = digits.len();
-    for (index, ch) in digits.chars().enumerate() {
-        if index > 0 && (len - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    if negative { format!("-{out}") } else { out }
-}
-
-fn format_grouped_fixed(number: f64, digits: usize) -> String {
-    let negative = number < 0.0;
-    let fixed = format!("{:.prec$}", number.abs(), prec = digits);
-    let (int_part, frac_part) = match fixed.split_once('.') {
-        Some((a, b)) => (group_digits(a), Some(b.to_string())),
-        None => (group_digits(&fixed), None),
-    };
-    let body = match frac_part {
-        Some(frac) => format!("{int_part}.{frac}"),
-        None => int_part,
-    };
-    if negative { format!("-{body}") } else { body }
-}
-
-fn format_f64_plain(value: f64) -> String {
-    if value == 0.0 {
-        "0".to_string()
-    } else {
-        format!("{value}")
-    }
-}
-
-fn format_number_variant(kind: &str, args: &[Value]) -> Result<Value, RuntimeError> {
+fn format_number_variant(
+    interp: &Interpreter,
+    kind: &str,
+    args: &[Value],
+) -> Result<Value, RuntimeError> {
     require_args(args, 1, 5)?;
     let expression = arg_required(args, 0)?;
     if matches!(expression, Value::Null) {
         return Ok(Value::Null);
     }
+    let host = interp.host.as_ref();
     let number = to_f64(expression)?;
     let digits = match arg_optional(args, 1) {
         Some(value) => {
@@ -2215,39 +3587,45 @@ fn format_number_variant(kind: &str, args: &[Value]) -> Result<Value, RuntimeErr
     } else {
         number
     };
-    let mut fixed = format!("{:.prec$}", scaled.abs(), prec = digits);
-    let mut int_part = fixed
-        .split_once('.')
-        .map_or(fixed.clone(), |(a, _)| a.to_string());
-    if group_digits_flag {
-        int_part = group_digits(&int_part);
+    if !scaled.is_finite() {
+        return Err(vba(error_number::OVERFLOW, "Format value is not finite"));
     }
-    let frac_part = fixed
-        .split_once('.')
-        .map(|(_, b)| b.to_string())
-        .unwrap_or_default();
+    let fixed = format!("{:.prec$}", scaled.abs(), prec = digits);
+    let (int_raw, frac_part) = match fixed.split_once('.') {
+        Some((a, b)) => (a.to_string(), b.to_string()),
+        None => (fixed.clone(), String::new()),
+    };
+    let mut int_part = if group_digits_flag {
+        group_digits_with(&int_raw, host.thousands_separator())
+    } else {
+        int_raw
+    };
+    let mut fixed_body = if frac_part.is_empty() {
+        int_part.clone()
+    } else {
+        format!("{int_part}{}{frac_part}", host.decimal_separator())
+    };
     if !include_leading && scaled.abs() < 1.0 && scaled != 0.0 {
         int_part.clear();
-        if scaled.abs() < 1.0 && frac_part.starts_with('0') {
-            fixed = format!(".{}", &frac_part[1..]);
+        if !frac_part.is_empty() {
+            let trimmed = frac_part.trim_start_matches('0');
+            let trimmed = if trimmed.is_empty() { "0" } else { trimmed };
+            fixed_body = format!("{}{trimmed}", host.decimal_separator());
         } else {
-            fixed = format!("{int_part}.{frac_part}");
+            fixed_body = "0".to_string();
         }
-    } else if frac_part.is_empty() {
-        fixed = int_part;
-    } else {
-        fixed = format!("{int_part}.{frac_part}");
     }
     let negative = scaled < 0.0 && scaled != 0.0;
     let body = match kind {
-        "formatpercent" => format!("{fixed}%"),
+        "formatpercent" => format!("{fixed_body}%"),
         "formatcurrency" => {
+            let symbol = host.currency_symbol();
             if negative && use_parens {
-                return Ok(Value::String(format!("(${fixed})")));
+                return Ok(Value::String(format!("({symbol}{fixed_body})")));
             }
-            format!("${fixed}")
+            format!("{symbol}{fixed_body}")
         }
-        _ => fixed,
+        _ => fixed_body,
     };
     let result = if negative && !use_parens {
         format!("-{body}")
@@ -2268,12 +3646,13 @@ fn tri_state(value: &Value) -> Result<bool, RuntimeError> {
     })
 }
 
-fn format_datetime_variant(args: &[Value]) -> Result<Value, RuntimeError> {
+fn format_datetime_variant(interp: &Interpreter, args: &[Value]) -> Result<Value, RuntimeError> {
     require_args(args, 1, 2)?;
     let expression = arg_required(args, 0)?;
     if matches!(expression, Value::Null) {
         return Ok(Value::Null);
     }
+    let host = interp.host.as_ref();
     let serial = value_to_date_serial(expression)?;
     let format = match arg_optional(args, 1) {
         Some(value) => to_i64(value, 0, 4)?,
@@ -2292,7 +3671,9 @@ fn format_datetime_variant(args: &[Value]) -> Result<Value, RuntimeError> {
             ));
         }
     };
-    Ok(Value::String(format_datetime_pattern(serial, pattern)?))
+    Ok(Value::String(format_named_date(
+        host, serial, pattern, 1, 1,
+    )?))
 }
 
 // ---------------------------------------------------------------------------

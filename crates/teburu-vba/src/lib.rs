@@ -182,6 +182,7 @@ pub mod bridge;
 pub mod capability;
 pub mod compression;
 pub mod container;
+pub mod coverage;
 mod datetime;
 pub mod dir;
 mod encoding;
@@ -220,9 +221,9 @@ pub use ast::{
 pub use capability::{
     CapabilityKind, CapabilityPolicy, CapabilityRequest, CapabilityResult, ClipboardData,
     ClipboardOperation, ExecutionEvent, FilePickerMode, FilePickerRequest, FormFieldSpec,
-    FormFieldType, FormFieldValidation, FormResponse, FormSpec, HostObjectRequest, HttpRequest,
-    HttpResponse, InteractionReply, NetworkEffect, PendingInteraction, PendingInteractionKind,
-    VfsOperation, VfsResult,
+    FormFieldType, FormFieldValidation, FormResponse, FormSpec, HostControlOperation,
+    HostObjectRequest, HttpRequest, HttpResponse, InteractionReply, NetworkEffect,
+    PendingInteraction, PendingInteractionKind, VfsOperation, VfsResult,
 };
 pub use compression::{
     CONTAINER_SIGNATURE, CompressionError, MAX_CHUNK_DECOMPRESSED, MAX_CHUNK_ENCODED,
@@ -230,6 +231,14 @@ pub use compression::{
 };
 pub use container::{
     CFB_MAGIC, DIR_STREAM, PROJECT_STREAM, PROJECT_WM_STREAM, StreamInfo, VBA_STORAGE, VbaContainer,
+};
+pub use coverage::{
+    CoverageCounts, CoverageError, CoverageStatus, CoverageSummary, InventoryDocument,
+    InventoryEntry, InventorySource, RepresentabilityRow, check_checked_in_dashboards,
+    expected_language_dashboard, expected_object_model_dashboard, expected_runtime_dashboard,
+    language_inventory, object_model_inventory, object_model_representability_matrix,
+    render_dashboard, runtime_builtin_names, runtime_inventory, validate_embedded_inventories,
+    validate_runtime_inventory,
 };
 pub use dir::{
     DirModule, DirModuleType, DirStream, Libid, ProjectInfo, ProjectVersion, Reference,
@@ -270,10 +279,13 @@ pub use network::{
     host_matches_pattern, parse_http_url, validate_request,
 };
 pub use object_model::{
-    ApplicationState, CallArg, CellSnapshot, CollectionKind, CoreWorkbookHost, DictionaryState,
-    DocumentWorkbookHost, FormRuntimeState, HostError, HostObject, MemoryWorkbook, NameInfo,
-    ObjectError, ObjectModelState, RangeAxis, RangeObject, TableColumnInfo, TableInfo,
-    WorkbookHost, bind_args, cell_to_value, excel_error_to_vba, parse_range_reference,
+    ApplicationState, AutoFilterCriterion, AutoFilterInfo, BorderFormat, CallArg, CellSnapshot,
+    ChartInfo, CollectionKind, CommentInfo, ConditionalFormatRule, CoreWorkbookHost,
+    DictionaryState, DocumentWorkbookHost, FontFormat, FormRuntimeState, HostError, HostObject,
+    InteriorFormat, MemoryWorkbook, NameInfo, ObjectEffect, ObjectError, ObjectModelState,
+    RangeAxis, RangeObject, ShapeInfo, SheetProtection, SortKeySpec, TableColumnInfo, TableInfo,
+    ValidationRule, WindowInfo, WorkbookHost, WorkbookProtection, bind_args, cell_to_value,
+    excel_error_to_vba, parse_range_reference,
 };
 pub use parser::{
     ParseError, ParseErrorKind, ParserLimits, parse_module, parse_module_named,
