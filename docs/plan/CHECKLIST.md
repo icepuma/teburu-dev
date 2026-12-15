@@ -12,6 +12,13 @@
 
 ## Follow-up verification
 
+**M1-13, M1-15, M1-16 and M11-23** — [cuenv](../../CONTRIBUTING.md#github-actions)
+now generates CI, Nightly and Release. The release workflow owns the npm
+tarball and publish job. This supersedes the separate npm workflow in the
+original evidence below. Before the rebase, local checks passed for workflow generation,
+actionlint, 2,198 workspace tests and all 210 tests in the combined nightly
+filter. Registry publishing was not tested.
+
 The [grouping tests](../../crates/teburu-calc/tests/functions_dynamic_completion.rs)
 reproduced errors for function and sort vectors. The [date tests](../../crates/teburu-calc/tests/functions_financial.rs)
 reproduced a 365.5-day denominator for a one-day interval across New Year.

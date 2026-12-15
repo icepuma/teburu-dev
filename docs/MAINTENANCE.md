@@ -50,8 +50,7 @@ and the release procedure in [RELEASE.md](RELEASE.md).
   deprecation policy in [GOVERNANCE.md](GOVERNANCE.md) (at least one minor
   release of `#[deprecated]`/`@deprecated` notice before removal; wire schema
   versions use new `*.vN` ids with migration/refusal policy).
-- **Release checklist:** `.github/workflows/release.yml` and `npm-release.yml`
-  dry-run by default; publish only with repository variables/credentials and
+- **Release checklist:** `.github/workflows/release.yml` uses dry-run mode by default for manual runs; publish only with repository variables/credentials and
   trusted publishing/provenance configured. Update [RELEASE-NOTES-1.0.md](RELEASE-NOTES-1.0.md)
   or create the next release-notes file, including deferred Excel/VBA
   disclosure until real acceptance evidence exists.

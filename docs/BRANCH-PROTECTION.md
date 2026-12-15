@@ -5,29 +5,35 @@ required configuration and the equivalent `gh` commands for maintainers. The
 `main` branch is protected with a **merge queue**; all changes land through a
 pull request that passes the required checks below.
 
-## Required status checks
+## Required status check
 
-All checks come from `.github/workflows/ci.yml`:
+Require **Teburu CI** from [ci.yml](../.github/workflows/ci.yml) for pull
+requests and merge groups. Replace the former per-job requirements when
+switching to the generated workflow. Confirm that the new check appears
+on the pull request before removing the old requirements.
 
-| Check (job name in Actions) | Gate |
+[Change detection](../scripts/ci_changes.py) compares the checked-out result
+with its base commit. CI checks the generated files and the selection tests
+on every run. The final job fails if a selected job fails, is cancelled or
+is skipped. It also rejects missing results and unexpected jobs.
+
+| Change | Additional work |
 |---|---|
-| `fmt` | rustfmt, workspace dependency rules, function/VBA/schema inventory gates |
-| `nextest (ubuntu-latest)`, `nextest (macos-latest)`, `nextest (windows-latest)` | native OS test matrix |
-| `bench smoke + feature packs` | benchmark smoke/sanity thresholds + facade feature-pack checks |
-| `msrv (1.89.0)` | declared MSRV build/test |
-| `clippy` | `clippy --all-targets --all-features -- -D warnings` |
-| `docs` | rustdoc `-D warnings` |
-| `wasm32 check` | `cargo check --workspace --all-features --target wasm32-unknown-unknown` |
-| `wasm package (build, verify, e2e)` | WASM build/typecheck/Node/pack/bundler smoke + size report |
-| `cargo-deny + AGPL metadata` | license/source/advisory/duplicate checks and AGPL metadata |
-| `coverage (nextest)` | coverage thresholds/ratchet (`scripts/coverage_gate.py`) |
-| `feature combinations (cargo hack)` | additive feature-matrix checks |
-| `public API snapshot + semver gate` | public API artifact + `cargo-semver-checks` once a `v*` baseline tag exists |
-| `wild corpus integrity` | wild-corpus hashes/licenses/stray-file + synthetic fixture manifest |
+| Listed prose files and issue templates | None |
+| Browser package or worker example | WASM packs, size limits, package checks and browser tests |
+| Generated TypeScript schema | Browser and repository checks |
+| Root README, release or governance guide, deny configuration | Repository checks |
+| Coverage or WASM size baseline | Corresponding coverage or browser checks |
+| CLI or example webservice source | Repository checks, native tests, MSRV, Clippy, rustdoc, coverage and feature checks |
+| Semver script or public API snapshot | API and semver checks |
+| Feature test script | Feature combinations and wasm32 |
+| Shared Rust, build configuration, unknown paths, missing base or manual run | Full suite |
 
-Benchmark, docs, license, semver, coverage, and test gates are all required;
-do not merge with skipped/neutral required checks except for documented
-bot/owner bypass during an incident.
+The full suite also checks nextest and doctests on Linux, macOS and Windows,
+MSRV, Clippy, rustdoc, coverage, Criterion, feature combinations, wasm32,
+public API and semver. Repository checks cover formatting, inventories,
+dependency and license policy, fixtures, schemas and quick benchmarks.
+The repository and browser steps share one build of `xtask`.
 
 ## Applying the ruleset
 
@@ -36,7 +42,7 @@ Using GitHub CLI (replace `OWNER/REPO` with `icepuma/teburu-dev`):
 ```bash
 gh api --method PUT repos/icepuma/teburu-dev/branches/main/protection \
   -f required_status_checks.strict=true \
-  -f required_status_checks.contexts='["fmt","nextest (ubuntu-latest)","nextest (macos-latest)","nextest (windows-latest)","bench smoke + feature packs","msrv (1.89.0)","clippy","docs","wasm32 check","wasm package (build, verify, e2e)","cargo-deny + AGPL metadata","coverage (nextest)","feature combinations (cargo hack)","public API snapshot + semver gate","wild corpus integrity"]' \
+  -f required_status_checks.contexts='["Teburu CI"]' \
   -f enforce_admins=false \
   -f required_pull_request_reviews.required_approving_review_count=0 \
   -f restrictions=null \
@@ -49,12 +55,11 @@ gh api --method PUT repos/icepuma/teburu-dev/branches/main/merge-queue \
   || gh repo edit icepuma/teburu-dev --enable-merge-queue
 ```
 
-Configure the merge queue to require the same CI checks before merging; the
+Configure the merge queue to require the same CI check before merging; the
 queue batches PRs onto the latest `main` and cancels stale runs through the
 existing workflow `concurrency` groups. The repository-level workflow
 permissions default to read-only (`permissions: contents: read` in each
-workflow); write/OIDC permissions are granted only in the release/npm release
-jobs.
+CI job); write/OIDC permissions are granted only in the release jobs.
 
 ## Equivalent local gate
 

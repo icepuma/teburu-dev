@@ -22,6 +22,46 @@ cd teburu-dev
 rustup show            # confirms 1.100.1 from rust-toolchain.toml
 ```
 
+## cuenv tasks
+
+Install [cuenv 0.89.0](https://github.com/cuenv/cuenv/releases/tag/0.89.0)
+and make sure `cuenv --version` reports `0.89.0`. Run `cuenv t` at the
+repository root to list the tasks in [env.cue](env.cue).
+
+Tasks run in the checkout with your shell environment and the tools in
+[Setup](#setup). The first run needs network access to load the CUE module.
+Use the direct Cargo and Bun commands below if cuenv is unavailable.
+
+```sh
+cuenv t build  # Build the Rust workspace
+cuenv t fmt    # Check Rust formatting
+cuenv t lint   # Run Clippy
+cuenv t test   # Run nextest and doctests
+cuenv t docs   # Build Rust documentation
+cuenv t ci     # Run xtask ci
+cuenv t wasm   # Install locked Bun dependencies and run the package checks
+```
+
+### GitHub Actions
+
+Edit the CUE files at the repository root. [ci.cue](ci.cue) defines shared
+steps and action pins. [jobs_ci.cue](jobs_ci.cue), [jobs_nightly.cue](jobs_nightly.cue)
+and [jobs_release.cue](jobs_release.cue) define the three pipelines.
+Regenerate the workflows and include the YAML changes in the same commit.
+
+```sh
+cuenv sync ci
+cuenv sync ci --check
+python3 -m unittest discover -s scripts -p test_ci_changes.py
+actionlint
+```
+
+For a Dependabot change, update the action pin in CUE and regenerate the
+workflow. To upgrade cuenv, update [env.cue](env.cue), the Linux x64
+checksum in [jobs_ci.cue](jobs_ci.cue) and [cue.mod/module.cue](cue.mod/module.cue).
+The [required check](docs/BRANCH-PROTECTION.md) verifies that each selected
+job passed. Use **Run workflow** on CI to run all jobs.
+
 ## Build, format, and lint
 
 ```sh

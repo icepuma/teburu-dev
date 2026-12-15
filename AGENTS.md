@@ -21,6 +21,13 @@ Operational guide for coding agents working in this repository. Humans should st
 Run from the repository root unless noted. Use Python 3.11 or later for the full check. The [change and test map](docs/README.md#change-and-test-map) links common failures to focused tests.
 
 ```bash
+# List the tasks in env.cue with cuenv 0.89.0
+cuenv t
+
+# Edit ci.cue and jobs_*.cue, then regenerate the GitHub workflows
+cuenv sync ci
+cuenv sync ci --check
+
 # Formatting and lint
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
