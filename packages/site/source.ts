@@ -9,6 +9,7 @@ const files = [
     'source.ts',
 ]
 for (const path of new Bun.Glob('{src,public}/**/*').scanSync()) files.push(path)
-const source = Object.fromEntries(files.map((path) => [path, Bun.file(path)]))
+const source: Record<string, Uint8Array> = {}
+for (const path of files) source[path] = await Bun.file(path).bytes()
 const archive = new Bun.Archive(source, { compress: 'gzip' })
 await Bun.write('dist/site-source.tar.gz', await archive.bytes())
