@@ -109,10 +109,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run build
-          bun run typecheck
-          bun run test
-          bun run test:pack
-          bun run test:bundler
+          bun run verify
       - name: Assemble source archive, npm tarball, SBOM, notices, checksums
         run: |
           VERSION="$(python3 -c "import json; print(json.load(open('packages/teburu-wasm/package.json'))['version'])")"

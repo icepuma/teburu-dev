@@ -30,6 +30,7 @@ bun run typecheck        # tsc --noEmit for API types, scripts, entrypoints, exa
 bun test                 # Bun ESM smoke + worker protocol tests
 bun run test:pack        # bun pm pack + packed-artifact ESM smoke
 bun run test:bundler     # Bun browser bundle smoke
+bun run verify           # typecheck + ESM/worker + pack + bundler smokes
 bun run test:e2e         # Playwright browser e2e (Chromium/Chrome)
 bun run bench:browser -- --check
 ```

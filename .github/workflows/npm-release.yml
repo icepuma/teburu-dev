@@ -67,10 +67,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run build
-          bun run typecheck
-          bun run test
-          bun run test:pack
-          bun run test:bundler
+          bun run verify
       - name: Pack tarball and generate SBOM/checksums/AGPL artifacts
         run: |
           VERSION="$(python3 -c "import json; print(json.load(open('packages/teburu-wasm/package.json'))['version'])")"

@@ -144,7 +144,7 @@ jobs:
       - run: cargo check --workspace --all-features --locked --target wasm32-unknown-unknown
 
   wasm-package:
-    name: wasm package (pipeline, types, bun, pack, bundler, e2e)
+    name: wasm package (build, verify, e2e)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -164,34 +164,19 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.5"
-      - name: Show Bun version
-        run: bun --version
       - name: Install Bun dev dependencies
         working-directory: packages/teburu-wasm
         run: bun install --frozen-lockfile
-      - name: Build WASM feature packs (speed profile)
+      - name: Build feature packs and verify package
         working-directory: packages/teburu-wasm
-        run: bun run build:packs
+        run: bun run ci
       - name: Check WASM package sizes (raw/gzip/brotli)
         run: cargo run --locked --package xtask -- wasm size --check
-      - name: TypeScript compile checks
-        working-directory: packages/teburu-wasm
-        run: bun run typecheck
-      - name: Bun ESM and Worker protocol tests
-        working-directory: packages/teburu-wasm
-        run: bun run test
-      - name: Bun pack artifact smoke
-        working-directory: packages/teburu-wasm
-        run: bun run test:pack
-      - name: Bun bundler smoke
-        working-directory: packages/teburu-wasm
-        run: bun run test:bundler
-      - name: Install Playwright Chromium
-        working-directory: packages/teburu-wasm
-        run: bunx playwright install --with-deps chromium
       - name: Playwright browser e2e
         working-directory: packages/teburu-wasm
-        run: bun run test:e2e
+        run: |
+          bunx playwright install --with-deps chromium
+          bun run test:e2e
       - name: wasm-bindgen boundary tests (Node)
         run: wasm-pack test --node crates/teburu-wasm --locked
 
