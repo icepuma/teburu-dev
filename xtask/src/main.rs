@@ -61,7 +61,12 @@ fn allowed_internal_dependencies() -> BTreeMap<&'static str, &'static [&'static 
         ),
         (
             "teburu-wire",
-            &["teburu-core", "teburu-graph", "teburu-runtime"][..],
+            &[
+                "teburu-core",
+                "teburu-graph",
+                "teburu-runtime",
+                "teburu-vba",
+            ][..],
         ),
         ("teburu-testkit", &["teburu-core", "teburu-wire"][..]),
         ("xtask", &["teburu-calc"][..]),

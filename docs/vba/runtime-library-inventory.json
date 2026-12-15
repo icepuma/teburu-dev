@@ -165,18 +165,18 @@
       "volatility": "deterministic"
     },
     {
-      "adr": [],
+      "adr": ["ADR-0022"],
       "capability": "",
       "category": "object_helper",
       "host_dependency": "none",
       "kind": "function",
       "name": "callbyname",
-      "notes": "Dynamic member dispatch via CallByName is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
-      "reason": "not_implemented",
+      "notes": "Implemented CallByName dynamic dispatch for host-object model members (properties/methods/assignment), public class members/properties, Collection members, and Err object members; private/unsupported members return catchable VBA error 438 and non-objects error 424.",
+      "reason": "",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
-      "status": "not_started",
+      "status": "supported",
       "volatility": "deterministic"
     },
     {
@@ -880,18 +880,18 @@
       "volatility": "deterministic"
     },
     {
-      "adr": [],
+      "adr": ["ADR-0014", "ADR-0022"],
       "capability": "",
       "category": "legacy_platform",
       "host_dependency": "none",
       "kind": "function",
       "name": "fileattr",
-      "notes": "FileAttr(file_number, return_type) is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
-      "reason": "not_implemented",
+      "notes": "Implemented FileAttr(file_number, return_type): return_type 1 maps open VFS-backed file modes (Input=1, Output=2, Random=4, Append=8, Binary=16); return_type 2 (OS file handle) fails with typed vba.capability.file_handle_unavailable.",
+      "reason": "",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
-      "status": "not_started",
+      "status": "supported",
       "volatility": "deterministic"
     },
     {
@@ -1644,18 +1644,18 @@
       "volatility": "deterministic"
     },
     {
-      "adr": [],
+      "adr": ["ADR-0014", "ADR-0022"],
       "capability": "",
       "category": "legacy_platform",
       "host_dependency": "none",
       "kind": "function",
       "name": "loc",
-      "notes": "Loc(file_number) is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
-      "reason": "not_implemented",
+      "notes": "Implemented Loc(file_number) deterministically from the buffered VFS handle (record number for Random/Len files, position/128+1 for sequential/binary files).",
+      "reason": "",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
-      "status": "not_started",
+      "status": "supported",
       "volatility": "deterministic"
     },
     {
@@ -2408,18 +2408,18 @@
       "volatility": "deterministic"
     },
     {
-      "adr": [],
+      "adr": ["ADR-0022"],
       "capability": "",
       "category": "legacy_platform",
       "host_dependency": "none",
       "kind": "function",
       "name": "spc",
-      "notes": "Spc(n) printer spacing is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
-      "reason": "not_implemented",
+      "notes": "Implemented deterministic printer-independent Spc(n) as n spaces bounded by the interpreter string limit; negative/overflow arguments raise VBA errors.",
+      "reason": "",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
-      "status": "not_started",
+      "status": "supported",
       "volatility": "deterministic"
     },
     {
@@ -2576,18 +2576,18 @@
       "volatility": "deterministic"
     },
     {
-      "adr": [],
+      "adr": ["ADR-0022"],
       "capability": "",
       "category": "legacy_platform",
       "host_dependency": "none",
       "kind": "function",
       "name": "tab",
-      "notes": "Tab(n) printer column positioning is inventoried but not started; calling returns typed vba.runtime.function_not_implemented.",
-      "reason": "not_implemented",
+      "notes": "Implemented deterministic printer-independent Tab(n) as max(n-1, 0) spaces for column positioning, bounded by the interpreter string limit; negative/overflow arguments raise VBA errors.",
+      "reason": "",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
-      "status": "not_started",
+      "status": "supported",
       "volatility": "deterministic"
     },
     {
@@ -2865,18 +2865,18 @@
       "volatility": "deterministic"
     },
     {
-      "adr": [],
+      "adr": ["ADR-0022"],
       "capability": "",
       "category": "error_handling",
       "host_dependency": "none",
       "kind": "function",
       "name": "Erl",
-      "notes": "VBA Erl line-number function is inventoried but not implemented; line numbers parse but Erl is not tracked in Err state.",
-      "reason": "not_implemented",
+      "notes": "Implemented Erl from numeric line-number labels tracked in compiled operations and recorded in Err state; returns 0 when the failing line has no numeric line number or after Err.Clear/Resume.",
+      "reason": "",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
-      "status": "not_started",
+      "status": "supported",
       "volatility": "deterministic"
     },
     {

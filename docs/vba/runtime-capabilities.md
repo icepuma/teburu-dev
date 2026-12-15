@@ -1,6 +1,6 @@
 # VBA runtime capabilities, resumable bridge, events, forms, and protection
 
-> **Status:** Implemented slice overview (updated 2026-12-15) for `crates/teburu-vba`.
+> **Status:** Implemented slice overview (updated 2026-12-15) for `crates/teburu-vba`, `teburu-runtime`, `teburu-wire`, and the `teburu` facade (including runtime/facade integration and runtime-library gap closure).
 > **See also:** [runtime-library-coverage.md](runtime-library-coverage.md) (Format/byte-string/host-control/gap closure), [object-model-matrix.md](object-model-matrix.md) (V3 formatting/validation/CF/comments/protection/tables/sort/filter/shapes/charts/windows + representability matrix), [forms-inputs-messages.md](forms-inputs-messages.md), [events-trust.md](events-trust.md), [capabilities-security.md](capabilities-security.md), [diagnostics.md](diagnostics.md), [invoking-macros.md](invoking-macros.md). Coverage inventories/dashboards: [runtime-library-dashboard.md](runtime-library-dashboard.md), [object-model-dashboard.md](object-model-dashboard.md), [language-dashboard.md](language-dashboard.md).
 > **Related:** [ADR-0007](../adr/0007-vba-sandbox-and-coverage.md), [ADR-0009](../adr/0009-input-and-capability-api.md), [ADR-0014](../adr/0014-vba-capability-sandbox.md), [ADR-0018](../adr/0018-vba-resumable-interpreter.md), [ADR-0022](../adr/0022-vba-language-and-runtime-semantics.md), [UNVERIFIED-PARITY.md](../UNVERIFIED-PARITY.md), [object-model-matrix.md](./object-model-matrix.md).
 
@@ -41,7 +41,9 @@ default denies everything.
   `provide_message`, `provide_capability(request_id, result)`, `decline`,
   `cancel_pending`, `timeout`.
 - `reset`, `cancel`, `snapshot() -> ExecutionSnapshot`,
-  `restore_snapshot(snapshot)`.
+  `restore_snapshot(snapshot)`, and serializable `export_state() ->
+  SessionStateSnapshot` / `from_state(interpreter, snapshot)` for wire
+  snapshots (`teburu.vba.session-snapshot.v1`).
 - `state() -> SessionState` (`Ready`, `InputRequired`, `Completed`, `Failed`,
   `Cancelled`), `pending() -> Option<PendingInteraction>`, `report()` and
   `journal_len()`.
@@ -270,17 +272,109 @@ boundary. Consequences:
   network redirect/SSRF policy details; form designer semantics (synthetic
   format, not real binary designers); `Implements`/events corners; VFS path
   case/Unicode rules; object-model formula/formula2 semantics and R1C1 scope.
-- Follow-ups for facade/runtime integration: wire DTO conversions for
-  `CapabilityRequest`/`Result` in `teburu-wire`; `WorkbookHost` adapter backed
-  by `teburu-runtime`/`teburu-calc` (recalculation/evaluation, formatting/
-  validation/comment/shape metadata, table/name mutations); native/browser
-  `HostServices` adapters; real binary UserForm designer support; chart/control
-  event families; coverage dashboard CI gate wired to the inventories.
+- Delivered facade/runtime integration: `RuntimeWorkbookHost` backed by
+  `WorkbookDocument` + `teburu-calc`, `VbaRuntimeBridge` runtime workflow
+  integration, facade `Runtime` VBA methods, and `teburu_wire::vba` DTO
+  conversions/codecs for `teburu.vba.*.v1` (see §12).
+- Remaining follow-ups: persisted formatting/validation/comment/shape metadata
+  and table/name mutations in `WorkbookDocument` (currently fail closed with
+  `vba.object.unrepresentable`), structural sheet/row/column edits until F3,
+  native/browser `HostServices` adapters, real binary UserForm designer
+  support, chart/control event families, `teburu-wasm` JS mappings for the new
+  Rust VBA facade/wire APIs, and a CI gate wired to the coverage inventories.
 
 ## 11. Slice updates (2026-12-15)
 
-- **Runtime library gaps:** `Format`/`Format*` now cover named/user-defined numeric/date/time/string patterns, scientific, `?`/`@`/`&`, conditional sections, four sections/Null, color/currency brackets, locale-injected month/weekday/separator/currency patterns, and explicit typed `vba.runtime.unsupported_format` for DBNum/fill/elapsed/unknown patterns. `*B` functions and `StrConv` use an injected deterministic code page (`HostServices::code_page`, default UTF-8 `65001`, `FixedHost::with_code_page`/`SandboxHost::with_code_page`) with safe UTF-8 lossy boundaries. Financial/date/conversion/collection edges and typed `not_started` diagnostics are covered in [runtime-library-coverage.md](runtime-library-coverage.md).
+- **Runtime library gaps:** `Format`/`Format*` now cover named/user-defined numeric/date/time/string patterns, scientific, `?`/`@`/`&`, conditional sections, four sections/Null, color/currency brackets, locale-injected month/weekday/separator/currency patterns, and explicit typed `vba.runtime.unsupported_format` for DBNum/fill/elapsed/unknown patterns. `*B` functions and `StrConv` use an injected deterministic code page (`HostServices::code_page`, default UTF-8 `65001`, `FixedHost::with_code_page`/`SandboxHost::with_code_page`) with safe UTF-8 lossy boundaries. Financial/date/conversion/collection edges are covered in [runtime-library-coverage.md](runtime-library-coverage.md); the previous six `not_started` entries (`CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`, `Erl`) are now supported (details below and in §12).
 - **Host controls:** `DoEvents`/`Beep`/`Wait` are `CapabilityKind::HostControl` requests with `CapabilityResult::HostControl` and `ExecutionEvent::HostControl` effects; default `DoEvents` is acknowledged while `Beep`/`Wait` deny unless host provides them; no sleeping/ambient clock.
 - **V3 wave A:** `WorkbookHost` hooks + `MemoryWorkbook` metadata/effect log for Interior/Font/Borders/NumberFormat, Validation, FormatConditions/FormatCondition, Comment, sheet/workbook Protection, BuiltinDocumentProperties, sheet view/tab-color/visibility. Core/Document hosts fail closed with `vba.object.unrepresentable`.
 - **V3 wave B:** Tables (`ListObjects.Add/Delete/Resize/rename/showHeader/showTotals`), scoped/hidden Names, `Range.Sort`, `Range.AutoFilter`/`Worksheet.ShowAllData`, Windows/Panes, shapes/charts metadata (`AddShape`, `ChartObjects.Add`, geometry/visibility/title/text/ChartTitle, Delete). Explicit representability/round-trip matrix and unsupported-member diagnostics are in [object-model-matrix.md](object-model-matrix.md).
 - **Coverage inventories:** checked-in JSON + deterministic dashboards under `docs/vba/`, embedded/validated by `teburu_vba::coverage`; CLI `vba-inventory check|render|summary`; see [docs/VBA.md](../VBA.md).
+
+## 12. Runtime/facade integration and wire schemas (2026-12-15)
+
+### Runtime bridge and host adapter
+
+- `teburu_vba::VbaRuntimeBridge` parses/verifies/compiles a project read-only,
+  builds a deterministic inventory, and registers a reserved internal runtime
+  workflow (`teburu.vba.macro`). Macros are never auto-run during construction
+  or attach.
+- `teburu::Runtime` owns an optional `VbaRuntimeBridge`. Facade methods:
+  `attach_vba`, `has_vba`, `vba_inventory[_json]`, `vba_report[_json]`,
+  `vba_result`, `vba_session_state`, `vba_event_report`, `run_macro[_with_options]`,
+  `run_macro_with_input_values`, `trigger_vba_event` plus convenience event
+  triggers, `pending_forms`, `vba_snapshot_dto/json`, and
+  `restore_vba_snapshot_json/dto`.
+- `teburu_vba::RuntimeWorkbookHost` implements `WorkbookHost` over a lossless
+  `WorkbookDocument` plus `teburu-calc`: cell/range reads, value/formula writes,
+  `ClearContents`/clears, automatic/manual calculation modes, `recalculate`,
+  `Evaluate`, `WorksheetFunction` (unknown functions fail closed with
+  `vba.object.worksheet_function_unavailable`), names/table/sheet metadata
+  reads, `checkpoint`/`rollback`, document snapshot/reload, and runtime input
+  overlays/evaluated formula values. V3 metadata/table/name mutations and
+  `Clear` with format removal fail closed with `HostError::Unrepresentable`
+  (`vba.object.unrepresentable`) because the core document cannot persist them
+  losslessly; structural edits remain unsupported until F3. `vbaProject.bin` is
+  never touched.
+- `WorkbookRuntime::replace_base_document` revalidates the manifest and rebuilds
+  graph/bound state when a macro run commits; facade methods synchronize the
+  bridge after runtime responses/cancel/reset/restore.
+
+### Protocol mapping and transactional semantics
+
+- VBA interactions are translated into the existing runtime
+  `InputRequest`/`CapabilityRequest` state machine (`teburu_vba::
+  runtime_protocol`): `InputBox` → runtime `InputSpec::Prompt`; `MsgBox` →
+  `InputSpec::MessageButton` plus runtime `MessageEvent`s; UserForm `Show`/`Load`
+  → `InputSpec::Form` with structured `InputValue::Form` replies and runtime
+  validation (invalid responses are rejected atomically, preserving pending
+  state); `pending_forms()` returns pending structured form specs.
+- Capabilities use standard runtime kinds for VFS read/write/exists/list/mkdir/
+  remove, HTTP, environment, clipboard, host object, and external data. VBA-only
+  operations use `CapabilityKind::Custom` names `vba.vfs.append`,
+  `vba.vfs.stat`, `vba.vfs.chdir`, `vba.vfs.curdir`, `vba.vfs.rmdir`,
+  `vba.file_picker`, and `vba.host_control`. VFS backslash paths normalize to
+  `/` with repeated segments collapsed. Decline/cancel/timeout map to typed
+  `vba.capability.*`/`vba.network.timeout` diagnostics.
+- **Transactions:** suspended runs do not commit edits. Only `Completed` commits
+  the host document to the runtime base (recalculating in auto mode); failures,
+  cancellation, decline, or timeout reload the committed base document, so no
+  partial edits survive. Signed/edit-blocked documents fail closed without
+  mutation.
+- **Events:** explicit triggers only (`Workbook_Open` never auto-runs) via
+  `trigger_vba_*`; event dispatch reports are available from
+  `vba_event_report()` and include handlers, cancellation, and skipped reason
+  (`events_disabled`). Scheduled automatic events from macro mutations use the
+  same non-reentrant event machinery and event-limits enforcement. Handlers
+  that prompt/suspend resume through runtime response APIs.
+- **Snapshots/wire:** sessions export/restore `SessionStateSnapshot`; facade
+  snapshot JSON uses `teburu.vba.session-snapshot.v1`, validates host
+  configuration/limits/`max_resumes`, and preserves paused/resumed parity.
+  `teburu_wire::vba` provides canonical, fail-closed, limit-aware codecs and
+  DTO conversions for `teburu.vba.protocol.v1`, `session-snapshot.v1`,
+  `execution-report.v1`, and `inventory.v1`; see
+  [docs/schema/vba-v1.md](../schema/vba-v1.md).
+
+### Runtime-library gap closure
+
+- **`CallByName`** (`supported`): dynamic dispatch for host-object model
+  members (properties/methods/assignment), public class members/properties,
+  `Collection` members, and `Err` members; unsupported/private members return
+  catchable VBA error 438, non-objects error 424, and `Nothing` error 91.
+- **`FileAttr`** (`supported`): `return_type=1` maps open VFS file modes
+  (`Input=1`, `Output=2`, `Random=4`, `Append=8`, `Binary=16`);
+  `return_type=2` (OS file handle) fails typed with
+  `vba.capability.file_handle_unavailable`.
+- **`Loc`** (`supported`): deterministic position from buffered VFS handle
+  (record number for `Random`/length files; position/128+1 for sequential/binary
+  files).
+- **`Spc` / `Tab`** (`supported`): printer-independent deterministic spaces
+  (`Spc(n)` = `n` spaces; `Tab(n)` = `max(n-1, 0)` spaces), bounded by the
+  interpreter string limit with negative/overflow typed VBA errors.
+- **`Erl`** (`supported`): numeric line-number labels are tracked in compiled
+  operations, recorded on runtime errors, and cleared by `Err.Clear`/`Resume`;
+  returns 0 when no numeric line is associated.
+- `SetAttr` remains `conformance_pending` (`vba.capability.file_attributes_unsupported`);
+  all 169 runtime-library inventory entries are now `supported`,
+  `input_or_capability_request`, `sandbox_blocked_by_adr`, or `conformance_pending`
+  with `not_started` count 0. Dashboards are regenerated deterministically.

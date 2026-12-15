@@ -57,7 +57,7 @@ Diagnostics are stable, typed, and deterministic. There are three main error sur
 | `vba.capability.clock_unavailable` / `random_unavailable` | Injected clock/RNG seed missing |
 | `vba.capability.input_unavailable` / `message_unavailable` | No host input/message provider |
 | `vba.capability.environment_unavailable` | Host environment map disabled/entry absent |
-| `vba.capability.host_control_unavailable` / `host_control_failed` | `DoEvents`/`Beep`/`Wait` denied or failed by host |
+| `vba.capability.host_control_unavailable` / `host_control_failed` / `host_control_denied` | `DoEvents`/`Beep`/`Wait` denied or failed by host |
 | `vba.capability.picker_unavailable` / `picker_denied` / `picker_failed` | File picker capability unavailable/denied/failed |
 | `vba.capability.form_unavailable` / `form_denied` / `form_failed` | UserForm capability unavailable/denied/failed |
 | `vba.capability.timeout` | Host interaction/capability timed out |
@@ -66,17 +66,34 @@ Diagnostics are stable, typed, and deterministic. There are three main error sur
 | `vba.capability.capability_required` | Builtin requires capability bridge |
 | `vba.capability.vfs_denied` / `vfs_unavailable` | VFS policy/mount failure |
 | `vba.capability.file_unavailable` / `file_statement_gated` / `file_statement_unsupported` | File operation unavailable/unsupported |
-| `vba.capability.file_attributes_unsupported` | `SetAttr`/`Dir(attributes)` (not started) |
+| `vba.capability.file_handle_unavailable` | `FileAttr(file, 2)` OS file-handle query (sandbox has no ambient OS handles) |
+| `vba.capability.file_attributes_unsupported` | `SetAttr`/`Dir(attributes)` (`conformance_pending`: VFS attributes unmodelled) |
 | `vba.capability.http_denied` | Network policy denial (`vba.network.*` detail) |
 | `vba.capability.clipboard_denied` | Clipboard capability denial |
 | `vba.capability.external_data_unavailable` | External data source missing |
-| `vba.runtime.function_not_implemented` | Inventoried `not_started` runtime function (`CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`) |
+| `vba.runtime.function_not_implemented` | Inventoried `not_started` runtime function (reserved; currently 0 entries — `CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`, `Erl` are supported) |
 | `vba.runtime.unsupported_format` | Explicitly unsupported `Format` pattern (DBNum, `*`/`_`, unknown tags, unmatched condition, >4 sections) |
 | `vba.runtime.unsupported_host_object` / `unsupported_object_member` / `unsupported_feature` | Unsupported language/host object feature |
 | `vba.runtime.fuel_exhausted` / `call_depth_exceeded` / `array_limit_exceeded` / `string_limit_exceeded` / `object_limit_exceeded` | Resource limits |
 | `vba.runtime.undefined_name` | `Option Explicit` unresolved identifier |
 | `vba.runtime.vba_error` | Catchable `RuntimeError::Vba` wrapper code (use `vba_number()` for number) |
 | `vba.runtime.suspended` | Suspension pending host interaction |
+
+## Runtime/facade integration and wire protocol codes
+
+- **Facade error surfaces:** `FacadeError::Vba` (project parse/protection/password), `FacadeError::VbaParse` (source compile/static diagnostics), `FacadeError::VbaRuntime` (malformed synthetic designer streams while attaching surface as `VbaRuntimeError::Unsupported { feature: "UserForm designer", code: ... }`; wasm compatibility keeps `FacadeError` exhaustive), `FacadeError::RuntimeWire` (VBA wire JSON codec/decode validation), and `FacadeError::Runtime` (duplicate attach, no project attached, invalid snapshot/host mismatch/runtime state).
+- **Protocol/session codes (`RuntimeError::Unsupported` / `ExecutionReport` diagnostics):**
+  - `vba.protocol.input_type_mismatch` — runtime response kind does not match pending `InputBox`/`MsgBox`/UserForm (invalid responses are rejected atomically before resuming).
+  - `vba.protocol.invalid_button` — MsgBox button id/index is not one of the offered buttons.
+  - `vba.protocol.input_mismatch` / `vba.protocol.form_requires_input` / `vba.protocol.invalid_form_response` — input response supplied for a non-form capability request, form capability not supplied via structured `InputValue::Form`, unknown form fields, or invalid field encoding.
+  - `vba.protocol.capability_mismatch` / `vba.protocol.invalid_custom_result` — capability result kind/request mismatch or malformed custom capability result payload (for example `vba.vfs.append`/`vba.vfs.stat`/`vba.file_picker`/`vba.host_control`).
+  - `vba.protocol.unsupported_http_method` — HTTP capability request uses a method outside `GET`/`POST`/`PUT`/`DELETE`/`PATCH`/`HEAD`.
+  - `vba.protocol.invalid_state` / `vba.protocol.no_task` / `vba.protocol.not_attached` / `vba.protocol.missing_response` — internal bridge workflow state inconsistencies or a resumed run without a pending response (defensive fail-closed codes).
+  - `vba.capability.denied` / `vba.vfs.failed` — protocol-level decline/fallback denial details.
+  - `vba.session.invalid_snapshot` — restored snapshot failed session state validation.
+- **VBA capabilities custom names** (runtime `CapabilityKind::Custom`): `vba.vfs.append`, `vba.vfs.stat`, `vba.vfs.chdir`, `vba.vfs.curdir`, `vba.vfs.rmdir`, `vba.file_picker`, `vba.host_control`.
+- **Wire errors (`RuntimeWireError`):** `Json`, `MalformedDocument`, `UnsupportedSchema`, `UnsupportedSchemaVersion`, `Base64`, `NonFiniteNumber`, `InvalidValue` (also `Validation`/`InvalidSchema` for runtime-v1 documents). Schema envelopes and fail-closed rules are normative in [docs/schema/vba-v1.md](../schema/vba-v1.md).
+- **Runtime host failures:** `RuntimeWorkbookHost` maps document edit errors (unknown sheet, invalid reference/formula, edit blocked on signed/opaque workbooks, resource limits) through `HostError`; unrepresentable V3 metadata/table/name mutations and `Clear` with format removal use `HostError::Unrepresentable` -> `vba.object.unrepresentable`.
 
 ## VFS/network/form/event/object codes
 

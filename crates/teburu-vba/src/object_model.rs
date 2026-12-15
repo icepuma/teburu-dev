@@ -1123,6 +1123,39 @@ pub trait WorkbookHost: fmt::Debug {
             "rollback is not supported by this bridge".to_string(),
         ))
     }
+    /// Returns a snapshot of the host's backing document when this bridge is
+    /// document-backed. Hosts without a lossless document return `None`.
+    ///
+    /// Used by the runtime/facade integration to commit macro cell edits
+    /// through the normal lossless document path.
+    fn document_snapshot(&self) -> Option<WorkbookDocument> {
+        None
+    }
+    /// Reloads the host's backing document from a committed snapshot,
+    /// discarding uncommitted working edits. Default is unsupported.
+    fn reload_document(&mut self, document: WorkbookDocument) -> Result<(), HostError> {
+        let _ = document;
+        Err(HostError::Unsupported(
+            "reloading a document snapshot is not supported by this bridge".to_string(),
+        ))
+    }
+    /// Replaces runtime input overlays visible to macro reads/recalculation.
+    /// Hosts without a calculation bridge ignore this hint.
+    fn set_overlays(
+        &mut self,
+        overlays: std::collections::BTreeMap<(SheetId, CellAddr), teburu_calc::Value>,
+    ) {
+        let _ = overlays;
+    }
+    /// Installs runtime-evaluated cell values (formula results/spills) visible
+    /// to macro reads before the host performs its own recalculation.
+    /// Hosts without a calculation bridge ignore this hint.
+    fn set_cached_values(
+        &mut self,
+        values: std::collections::BTreeMap<(SheetId, CellAddr), CellValue>,
+    ) {
+        let _ = values;
+    }
 }
 
 /// Deterministic in-memory workbook bridge for tests and headless scenarios.
@@ -3578,6 +3611,30 @@ impl WorkbookHost for DocumentWorkbookHost {
             .sheet(&id)
             .and_then(|sheet| sheet.data().bounds())
             .map(|bounds| (bounds.top_left(), bounds.bottom_right())))
+    }
+
+    fn document_snapshot(&self) -> Option<WorkbookDocument> {
+        Some(self.document.clone())
+    }
+
+    fn reload_document(&mut self, document: WorkbookDocument) -> Result<(), HostError> {
+        let active_ok = document
+            .workbook()
+            .sheets()
+            .iter()
+            .any(|sheet| sheet.name().as_str() == self.active_sheet);
+        self.active_sheet = if active_ok {
+            self.active_sheet.clone()
+        } else {
+            document
+                .workbook()
+                .sheets()
+                .first()
+                .map(|sheet| sheet.name().as_str().to_string())
+                .unwrap_or_default()
+        };
+        self.document = document;
+        Ok(())
     }
 }
 

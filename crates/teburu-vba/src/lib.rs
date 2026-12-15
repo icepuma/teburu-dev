@@ -203,6 +203,9 @@ pub mod project;
 pub mod project_text;
 pub mod protection;
 pub mod resume;
+pub mod runtime_bridge;
+pub mod runtime_host;
+pub mod runtime_protocol;
 pub mod sandbox;
 pub mod stdlib;
 pub mod symbols;
@@ -301,8 +304,23 @@ pub use protection::{
     encode_password_hash, parse_password_hash, sha1, verify_password_hash,
 };
 pub use resume::{
-    ExecutionReport, ExecutionSnapshot, RuntimeSnapshot, SessionError, SessionOutcome,
-    SessionState, VbaSession,
+    ExecutionReport, ExecutionSnapshot, InteractionRequestSnapshot, JournalOutcomeSnapshot,
+    JournalRecordSnapshot, RuntimeSnapshot, SessionError, SessionOutcome, SessionState,
+    SessionStateSnapshot, SessionTaskSnapshot, VbaSession,
+};
+pub use runtime_bridge::{
+    VBA_MACRO_WORKFLOW, VbaAttachError, VbaAttachOptions, VbaDiagnosticInfo, VbaDiagnosticSeverity,
+    VbaEventProcedureInfo, VbaFormInfo, VbaInventory, VbaModuleInfo, VbaParameterInfo,
+    VbaProcedureInfo, VbaRunOptions, VbaRuntimeBridge, VbaWarningInfo,
+};
+pub use runtime_host::{RuntimeWorkbookHost, calc_value_to_cell_value};
+pub use runtime_protocol::{
+    CUSTOM_FILE_PICKER, CUSTOM_HOST_CONTROL, CUSTOM_VFS_APPEND, CUSTOM_VFS_CHDIR,
+    CUSTOM_VFS_CURDIR, CUSTOM_VFS_RMDIR, CUSTOM_VFS_STAT, DeferAllHost, RuntimePendingRequest,
+    VbaProtocolError, capability_request_to_runtime, capability_result_from_runtime,
+    execution_event_message, form_spec_to_runtime, input_response_to_reply,
+    input_value_to_vba_value, pending_to_runtime_request, report_diagnostics,
+    runtime_error_to_diagnostic, vba_message_to_event, vba_value_to_output,
 };
 pub use sandbox::SandboxHost;
 pub use symbols::{

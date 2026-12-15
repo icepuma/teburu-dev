@@ -614,7 +614,10 @@ dependencies = [
  "cfb",
  "codepage",
  "encoding_rs",
+ "teburu-calc",
  "teburu-core",
+ "teburu-graph",
+ "teburu-runtime",
  "zip",
 ]
 
@@ -642,6 +645,7 @@ dependencies = [
  "teburu-core",
  "teburu-graph",
  "teburu-runtime",
+ "teburu-vba",
  "zip",
 ]
 

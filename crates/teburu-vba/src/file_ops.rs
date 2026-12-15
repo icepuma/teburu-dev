@@ -737,6 +737,60 @@ impl Interpreter {
                 let handle = self.open_file_handle(number as u16, "LOF")?;
                 Ok(Value::Double(handle.content.len() as f64))
             }
+            "fileattr" => {
+                if args.len() != 2 {
+                    return Err(RuntimeError::vba(
+                        error_number::WRONG_ARGUMENT_COUNT,
+                        "FileAttr expects file number and return type",
+                    ));
+                }
+                let number = args[0]
+                    .to_rounded_i64(1, 511)
+                    .map_err(|_| RuntimeError::vba(52, "invalid file number"))?;
+                let return_type = args[1]
+                    .to_rounded_i64(1, 2)
+                    .map_err(|_| RuntimeError::vba(5, "FileAttr return type must be 1 or 2"))?;
+                let handle = self.open_file_handle(number as u16, "FileAttr")?;
+                if return_type == 2 {
+                    return Err(RuntimeError::Unsupported {
+                        code: "vba.capability.file_handle_unavailable",
+                        feature: "FileAttr(return_type=2)".to_string(),
+                        detail: "the sandboxed VFS has no OS file handle; use return_type 1 (mode)"
+                            .to_string(),
+                    });
+                }
+                let mode = match handle.mode {
+                    FileMode::Input => 1,
+                    FileMode::Output => 2,
+                    FileMode::Random => 4,
+                    FileMode::Append => 8,
+                    FileMode::Binary => 16,
+                };
+                Ok(Value::Long(mode))
+            }
+            "loc" => {
+                if args.len() != 1 {
+                    return Err(RuntimeError::vba(
+                        error_number::WRONG_ARGUMENT_COUNT,
+                        "Loc expects one argument",
+                    ));
+                }
+                let number = args[0]
+                    .to_rounded_i64(1, 511)
+                    .map_err(|_| RuntimeError::vba(52, "invalid file number"))?;
+                let handle = self.open_file_handle(number as u16, "Loc")?;
+                let location = if handle.mode == FileMode::Random || handle.record_len > 0 {
+                    let record_len = handle.record_len.max(1);
+                    if handle.position == 0 {
+                        0
+                    } else {
+                        ((handle.position - 1) / record_len + 1) as i64
+                    }
+                } else {
+                    (handle.position / 128 + 1) as i64
+                };
+                Ok(Value::Long(i32::try_from(location).unwrap_or(i32::MAX)))
+            }
             "seek" => {
                 if args.len() != 1 {
                     return Err(RuntimeError::vba(

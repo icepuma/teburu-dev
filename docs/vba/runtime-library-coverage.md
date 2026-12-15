@@ -4,15 +4,15 @@
 
 ## Summary
 
-The inventory accounts for **169** runtime/baseline entries: all **167** runtime builtins handled by `crates/teburu-vba/src/stdlib.rs` plus baseline notes (`Erl` not started; `InStrRev` has no `InStrRevB` in the Microsoft VBA baseline). `teburu_vba::coverage::validate_embedded_inventories()` fails if any builtin is absent or any `supported` function entry is unknown to the runtime. The dashboard lists counts by status/family and links every entry to its source, inventory JSON, and detail notes.
+The inventory accounts for **169** runtime/baseline entries: **168** functions (`crates/teburu-vba/src/stdlib.rs`, `interpreter.rs`, and `file_ops.rs`) plus the baseline note that `InStrRev` has no `InStrRevB` variant in the Microsoft VBA baseline. Current status counts are **130 supported**, **26 input_or_capability_request**, **12 sandbox_blocked_by_adr**, and **1 conformance_pending** (`SetAttr`); **`not_started` is now 0**. `teburu_vba::coverage::validate_embedded_inventories()` fails if any builtin is absent or any `supported` function entry is unknown to the runtime. The dashboard lists counts by status/family and links every entry to its source, inventory JSON, and detail notes.
 
 Non-supported states are explicit:
 
 - **`input_or_capability_request`** — host-mediated capabilities: `MsgBox`, `InputBox`, `DoEvents`, `Beep`, `Wait`, `Environ`, `WEBSERVICE`, `Clipboard`, and all VFS-backed file functions/statements. Default hosts deny; `SandboxHost`/`FixedHost` provide deterministic mocks.
 - **`sandbox_blocked_by_adr`** — `Shell`, arbitrary `CreateObject`/`GetObject`, registry (`SaveSetting`/`GetSetting`/`DeleteSetting`/`GetAllSettings`), UI automation (`SendKeys`/`AppActivate`), OS/IME platform calls (`IMEStatus`/`MacID`/`MacScript`) with precise typed denial codes.
-- **`not_started`** — explicitly typed `vba.runtime.function_not_implemented`: `CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`, plus baseline `Erl`.
+- **`not_started`** — none (0 entries). The former entries `CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`, and baseline `Erl` are now `supported`.
 - **`conformance_pending`** — `SetAttr` returns typed `vba.capability.file_attributes_unsupported` (VFS attributes unmodelled).
-- **`supported`** — deterministic, tested implementations including conversion/type/info, strings and `*B` variants, Format family, math, financial, date/time, RNG, control/misc functions, `Command`, and `Error`.
+- **`supported`** — deterministic, tested implementations including conversion/type/info, strings and `*B` variants, Format family, math, financial, date/time, RNG, control/misc functions, `CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`, `Erl`, `Command`, and `Error`.
 
 ## Gap closure delivered (M10-38)
 
@@ -32,6 +32,14 @@ Non-supported states are explicit:
 - `StrConv` supports `vbUpperCase=1`, `vbLowerCase=2`, `vbProperCase=3`, `vbUnicode=64` (byte-preserving 0..255 chars decoded through the injected code page) and `vbFromUnicode=128` (encode through injected code page and return byte-preserving chars). Unsupported wide/narrow/kana flags (4/8/16/32) fail typed VBA error 5; unrepresentable text or invalid code pages fail typed VBA error 5.
 - `InStrRev` is character-based; the baseline has no `InStrRevB` variant (recorded in inventory notes).
 
+### Runtime-library gap closure: `CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`, `Erl`
+
+- **`CallByName(object, procname, calltype[, args...])`**: dynamic dispatch for host-object model members (property get/let and method invocation), public class fields/properties/methods, `Collection` members (`Item`, `Count`, `Add`, `Remove`), and `Err` properties. Private/unsupported members return catchable VBA error 438, non-objects error 424, and `Nothing` error 91; parse-time binding is not required.
+- **`FileAttr(file_number[, return_type])`**: `return_type=1` returns the open VFS-backed file mode (`Input=1`, `Output=2`, `Random=4`, `Append=8`, `Binary=16`); `return_type=2` (OS-level handle) fails closed with typed `vba.capability.file_handle_unavailable` because no ambient OS handles exist in the sandbox.
+- **`Loc(file_number)`**: deterministic handle position from buffered VFS files — record number for `Random`/`Len` files and `position/128+1` for sequential/binary files; closed/unknown file numbers raise VBA file errors.
+- **`Spc(n)` / `Tab(n)`**: printer-independent deterministic strings bounded by the interpreter string limit — `Spc(n)` returns `n` spaces and `Tab(n)` returns `max(n-1, 0)` spaces for column positioning; negative/overflow arguments raise VBA errors.
+- **`Erl`**: numeric line-number labels are tracked with compiled operations and recorded in `Err` state when a VBA error occurs; returns `0` when the failing line has no numeric label and is cleared by `Err.Clear`/`Resume`.
+
 ### Other edges
 
 - Financial functions validate domain/overflow/non-convergence and bounds (`DDB` integer periods, `IPmt`/`PPmt` period bounds, `IRR` sign-change/convergence, `MIRR` flow signs, `NPV` rate `-1`, `SLN` zero life, `SYD` period range).
@@ -43,11 +51,11 @@ Non-supported states are explicit:
 
 ## Determinism, WASM, and tests
 
-No clock, RNG, locale, filesystem, network, or environment access exists outside injected host services. All runtime tests run natively and under `wasm32-unknown-unknown` compilation. Coverage tests in `crates/teburu-vba/tests/vba_coverage.rs` enforce inventory/builtin consistency and dashboard freshness; `crates/teburu-vba/tests/vba_runtime_gaps.rs` exercises every Format category, code-page modes, host controls, sandbox denials, and edge semantics.
+No clock, RNG, locale, filesystem, network, or environment access exists outside injected host services. All runtime tests run natively and under `wasm32-unknown-unknown` compilation. Coverage tests in `crates/teburu-vba/tests/vba_coverage.rs` enforce inventory/builtin consistency and dashboard freshness; `crates/teburu-vba/tests/vba_runtime_gaps.rs` exercises every Format category, code-page modes, host controls, sandbox denials, the six closed runtime-library gaps, and edge semantics. Runtime/facade integration tests live in `crates/teburu-vba/tests/runtime_integration.rs`, `crates/teburu-wire/tests/vba_wire.rs`, and `crates/teburu/tests/vba_runtime_integration.rs` (see [invoking-macros.md](invoking-macros.md) §6 and [docs/schema/vba-v1.md](../schema/vba-v1.md)).
 
 ## CI gate suggestion (for xtask owner)
 
-No `xtask` changes are made by this slice. Wire a coverage gate by invoking the crate's deterministic binary after compiling `teburu-vba`:
+No coverage gate is wired into `xtask` by this slice (only the dependency allowlist was updated for `teburu-wire -> teburu-vba`). Wire a coverage gate by invoking the crate's deterministic binary after compiling `teburu-vba`:
 
 ```sh
 cargo run --locked --package teburu-vba --bin vba-inventory -- check

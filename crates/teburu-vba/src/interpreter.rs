@@ -494,6 +494,7 @@ pub(crate) struct CompiledProcedure {
     pub constants: Vec<(String, Value)>,
     pub return_type: VbaType,
     pub ops: Vec<Op>,
+    pub op_lines: Vec<i64>,
     pub labels: BTreeMap<String, usize>,
     pub with_depths: Vec<u16>,
     pub for_depths: Vec<u16>,
@@ -639,6 +640,9 @@ struct CompileCtx<'a> {
     module: &'a CompiledModule,
     procedure: &'a str,
     ops: Vec<Op>,
+    op_lines: Vec<i64>,
+    line_numbers: BTreeMap<u32, i64>,
+    current_line: i64,
     with_depth: u16,
     for_depth: u16,
     with_depths: Vec<u16>,
@@ -653,6 +657,7 @@ struct CompileCtx<'a> {
 impl CompileCtx<'_> {
     fn emit(&mut self, op: Op) {
         self.ops.push(op);
+        self.op_lines.push(self.current_line);
         self.with_depths.push(self.with_depth);
         self.for_depths.push(self.for_depth);
     }
@@ -1632,10 +1637,15 @@ fn compile_procedure(
         }
     }
 
+    let mut line_numbers = BTreeMap::new();
+    collect_line_number_map(&proc.body, &mut line_numbers);
     let mut ctx = CompileCtx {
         module,
         procedure: &proc.name,
         ops: Vec::new(),
+        op_lines: Vec::new(),
+        line_numbers,
+        current_line: 0,
         with_depth: 0,
         for_depth: 0,
         with_depths: Vec::new(),
@@ -1696,6 +1706,7 @@ fn compile_procedure(
         constants,
         return_type,
         ops: ctx.ops,
+        op_lines: ctx.op_lines,
         labels: ctx.labels,
         with_depths: ctx.with_depths,
         for_depths: ctx.for_depths,
@@ -1945,6 +1956,35 @@ fn collect_proc_locals(
     }
 }
 
+fn collect_line_number_map(body: &[Stmt], map: &mut BTreeMap<u32, i64>) {
+    for stmt in body {
+        match &stmt.kind {
+            StmtKind::Label(crate::ast::JumpTarget::Line(number)) => {
+                let value = i64::try_from(*number).unwrap_or(i64::MAX);
+                map.insert(stmt.span.start_line, value);
+            }
+            StmtKind::If(if_stmt) => {
+                collect_line_number_map(&if_stmt.then_branch, map);
+                for branch in &if_stmt.else_ifs {
+                    collect_line_number_map(&branch.body, map);
+                }
+                collect_line_number_map(&if_stmt.else_branch, map);
+            }
+            StmtKind::SelectCase(select) => {
+                for clause in &select.cases {
+                    collect_line_number_map(&clause.body, map);
+                }
+            }
+            StmtKind::For(for_stmt) => collect_line_number_map(&for_stmt.body, map),
+            StmtKind::ForEach(for_each) => collect_line_number_map(&for_each.body, map),
+            StmtKind::DoLoop(loop_stmt) => collect_line_number_map(&loop_stmt.body, map),
+            StmtKind::While(while_stmt) => collect_line_number_map(&while_stmt.body, map),
+            StmtKind::With(with_stmt) => collect_line_number_map(&with_stmt.body, map),
+            _ => {}
+        }
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn compile_block(ctx: &mut CompileCtx<'_>, body: &[Stmt], compare: OptionCompare) {
     let _ = compare;
@@ -1955,6 +1995,11 @@ fn compile_block(ctx: &mut CompileCtx<'_>, body: &[Stmt], compare: OptionCompare
 
 #[allow(clippy::too_many_lines)]
 fn compile_stmt(ctx: &mut CompileCtx<'_>, stmt: &Stmt) {
+    ctx.current_line = ctx
+        .line_numbers
+        .get(&stmt.span.start_line)
+        .copied()
+        .unwrap_or(0);
     match &stmt.kind {
         StmtKind::Assign {
             target, value, set, ..
@@ -2604,6 +2649,7 @@ pub(crate) struct ErrState {
     pub(crate) help_file: String,
     pub(crate) help_context: i32,
     pub(crate) last_dll_error: i32,
+    pub(crate) line: i64,
 }
 
 // ---------------------------------------------------------------------------
@@ -2722,6 +2768,11 @@ impl Interpreter {
         &self.limits
     }
 
+    /// Replaces the execution limits (validated on the next run).
+    pub fn set_limits(&mut self, limits: ExecutionLimits) {
+        self.limits = limits;
+    }
+
     /// Returns the number of fuel/step ticks consumed by the current/last run.
     #[must_use]
     pub const fn steps_used(&self) -> u64 {
@@ -2744,6 +2795,13 @@ impl Interpreter {
     #[must_use]
     pub fn err_source(&self) -> &str {
         &self.err.source
+    }
+
+    /// Returns the numeric source line number associated with the last VBA
+    /// error (`0` when the failing line had no numeric line number).
+    #[must_use]
+    pub const fn err_line(&self) -> i64 {
+        self.err.line
     }
 
     /// Returns mutable access to the injected host services.
@@ -3453,6 +3511,7 @@ impl Interpreter {
             help_file: String::new(),
             help_context: 0,
             last_dll_error: 0,
+            line: code.op_lines.get(pc).copied().unwrap_or(0),
         };
         if frame.in_handler {
             return Err(error);
@@ -7999,6 +8058,360 @@ impl Interpreter {
                 error_number::TYPE_MISMATCH,
                 "For Each requires an array or Collection",
             )),
+        }
+    }
+
+    /// Implements `CallByName(Object, ProcName, CallType [, Args...])`.
+    pub(crate) fn builtin_call_by_name(&mut self, args: &[Value]) -> Result<Value, RuntimeError> {
+        use crate::object_model::{CallArg, ObjectError};
+        if args.len() < 3 {
+            return Err(RuntimeError::vba(
+                error_number::WRONG_ARGUMENT_COUNT,
+                "CallByName requires Object, ProcName, and CallType",
+            ));
+        }
+        let proc_name = match &args[1] {
+            Value::String(text) => text.clone(),
+            Value::Empty | Value::Missing => {
+                return Err(RuntimeError::vba(
+                    error_number::ARGUMENT_NOT_OPTIONAL,
+                    "CallByName ProcName is missing",
+                ));
+            }
+            other => other.to_vba_string()?,
+        };
+        let call_type = match &args[2] {
+            Value::Empty | Value::Missing => {
+                return Err(RuntimeError::vba(
+                    error_number::ARGUMENT_NOT_OPTIONAL,
+                    "CallByName CallType is missing",
+                ));
+            }
+            other => other.to_rounded_i64(1, 8)?,
+        };
+        if !matches!(call_type, 1 | 2 | 4 | 8) {
+            return Err(RuntimeError::vba(
+                error_number::INVALID_CALL,
+                format!("CallByName CallType {call_type} is not vbMethod/vbGet/vbLet/vbSet"),
+            ));
+        }
+        let extra = &args[3..];
+        let lower = proc_name.to_ascii_lowercase();
+        let map_object_error = |error: ObjectError| match error {
+            ObjectError::Unsupported {
+                code: "vba.object.unsupported_member",
+                feature,
+                detail,
+            } => RuntimeError::vba(
+                error_number::OBJECT_UNSUPPORTED,
+                format!("{feature}: {detail}"),
+            ),
+            other => other.into_runtime(),
+        };
+        match &args[0] {
+            Value::Object(None) => Err(RuntimeError::vba_error(error_number::OBJECT_NOT_SET)),
+            Value::Object(Some(ObjectRef::Host(host))) => Err(RuntimeError::Unsupported {
+                code: "vba.runtime.unsupported_object_member",
+                feature: format!("{host}.{proc_name}"),
+                detail: "host object is not implemented in this slice".to_string(),
+            }),
+            Value::Object(Some(ObjectRef::HostObject(id))) => {
+                let id = *id;
+                let object = self
+                    .model
+                    .object(id)
+                    .cloned()
+                    .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_REQUIRED))?;
+                match call_type {
+                    1 => {
+                        let call_args: Vec<CallArg> = extra
+                            .iter()
+                            .map(|value| CallArg::positional(value.clone()))
+                            .collect();
+                        self.call_host_object_method(id, Some(&proc_name), &call_args)
+                    }
+                    2 => {
+                        let mut object = object;
+                        let value =
+                            crate::object_model::get_member(&mut self.model, &object, &lower)
+                                .map_err(map_object_error)?;
+                        // Host member access may allocate handles internally;
+                        // keep the object slot unchanged for read-only access.
+                        let _ = &mut object;
+                        Ok(value)
+                    }
+                    4 | 8 => {
+                        let Some(value) = extra.first() else {
+                            return Err(RuntimeError::vba(
+                                error_number::ARGUMENT_NOT_OPTIONAL,
+                                format!("CallByName {proc_name} requires a value argument"),
+                            ));
+                        };
+                        let mut object = object;
+                        let range_mutation = match &object {
+                            crate::object_model::HostObject::Range(range)
+                                if matches!(
+                                    lower.as_str(),
+                                    "value" | "value2" | "formula" | "formula2"
+                                ) =>
+                            {
+                                Some((range.sheet.clone(), range.primary()))
+                            }
+                            _ => None,
+                        };
+                        crate::object_model::set_member(
+                            &mut self.model,
+                            &mut object,
+                            &lower,
+                            value.clone(),
+                        )
+                        .map_err(map_object_error)?;
+                        if let Some(slot) = self.model.object_mut(id) {
+                            *slot = object;
+                        }
+                        if let Some((sheet, range)) = range_mutation {
+                            self.notify_sheet_change(&sheet, range);
+                        }
+                        Ok(Value::Empty)
+                    }
+                    _ => Err(RuntimeError::vba_error(error_number::INVALID_CALL)),
+                }
+            }
+            Value::Object(Some(ObjectRef::Class(id))) => {
+                let id = *id;
+                let module_idx = match self.objects.get(id) {
+                    Some(ObjectSlot::Class(instance)) => instance.module_idx,
+                    _ => return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED)),
+                };
+                let field_info = match self.objects.get(id) {
+                    Some(ObjectSlot::Class(instance)) => instance.fields.get(&lower).map(|cell| {
+                        (
+                            Rc::clone(cell),
+                            instance
+                                .field_types
+                                .get(&lower)
+                                .cloned()
+                                .unwrap_or(VbaType::Variant),
+                            instance
+                                .field_visibility
+                                .get(&lower)
+                                .copied()
+                                .unwrap_or(Visibility::Private),
+                        )
+                    }),
+                    _ => None,
+                };
+                let group = self.class_method_group_with_implements(module_idx, &lower);
+                let make_prepared = |values: &[Value]| -> Vec<PreparedArg> {
+                    values
+                        .iter()
+                        .map(|value| PreparedArg {
+                            name: None,
+                            value: Some(value.clone()),
+                            lvalue: None,
+                            span: Span::new(0, 0, 1, 1, 1, 1),
+                        })
+                        .collect()
+                };
+                match call_type {
+                    2 => {
+                        if extra.is_empty()
+                            && let Some((cell, _, visibility)) = &field_info
+                        {
+                            if *visibility == Visibility::Private {
+                                return Err(RuntimeError::vba(
+                                    error_number::OBJECT_UNSUPPORTED,
+                                    format!("member '{proc_name}' is private"),
+                                ));
+                            }
+                            return Ok(cell.borrow().clone());
+                        }
+                        if let Some(group) = group {
+                            let index = group.getter().or_else(|| group.function()).or_else(|| {
+                                if extra.is_empty() {
+                                    None
+                                } else {
+                                    group.getter().or_else(|| group.function())
+                                }
+                            });
+                            if let Some(index) = index {
+                                let proc = self.program.procedures[index].clone();
+                                if proc.visibility == Visibility::Private {
+                                    return Err(RuntimeError::vba(
+                                        error_number::OBJECT_UNSUPPORTED,
+                                        format!("member '{proc_name}' is private"),
+                                    ));
+                                }
+                                return self.invoke_procedure(
+                                    index,
+                                    make_prepared(extra),
+                                    Some(ObjectRef::Class(id)),
+                                );
+                            }
+                        }
+                        if let Some((cell, _, visibility)) = &field_info {
+                            if *visibility == Visibility::Private {
+                                return Err(RuntimeError::vba(
+                                    error_number::OBJECT_UNSUPPORTED,
+                                    format!("member '{proc_name}' is private"),
+                                ));
+                            }
+                            return self.apply_values_call(&cell.borrow().clone(), extra);
+                        }
+                        Err(RuntimeError::vba(
+                            error_number::OBJECT_UNSUPPORTED,
+                            format!("object has no property or field '{proc_name}'"),
+                        ))
+                    }
+                    1 => {
+                        if let Some(group) = group {
+                            let index = group
+                                .function()
+                                .or_else(|| group.sub())
+                                .or_else(|| group.getter());
+                            if let Some(index) = index {
+                                let proc = self.program.procedures[index].clone();
+                                if proc.visibility == Visibility::Private {
+                                    return Err(RuntimeError::vba(
+                                        error_number::OBJECT_UNSUPPORTED,
+                                        format!("member '{proc_name}' is private"),
+                                    ));
+                                }
+                                return self.invoke_procedure(
+                                    index,
+                                    make_prepared(extra),
+                                    Some(ObjectRef::Class(id)),
+                                );
+                            }
+                        }
+                        Err(RuntimeError::vba(
+                            error_number::OBJECT_UNSUPPORTED,
+                            format!("object has no method '{proc_name}'"),
+                        ))
+                    }
+                    4 | 8 => {
+                        if let Some(group) = group {
+                            let index = if call_type == 8 {
+                                group.setter().or_else(|| group.letter())
+                            } else {
+                                group.letter().or_else(|| group.setter())
+                            };
+                            if let Some(index) = index {
+                                let proc = self.program.procedures[index].clone();
+                                if proc.visibility == Visibility::Private {
+                                    return Err(RuntimeError::vba(
+                                        error_number::OBJECT_UNSUPPORTED,
+                                        format!("member '{proc_name}' is private"),
+                                    ));
+                                }
+                                return self.invoke_procedure(
+                                    index,
+                                    make_prepared(extra),
+                                    Some(ObjectRef::Class(id)),
+                                );
+                            }
+                        }
+                        let Some((cell, ty, visibility)) = field_info else {
+                            return Err(RuntimeError::vba(
+                                error_number::OBJECT_UNSUPPORTED,
+                                format!("object has no writable member '{proc_name}'"),
+                            ));
+                        };
+                        if visibility == Visibility::Private {
+                            return Err(RuntimeError::vba(
+                                error_number::OBJECT_UNSUPPORTED,
+                                format!("member '{proc_name}' is private"),
+                            ));
+                        }
+                        let Some(value) = extra.first() else {
+                            return Err(RuntimeError::vba(
+                                error_number::ARGUMENT_NOT_OPTIONAL,
+                                format!("CallByName {proc_name} requires a value argument"),
+                            ));
+                        };
+                        let stored =
+                            self.convert_assignment_value(value.clone(), &ty, call_type == 8)?;
+                        *cell.borrow_mut() = stored.clone();
+                        if call_type == 8 {
+                            // Event sinks bind module-level variables only; class
+                            // fields do not carry sink state.
+                        }
+                        Ok(Value::Empty)
+                    }
+                    _ => Err(RuntimeError::vba_error(error_number::INVALID_CALL)),
+                }
+            }
+            Value::Object(Some(ObjectRef::Collection(id))) => {
+                let id = *id;
+                match call_type {
+                    2 | 1 => match lower.as_str() {
+                        "count" if extra.is_empty() => {
+                            let Some(ObjectSlot::Collection(collection)) = self.objects.get(id)
+                            else {
+                                return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+                            };
+                            Ok(Value::Long(collection.entries.len() as i32))
+                        }
+                        "item" => {
+                            if extra.len() != 1 {
+                                return Err(RuntimeError::vba_error(
+                                    error_number::WRONG_ARGUMENT_COUNT,
+                                ));
+                            }
+                            self.collection_get(id, &extra[0])
+                        }
+                        _ => Err(RuntimeError::vba(
+                            error_number::OBJECT_UNSUPPORTED,
+                            format!("Collection has no member '{proc_name}'"),
+                        )),
+                    },
+                    4 | 8 => Err(RuntimeError::vba(
+                        error_number::OBJECT_UNSUPPORTED,
+                        format!("Collection member '{proc_name}' is not assignable"),
+                    )),
+                    _ => Err(RuntimeError::vba_error(error_number::INVALID_CALL)),
+                }
+            }
+            Value::Object(Some(ObjectRef::Err)) => match (call_type, lower.as_str()) {
+                (2, "number") => Ok(Value::Long(self.err.number)),
+                (2, "description") => Ok(Value::String(self.err.description.clone())),
+                (2, "source") => Ok(Value::String(self.err.source.clone())),
+                (1, "clear") if extra.is_empty() => {
+                    self.err = ErrState::default();
+                    Ok(Value::Empty)
+                }
+                _ => Err(RuntimeError::vba(
+                    error_number::OBJECT_UNSUPPORTED,
+                    format!("Err object has no callable member '{proc_name}'"),
+                )),
+            },
+            _ => Err(RuntimeError::vba(
+                error_number::OBJECT_REQUIRED,
+                "CallByName requires an object",
+            )),
+        }
+    }
+
+    fn apply_values_call(&mut self, value: &Value, args: &[Value]) -> Result<Value, RuntimeError> {
+        match value {
+            Value::Array(array) => {
+                let indices: Vec<i32> = args
+                    .iter()
+                    .map(|value| {
+                        value
+                            .to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))
+                            .map(|number| number as i32)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(array.borrow().get(&indices)?)
+            }
+            Value::Object(Some(ObjectRef::Collection(id))) => {
+                if args.len() != 1 {
+                    return Err(RuntimeError::vba_error(error_number::WRONG_ARGUMENT_COUNT));
+                }
+                self.collection_get(*id, &args[0])
+            }
+            _ => Err(RuntimeError::vba_error(error_number::OBJECT_UNSUPPORTED)),
         }
     }
 

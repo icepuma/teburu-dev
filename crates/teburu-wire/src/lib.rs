@@ -111,6 +111,7 @@ pub mod json;
 pub mod limits;
 pub mod ndjson;
 pub mod runtime;
+pub mod vba;
 
 pub use base64::{Base64Error, Base64Limits, Base64StreamError};
 pub use bundle::{
@@ -124,3 +125,4 @@ pub use json::{
 };
 pub use ndjson::{NdjsonError, NdjsonLimits, NdjsonReader, NdjsonWriter};
 pub use runtime::{RuntimeWireError, RuntimeWireLimits};
+pub use vba::{VBA_SCHEMA_VERSION, VbaInventoryDto, VbaRuntimeErrorDto, VbaSessionSnapshotDto};

@@ -826,6 +826,62 @@ impl WorkbookRuntime {
         Self::with_environment(document, manifest, options, environment)
     }
 
+    /// Replaces the committed base document with a new revision (for example
+    /// after a VBA macro/event committed document edits), preserving session
+    /// inputs, pending requests/messages, workflow outputs, and session state.
+    ///
+    /// The manifest is revalidated against the new workbook and the graph,
+    /// bound formulas, and resolved targets are rebuilt. If validation fails
+    /// the runtime is left unchanged. The session is marked dirty so callers
+    /// recalculate/validate before reading fresh outputs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuntimeError::InvalidManifest`] when the manifest/targets no
+    /// longer resolve on the new document, or document/limit errors.
+    pub fn replace_base_document(
+        &mut self,
+        document: WorkbookDocument,
+    ) -> Result<(), RuntimeError> {
+        if document == self.base {
+            return Ok(());
+        }
+        let manifest_diagnostics = validate_manifest_with_limits(
+            &self.manifest,
+            document.workbook(),
+            &self.options.limits,
+        );
+        if manifest_diagnostics.iter().any(Diagnostic::is_error) {
+            return Err(RuntimeError::InvalidManifest {
+                diagnostics: manifest_diagnostics,
+            });
+        }
+        let (resolved_inputs, resolved_outputs) =
+            resolve_manifest_targets(&self.manifest, document.workbook()).map_err(|_| {
+                RuntimeError::InvalidManifest {
+                    diagnostics: manifest_diagnostics.clone(),
+                }
+            })?;
+        let graph_result = WorkbookGraph::from_document(&document);
+        let bound = bind_workbook(document.workbook(), &BindOptions::new());
+        let base_revision = document.revision();
+        self.base = document;
+        self.resolved_inputs = resolved_inputs;
+        self.resolved_outputs = resolved_outputs;
+        self.manifest_diagnostics = manifest_diagnostics;
+        self.graph = graph_result.graph;
+        self.graph_diagnostics = graph_result.diagnostics;
+        self.bound = bound;
+        self.base_revision = base_revision;
+        if self.working_revision.get() < base_revision.get() {
+            self.working_revision = base_revision;
+        }
+        self.dirty = true;
+        self.evaluation = None;
+        self.analysis = None;
+        Ok(())
+    }
+
     /// Installs a synchronous host provider for inputs and capabilities.
     #[must_use]
     pub fn with_host_provider(mut self, provider: Box<dyn HostProvider>) -> Self {
@@ -950,6 +1006,17 @@ impl WorkbookRuntime {
     #[must_use]
     pub const fn direct_inputs(&self) -> &BTreeMap<(SheetId, CellAddr), InputValue> {
         &self.direct_inputs
+    }
+
+    /// Returns the last evaluated formula/spill cell values keyed by
+    /// `(sheet id, cell)` in deterministic order, if recalculation produced an
+    /// evaluation cache.
+    pub fn evaluated_cells(
+        &self,
+    ) -> impl Iterator<Item = (&(SheetId, CellAddr), &teburu_calc::Value)> {
+        self.evaluation
+            .iter()
+            .flat_map(|evaluation| evaluation.values.iter())
     }
 
     /// Returns resolved input targets by binding name.

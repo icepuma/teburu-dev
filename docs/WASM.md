@@ -2,7 +2,7 @@
 
 - **Crate:** `crates/teburu-wasm` (`wasm-bindgen` facade, `cdylib` + `rlib`; no business logic)
 - **npm package:** `packages/teburu-wasm` (`@teburu/wasm`, version aligned with workspace `0.1.0`, AGPL-3.0-or-later)
-- **Related:** [ADR-0024](adr/0024-wasm-ts-facade-and-target-matrix.md), [runtime-v1 schema](schema/runtime-v1.md), [bundle-v1 schema](schema/bundle-v1.md), [graph-v1 schema](schema/graph-v1.md), [VBA guide](VBA.md), [unverified parity register](UNVERIFIED-PARITY.md), [plan M11](plan/CHECKLIST.md)
+- **Related:** [ADR-0024](adr/0024-wasm-ts-facade-and-target-matrix.md), [runtime-v1 schema](schema/runtime-v1.md), [vba-v1 schema](schema/vba-v1.md), [bundle-v1 schema](schema/bundle-v1.md), [graph-v1 schema](schema/graph-v1.md), [VBA guide](VBA.md), [unverified parity register](UNVERIFIED-PARITY.md), [plan M11](plan/CHECKLIST.md)
 - **Status:** first M11 slice implemented and tested with Node ESM, Node `worker_threads`, `wasm-bindgen-test` (Node), TypeScript 7 compile checks, Vite production bundling, and Playwright against system Chrome (synthetic + selected wild fixtures). Real-Excel/VBA parity remains unverified per `docs/UNVERIFIED-PARITY.md`.
 
 ---
@@ -213,6 +213,18 @@ Typed boundary values:
 Macro invocation is **explicit only**; `vbaProject.bin` is read-only and preserved
 byte-for-byte. Unprotected visible projects execute directly; protected projects require
 `password` and fail with `teburu.vba` (`details.variant = "protected_project"`) otherwise.
+
+**Rust facade/wire additions:** the Rust workspace now provides versioned VBA wire
+schemas/codecs in `teburu_wire::vba` (`teburu.vba.protocol.v1`,
+`teburu.vba.session-snapshot.v1`, `teburu.vba.execution-report.v1`,
+`teburu.vba.inventory.v1`; normative spec in [vba-v1.md](schema/vba-v1.md)) and
+runtime integration helpers on `teburu::Runtime` (`attach_vba`, `run_macro`,
+`trigger_vba_*`, `pending_forms`, `vba_report_json`, `vba_snapshot_json`,
+`restore_vba_snapshot_json`; see [invoking-macros.md](vba/invoking-macros.md) §6).
+These compile for wasm32 as Rust APIs and are not yet re-exported as new
+`teburu-wasm` JS methods in this slice; the JS `VbaProject`/`VbaSession` surface
+above remains the existing wasm API. `teburu-wasm` code/API was intentionally left
+unchanged.
 
 ---
 

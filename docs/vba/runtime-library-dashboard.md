@@ -19,10 +19,10 @@
 
 | Status | Count |
 |---|---:|
-| `supported` | 124 |
+| `supported` | 130 |
 | `input_or_capability_request` | 26 |
 | `sandbox_blocked_by_adr` | 12 |
-| `not_started` | 6 |
+| `not_started` | 0 |
 | `conformance_pending` | 1 |
 | **total** | **169** |
 
@@ -35,15 +35,15 @@
 | `conversion` | 31 | 31 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `date_time` | 20 | 20 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `environment` | 1 | 0 | 1 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
-| `error_handling` | 1 | 0 | 0 | 0 | 1 | 0 | [detail](runtime-library-coverage.md) |
+| `error_handling` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `file` | 19 | 0 | 18 | 0 | 0 | 1 | [detail](runtime-library-coverage.md) |
 | `financial` | 13 | 13 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `interaction` | 5 | 0 | 5 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
-| `legacy_platform` | 4 | 0 | 0 | 0 | 4 | 0 | [detail](runtime-library-coverage.md) |
+| `legacy_platform` | 4 | 4 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `math` | 14 | 14 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `misc` | 6 | 6 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `network` | 1 | 0 | 1 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
-| `object_helper` | 1 | 0 | 0 | 0 | 1 | 0 | [detail](runtime-library-coverage.md) |
+| `object_helper` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `security` | 10 | 0 | 0 | 10 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `string` | 26 | 26 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
 | `type_info` | 13 | 13 | 0 | 0 | 0 | 0 | [detail](runtime-library-coverage.md) |
@@ -146,7 +146,7 @@ Entries: 1 · [family detail notes](runtime-library-coverage.md) · [JSON invent
 
 | Entry | Kind | Status | Reason | Volatility / Host | Capability | ADR | Representation / Round-trip | Notes | Links |
 |---|---|---|---|---|---|---|---|---|---|
-| Erl | function | `not_started` | not_implemented | deterministic | - | - | - | VBA Erl line-number function is inventoried but not implemented; line numbers parse but Erl is not tracked in Err state. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
+| Erl | function | `supported` | - | deterministic | - | ADR-0022 | - | Implemented Erl from numeric line-number labels tracked in compiled operations and recorded in Err state; returns 0 when the failing line has no numeric line number or after Err.Clear/Resume. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
 
 ### Family `file`
 
@@ -212,10 +212,10 @@ Entries: 4 · [family detail notes](runtime-library-coverage.md) · [JSON invent
 
 | Entry | Kind | Status | Reason | Volatility / Host | Capability | ADR | Representation / Round-trip | Notes | Links |
 |---|---|---|---|---|---|---|---|---|---|
-| fileattr | function | `not_started` | not_implemented | deterministic | - | - | - | FileAttr(file_number, return_type) is inventoried but not started; calling returns typed vba.runtime.function_not_implemented. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
-| loc | function | `not_started` | not_implemented | deterministic | - | - | - | Loc(file_number) is inventoried but not started; calling returns typed vba.runtime.function_not_implemented. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
-| spc | function | `not_started` | not_implemented | deterministic | - | - | - | Spc(n) printer spacing is inventoried but not started; calling returns typed vba.runtime.function_not_implemented. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
-| tab | function | `not_started` | not_implemented | deterministic | - | - | - | Tab(n) printer column positioning is inventoried but not started; calling returns typed vba.runtime.function_not_implemented. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
+| fileattr | function | `supported` | - | deterministic | - | ADR-0014, ADR-0022 | - | Implemented FileAttr(file_number, return_type): return_type 1 maps open VFS-backed file modes (Input=1, Output=2, Random=4, Append=8, Binary=16); return_type 2 (OS file handle) fails with typed vba.capability.file_handle_unavailable. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
+| loc | function | `supported` | - | deterministic | - | ADR-0014, ADR-0022 | - | Implemented Loc(file_number) deterministically from the buffered VFS handle (record number for Random/Len files, position/128+1 for sequential/binary files). | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
+| spc | function | `supported` | - | deterministic | - | ADR-0022 | - | Implemented deterministic printer-independent Spc(n) as n spaces bounded by the interpreter string limit; negative/overflow arguments raise VBA errors. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
+| tab | function | `supported` | - | deterministic | - | ADR-0022 | - | Implemented deterministic printer-independent Tab(n) as max(n-1, 0) spaces for column positioning, bounded by the interpreter string limit; negative/overflow arguments raise VBA errors. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
 
 ### Family `math`
 
@@ -265,7 +265,7 @@ Entries: 1 · [family detail notes](runtime-library-coverage.md) · [JSON invent
 
 | Entry | Kind | Status | Reason | Volatility / Host | Capability | ADR | Representation / Round-trip | Notes | Links |
 |---|---|---|---|---|---|---|---|---|---|
-| callbyname | function | `not_started` | not_implemented | deterministic | - | - | - | Dynamic member dispatch via CallByName is inventoried but not started; calling returns typed vba.runtime.function_not_implemented. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
+| callbyname | function | `supported` | - | deterministic | - | ADR-0022 | - | Implemented CallByName dynamic dispatch for host-object model members (properties/methods/assignment), public class members/properties, Collection members, and Err object members; private/unsupported members return catchable VBA error 438 and non-objects error 424. | [json](runtime-library-inventory.json) [detail](runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
 
 ### Family `security`
 

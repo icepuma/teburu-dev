@@ -525,20 +525,147 @@ fn sandbox_registry_os_ui_and_com_calls_are_denied_with_precise_codes() {
 }
 
 #[test]
-fn inventoried_not_started_functions_return_typed_diagnostics() {
-    for (expression, expected) in [
-        (
-            "CallByName(Nothing, \"X\", 1)",
-            "vba.runtime.function_not_implemented",
+fn callbyname_dispatches_host_objects_collections_and_errors() {
+    let source = concat!(
+        "Function F() As String\n",
+        "    Dim r As Object\n",
+        "    Set r = Sheet1.Range(\"A1\")\n",
+        "    CallByName r, \"Value\", 4, 7\n",
+        "    Dim c As Collection\n",
+        "    Set c = New Collection\n",
+        "    c.Add \"x\", \"k\"\n",
+        "    F = CStr(CallByName(r, \"Value\", 2)) & \"|\" & CStr(CallByName(c, \"Count\", 2)) & \"|\" & CallByName(c, \"Item\", 1, \"k\") & \"|\" & CallByName(Sheet1, \"Name\", 2)\n",
+        "End Function\n",
+    );
+    let mut interpreter = Interpreter::with_host(
+        program(source),
+        ExecutionLimits::default(),
+        Box::new(SandboxHost::new()),
+    );
+    interpreter.enable_object_model();
+    let value = interpreter.run("F", &[]).expect("CallByName works");
+    assert_eq!(text(value), "7|1|x|Sheet1");
+
+    // Non-object and invalid call type are typed VBA errors; Nothing is 91.
+    let error = eval_err("CallByName(1, \"x\", 2)");
+    assert_eq!(error.vba_number(), Some(424));
+    let error = eval_err("CallByName(Nothing, \"x\", 2)");
+    assert_eq!(error.vba_number(), Some(91));
+    let source = concat!(
+        "Function F() As Long\n",
+        "    On Error Resume Next\n",
+        "    Dim r As Object\n",
+        "    Set r = Sheet1.Range(\"A1\")\n",
+        "    F = CallByName(r, \"NoSuchMember\", 2)\n",
+        "End Function\n",
+    );
+    let mut interpreter = Interpreter::with_host(
+        program(source),
+        ExecutionLimits::default(),
+        Box::new(SandboxHost::new()),
+    );
+    interpreter.enable_object_model();
+    // Error 438 is catchable: On Error Resume Next leaves F at default 0.
+    let value = interpreter
+        .run("F", &[])
+        .expect("unsupported member catches");
+    assert_eq!(value, Value::Long(0));
+}
+
+#[test]
+fn fileattr_and_loc_report_open_vfs_file_modes_and_positions() {
+    let source = concat!(
+        "Function FileProbe() As String\n",
+        "    Dim fh As Integer\n",
+        "    fh = FreeFile\n",
+        "    Open \"sandbox\\out.txt\" For Output As #fh\n",
+        "    Print #fh, \"hello\"\n",
+        "    Dim out_mode As Long, out_loc As Long\n",
+        "    out_mode = FileAttr(fh, 1)\n",
+        "    out_loc = Loc(fh)\n",
+        "    Close #fh\n",
+        "    Open \"sandbox\\out.txt\" For Input As #fh\n",
+        "    Dim mode_in As Long, data As String\n",
+        "    mode_in = FileAttr(fh, 1)\n",
+        "    Line Input #fh, data\n",
+        "    Dim loc_after As Long\n",
+        "    loc_after = Loc(fh)\n",
+        "    Close #fh\n",
+        "    Open \"sandbox\\out.txt\" For Random As #fh Len = 4\n",
+        "    Dim mode_rand As Long\n",
+        "    mode_rand = FileAttr(fh, 1)\n",
+        "    Put #fh, 2, \"abcd\"\n",
+        "    Dim loc_rand As Long\n",
+        "    loc_rand = Loc(fh)\n",
+        "    Close #fh\n",
+        "    FileProbe = CStr(out_mode) & \"|\" & CStr(mode_in) & \"|\" & CStr(mode_rand) & \"|\" & CStr(out_loc) & \"|\" & CStr(loc_after) & \"|\" & CStr(loc_rand) & \"|\" & data\n",
+        "End Function\n",
+    );
+    let mut interpreter = Interpreter::with_host(
+        program(source),
+        ExecutionLimits::default(),
+        Box::new(SandboxHost::new().with_default_vfs()),
+    );
+    let value = interpreter.run("FileProbe", &[]).expect("fileattr/loc run");
+    assert_eq!(text(value), "2|1|4|1|1|2|hello");
+
+    let error = run_err(
+        "Function FileProbe() As Long\nFileProbe = FileAttr(1, 1)\nEnd Function\n",
+        "FileProbe",
+    );
+    assert_eq!(error.vba_number(), Some(52));
+
+    let mut interpreter = Interpreter::with_host(
+        program(
+            "Function FileProbe() As Long\nDim fh As Integer\nfh = FreeFile\nOpen \"sandbox\\x\" For Output As #fh\nFileProbe = FileAttr(fh, 2)\nEnd Function\n",
         ),
-        ("FileAttr(1, 1)", "vba.runtime.function_not_implemented"),
-        ("Loc(1)", "vba.runtime.function_not_implemented"),
-        ("Spc(2)", "vba.runtime.function_not_implemented"),
-        ("Tab(2)", "vba.runtime.function_not_implemented"),
-    ] {
+        ExecutionLimits::default(),
+        Box::new(SandboxHost::new().with_default_vfs()),
+    );
+    let error = interpreter
+        .run("FileProbe", &[])
+        .expect_err("OS handle unavailable");
+    assert_eq!(error.code(), "vba.capability.file_handle_unavailable");
+}
+
+#[test]
+fn spc_tab_and_erl_are_deterministic() {
+    let source = concat!(
+        "Function F() As String\n",
+        "    F = \"[\" & Spc(3) & \"]|[\" & Tab(4) & \"]|[\" & Tab(0) & \"]\"\n",
+        "End Function\n",
+    );
+    assert_eq!(text(run(source, "F")), "[   ]|[   ]|[]");
+    for expression in ["Spc(-1)", "Tab(-1)"] {
         let error = eval_err(expression);
-        assert_eq!(error.code(), expected, "expression {expression}");
+        assert!(error.vba_number().is_some(), "expression {expression}");
     }
+    let source = concat!(
+        "Function F() As String\n",
+        "10 On Error Resume Next\n",
+        "20 Error 5\n",
+        "30 F = CStr(Erl())\n",
+        "End Function\n",
+    );
+    assert_eq!(text(run(source, "F")), "20");
+    let source = concat!(
+        "Function F() As String\n",
+        "    On Error Resume Next\n",
+        "    Error 5\n",
+        "    F = CStr(Erl())\n",
+        "End Function\n",
+    );
+    assert_eq!(text(run(source, "F")), "0");
+    let source = concat!(
+        "Function F() As String\n",
+        "    On Error Resume Next\n",
+        "10  Error 5\n",
+        "    F = CStr(Erl())\n",
+        "    Err.Clear\n",
+        "    F = F & \"|\" & CStr(Erl())\n",
+        "End Function\n",
+    );
+    assert_eq!(text(run(source, "F")), "10|0");
 }
 
 #[test]

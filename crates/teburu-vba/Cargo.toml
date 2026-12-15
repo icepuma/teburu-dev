@@ -19,7 +19,10 @@ fixtures = ["dep:zip"]
 cfb = { workspace = true }
 codepage = { workspace = true }
 encoding_rs = { workspace = true }
+teburu-calc = { workspace = true }
 teburu-core = { workspace = true }
+teburu-graph = { workspace = true }
+teburu-runtime = { workspace = true }
 zip = { workspace = true, optional = true, features = ["deflate"] }
 
 [lints]

@@ -28,11 +28,14 @@ use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
-use crate::bridge::{DirIteration, InteractionRecord, InteractionRequest, OpenVbaFile};
+use crate::bridge::{
+    DirIteration, InteractionRecord, InteractionRequest, JournalOutcome, OpenVbaFile,
+};
 use crate::capability::{
     CapabilityKind, CapabilityResult, ExecutionEvent, InteractionReply, NetworkEffect,
     PendingInteraction, PendingInteractionKind,
 };
+use crate::host::{VbaInputRequest, VbaMessage};
 use crate::interpreter::{
     ClassInstance, CollectionEntry, CollectionInstance, ErrState, EventSink, Interpreter,
     ModuleState, ObjectSlot, RuntimeError,
@@ -247,6 +250,134 @@ pub enum SessionState {
     Failed,
     /// Execution was explicitly cancelled/discarded.
     Cancelled,
+}
+
+impl SessionState {
+    /// Returns the stable lowercase identifier.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::InputRequired => "input_required",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    /// Returns whether the session is waiting for input.
+    #[must_use]
+    pub const fn is_waiting(self) -> bool {
+        matches!(self, Self::InputRequired)
+    }
+}
+
+impl fmt::Display for SessionState {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+/// Serializable mirror of a session task.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SessionTaskSnapshot {
+    /// Macro procedure invocation.
+    Procedure {
+        /// Procedure name (optionally module-qualified).
+        name: String,
+        /// VBA argument values.
+        args: Vec<Value>,
+    },
+    /// Explicit event dispatch.
+    Event {
+        /// Workbook/application event.
+        event: crate::events::WorkbookEvent,
+        /// Extra positional event arguments.
+        args: Vec<Value>,
+    },
+}
+
+/// Serializable mirror of a journaled interaction request.
+#[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
+pub enum InteractionRequestSnapshot {
+    /// `InputBox` prompt request.
+    Prompt(VbaInputRequest),
+    /// `MsgBox` message request.
+    Message(VbaMessage),
+    /// Capability request.
+    Capability(crate::capability::CapabilityRequest),
+    /// Injected clock lookup.
+    Clock,
+    /// Injected timer lookup.
+    Timer,
+    /// Injected RNG seed lookup.
+    RandomSeed,
+}
+
+/// Serializable mirror of a journaled interaction outcome.
+#[derive(Debug, Clone, PartialEq)]
+pub enum JournalOutcomeSnapshot {
+    /// Prompt text response.
+    Input(String),
+    /// Message button response.
+    Message(u32),
+    /// Capability result.
+    Capability(crate::capability::CapabilityResult),
+    /// Clock response.
+    Clock(Option<f64>),
+    /// Timer response.
+    Timer(Option<f64>),
+    /// RNG seed response.
+    RandomSeed(Option<u64>),
+    /// Cancelled interaction.
+    Cancelled,
+    /// Denied interaction with code/detail.
+    Denied {
+        /// Stable denial code.
+        code: String,
+        /// Human-readable detail.
+        detail: String,
+    },
+    /// Timeout with detail.
+    Timeout {
+        /// Timeout detail.
+        detail: String,
+    },
+}
+
+/// One serializable journal record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JournalRecordSnapshot {
+    /// The resolved request.
+    pub request: InteractionRequestSnapshot,
+    /// The resolution outcome.
+    pub outcome: JournalOutcomeSnapshot,
+    /// Deterministic events emitted by the interaction.
+    pub events: Vec<ExecutionEvent>,
+}
+
+/// Public, serializable observable state of a [`VbaSession`].
+///
+/// Restoring this state into a fresh interpreter whose persistent state equals
+/// the original pre-run baseline (same project and workbook document) recreates
+/// a session that resumes identically from its journal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionStateSnapshot {
+    /// Session lifecycle state.
+    pub state: SessionState,
+    /// Task being executed, if any.
+    pub task: Option<SessionTaskSnapshot>,
+    /// Resolved interaction journal in order.
+    pub journal: Vec<JournalRecordSnapshot>,
+    /// Pending interaction, if suspended.
+    pub pending: Option<PendingInteraction>,
+    /// Logical steps recorded at the last suspension boundary.
+    pub recorded_steps: u64,
+    /// Resume count applied so far.
+    pub resumes: usize,
+    /// Current execution report.
+    pub report: ExecutionReport,
 }
 
 /// Structured execution report exposed after every session transition.
@@ -534,6 +665,17 @@ impl VbaSession {
         self
     }
 
+    /// Updates the maximum number of resume transitions for subsequent runs.
+    pub fn set_max_resumes(&mut self, max_resumes: usize) {
+        self.max_resumes = max_resumes;
+    }
+
+    /// Returns the configured maximum resume count.
+    #[must_use]
+    pub const fn max_resumes(&self) -> usize {
+        self.max_resumes
+    }
+
     /// Returns the wrapped interpreter.
     #[must_use]
     pub const fn interpreter(&self) -> &Interpreter {
@@ -607,6 +749,85 @@ impl VbaSession {
         self.resumes = snapshot.resumes;
         self.report = snapshot.report;
         Ok(())
+    }
+
+    /// Exports the serializable observable session state (task, journal,
+    /// pending interaction, counters, report) for wire snapshots/restore.
+    #[must_use]
+    pub fn export_state(&self) -> SessionStateSnapshot {
+        SessionStateSnapshot {
+            state: self.state,
+            task: self.task.as_ref().map(snapshot_task),
+            journal: self.journal.iter().map(snapshot_journal_record).collect(),
+            pending: self.pending.clone(),
+            recorded_steps: self.recorded_steps,
+            resumes: self.resumes,
+            report: self.report.clone(),
+        }
+    }
+
+    /// Reconstructs a session from a fresh interpreter and an exported state
+    /// snapshot. The interpreter's current persistent state is captured as the
+    /// pre-run baseline, so the supplied interpreter must be constructed from
+    /// the same project/document baseline as the original session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::InvalidSnapshot`] when the snapshot is
+    /// internally inconsistent.
+    pub fn from_state(
+        mut interpreter: Interpreter,
+        snapshot: SessionStateSnapshot,
+    ) -> Result<Self, SessionError> {
+        if snapshot.state == SessionState::InputRequired && snapshot.pending.is_none() {
+            return Err(SessionError::InvalidSnapshot(
+                "waiting snapshot has no pending request".to_string(),
+            ));
+        }
+        if snapshot.state != SessionState::InputRequired && snapshot.pending.is_some() {
+            return Err(SessionError::InvalidSnapshot(
+                "non-waiting snapshot carries a pending request".to_string(),
+            ));
+        }
+        if snapshot.report.state != snapshot.state {
+            return Err(SessionError::InvalidSnapshot(
+                "snapshot report state does not match session state".to_string(),
+            ));
+        }
+        if let Some(pending) = &snapshot.pending
+            && pending.id != pending.summary.id
+        {
+            return Err(SessionError::InvalidSnapshot(
+                "pending interaction id does not match its summary id".to_string(),
+            ));
+        }
+        let task = snapshot.task.map(task_from_snapshot);
+        let journal = snapshot
+            .journal
+            .into_iter()
+            .map(journal_record_from_snapshot)
+            .collect::<Result<Vec<_>, _>>()?;
+        interpreter.reset_interaction();
+        interpreter.reset_run_state();
+        let baseline = RuntimeSnapshot::capture(&interpreter);
+        Ok(Self {
+            interpreter,
+            baseline,
+            task,
+            journal,
+            pending: snapshot.pending,
+            recorded_steps: snapshot.recorded_steps,
+            state: snapshot.state,
+            resumes: snapshot.resumes,
+            max_resumes: DEFAULT_MAX_RESUMES,
+            report: snapshot.report,
+        })
+    }
+
+    /// Consumes the session and returns the wrapped interpreter.
+    #[must_use]
+    pub fn into_interpreter(self) -> Interpreter {
+        self.interpreter
     }
 
     /// Resets the session to its baseline state, clearing pending requests,
@@ -981,4 +1202,152 @@ impl RuntimeSnapshot {
             },
         }
     }
+}
+
+fn snapshot_task(task: &SessionTask) -> SessionTaskSnapshot {
+    match task {
+        SessionTask::Procedure { name, args } => SessionTaskSnapshot::Procedure {
+            name: name.clone(),
+            args: args.clone(),
+        },
+        SessionTask::Event { event, args } => SessionTaskSnapshot::Event {
+            event: event.clone(),
+            args: args.clone(),
+        },
+    }
+}
+
+fn task_from_snapshot(task: SessionTaskSnapshot) -> SessionTask {
+    match task {
+        SessionTaskSnapshot::Procedure { name, args } => SessionTask::Procedure { name, args },
+        SessionTaskSnapshot::Event { event, args } => SessionTask::Event { event, args },
+    }
+}
+
+fn snapshot_request(request: &InteractionRequest) -> InteractionRequestSnapshot {
+    match request {
+        InteractionRequest::Prompt(request) => InteractionRequestSnapshot::Prompt(request.clone()),
+        InteractionRequest::Message(message) => {
+            InteractionRequestSnapshot::Message(message.clone())
+        }
+        InteractionRequest::Capability(request) => {
+            InteractionRequestSnapshot::Capability(request.clone())
+        }
+        InteractionRequest::Clock => InteractionRequestSnapshot::Clock,
+        InteractionRequest::Timer => InteractionRequestSnapshot::Timer,
+        InteractionRequest::RandomSeed => InteractionRequestSnapshot::RandomSeed,
+    }
+}
+
+fn request_from_snapshot(
+    request: InteractionRequestSnapshot,
+) -> Result<InteractionRequest, SessionError> {
+    Ok(match request {
+        InteractionRequestSnapshot::Prompt(request) => InteractionRequest::Prompt(request),
+        InteractionRequestSnapshot::Message(message) => InteractionRequest::Message(message),
+        InteractionRequestSnapshot::Capability(request) => InteractionRequest::Capability(request),
+        InteractionRequestSnapshot::Clock => InteractionRequest::Clock,
+        InteractionRequestSnapshot::Timer => InteractionRequest::Timer,
+        InteractionRequestSnapshot::RandomSeed => InteractionRequest::RandomSeed,
+    })
+}
+
+fn snapshot_outcome(outcome: &JournalOutcome) -> JournalOutcomeSnapshot {
+    match outcome {
+        JournalOutcome::Input(text) => JournalOutcomeSnapshot::Input(text.clone()),
+        JournalOutcome::Message(button) => JournalOutcomeSnapshot::Message(*button),
+        JournalOutcome::Capability(result) => JournalOutcomeSnapshot::Capability(result.clone()),
+        JournalOutcome::Clock(value) => JournalOutcomeSnapshot::Clock(*value),
+        JournalOutcome::Timer(value) => JournalOutcomeSnapshot::Timer(*value),
+        JournalOutcome::RandomSeed(value) => JournalOutcomeSnapshot::RandomSeed(*value),
+        JournalOutcome::Cancelled => JournalOutcomeSnapshot::Cancelled,
+        JournalOutcome::Denied { code, detail } => JournalOutcomeSnapshot::Denied {
+            code: code.clone(),
+            detail: detail.clone(),
+        },
+        JournalOutcome::Timeout { detail } => JournalOutcomeSnapshot::Timeout {
+            detail: detail.clone(),
+        },
+    }
+}
+
+fn outcome_from_snapshot(outcome: JournalOutcomeSnapshot) -> JournalOutcome {
+    match outcome {
+        JournalOutcomeSnapshot::Input(text) => JournalOutcome::Input(text),
+        JournalOutcomeSnapshot::Message(button) => JournalOutcome::Message(button),
+        JournalOutcomeSnapshot::Capability(result) => JournalOutcome::Capability(result),
+        JournalOutcomeSnapshot::Clock(value) => JournalOutcome::Clock(value),
+        JournalOutcomeSnapshot::Timer(value) => JournalOutcome::Timer(value),
+        JournalOutcomeSnapshot::RandomSeed(value) => JournalOutcome::RandomSeed(value),
+        JournalOutcomeSnapshot::Cancelled => JournalOutcome::Cancelled,
+        JournalOutcomeSnapshot::Denied { code, detail } => JournalOutcome::Denied { code, detail },
+        JournalOutcomeSnapshot::Timeout { detail } => JournalOutcome::Timeout { detail },
+    }
+}
+
+fn snapshot_journal_record(record: &InteractionRecord) -> JournalRecordSnapshot {
+    JournalRecordSnapshot {
+        request: snapshot_request(&record.request),
+        outcome: snapshot_outcome(&record.outcome),
+        events: record.events.clone(),
+    }
+}
+
+fn journal_record_from_snapshot(
+    record: JournalRecordSnapshot,
+) -> Result<InteractionRecord, SessionError> {
+    let request = request_from_snapshot(record.request)?;
+    let outcome = outcome_from_snapshot(record.outcome);
+    if !request_matches_outcome(&request, &outcome) {
+        return Err(SessionError::InvalidSnapshot(
+            "journal record outcome does not match request kind".to_string(),
+        ));
+    }
+    Ok(InteractionRecord {
+        request,
+        outcome,
+        events: record.events,
+    })
+}
+
+fn request_matches_outcome(request: &InteractionRequest, outcome: &JournalOutcome) -> bool {
+    matches!(
+        (request, outcome),
+        (InteractionRequest::Prompt(_), JournalOutcome::Input(_))
+            | (InteractionRequest::Prompt(_), JournalOutcome::Denied { .. })
+            | (InteractionRequest::Prompt(_), JournalOutcome::Cancelled)
+            | (
+                InteractionRequest::Prompt(_),
+                JournalOutcome::Timeout { .. }
+            )
+            | (InteractionRequest::Message(_), JournalOutcome::Message(_))
+            | (
+                InteractionRequest::Message(_),
+                JournalOutcome::Denied { .. }
+            )
+            | (InteractionRequest::Message(_), JournalOutcome::Cancelled)
+            | (
+                InteractionRequest::Message(_),
+                JournalOutcome::Timeout { .. }
+            )
+            | (
+                InteractionRequest::Capability(_),
+                JournalOutcome::Capability(_)
+            )
+            | (
+                InteractionRequest::Capability(_),
+                JournalOutcome::Denied { .. }
+            )
+            | (InteractionRequest::Capability(_), JournalOutcome::Cancelled)
+            | (
+                InteractionRequest::Capability(_),
+                JournalOutcome::Timeout { .. }
+            )
+            | (InteractionRequest::Clock, JournalOutcome::Clock(_))
+            | (InteractionRequest::Timer, JournalOutcome::Timer(_))
+            | (
+                InteractionRequest::RandomSeed,
+                JournalOutcome::RandomSeed(_)
+            )
+    )
 }

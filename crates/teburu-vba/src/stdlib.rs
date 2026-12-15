@@ -120,6 +120,7 @@ pub(crate) const BUILTIN_FUNCTION_NAMES: &[&str] = &[
     "doevents",
     "environ",
     "eof",
+    "erl",
     "error",
     "exp",
     "fileattr",
@@ -1203,16 +1204,41 @@ pub(crate) fn dispatch_builtin(
             // No ambient host command line exists in the deterministic sandbox.
             Value::String(String::new())
         }
-        "callbyname" | "fileattr" | "loc" | "spc" | "tab" => {
-            return Err(unsupported(
-                "vba.runtime.function_not_implemented",
-                original,
-                format!("runtime function '{original}' is inventoried as not_started"),
-            ));
+        "callbyname" => {
+            require_args(&args, 3, usize::MAX)?;
+            interp.builtin_call_by_name(&args)?
+        }
+        "erl" => {
+            require_args(&args, 0, 0)?;
+            let line = interp.err_line();
+            Value::Long(i32::try_from(line).unwrap_or(i32::MAX))
+        }
+        "spc" => {
+            require_args(&args, 1, 1)?;
+            let count = to_i64(arg_required(&args, 0)?, 0, i64::from(i32::MAX))? as usize;
+            if count > interp.limits.max_string_bytes {
+                return Err(RuntimeError::StringLimitExceeded {
+                    bytes: count,
+                    limit: interp.limits.max_string_bytes,
+                });
+            }
+            Value::String(" ".repeat(count))
+        }
+        "tab" => {
+            require_args(&args, 1, 1)?;
+            let column = to_i64(arg_required(&args, 0)?, 0, i64::from(i32::MAX))?;
+            let count = usize::try_from(column.saturating_sub(1).max(0)).unwrap_or(usize::MAX);
+            if count > interp.limits.max_string_bytes {
+                return Err(RuntimeError::StringLimitExceeded {
+                    bytes: count,
+                    limit: interp.limits.max_string_bytes,
+                });
+            }
+            Value::String(" ".repeat(count))
         }
         "dir" | "filelen" | "filedatetime" | "freefile" | "eof" | "lof" | "seek" | "input"
         | "getattr" | "setattr" | "filecopy" | "kill" | "mkdir" | "rmdir" | "chdir" | "chdrive"
-        | "curdir" | "reset" | "name" => {
+        | "curdir" | "reset" | "name" | "fileattr" | "loc" => {
             return interp.file_builtin(original, lower, &args);
         }
         "webservice" => {

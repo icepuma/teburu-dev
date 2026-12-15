@@ -18,6 +18,7 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 teburu-core = { workspace = true }
 teburu-graph = { workspace = true }
 teburu-runtime = { workspace = true }
+teburu-vba = { workspace = true }
 zip = { workspace = true, features = ["deflate"] }
 
 [lints]

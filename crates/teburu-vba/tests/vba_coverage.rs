@@ -204,9 +204,13 @@ fn runtime_inventory_classifies_supported_capability_and_blocked_functions() {
         entry("sendkeys").status,
         CoverageStatus::SandboxBlockedByAdr
     );
-    assert_eq!(entry("callbyname").status, CoverageStatus::NotStarted);
-    assert_eq!(entry("fileattr").status, CoverageStatus::NotStarted);
-    assert_eq!(entry("spc").status, CoverageStatus::NotStarted);
+    for name in ["callbyname", "fileattr", "loc", "spc", "tab", "erl"] {
+        assert_eq!(
+            entry(name).status,
+            CoverageStatus::Supported,
+            "runtime function {name} should be accounted as supported"
+        );
+    }
     assert_eq!(entry("setattr").status, CoverageStatus::ConformancePending);
     assert!(entry("rnd").volatility.contains("rng"));
     assert!(entry("now").volatility.contains("clock"));
