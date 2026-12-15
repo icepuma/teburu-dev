@@ -450,10 +450,11 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
   points at the canonical repository; package README contains the AGPL §13 source-offer
   guidance. `cargo-deny` remains the Rust license/security gate; npm `devDependencies`
   are `@types/bun`, `@types/node`, TypeScript, and Playwright only (not shipped in the
-  runtime artifact). The release workflow keeps the npm CLI solely for registry
+  runtime artifact). The npm release workflow (`.github/workflows/npm-release.yml`,
+  M11-23) builds/tests/packs with Bun, generates SBOM/checksums/AGPL notices, attests
+  provenance, supports dry-run default, and keeps the npm CLI solely for registry
   `--provenance` publishing because Bun 1.4.5 cannot generate npm provenance yet; all
-  build/test/pack/registry-smoke tooling uses Bun. SBOM/provenance release workflow
-  (M11-23) is not part of this slice.
+  build/test/pack/registry-smoke tooling uses Bun. See `docs/RELEASE.md`.
 - **Measured sizes (M11-18 baseline, release speed `-O3`, wasm-pack 0.15.0, gzip -9, brotli -q 11):**
 
   | Feature pack | Raw wasm | gzip | brotli | JS | d.ts | Raw budget | gzip budget |
@@ -575,8 +576,10 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
   generated artifacts; edit the `.ts` sources and run `bun run build`. Bun 1.4.5 cannot
   yet generate npm provenance, so the opt-in publish job retains the npm CLI for
   `--provenance` while all build/test/pack/smoke steps use Bun.
-- **npm release provenance** (M11-23) and full SBOM are follow-ups; packed artifact smoke
-  and AGPL metadata/notice are in place.
+- **npm release provenance and SBOM** are implemented by
+  `.github/workflows/npm-release.yml`/`release.yml` and `scripts/release_artifacts.py`
+  (dry-run default; publish opt-in); packed artifact smoke and AGPL metadata/notice remain
+  in place.
 
 ---
 

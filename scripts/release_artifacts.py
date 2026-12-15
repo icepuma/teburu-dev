@@ -80,13 +80,32 @@ def check(root: Path, tag: str | None) -> None:
         expected = f"v{workspace_version}"
         if tag != expected:
             fail(f"tag {tag} does not match workspace version {expected}")
-    # Check the checked-in crate metadata all carry the workspace version/license.
+    # Check every crate inherits or explicitly matches the workspace version/license/repository.
+    expected_fields = {
+        "version": workspace_version,
+        "license": LICENSE_ID,
+        "repository": REPO_URL,
+    }
     for manifest in sorted((root / "crates").glob("*/Cargo.toml")):
         data = tomllib.loads(manifest.read_text(encoding="utf-8"))
         package = data.get("package", {})
-        for field in ("version", "license", "repository"):
+        for field, expected in expected_fields.items():
             if field not in package:
                 fail(f"{manifest.relative_to(root)} missing package.{field}")
+            value = package[field]
+            if isinstance(value, dict):
+                if value.get("workspace") is not True:
+                    fail(
+                        f"{manifest.relative_to(root)} package.{field} must use workspace inheritance"
+                    )
+            elif value != expected:
+                fail(
+                    f"{manifest.relative_to(root)} package.{field} {value!r} != {expected!r}"
+                )
+    npm_files = set(package_json.get("files", []))
+    for required_file in ("LICENSE", "README.md", "pkg/teburu_wasm_bg.wasm"):
+        if required_file not in npm_files:
+            fail(f"npm package files allowlist is missing {required_file}")
     print(
         f"release check: OK (version {workspace_version}, npm {npm_version}, "
         f"license {LICENSE_ID}, tag {tag or 'none'})"
