@@ -69,9 +69,12 @@ def check(root: Path, tag: str | None) -> None:
         fail(f"workspace repository must be {REPO_URL}")
     if not (root / "LICENSE").is_file() or (root / "LICENSE").stat().st_size == 0:
         fail("LICENSE file is missing or empty")
+    # The npm package LICENSE is a generated copy of the root LICENSE created by
+    # packages/teburu-wasm/scripts/build.ts and is gitignored, so clean checkouts
+    # may not have it yet. If present, verify it matches the root license.
     npm_license = root / "packages/teburu-wasm/LICENSE"
-    if not npm_license.is_file() or npm_license.stat().st_size == 0:
-        fail("packages/teburu-wasm/LICENSE is missing or empty")
+    if npm_license.is_file() and npm_license.read_bytes() != (root / "LICENSE").read_bytes():
+        fail("packages/teburu-wasm/LICENSE does not match root LICENSE")
     for doc in ["docs/GOVERNANCE.md", "docs/RELEASE.md", "docs/adr/0008-license-and-webservice.md"]:
         path = root / doc
         if not path.is_file() or REPO_URL not in path.read_text(encoding="utf-8"):
