@@ -15,6 +15,8 @@ Version 1.0.0. The Rust API, wire schemas, CLI, and `@teburu/wasm` package are f
 
 Real desktop Excel and VBA acceptance has not been executed. Behaviors implemented from specifications and synthetic fixtures remain tracked as unverified in [docs/UNVERIFIED-PARITY.md](docs/UNVERIFIED-PARITY.md). Wild-corpus macros are parsed read-only and never run automatically.
 
+Try the [workbook viewer](https://teburu.dev) or [run it locally](CONTRIBUTING.md#workbook-viewer). Files stay in your browser.
+
 ## Quick start
 
 From the repository root, use Rust with the [pinned toolchain](rust-toolchain.toml).

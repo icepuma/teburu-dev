@@ -426,10 +426,18 @@ jobs:
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: wasm-full
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+    - run: bun install --frozen-lockfile
+      working-directory: packages/site
     - name: Require the worker demo and bundle
       run: test -s examples/wasm-worker/main.js && test -s packages/teburu-wasm/tests/bundler-smoke/dist/index.html
     - run: bunx playwright install --with-deps chromium
       working-directory: packages/teburu-wasm
+    - name: Check teburu.dev with the full WASM artifact
+      run: bun run check
+      working-directory: packages/site
     - name: playwright
       run: bun run --cwd packages/teburu-wasm test:e2e
       working-directory: .

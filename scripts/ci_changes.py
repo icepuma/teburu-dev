@@ -23,7 +23,7 @@ def select(paths):
     for path in paths:
         if path in PROSE or path.startswith(".github/ISSUE_TEMPLATE/"):
             continue
-        if path.startswith(("packages/teburu-wasm/", "examples/wasm-worker/")):
+        if path.startswith(("packages/site/", "packages/teburu-wasm/", "examples/wasm-worker/")):
             jobs.add("wasm-package")
             if path == "packages/teburu-wasm/schema.generated.d.ts":
                 jobs.add("metadata")

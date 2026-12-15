@@ -15,6 +15,12 @@ import "github.com/cuenv/cuenv/schema"
 	dir: path: "packages/teburu-wasm"
 }
 
+#siteBun: schema.#Task & {
+	hermetic: false
+	command:  "bun"
+	dir: path: "packages/site"
+}
+
 schema.#Project & {
 	name: "teburu"
 	config: ci: cuenv: {
@@ -47,6 +53,14 @@ schema.#Project & {
 		ci: #cargo & {
 			description: "Run the full local xtask checks"
 			args:        ["run", "--locked", "-p", "xtask", "--", "ci"]
+		}
+		for action in ["dev", "build", "check"] {
+			"site-\(action)": schema.#TaskSequence & [
+				#bun & {args: ["install", "--frozen-lockfile"]},
+				#bun & {args: ["run", "build:packs", "full"]},
+				#siteBun & {args: ["install", "--frozen-lockfile"]},
+				#siteBun & {args: ["run", action]},
+			]
 		}
 		wasm: schema.#TaskSequence & [
 			#bun & {args: ["install", "--frozen-lockfile"]},
