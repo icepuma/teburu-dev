@@ -16,8 +16,11 @@ The project is licensed under `AGPL-3.0-or-later`.
 - `nextest`-based GitHub Actions CI (Linux/macOS/Windows, MSRV 1.88, clippy, docs, WASM check, cargo-deny, fixture integrity).
 - `xtask` commands for fixture verification and workspace dependency-rule enforcement.
 - Core primitives, sparse workbook/package/document models (`teburu-core`), formula front end (`teburu-formula`), deterministic property graph and traversals (`teburu-graph`), `serde_json`/`base64` wire codecs (`teburu-wire`), and validated wild-corpus testkit loader (`teburu-testkit`).
-- Lossless OPC package detection/read/emit with F0 byte-identical pass-through and raw-copy untouched parts (`teburu-ooxml`).
-- Architecture decision records (0001–0016) and contributor/security/governance documentation.
+- Lossless OPC package detection/read/emit with F0 byte-identical pass-through and raw-copy untouched parts (`teburu-ooxml`), semantic import (sheets/cells/shared strings/formulas/tables/names/external links), and lossless raw-span XML patching/edited-workbook emission with calc metadata handling.
+- Lossless `WorkbookBundle` export/import (`teburu-wire`): canonical single-file JSON, streaming NDJSON + blobs, deterministic ZIP container, graph-only read-only projection, content-addressed blobs, schema/migration framework, and normative `docs/schema/bundle-v1.md`.
+- Formula binder, resolved IR, dependency extraction, and shared-formula translation (`teburu-calc`), plus evaluator core (values/coercions/operators, lazy arguments, function ABI/registry/authoring kit, pilot logical/math/text/date/lookup/lambda functions, workbook evaluation with overlays and cycle detection).
+- Read-only VBA project parser (`teburu-vba`): hardened CFB container access, MS-OVBA compression/decompression, `dir`/`PROJECT`/`PROJECTwm` metadata and protection state, module/procedure metadata, span-carrying lexer, and synthetic `vbaProject.bin`/`.xlsm` fixture builders.
+- Architecture decision records (0001–0017) and contributor/security/governance documentation.
 - Foundation-crate policy (ADR-0015): latest `sha2`, `serde`, `serde_json`, `base64`, `zip`, `quick-xml`, and `crc32fast` replace hand-rolled plumbing; MSRV raised to Rust 1.89.
 
 ### Changed
