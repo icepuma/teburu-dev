@@ -802,3 +802,83 @@ fn dashboard_markdown_escapes_pipes_and_newlines() {
     assert!(rendered.contains("has \\| pipe and newline"));
     assert!(!rendered.contains("has | pipe"));
 }
+
+#[test]
+fn embedded_inventories_audit_zero_not_started_and_deterministic_samples() {
+    let audit = teburu_vba::coverage::audit_embedded_inventories().expect("audit passes");
+    assert_eq!(audit.total_entries, 697);
+    assert_eq!(audit.not_started, 0);
+    assert_eq!(audit.summary.language.not_started, 0);
+    assert_eq!(audit.summary.runtime.not_started, 0);
+    assert_eq!(audit.summary.object_model.not_started, 0);
+    assert_eq!(audit.summary.language.conformance_pending, 8);
+    assert_eq!(audit.summary.object_model.conformance_pending, 73);
+    assert!(audit.sandbox_blocked_audited >= 30);
+    assert!(audit.capability_audited >= 40);
+    assert_eq!(audit.sample.len(), 20);
+    assert!(audit.sample.iter().all(|entry| !entry.name.is_empty()
+        && !entry.notes.is_empty()
+        && !entry.source_url.is_empty()
+        && entry.status != CoverageStatus::NotStarted));
+    let repeat = teburu_vba::coverage::audit_embedded_inventories().expect("repeat audit");
+    assert_eq!(audit, repeat);
+}
+
+#[test]
+fn worksheet_printout_is_conformance_pending_with_explicit_guidance() {
+    let doc = object_model_inventory().expect("object inventory");
+    let printout = doc
+        .entries
+        .iter()
+        .find(|entry| entry.name == "Worksheet.PrintOut")
+        .expect("Worksheet.PrintOut entry");
+    assert_eq!(printout.status, CoverageStatus::ConformancePending);
+    assert_eq!(printout.reason, "bridge_unsupported");
+    assert_eq!(printout.capability, "print");
+    assert!(printout.notes.contains("vba.object.print_unsupported"));
+    assert!(printout.notes.to_lowercase().contains("headless"));
+    assert!(outline_has_typed_note(&doc));
+}
+
+fn outline_has_typed_note(doc: &teburu_vba::coverage::InventoryDocument) -> bool {
+    doc.entries
+        .iter()
+        .filter(|entry| entry.status == CoverageStatus::SandboxBlockedByAdr)
+        .all(|entry| {
+            !entry.notes.trim().is_empty() && entry.adr.iter().any(|adr| adr == "ADR-0007")
+        })
+}
+
+#[test]
+fn language_partial_entries_are_documented_without_not_started_placeholders() {
+    let doc = language_inventory().expect("language inventory");
+    for name in [
+        "On Error GoTo -1",
+        "DefInt/DefLng/DefBool type-declaration statements",
+    ] {
+        let entry = doc
+            .entries
+            .iter()
+            .find(|entry| entry.name == name)
+            .unwrap_or_else(|| panic!("missing {name}"));
+        assert_eq!(entry.status, CoverageStatus::ConformancePending, "{name}");
+        assert!(!entry.notes.is_empty(), "{name}");
+    }
+    assert!(
+        doc.entries
+            .iter()
+            .all(|entry| entry.status != CoverageStatus::NotStarted)
+    );
+}
+
+#[test]
+fn coverage_error_for_unexplained_not_started_is_descriptive() {
+    let error = CoverageError::UnexplainedNotStarted {
+        inventory: "language-inventory.json".to_string(),
+        name: "SomeFeature".to_string(),
+    };
+    let text = error.to_string();
+    assert!(text.contains("not_started"));
+    assert!(text.contains("SomeFeature"));
+    assert!(text.contains("language-inventory.json"));
+}

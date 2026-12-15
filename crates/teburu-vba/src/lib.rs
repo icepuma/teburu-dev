@@ -236,11 +236,12 @@ pub use container::{
     CFB_MAGIC, DIR_STREAM, PROJECT_STREAM, PROJECT_WM_STREAM, StreamInfo, VBA_STORAGE, VbaContainer,
 };
 pub use coverage::{
-    CoverageCounts, CoverageError, CoverageStatus, CoverageSummary, InventoryDocument,
-    InventoryEntry, InventorySource, RepresentabilityRow, check_checked_in_dashboards,
-    expected_language_dashboard, expected_object_model_dashboard, expected_runtime_dashboard,
-    language_inventory, object_model_inventory, object_model_representability_matrix,
-    render_dashboard, runtime_builtin_names, runtime_inventory, validate_embedded_inventories,
+    CoverageAudit, CoverageAuditSample, CoverageCounts, CoverageError, CoverageStatus,
+    CoverageSummary, InventoryDocument, InventoryEntry, InventorySource, RepresentabilityRow,
+    audit_embedded_inventories, check_checked_in_dashboards, expected_language_dashboard,
+    expected_object_model_dashboard, expected_runtime_dashboard, language_inventory,
+    object_model_inventory, object_model_representability_matrix, render_dashboard,
+    runtime_builtin_names, runtime_inventory, validate_embedded_inventories,
     validate_runtime_inventory,
 };
 pub use dir::{

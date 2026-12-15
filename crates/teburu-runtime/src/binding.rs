@@ -410,6 +410,87 @@ pub enum BindingTarget {
         /// Region selector.
         region: TableRegionKind,
     },
+    /// A dynamic-array spill target anchored at a worksheet cell. Outputs read
+    /// the spilled matrix when the anchor spills; inputs reject spill targets.
+    Spill {
+        /// Sheet name (case-insensitive lookup at validation).
+        sheet: String,
+        /// Spill anchor cell address.
+        anchor: CellAddr,
+    },
+    /// A workflow argument input target (declared input supplied via the API
+    /// and consumed by a workflow run rather than a workbook cell).
+    WorkflowArgument {
+        /// Workflow name.
+        workflow: String,
+        /// Parameter/argument name.
+        parameter: String,
+        /// Optional zero-based positional index.
+        position: Option<u32>,
+    },
+    /// A VBA procedure/macro argument input target.
+    ProcedureArgument {
+        /// Procedure name (`Proc` or `Module.Proc`).
+        procedure: String,
+        /// Parameter/argument name.
+        parameter: String,
+        /// Optional zero-based positional index.
+        position: Option<u32>,
+    },
+    /// A declared prompt (`InputBox`/API prompt) response field.
+    PromptField {
+        /// Prompt/input name.
+        name: String,
+        /// Optional prompt title.
+        title: Option<String>,
+        /// Optional prompt message.
+        message: Option<String>,
+    },
+    /// A declared structured form field.
+    FormField {
+        /// Form name.
+        form: String,
+        /// Field name within the form.
+        field: String,
+    },
+    /// A declared message-button response input.
+    MessageResponse {
+        /// Message/input name.
+        name: String,
+        /// Optional message title.
+        title: Option<String>,
+    },
+    /// A declared host-capability/host-provided input value.
+    HostInput {
+        /// Input/value name.
+        name: String,
+        /// Optional capability identifier (`vfs`, `http`, `environment`, ...).
+        capability: Option<String>,
+    },
+    /// A declared file/blob picker input.
+    FileInput {
+        /// Input name.
+        name: String,
+        /// Accepted media types (empty means any).
+        media_types: Vec<String>,
+        /// Optional maximum blob size in bytes.
+        max_bytes: Option<u64>,
+    },
+    /// A workflow return-value output target.
+    WorkflowReturn {
+        /// Workflow name.
+        workflow: String,
+    },
+    /// A VBA procedure/macro return-value output target.
+    ProcedureReturn {
+        /// Procedure name.
+        procedure: String,
+    },
+    /// A message-event output target matched by event title/name.
+    MessageEvent {
+        /// Event/message name.
+        name: String,
+    },
 }
 
 impl BindingTarget {
@@ -481,6 +562,199 @@ impl BindingTarget {
             region,
         }
     }
+
+    /// Parses and creates a spill target anchored at `anchor_a1` on `sheet`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AddressError`] for an invalid or out-of-bounds anchor.
+    pub fn spill(sheet: impl Into<String>, anchor_a1: &str) -> Result<Self, AddressError> {
+        Ok(Self::Spill {
+            sheet: sheet.into(),
+            anchor: CellAddr::parse_a1(anchor_a1)?,
+        })
+    }
+
+    /// Creates a spill target from a validated anchor address.
+    #[must_use]
+    pub fn spill_addr(sheet: impl Into<String>, anchor: CellAddr) -> Self {
+        Self::Spill {
+            sheet: sheet.into(),
+            anchor,
+        }
+    }
+
+    /// Creates a workflow argument target.
+    #[must_use]
+    pub fn workflow_argument(workflow: impl Into<String>, parameter: impl Into<String>) -> Self {
+        Self::WorkflowArgument {
+            workflow: workflow.into(),
+            parameter: parameter.into(),
+            position: None,
+        }
+    }
+
+    /// Creates a positional workflow argument target.
+    #[must_use]
+    pub fn workflow_argument_at(
+        workflow: impl Into<String>,
+        parameter: impl Into<String>,
+        position: u32,
+    ) -> Self {
+        Self::WorkflowArgument {
+            workflow: workflow.into(),
+            parameter: parameter.into(),
+            position: Some(position),
+        }
+    }
+
+    /// Creates a VBA procedure argument target.
+    #[must_use]
+    pub fn procedure_argument(procedure: impl Into<String>, parameter: impl Into<String>) -> Self {
+        Self::ProcedureArgument {
+            procedure: procedure.into(),
+            parameter: parameter.into(),
+            position: None,
+        }
+    }
+
+    /// Creates a declared prompt response target.
+    #[must_use]
+    pub fn prompt_field(name: impl Into<String>) -> Self {
+        Self::PromptField {
+            name: name.into(),
+            title: None,
+            message: None,
+        }
+    }
+
+    /// Creates a declared structured form field target.
+    #[must_use]
+    pub fn form_field(form: impl Into<String>, field: impl Into<String>) -> Self {
+        Self::FormField {
+            form: form.into(),
+            field: field.into(),
+        }
+    }
+
+    /// Creates a declared message-button response target.
+    #[must_use]
+    pub fn message_response(name: impl Into<String>) -> Self {
+        Self::MessageResponse {
+            name: name.into(),
+            title: None,
+        }
+    }
+
+    /// Creates a host-provided input value target.
+    #[must_use]
+    pub fn host_input(name: impl Into<String>, capability: Option<&str>) -> Self {
+        Self::HostInput {
+            name: name.into(),
+            capability: capability.map(ToOwned::to_owned),
+        }
+    }
+
+    /// Creates a file/blob input target.
+    #[must_use]
+    pub fn file_input(name: impl Into<String>) -> Self {
+        Self::FileInput {
+            name: name.into(),
+            media_types: Vec::new(),
+            max_bytes: None,
+        }
+    }
+
+    /// Creates a workflow return-value output target.
+    #[must_use]
+    pub fn workflow_return(workflow: impl Into<String>) -> Self {
+        Self::WorkflowReturn {
+            workflow: workflow.into(),
+        }
+    }
+
+    /// Creates a VBA procedure return-value output target.
+    #[must_use]
+    pub fn procedure_return(procedure: impl Into<String>) -> Self {
+        Self::ProcedureReturn {
+            procedure: procedure.into(),
+        }
+    }
+
+    /// Creates a message-event output target.
+    #[must_use]
+    pub fn message_event(name: impl Into<String>) -> Self {
+        Self::MessageEvent { name: name.into() }
+    }
+
+    /// Returns whether this target resolves to workbook cells/ranges.
+    #[must_use]
+    pub const fn is_workbook_target(&self) -> bool {
+        matches!(
+            self,
+            Self::Cell { .. }
+                | Self::Range { .. }
+                | Self::DefinedName { .. }
+                | Self::TableRegion { .. }
+                | Self::Spill { .. }
+        )
+    }
+
+    /// Returns whether this is a dynamic-array spill target.
+    #[must_use]
+    pub const fn is_spill(&self) -> bool {
+        matches!(self, Self::Spill { .. })
+    }
+
+    /// Returns whether this target kind is valid for an input binding.
+    #[must_use]
+    pub const fn is_input_allowed(&self) -> bool {
+        !matches!(
+            self,
+            Self::Spill { .. }
+                | Self::WorkflowReturn { .. }
+                | Self::ProcedureReturn { .. }
+                | Self::MessageEvent { .. }
+        )
+    }
+
+    /// Returns whether this target kind is valid for an output binding.
+    #[must_use]
+    pub const fn is_output_allowed(&self) -> bool {
+        matches!(
+            self,
+            Self::Cell { .. }
+                | Self::Range { .. }
+                | Self::DefinedName { .. }
+                | Self::TableRegion { .. }
+                | Self::Spill { .. }
+                | Self::WorkflowReturn { .. }
+                | Self::ProcedureReturn { .. }
+                | Self::MessageEvent { .. }
+        )
+    }
+
+    /// Returns the stable target kind tag used in diagnostics.
+    #[must_use]
+    pub const fn kind_str(&self) -> &'static str {
+        match self {
+            Self::Cell { .. } => "cell",
+            Self::Range { .. } => "range",
+            Self::DefinedName { .. } => "defined_name",
+            Self::TableRegion { .. } => "table_region",
+            Self::Spill { .. } => "spill",
+            Self::WorkflowArgument { .. } => "workflow_argument",
+            Self::ProcedureArgument { .. } => "procedure_argument",
+            Self::PromptField { .. } => "prompt_field",
+            Self::FormField { .. } => "form_field",
+            Self::MessageResponse { .. } => "message_response",
+            Self::HostInput { .. } => "host_input",
+            Self::FileInput { .. } => "file_input",
+            Self::WorkflowReturn { .. } => "workflow_return",
+            Self::ProcedureReturn { .. } => "procedure_return",
+            Self::MessageEvent { .. } => "message_event",
+        }
+    }
 }
 
 impl fmt::Display for BindingTarget {
@@ -493,6 +767,42 @@ impl fmt::Display for BindingTarget {
                 None => write!(formatter, "name {name}"),
             },
             Self::TableRegion { table, region } => write!(formatter, "table {table}[{region}]"),
+            Self::Spill { sheet, anchor } => write!(formatter, "spill {sheet}!{anchor}"),
+            Self::WorkflowArgument {
+                workflow,
+                parameter,
+                position,
+            } => match position {
+                Some(index) => write!(
+                    formatter,
+                    "workflow {workflow} argument #{index} {parameter}"
+                ),
+                None => write!(formatter, "workflow {workflow} argument {parameter}"),
+            },
+            Self::ProcedureArgument {
+                procedure,
+                parameter,
+                position,
+            } => match position {
+                Some(index) => write!(
+                    formatter,
+                    "procedure {procedure} argument #{index} {parameter}"
+                ),
+                None => write!(formatter, "procedure {procedure} argument {parameter}"),
+            },
+            Self::PromptField { name, .. } => write!(formatter, "prompt field {name}"),
+            Self::FormField { form, field } => write!(formatter, "form {form} field {field}"),
+            Self::MessageResponse { name, .. } => write!(formatter, "message response {name}"),
+            Self::HostInput { name, capability } => match capability {
+                Some(capability) => write!(formatter, "host input {name} ({capability})"),
+                None => write!(formatter, "host input {name}"),
+            },
+            Self::FileInput { name, .. } => write!(formatter, "file input {name}"),
+            Self::WorkflowReturn { workflow } => write!(formatter, "workflow {workflow} return"),
+            Self::ProcedureReturn { procedure } => {
+                write!(formatter, "procedure {procedure} return")
+            }
+            Self::MessageEvent { name } => write!(formatter, "message event {name}"),
         }
     }
 }
@@ -553,6 +863,11 @@ pub enum TargetResolutionError {
     },
     /// Address error while constructing the target.
     Address(AddressError),
+    /// Target does not resolve to workbook cells (workflow/input/output kind).
+    NonWorkbookTarget {
+        /// Target kind tag.
+        kind: &'static str,
+    },
 }
 
 impl fmt::Display for TargetResolutionError {
@@ -583,6 +898,12 @@ impl fmt::Display for TargetResolutionError {
                 write!(formatter, "range {range:?} is not a bounded cell rectangle")
             }
             Self::Address(error) => write!(formatter, "invalid address: {error}"),
+            Self::NonWorkbookTarget { kind } => {
+                write!(
+                    formatter,
+                    "target kind {kind} does not reference workbook cells"
+                )
+            }
         }
     }
 }
@@ -926,6 +1247,29 @@ pub fn resolve_target(
         BindingTarget::TableRegion { table, region } => {
             resolve_table_region(workbook, table, *region)
         }
+        BindingTarget::Spill { sheet, anchor } => {
+            let sheet_obj = workbook.sheet_by_name(sheet).ok_or_else(|| {
+                TargetResolutionError::UnknownSheet {
+                    sheet: sheet.clone(),
+                }
+            })?;
+            if sheet_obj.kind() != SheetKind::Worksheet {
+                return Err(TargetResolutionError::NonWorksheetSheet {
+                    sheet: sheet_obj.name().as_str().to_owned(),
+                    kind: sheet_obj.kind(),
+                });
+            }
+            Ok(ResolvedTarget {
+                sheet_id: sheet_obj.id().clone(),
+                sheet_name: sheet_obj.name().as_str().to_owned(),
+                range: RangeRef::single(teburu_core::address::CellRef::new(*anchor)),
+                rows: 1,
+                cols: 1,
+            })
+        }
+        other => Err(TargetResolutionError::NonWorkbookTarget {
+            kind: other.kind_str(),
+        }),
     }
 }
 
@@ -1212,6 +1556,15 @@ fn validate_type_shape(
     shape: BindingShape,
     resolved: &ResolvedTarget,
 ) -> Result<(), String> {
+    validate_type_shape_for_target(value_type, shape, resolved, false)
+}
+
+fn validate_type_shape_for_target(
+    value_type: &BindingType,
+    shape: BindingShape,
+    resolved: &ResolvedTarget,
+    allow_matrix_on_single_cell: bool,
+) -> Result<(), String> {
     if let BindingType::Matrix(inner) = value_type
         && matches!(inner.as_ref(), BindingType::Matrix(_))
     {
@@ -1234,6 +1587,7 @@ fn validate_type_shape(
             rows: Some(rows),
             cols: Some(cols),
         } = shape
+            && !allow_matrix_on_single_cell
             && (rows != 1 || cols != 1)
         {
             return Err(format!(
@@ -1303,6 +1657,229 @@ fn diagnostic_for_target_error(
         location,
     )
     .with_note(format!("binding target: {target}"))
+}
+
+fn non_empty_target_field(value: &str) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= 512 && !value.chars().any(char::is_control)
+}
+
+fn target_field_diagnostics(
+    target: &BindingTarget,
+    location: &DiagnosticLocation,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let mut push = |field: &str, reason: &str| {
+        diagnostics.push(
+            Diagnostic::error(
+                codes::BIND_TARGET_FIELD,
+                DiagnosticCategory::Binding,
+                format!("binding target field {field:?} is invalid: {reason}"),
+                location.clone(),
+            )
+            .with_note(format!("target kind: {}", target.kind_str()))
+            .with_note(reason),
+        );
+    };
+    match target {
+        BindingTarget::Cell { sheet, .. }
+        | BindingTarget::Range { sheet, .. }
+        | BindingTarget::Spill { sheet, .. } => {
+            if sheet.trim().is_empty() {
+                push("sheet", "sheet name cannot be empty");
+            }
+        }
+        BindingTarget::DefinedName { name, .. } => {
+            if name.trim().is_empty() {
+                push("name", "defined name cannot be empty");
+            }
+        }
+        BindingTarget::TableRegion { table, .. } => {
+            if table.trim().is_empty() {
+                push("table", "table name cannot be empty");
+            }
+        }
+        BindingTarget::WorkflowArgument {
+            workflow,
+            parameter,
+            position,
+        } => {
+            if !non_empty_target_field(workflow) {
+                push("workflow", "workflow name must be non-empty and bounded");
+            }
+            if !non_empty_target_field(parameter) {
+                push("parameter", "argument name must be non-empty and bounded");
+            }
+            if *position == Some(u32::MAX) {
+                push("position", "argument position is out of range");
+            }
+        }
+        BindingTarget::ProcedureArgument {
+            procedure,
+            parameter,
+            position,
+        } => {
+            if !non_empty_target_field(procedure) {
+                push("procedure", "procedure name must be non-empty and bounded");
+            }
+            if !non_empty_target_field(parameter) {
+                push("parameter", "argument name must be non-empty and bounded");
+            }
+            if *position == Some(u32::MAX) {
+                push("position", "argument position is out of range");
+            }
+        }
+        BindingTarget::PromptField { name, .. }
+        | BindingTarget::MessageResponse { name, .. }
+        | BindingTarget::HostInput { name, .. }
+        | BindingTarget::FileInput { name, .. }
+        | BindingTarget::MessageEvent { name } => {
+            if !non_empty_target_field(name) {
+                push("name", "name must be non-empty and bounded");
+            }
+            if let BindingTarget::HostInput {
+                capability: Some(capability),
+                ..
+            } = target
+                && !non_empty_target_field(capability)
+            {
+                push(
+                    "capability",
+                    "capability name must be non-empty and bounded",
+                );
+            }
+            if let BindingTarget::FileInput {
+                media_types,
+                max_bytes,
+                ..
+            } = target
+            {
+                if media_types.iter().any(|media| media.trim().is_empty()) {
+                    push("media_types", "media types cannot contain empty entries");
+                }
+                if *max_bytes == Some(0) {
+                    push("max_bytes", "max_bytes must be greater than zero");
+                }
+            }
+        }
+        BindingTarget::FormField { form, field } => {
+            if !non_empty_target_field(form) {
+                push("form", "form name must be non-empty and bounded");
+            }
+            if !non_empty_target_field(field) {
+                push("field", "field name must be non-empty and bounded");
+            }
+        }
+        BindingTarget::WorkflowReturn { workflow } => {
+            if !non_empty_target_field(workflow) {
+                push("workflow", "workflow name must be non-empty and bounded");
+            }
+        }
+        BindingTarget::ProcedureReturn { procedure } => {
+            if !non_empty_target_field(procedure) {
+                push("procedure", "procedure name must be non-empty and bounded");
+            }
+        }
+    }
+    diagnostics
+}
+
+fn validate_target_role(name: &str, is_input: bool, target: &BindingTarget) -> Vec<Diagnostic> {
+    let location = if is_input {
+        DiagnosticLocation::input(name)
+    } else {
+        DiagnosticLocation::input(format!("output:{name}"))
+    };
+    let role = if is_input { "input" } else { "output" };
+    let mut diagnostics = target_field_diagnostics(target, &location);
+    let allowed = if is_input {
+        target.is_input_allowed()
+    } else {
+        target.is_output_allowed()
+    };
+    if !allowed {
+        diagnostics.push(
+            Diagnostic::error(
+                codes::BIND_TARGET_ROLE,
+                DiagnosticCategory::Binding,
+                format!(
+                    "{role} binding {name:?} cannot use target kind {} ({target})",
+                    target.kind_str()
+                ),
+                location,
+            )
+            .with_note(if is_input {
+                "spill/return/message-event targets are output-only"
+            } else {
+                "workflow/prompt/form/host/file input targets are input-only"
+            }),
+        );
+    }
+    diagnostics
+}
+
+fn validate_non_workbook_default(
+    binding: &InputBinding,
+    system: DateSystem,
+) -> Result<(), ConversionError> {
+    let Some(default) = &binding.default else {
+        return Ok(());
+    };
+    match &binding.target {
+        BindingTarget::FileInput {
+            media_types,
+            max_bytes,
+            ..
+        } => match default {
+            InputValue::Blob(blob) => {
+                let size = u64::try_from(blob.data.len()).unwrap_or(u64::MAX);
+                if let Some(limit) = max_bytes
+                    && size > *limit
+                {
+                    return Err(ConversionError::BlobTooLarge {
+                        size,
+                        limit: *limit,
+                    });
+                }
+                if !media_types.is_empty() {
+                    let accepted = blob.media_type.as_ref().is_some_and(|media| {
+                        media_types
+                            .iter()
+                            .any(|allowed| allowed.eq_ignore_ascii_case(media))
+                    });
+                    if !accepted {
+                        return Err(ConversionError::constraint(
+                            "media_type",
+                            format!(
+                                "blob media type {:?} is not one of {media_types:?}",
+                                blob.media_type
+                            ),
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            other => Err(ConversionError::TypeMismatch {
+                expected: "blob".to_owned(),
+                actual: other.kind_name(),
+            }),
+        },
+        BindingTarget::FormField { .. } | BindingTarget::PromptField { .. } => {
+            crate::value::validate_input_value(
+                default,
+                &binding.value_type,
+                &binding.shape,
+                &binding.constraints,
+                system,
+            )
+        }
+        _ => crate::value::validate_input_value(
+            default,
+            &binding.value_type,
+            &binding.shape,
+            &binding.constraints,
+            system,
+        ),
+    }
 }
 
 /// Validates the workbook-independent structure of a binding manifest.
@@ -1451,8 +2028,13 @@ pub fn validate_manifest_structure(manifest: &BindingManifest) -> Vec<Diagnostic
             input.shape,
             &input.constraints,
         ));
+        diagnostics.extend(validate_target_role(&input.name, true, &input.target));
+        if input.target.is_workbook_target() && !input.target.is_input_allowed() {
+            // role diagnostic already emitted
+        }
         if let Some(default) = &input.default {
-            if input.shape.is_scalar() && !default.is_scalar() {
+            let blob_target = matches!(input.target, BindingTarget::FileInput { .. });
+            if !blob_target && input.shape.is_scalar() && !default.is_scalar() {
                 diagnostics.push(Diagnostic::error(
                     codes::BIND_INVALID_DEFAULT,
                     DiagnosticCategory::Binding,
@@ -1463,13 +2045,17 @@ pub fn validate_manifest_structure(manifest: &BindingManifest) -> Vec<Diagnostic
                     ),
                     DiagnosticLocation::input(input.name.clone()),
                 ));
-            } else if let Err(error) = crate::value::validate_input_value(
-                default,
-                &input.value_type,
-                &input.shape,
-                &input.constraints,
-                DateSystem::Date1900,
-            ) {
+            } else if let Err(error) = validate_non_workbook_default(input, DateSystem::Date1900)
+                .or_else(|_| {
+                    crate::value::validate_input_value(
+                        default,
+                        &input.value_type,
+                        &input.shape,
+                        &input.constraints,
+                        DateSystem::Date1900,
+                    )
+                })
+            {
                 diagnostics.push(
                     Diagnostic::error(
                         codes::BIND_INVALID_DEFAULT,
@@ -1493,6 +2079,7 @@ pub fn validate_manifest_structure(manifest: &BindingManifest) -> Vec<Diagnostic
             output.shape,
             &output.constraints,
         ));
+        diagnostics.extend(validate_target_role(&output.name, false, &output.target));
     }
     diagnostics.sort();
     diagnostics.dedup();
@@ -1587,6 +2174,40 @@ pub fn validate_manifest_with_limits(
                 .with_note(error.to_string()),
             );
         }
+        diagnostics.extend(validate_target_role(&input.name, true, &input.target));
+        if !input.target.is_workbook_target() {
+            diagnostics.extend(validate_target_role(&input.name, true, &input.target));
+            if let Some(default) = &input.default {
+                let blob_target = matches!(input.target, BindingTarget::FileInput { .. });
+                if !blob_target && input.shape.is_scalar() && !default.is_scalar() {
+                    diagnostics.push(Diagnostic::error(
+                        codes::BIND_INVALID_DEFAULT,
+                        DiagnosticCategory::Binding,
+                        format!(
+                            "input binding {:?} default has shape {} but binding expects scalar",
+                            input.name,
+                            default.kind_name()
+                        ),
+                        location.clone(),
+                    ));
+                } else if let Err(error) = validate_non_workbook_default(input, system) {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            codes::BIND_INVALID_DEFAULT,
+                            DiagnosticCategory::Binding,
+                            format!(
+                                "input binding {:?} has invalid default value: {error}",
+                                input.name
+                            ),
+                            location.clone(),
+                        )
+                        .with_note(error.to_string()),
+                    );
+                }
+            }
+            resolved_inputs.push(None);
+            continue;
+        }
         match resolve_target(workbook, &input.target) {
             Ok(resolved) => {
                 let resolved_location = binding_location_for_input(&input.name, Some(&resolved));
@@ -1665,7 +2286,11 @@ pub fn validate_manifest_with_limits(
                     }
                 }
                 if let Some(default) = &input.default {
-                    if input.shape.is_scalar() && !default.is_scalar() {
+                    if !input.target.is_spill()
+                        && !matches!(input.target, BindingTarget::FileInput { .. })
+                        && input.shape.is_scalar()
+                        && !default.is_scalar()
+                    {
                         diagnostics.push(
                             Diagnostic::error(
                                 codes::BIND_INVALID_DEFAULT,
@@ -1734,12 +2359,20 @@ pub fn validate_manifest_with_limits(
                 .with_note(error.to_string()),
             );
         }
+        diagnostics.extend(validate_target_role(&output.name, false, &output.target));
+        if !output.target.is_workbook_target() {
+            resolved_outputs.push(None);
+            continue;
+        }
         match resolve_target(workbook, &output.target) {
             Ok(resolved) => {
                 let resolved_location = binding_location_for_output(&output.name, Some(&resolved));
-                if let Err(reason) =
-                    validate_type_shape(&output.value_type, output.shape, &resolved)
-                {
+                if let Err(reason) = validate_type_shape_for_target(
+                    &output.value_type,
+                    output.shape,
+                    &resolved,
+                    output.target.is_spill(),
+                ) {
                     diagnostics.push(
                         Diagnostic::error(
                             codes::BIND_INVALID_SHAPE,
@@ -1917,14 +2550,18 @@ pub fn resolve_manifest_targets(
 ) -> Result<ResolvedManifestTargets, TargetResolutionError> {
     let mut inputs = BTreeMap::new();
     for input in &manifest.inputs {
-        inputs.insert(input.name.clone(), resolve_target(workbook, &input.target)?);
+        if input.target.is_workbook_target() {
+            inputs.insert(input.name.clone(), resolve_target(workbook, &input.target)?);
+        }
     }
     let mut outputs = BTreeMap::new();
     for output in &manifest.outputs {
-        outputs.insert(
-            output.name.clone(),
-            resolve_target(workbook, &output.target)?,
-        );
+        if output.target.is_workbook_target() {
+            outputs.insert(
+                output.name.clone(),
+                resolve_target(workbook, &output.target)?,
+            );
+        }
     }
     Ok((inputs, outputs))
 }

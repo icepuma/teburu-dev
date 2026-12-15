@@ -66,6 +66,12 @@ pub mod codes {
     pub const BIND_INVALID_CONSTRAINTS: &str = "TB-BIND-011";
     /// Binding manifest: unsupported manifest schema version.
     pub const BIND_VERSION: &str = "TB-BIND-012";
+    /// Binding manifest: invalid non-workbook or malformed target definition.
+    pub const BIND_INVALID_TARGET: &str = "TB-BIND-013";
+    /// Binding manifest: target kind is not valid for the input/output role.
+    pub const BIND_TARGET_ROLE: &str = "TB-BIND-014";
+    /// Binding manifest: required field-level validation failed for a target.
+    pub const BIND_TARGET_FIELD: &str = "TB-BIND-015";
 
     /// Runtime request protocol: unknown or already-invalidated request id.
     pub const REQ_UNKNOWN: &str = "TB-REQ-001";

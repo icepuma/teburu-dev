@@ -97,8 +97,23 @@ App-owned, versioned declaration of named inputs and outputs (ADR-0021). It is n
 | `range` | `sheet: string`, `range: string` | Canonical `RangeRef` display string (for example `"B2:C3"`) on `sheet`. |
 | `defined_name` | `name: string`, `sheet: string \| null` | Workbook-scoped name, or sheet-scoped name when `sheet` is present. |
 | `table_region` | `table: string`, `region: "all" \| "data" \| "headers" \| "totals"` | Table region. |
+| `spill` | `sheet: string`, `anchor: "<canonical A1>"` | Output-only dynamic-array spill anchor (matrix output reads the spilled grid when spilled). |
+| `workflow_argument` | `workflow: string`, `parameter: string`, `position: u32 \| null` | Input-only workflow argument supplied through the API. |
+| `procedure_argument` | `procedure: string`, `parameter: string`, `position: u32 \| null` | Input-only VBA procedure/macro argument. |
+| `prompt_field` | `name: string`, `title: string \| null`, `message: string \| null` | Input-only declared prompt (`InputBox`/API prompt) response field. |
+| `form_field` | `form: string`, `field: string` | Input-only declared structured form field. |
+| `message_response` | `name: string`, `title: string \| null` | Input-only message-button response input. |
+| `host_input` | `name: string`, `capability: string \| null` | Input-only host-capability/host-provided input value. |
+| `file_input` | `name: string`, `media_types: [string]`, `max_bytes: u64 \| null` | Input-only file/blob picker input (`max_bytes > 0` when present). |
+| `workflow_return` | `workflow: string` | Output-only workflow return value. |
+| `procedure_return` | `procedure: string` | Output-only VBA procedure/macro return value. |
+| `message_event` | `name: string` | Output-only message event matched by title/name. |
 
-Target existence, worksheet kind, bounds, formula-protection, overlap, blank-output warnings, and unused-input warnings are checked against a workbook by `teburu_runtime::validate_manifest_with_limits` / `WorkbookRuntime::new`. Manifest wire decoding checks structural validity and canonical addresses only (no workbook is available).
+Rust builders on `BindingTarget` include `spill`, `workflow_argument`, `workflow_argument_at`, `procedure_argument`, `prompt_field`, `form_field`, `message_response`, `host_input`, `file_input`, `workflow_return`, `procedure_return`, and `message_event`. Input/output role compatibility is enforced (`spill`/return/message-event targets are output-only; workflow/prompt/form/message-response/host/file targets are input-only) with `TB-BIND-014`; malformed target fields produce `TB-BIND-015` and malformed target definitions `TB-BIND-013`. File-input defaults must be `InputValue::Blob` matching declared `media_types`/`max_bytes`; form/prompt/argument defaults use type/shape/constraints validation. `spill` output targets resolve to their anchor cell for shape validation and allow matrix shapes on the single anchor cell while reading the actual spilled grid. Non-workbook output values are read from named workflow outputs (`workflow_outputs`) or message events after workflow runs.
+
+Target existence, worksheet kind, bounds, formula-protection, overlap, blank-output warnings, and unused-input warnings are checked against a workbook by `teburu_runtime::validate_manifest_with_limits` / `WorkbookRuntime::new`. Non-workbook targets skip workbook resolution and are validated structurally plus against defaults/constraints. Manifest wire decoding checks structural validity and canonical addresses only (no workbook is available).
+
+**Additive v1 compatibility and migration:** existing v1 target variants, field names, canonical JSON for existing manifests, and the `teburu.runtime.manifest.v1` schema tag/version remain unchanged. The extended target variants above are additive within v1 (old readers fail closed on unknown tagged variants; new readers accept legacy v1 documents with no migration needed and validate canonical spill addresses). `MANIFEST_MIGRATIONS` stays empty because no legacy structural version needs rewriting; defaults/absent optional behavior are filled by the DTO decoder. `RuntimeWireError::Validation` carries field-level diagnostics for malformed extended targets.
 
 ### 2.4 Types and shapes (tagged by `kind`)
 
@@ -220,7 +235,11 @@ Message button: `{"id":"yes","label":"Yes"}`. Icon values: `none`, `information`
 
 All `InputSpec` definitions are validated with `InputSpec::validate_definition` on encode and decode (using the 1900 date system structurally; response validation against a runtime uses the workbook date system).
 
-### 3.3 Capability requests and results
+### 3.3 Host providers and suspend/resume constraints
+
+Hosts register `HostProvider` (or `MockHost` for deterministic tests/offline runs). `HostProvider::descriptor()` returns a `HostProviderDescriptor { name, sync_inputs, sync_capabilities, suspend_resume, max_input_bytes, max_capability_bytes, allowed_capabilities, declared_inputs }`. Returning `Some(response)` resolves synchronously; returning `None` is the explicit asynchronous/suspend constraint and leaves a typed pending request for `provide_inputs`/`provide_capability_results` (no blocking waits, no ambient filesystem/network access). Invalid or oversized responses are rejected atomically with `TB-REQ-*`/`TB-CAP-*` diagnostics or typed `RuntimeError` API errors; `MockHost` adds deterministic file-picker selection via `with_file_picker_selection` for the `vba.file_picker` custom capability plus VFS mounts/HTTP routes/environment/clipboard/host-object/external-data mocks.
+
+### 3.4 Capability requests and results
 
 `CapabilityRequestDto`: `id` (non-empty), `kind: CapabilityKindDto`, `policy: CapabilityPolicyDto`, `description`, `origin: string | null`. Validation enforces: policy bounds non-zero and non-empty allowlist entries; HTTP URLs `http://`/`https://` with URL length within `Limits::default().max_network_request_bytes`; non-empty VFS path; request payload size within the request-size limit.
 

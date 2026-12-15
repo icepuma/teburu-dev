@@ -46,6 +46,7 @@ use teburu_core::document::WorkbookDocument;
 use teburu_core::sha256::sha256_hex;
 use teburu_core::workbook::Workbook;
 use teburu_graph::WorkbookGraph;
+use teburu_graph::overlay::GraphComputationOverlay;
 use teburu_ooxml::{EmitOptions, EmittedWorkbook, emit_document};
 use teburu_wire::bundle::{BundleBlob, GraphBundleMetadata, encode_bundle};
 pub use teburu_wire::bundle::{BundleError, BundleFormat, RestoredBundle, WorkbookBundle};
@@ -62,6 +63,89 @@ use crate::error::FacadeError;
 pub fn bundle_from_document(document: &WorkbookDocument) -> Result<WorkbookBundle, FacadeError> {
     let graph = WorkbookGraph::from_document(document);
     Ok(WorkbookBundle::from_document(document, &graph.graph)?)
+}
+
+/// Builds a full lossless bundle enriched with a calc-aware computation
+/// overlay and persisted calculation/provenance state (`M7-01`/`M7-02`).
+///
+/// When `persist_computed_values` is `false`, computed values are omitted from
+/// both the enriched graph properties and the persisted computation section
+/// while provenance, dirty flags, revision/epoch, spill relationships, and
+/// dependency markers are retained.
+///
+/// # Errors
+///
+/// Returns [`FacadeError::Bundle`] when inputs/overlay are invalid or limits
+/// are exceeded.
+pub fn bundle_from_document_with_computation(
+    document: &WorkbookDocument,
+    computation: &GraphComputationOverlay,
+    persist_computed_values: bool,
+) -> Result<WorkbookBundle, FacadeError> {
+    let mut normalized = computation.clone();
+    normalized.normalize();
+    let effective = if persist_computed_values {
+        normalized
+    } else {
+        normalized.without_computed_values()
+    };
+    let base_graph = WorkbookGraph::from_document(document).graph;
+    let graph = base_graph.apply_computation_overlay(document.workbook(), &effective);
+    Ok(WorkbookBundle::from_document_with_computation(
+        document,
+        &graph,
+        &effective,
+        persist_computed_values,
+    )?)
+}
+
+/// Exports a document plus computation state as canonical single-file bundle
+/// JSON.
+///
+/// # Errors
+///
+/// See [`bundle_from_document_with_computation`].
+pub fn export_bundle_json_with_computation(
+    document: &WorkbookDocument,
+    computation: &GraphComputationOverlay,
+    persist_computed_values: bool,
+) -> Result<String, FacadeError> {
+    Ok(
+        bundle_from_document_with_computation(document, computation, persist_computed_values)?
+            .to_canonical_json_string()?,
+    )
+}
+
+/// Exports a document plus computation state as NDJSON tables + blobs.
+///
+/// # Errors
+///
+/// See [`bundle_from_document_with_computation`].
+pub fn export_bundle_ndjson_with_computation(
+    document: &WorkbookDocument,
+    computation: &GraphComputationOverlay,
+    persist_computed_values: bool,
+) -> Result<BTreeMap<String, Vec<u8>>, FacadeError> {
+    Ok(
+        bundle_from_document_with_computation(document, computation, persist_computed_values)?
+            .to_directory_map()?,
+    )
+}
+
+/// Exports a document plus computation state as deterministic ZIP bytes.
+///
+/// # Errors
+///
+/// See [`bundle_from_document_with_computation`].
+pub fn export_bundle_zip_bytes_with_computation(
+    document: &WorkbookDocument,
+    computation: &GraphComputationOverlay,
+    persist_computed_values: bool,
+) -> Result<Vec<u8>, FacadeError> {
+    Ok(
+        bundle_from_document_with_computation(document, computation, persist_computed_values)?
+            .to_zip_bytes()?,
+    )
 }
 
 /// Builds a read-only graph-only projection bundle from `graph`.

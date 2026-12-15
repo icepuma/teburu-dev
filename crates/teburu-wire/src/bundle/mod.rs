@@ -121,18 +121,22 @@ use teburu_core::value::CellValue;
 use teburu_core::workbook::Workbook;
 use teburu_graph::model::{Edge, Node, NodeKind};
 use teburu_graph::value::GraphValue;
-use teburu_graph::{WorkbookGraph, validate_graph as validate_graph_domain};
+use teburu_graph::{
+    GraphComputationOverlay, WorkbookGraph, validate_graph as validate_graph_domain,
+};
 
 pub use codec::{
     BundleNdjsonReader, BundleNdjsonWriter, decode_ndjson_records, encode_ndjson_records,
 };
 pub use dto::{
     BlobDescriptorDto, BlobRecordDto, BundleCountsDto, BundleHashesDto, BundleJsonDto,
-    BundleKindDto, BundleManifestDto, CalcSettingsDto, CellChangeDto, CellContentDto, CellStateDto,
-    CellValueDto, DefinedNameDto, DiagnosticDto, DiagnosticLocationDto, DocumentStateDto,
-    EdgeRecordDto, ExternalLinkDto, FidelityReportDto, FormulaDto, FormulaKindDto, LimitsDto,
-    NodeRecordDto, OverlayDto, PackageEntryDto, SheetCellDto, SheetDto, TableColumnDto, TableDto,
-    WorkbookCapabilitiesDto, WorkbookDto, WorkbookMetadataDto, ZipEntryMetadataDto,
+    BundleKindDto, BundleManifestDto, CalcSettingsDto, CellChangeDto, CellComputationDto,
+    CellContentDto, CellStateDto, CellValueDto, ComputationStateDto, DefinedNameDto, DiagnosticDto,
+    DiagnosticLocationDto, DocumentStateDto, DynamicDependencyDto, EdgeRecordDto, ExternalLinkDto,
+    FidelityReportDto, FormulaDto, FormulaKindDto, LimitsDto, NodeRecordDto, OverlayDto,
+    PackageEntryDto, SheetCellDto, SheetDto, SpillAnchorDto, SpillChildDto, SpillStateDto,
+    TableColumnDto, TableDto, WorkbookCapabilitiesDto, WorkbookDto, WorkbookMetadataDto,
+    ZipEntryMetadataDto,
 };
 pub use error::BundleError;
 pub use limits::BundleLimits;
@@ -143,10 +147,11 @@ pub use migrate::{
 
 use convert::{
     capabilities_from_dto, capabilities_to_dto, change_from_dto, change_to_dto,
-    diagnostic_from_dto, diagnostic_to_dto, edge_from_dto, edge_to_dto, fidelity_from_dto,
-    fidelity_to_dto, limits_from_dto, limits_to_dto, node_from_dto, node_to_dto, overlay_from_dto,
-    overlay_to_dto, package_part_from_dto, part_role_from_wire, part_role_to_wire,
-    workbook_from_dto, workbook_to_dto, zip_metadata_from_dto, zip_metadata_to_dto,
+    computation_from_dto, computation_to_dto, diagnostic_from_dto, diagnostic_to_dto,
+    edge_from_dto, edge_to_dto, fidelity_from_dto, fidelity_to_dto, limits_from_dto, limits_to_dto,
+    node_from_dto, node_to_dto, overlay_from_dto, overlay_to_dto, package_part_from_dto,
+    part_role_from_wire, part_role_to_wire, workbook_from_dto, workbook_to_dto,
+    zip_metadata_from_dto, zip_metadata_to_dto,
 };
 
 /// Snapshot context for full-bundle construction.
@@ -160,6 +165,8 @@ struct FullBundleContext {
 /// Manifest/document metadata captured for full-bundle construction.
 struct FullBundleExtras {
     context: FullBundleContext,
+    computation: Option<ComputationStateDto>,
+    persist_computed_values: Option<bool>,
     capabilities: WorkbookCapabilitiesDto,
     fidelity: FidelityReportDto,
     diagnostics: Vec<DiagnosticDto>,
@@ -288,6 +295,8 @@ impl WorkbookBundle {
                     changes: Vec::new(),
                     overlays: Vec::new(),
                 },
+                computation: None,
+                persist_computed_values: None,
                 capabilities: capabilities_to_dto(&WorkbookCapabilities::detect(workbook, package)),
                 fidelity: FidelityReportDto::default(),
                 diagnostics: Vec::new(),
@@ -321,6 +330,8 @@ impl WorkbookBundle {
                     changes: Vec::new(),
                     overlays: Vec::new(),
                 },
+                computation: None,
+                persist_computed_values: None,
                 capabilities: capabilities_to_dto(&WorkbookCapabilities::detect(workbook, package)),
                 fidelity: FidelityReportDto::default(),
                 diagnostics: Vec::new(),
@@ -354,6 +365,8 @@ impl WorkbookBundle {
                     changes: Vec::new(),
                     overlays: Vec::new(),
                 },
+                computation: None,
+                persist_computed_values: None,
                 capabilities: capabilities_to_dto(&WorkbookCapabilities::detect(workbook, package)),
                 fidelity: FidelityReportDto::default(),
                 diagnostics: Vec::new(),
@@ -387,6 +400,8 @@ impl WorkbookBundle {
                     changes: Vec::new(),
                     overlays: Vec::new(),
                 },
+                computation: None,
+                persist_computed_values: None,
                 capabilities: capabilities_to_dto(&WorkbookCapabilities::detect(workbook, package)),
                 fidelity: FidelityReportDto::default(),
                 diagnostics: Vec::new(),
@@ -456,6 +471,106 @@ impl WorkbookBundle {
                     changes,
                     overlays,
                 },
+                computation: None,
+                persist_computed_values: None,
+                capabilities: capabilities_to_dto(document.capabilities()),
+                fidelity: fidelity_to_dto(document.fidelity()),
+                diagnostics,
+            },
+            limits,
+        )
+    }
+
+    /// Creates a full lossless bundle with persisted calculation/provenance
+    /// state (`M7-02`). `persist_computed_values = false` omits computed values
+    /// from both the persisted state and the enriched graph node properties
+    /// while preserving provenance, dirty flags, revision/epoch, spill
+    /// relationships, and dependency markers.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BundleError`] if inputs are invalid, the overlay is invalid,
+    /// or limits are exceeded.
+    pub fn from_document_with_computation(
+        document: &WorkbookDocument,
+        graph: &WorkbookGraph,
+        computation: &GraphComputationOverlay,
+        persist_computed_values: bool,
+    ) -> Result<Self, BundleError> {
+        Self::from_document_with_computation_and_limits(
+            document,
+            graph,
+            computation,
+            persist_computed_values,
+            &BundleLimits::default(),
+        )
+    }
+
+    /// Creates a full lossless bundle with persisted calculation/provenance
+    /// state and explicit export limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BundleError`] if inputs are invalid, the overlay is invalid,
+    /// or limits are exceeded.
+    pub fn from_document_with_computation_and_limits(
+        document: &WorkbookDocument,
+        graph: &WorkbookGraph,
+        computation: &GraphComputationOverlay,
+        persist_computed_values: bool,
+        limits: &BundleLimits,
+    ) -> Result<Self, BundleError> {
+        let revision = document.revision();
+        let changes = document
+            .changes()
+            .iter()
+            .map(|change| change_to_dto(change, "document.change"))
+            .collect::<Result<Vec<_>, BundleError>>()?;
+        let overlays = document
+            .overlays()
+            .map(overlay_to_dto)
+            .collect::<Result<Vec<_>, BundleError>>()?;
+        let baseline_revision = if changes.is_empty() {
+            revision.get()
+        } else {
+            revision
+                .get()
+                .saturating_sub(u64::try_from(changes.len()).unwrap_or(u64::MAX))
+        };
+        let diagnostics = document
+            .diagnostics()
+            .iter()
+            .map(diagnostic_to_dto)
+            .collect::<Result<Vec<_>, BundleError>>()?;
+        let effective_overlay;
+        let overlay_ref = if persist_computed_values {
+            computation
+        } else {
+            effective_overlay = computation.without_computed_values();
+            &effective_overlay
+        };
+        overlay_ref
+            .validate()
+            .map_err(|reason| BundleError::InvalidField {
+                context: "document.computation",
+                field: "computation",
+                reason,
+            })?;
+        let computation_dto = Some(computation_to_dto(overlay_ref)?);
+        Self::from_parts_internal(
+            document.package(),
+            document.workbook(),
+            graph,
+            revision,
+            FullBundleExtras {
+                context: FullBundleContext {
+                    baseline_revision,
+                    limits: limits_to_dto(document.limits()),
+                    changes,
+                    overlays,
+                },
+                computation: computation_dto,
+                persist_computed_values: Some(persist_computed_values),
                 capabilities: capabilities_to_dto(document.capabilities()),
                 fidelity: fidelity_to_dto(document.fidelity()),
                 diagnostics,
@@ -482,9 +597,16 @@ impl WorkbookBundle {
             workbook: workbook_dto,
             changes: extras.context.changes,
             overlays: extras.context.overlays,
+            computation: extras.computation,
         };
         let (package_entries, blobs, original_archive_blob) = encode_package(package)?;
-        let (nodes, edges) = encode_graph(graph)?;
+        let (mut nodes, edges) = encode_graph(graph)?;
+        if extras.persist_computed_values == Some(false) {
+            for node in &mut nodes {
+                node.properties.remove("calc_computed_value_kind");
+                node.properties.remove("calc_computed_value");
+            }
+        }
         let blob_descriptors = encode_blob_descriptors(&blobs);
         let hashes = compute_hashes(
             Some(&document),
@@ -514,6 +636,7 @@ impl WorkbookBundle {
             fidelity: extras.fidelity,
             diagnostics: extras.diagnostics,
             document: Some(document),
+            persist_computed_values: extras.persist_computed_values,
         };
         let bundle = Self {
             manifest,
@@ -592,6 +715,7 @@ impl WorkbookBundle {
             fidelity: FidelityReportDto::default(),
             diagnostics: Vec::new(),
             document: None,
+            persist_computed_values: None,
         };
         let bundle = Self {
             manifest,
@@ -644,6 +768,7 @@ impl WorkbookBundle {
             fidelity: self.manifest.fidelity.clone(),
             diagnostics: self.manifest.diagnostics.clone(),
             document: None,
+            persist_computed_values: self.manifest.persist_computed_values,
         };
         let bundle = Self {
             manifest,
@@ -1275,6 +1400,60 @@ impl WorkbookBundle {
                         "source_format cannot be empty",
                     ));
                 }
+                match (&document.computation, self.manifest.persist_computed_values) {
+                    (Some(computation), Some(persist)) => {
+                        let overlay = computation_from_dto(computation)?;
+                        if overlay.computed_values_persisted != persist {
+                            return Err(BundleError::invalid_field(
+                                "document.computation",
+                                "computed_values_persisted",
+                                "computed_values_persisted must match manifest.persist_computed_values",
+                            ));
+                        }
+                        let check_workbook = workbook_from_dto(&document.workbook)?;
+                        for (sheet_id, _) in overlay.cells.keys() {
+                            if check_workbook.sheet(sheet_id).is_none() {
+                                return Err(BundleError::InvalidDocument {
+                                    reason: format!(
+                                        "computation cell references unknown sheet {sheet_id}"
+                                    ),
+                                });
+                            }
+                        }
+                        for edge in &overlay.dynamic_edges {
+                            if check_workbook.sheet(&edge.dependent_sheet_id).is_none()
+                                || check_workbook.sheet(&edge.target_sheet_id).is_none()
+                            {
+                                return Err(BundleError::InvalidDocument {
+                                    reason: "computation dynamic edge references unknown sheet"
+                                        .to_owned(),
+                                });
+                            }
+                        }
+                        for spill in &overlay.spills {
+                            if check_workbook.sheet(&spill.sheet_id).is_none() {
+                                return Err(BundleError::InvalidDocument {
+                                    reason: "computation spill references unknown sheet".to_owned(),
+                                });
+                            }
+                        }
+                    }
+                    (None, None) => {}
+                    (Some(_), None) => {
+                        return Err(BundleError::invalid_field(
+                            "manifest",
+                            "persist_computed_values",
+                            "persist_computed_values is required when document.computation is present",
+                        ));
+                    }
+                    (None, Some(_)) => {
+                        return Err(BundleError::invalid_field(
+                            "manifest",
+                            "persist_computed_values",
+                            "document.computation is required when persist_computed_values is present",
+                        ));
+                    }
+                }
                 match (
                     &self.manifest.original_archive_blob,
                     &self.manifest.source_sha256,
@@ -1476,6 +1655,7 @@ impl WorkbookBundle {
                 capabilities,
                 fidelity,
                 diagnostics,
+                computation: None,
             });
         }
         let Some(document_dto) = &self.manifest.document else {
@@ -1617,6 +1797,11 @@ impl WorkbookBundle {
         document = document.with_diagnostics(diagnostics.clone());
         let package_out = document.package().clone();
         let workbook_out = document.workbook().clone();
+        let computation = document_dto
+            .computation
+            .as_ref()
+            .map(computation_from_dto)
+            .transpose()?;
         Ok(RestoredBundle {
             manifest: self.manifest.clone(),
             package: Some(package_out),
@@ -1629,6 +1814,7 @@ impl WorkbookBundle {
             capabilities,
             fidelity,
             diagnostics,
+            computation,
         })
     }
 
@@ -1706,6 +1892,9 @@ pub struct RestoredBundle {
     pub fidelity: FidelityReport,
     /// Restored diagnostics in deterministic order.
     pub diagnostics: Vec<Diagnostic>,
+    /// Optional persisted calculation/provenance state (`M7-02`); absent for
+    /// legacy bundles, default exports, and graph-only projections.
+    pub computation: Option<GraphComputationOverlay>,
 }
 
 /// Alias for [`RestoredBundle`].
@@ -1870,6 +2059,12 @@ impl RestoredBundle {
     pub fn rebuild_graph(&self) -> Result<WorkbookGraph, BundleError> {
         let document = self.document()?;
         Ok(WorkbookGraph::from_document(document).graph)
+    }
+
+    /// Returns the persisted calculation/provenance state, if present.
+    #[must_use]
+    pub const fn computation_state(&self) -> Option<&GraphComputationOverlay> {
+        self.computation.as_ref()
     }
 
     /// Looks up a blob by SHA-256 digest.

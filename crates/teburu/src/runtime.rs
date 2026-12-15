@@ -244,6 +244,33 @@ impl Runtime {
         self.inner.graph()
     }
 
+    /// Returns the calc-aware property graph including the latest computation
+    /// overlay when available.
+    #[must_use]
+    pub fn calculation_graph(&self) -> teburu_graph::WorkbookGraph {
+        self.inner.calculation_graph()
+    }
+
+    /// Returns the latest calculation/provenance overlay, if any.
+    #[must_use]
+    pub const fn calculation_overlay(
+        &self,
+    ) -> Option<&teburu_graph::overlay::GraphComputationOverlay> {
+        self.inner.calculation_overlay()
+    }
+
+    /// Restores a persisted computation overlay without recomputation.
+    ///
+    /// # Errors
+    ///
+    /// See [`WorkbookRuntime::restore_computation_state`].
+    pub fn restore_computation_state(
+        &mut self,
+        overlay: &teburu_graph::overlay::GraphComputationOverlay,
+    ) -> Result<(), RuntimeError> {
+        self.inner.restore_computation_state(overlay)
+    }
+
     /// Returns the immutable base document snapshot.
     #[must_use]
     pub const fn base_document(&self) -> &WorkbookDocument {

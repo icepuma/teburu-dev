@@ -338,12 +338,12 @@
       "host_dependency": "none",
       "kind": "feature",
       "name": "On Error GoTo -1",
-      "notes": "On Error GoTo -1 / disabling active error handler is not parsed as a distinct mode.",
-      "reason": "not_implemented",
+      "notes": "On Error GoTo 0/Resume Next/GoTo label work; active-handler disable mode (GoTo -1) is not modelled and fails closed.",
+      "reason": "partial",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
-      "status": "not_started",
+      "status": "conformance_pending",
       "volatility": "deterministic"
     },
     {
@@ -1576,12 +1576,12 @@
       "host_dependency": "none",
       "kind": "statement",
       "name": "DefInt/DefLng/DefBool type-declaration statements",
-      "notes": "Legacy default-type statements are not parsed; explicit As types are supported.",
-      "reason": "not_implemented",
+      "notes": "Legacy default-type statements are inventoried; explicit As type declarations are supported and default-type application remains partial.",
+      "reason": "partial",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
-      "status": "not_started",
+      "status": "conformance_pending",
       "volatility": "deterministic"
     },
     {

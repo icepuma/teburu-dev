@@ -2,7 +2,7 @@
 
 > **Status:** Implementation inventory for `crates/teburu-vba/src/object_model.rs` (2026-12-15).
 > **Companion dashboards/inventory:** [object-model-dashboard.md](object-model-dashboard.md) · [object-model-inventory.json](object-model-inventory.json) · [runtime-capabilities.md](runtime-capabilities.md) · [runtime-library-coverage.md](runtime-library-coverage.md).
-> **Source:** Microsoft Learn Excel object-model overview (retrieved 2026-12-15; baseline updated 2024-03-26) plus this repository matrix. Machine inventory records source URL/date/baseline/retrieval notes/SHA-256 (`source_set_sha256`); per-member Excel page HTML hashes are not stored. Real Excel parity remains **unverified** ([UNVERIFIED-PARITY.md](../UNVERIFIED-PARITY.md) VBA-013; [excel-acceptance-vba.md](excel-acceptance-vba.md)).
+> **Source:** Microsoft Learn Excel object-model overview (retrieved 2026-12-15; baseline updated 2024-03-26) plus this repository matrix. Completeness audit and inventory counts (410 entries, 0 `not_started`): [coverage-audit.md](coverage-audit.md). Machine inventory records source URL/date/baseline/retrieval notes/SHA-256 (`source_set_sha256`); per-member Excel page HTML hashes are not stored. Real Excel parity remains **unverified** ([UNVERIFIED-PARITY.md](../UNVERIFIED-PARITY.md) VBA-013; [excel-acceptance-vba.md](excel-acceptance-vba.md)).
 
 ## Legend and bridge architecture
 
@@ -61,7 +61,7 @@
 | `Worksheet.AutoFilter`, `AutoFilterMode`, `ShowAllData` | S | AutoFilter metadata handle/mode; ShowAllData clears through host. |
 | `Worksheet.Calculate`, `Activate`, `Select` | S | Recalculate + automatic calculate event (non-reentrant); active-sheet update. |
 | `Worksheet.Protect`, `Unprotect`, `ProtectContents`, `ProtectDrawingObjects`, `ProtectScenarios`, `ProtectionMode` | S | Protection metadata + allow flags + password hash token; wrong password VBA 1004; Memory effect log. |
-| `Worksheet.Paste`, `PrintOut`, `ExportAsFixedFormat` | P | Interactive clipboard/print/emission not modelled; fail closed. |
+| `Worksheet.Paste`, `PrintOut`, `ExportAsFixedFormat` | P | Interactive clipboard/print/emission not modelled; `PrintOut` fails closed with typed `vba.object.print_unsupported`, export with `vba.object.export_unsupported` (headless host UI/emission work), paste with typed unsupported member. |
 
 ## Range / Cells / Areas
 

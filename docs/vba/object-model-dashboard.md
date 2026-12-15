@@ -22,8 +22,8 @@
 | `supported` | 304 |
 | `input_or_capability_request` | 17 |
 | `sandbox_blocked_by_adr` | 16 |
-| `not_started` | 1 |
-| `conformance_pending` | 72 |
+| `not_started` | 0 |
+| `conformance_pending` | 73 |
 | **total** | **410** |
 
 ## Family / category counts
@@ -46,7 +46,7 @@
 | `validation` | 15 | 15 | 0 | 0 | 0 | 0 | [detail](object-model-matrix.md) |
 | `windows` | 23 | 21 | 0 | 0 | 0 | 2 | [detail](object-model-matrix.md) |
 | `workbook` | 32 | 21 | 1 | 0 | 0 | 10 | [detail](object-model-matrix.md) |
-| `worksheet` | 39 | 32 | 0 | 0 | 1 | 6 | [detail](object-model-matrix.md) |
+| `worksheet` | 39 | 32 | 0 | 0 | 0 | 7 | [detail](object-model-matrix.md) |
 
 ## Entries by family
 
@@ -576,6 +576,6 @@ Entries: 39 · [family detail notes](object-model-matrix.md) · [JSON inventory]
 | Worksheet.Move | method | `conformance_pending` | structural_f3 | deterministic | - | ADR-0007, ADR-0016 | fail_closed / typed diagnostic; no state change | Sheet move is a structural edit unsupported until F3. | [json](object-model-inventory.json) [detail](object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 | Worksheet.Delete | method | `conformance_pending` | structural_f3 | deterministic | - | ADR-0007, ADR-0016 | fail_closed / typed diagnostic; no state change | Sheet delete is a structural edit unsupported until F3. | [json](object-model-inventory.json) [detail](object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 | Worksheet.Paste | method | `conformance_pending` | bridge_unsupported | deterministic | - | ADR-0007 | fail_closed / typed diagnostic; no state change | Interactive clipboard paste of arbitrary shapes/formats is not represented. | [json](object-model-inventory.json) [detail](object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
-| Worksheet.PrintOut | method | `not_started` | not_implemented | deterministic | - | ADR-0007 | fail_closed / typed diagnostic; no state change | Printing/rendering is host UI work and not started. | [json](object-model-inventory.json) [detail](object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
+| Worksheet.PrintOut | method | `conformance_pending` | bridge_unsupported | deterministic / host_ui | print | ADR-0007 | fail_closed / typed diagnostic; no state change | Printing/rendering is host UI/emission work; headless sandbox fails closed with typed vba.object.print_unsupported. Host print capability remains a follow-up. | [json](object-model-inventory.json) [detail](object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 | Worksheet.ExportAsFixedFormat | method | `conformance_pending` | bridge_unsupported | deterministic | - | ADR-0007 | fail_closed / typed diagnostic; no state change | PDF/XPS export requires host printing/emission capability (not started). | [json](object-model-inventory.json) [detail](object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 

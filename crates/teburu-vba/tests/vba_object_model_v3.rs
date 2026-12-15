@@ -1623,3 +1623,74 @@ fn validation_and_cf_clear_semantics_on_memory_host() {
     // independent in the in-memory host model.
     assert_eq!(text(value), "1|1");
 }
+
+#[test]
+fn sandbox_blocked_application_members_emit_typed_denials() {
+    let cases = [
+        ("Application.Quit", "vba.sandbox.quit_blocked"),
+        (
+            "Application.SendKeys \"x\"",
+            "vba.sandbox.ui_automation_blocked",
+        ),
+        (
+            "Application.AppActivate \"x\"",
+            "vba.sandbox.ui_automation_blocked",
+        ),
+        ("Application.Shell \"cmd\"", "vba.sandbox.shell_blocked"),
+        (
+            "Application.ExecuteExcel4Macro \"=1\"",
+            "vba.sandbox.os_platform_blocked",
+        ),
+        (
+            "Application.DDEInitiate \"a\", \"b\"",
+            "vba.sandbox.com_blocked",
+        ),
+    ];
+    for (statement, code) in cases {
+        let source = format!("Sub S()\n{statement}\nEnd Sub\n");
+        let error = run_obj_err(&source, "S");
+        assert_eq!(error.code(), code, "statement {statement}");
+        assert!(
+            !error.to_string().is_empty(),
+            "missing detail for {statement}"
+        );
+    }
+    let source = concat!(
+        "Sub S()\n",
+        "    Dim x\n",
+        "    Set x = Application.CommandBars\n",
+        "End Sub\n",
+    );
+    let error = run_obj_err(source, "S");
+    assert_eq!(error.code(), "vba.sandbox.ui_automation_blocked");
+}
+
+#[test]
+fn worksheet_workbook_and_range_print_export_fail_closed_with_precise_codes() {
+    let cases = [
+        ("Sheet1.PrintOut", "vba.object.print_unsupported"),
+        (
+            "Sheet1.ExportAsFixedFormat 0, \"out.pdf\"",
+            "vba.object.export_unsupported",
+        ),
+        ("Range(\"A1\").PrintOut", "vba.object.print_unsupported"),
+        (
+            "Range(\"A1\").ExportAsFixedFormat 0, \"out.pdf\"",
+            "vba.object.export_unsupported",
+        ),
+        (
+            "ThisWorkbook.ExportAsFixedFormat 0, \"out.pdf\"",
+            "vba.object.export_unsupported",
+        ),
+    ];
+    for (statement, code) in cases {
+        let source = format!("Sub S()\n{statement}\nEnd Sub\n");
+        let error = run_obj_err(&source, "S");
+        assert_eq!(error.code(), code, "statement {statement}");
+        let text = error.to_string().to_lowercase();
+        assert!(
+            text.contains("headless") || text.contains("host ui"),
+            "detail not precise for {statement}: {error}"
+        );
+    }
+}

@@ -35,6 +35,7 @@ web = []
 [dependencies]
 teburu-core = { workspace = true }
 teburu-formula = { workspace = true }
+teburu-graph = { workspace = true }
 
 [lints]
 workspace = true

@@ -126,6 +126,85 @@ pub enum BindingTargetDto {
         /// Region selector.
         region: TableRegionKindDto,
     },
+    /// Dynamic-array spill anchor target.
+    Spill {
+        /// Sheet name.
+        sheet: String,
+        /// Canonical uppercase A1 anchor address.
+        anchor: String,
+    },
+    /// Workflow argument input target.
+    WorkflowArgument {
+        /// Workflow name.
+        workflow: String,
+        /// Parameter name.
+        parameter: String,
+        /// Optional zero-based position.
+        position: Option<u32>,
+    },
+    /// VBA procedure/macro argument input target.
+    ProcedureArgument {
+        /// Procedure name.
+        procedure: String,
+        /// Parameter name.
+        parameter: String,
+        /// Optional zero-based position.
+        position: Option<u32>,
+    },
+    /// Declared prompt response field target.
+    PromptField {
+        /// Prompt/input name.
+        name: String,
+        /// Optional prompt title.
+        title: Option<String>,
+        /// Optional prompt message.
+        message: Option<String>,
+    },
+    /// Declared structured form field target.
+    FormField {
+        /// Form name.
+        form: String,
+        /// Field name.
+        field: String,
+    },
+    /// Declared message-button response target.
+    MessageResponse {
+        /// Message/input name.
+        name: String,
+        /// Optional title.
+        title: Option<String>,
+    },
+    /// Declared host-capability/host-provided input target.
+    HostInput {
+        /// Input name.
+        name: String,
+        /// Optional capability identifier.
+        capability: Option<String>,
+    },
+    /// Declared file/blob picker input target.
+    FileInput {
+        /// Input name.
+        name: String,
+        /// Accepted media types (empty means any).
+        media_types: Vec<String>,
+        /// Optional maximum blob size.
+        max_bytes: Option<u64>,
+    },
+    /// Workflow return-value output target.
+    WorkflowReturn {
+        /// Workflow name.
+        workflow: String,
+    },
+    /// VBA procedure/macro return-value output target.
+    ProcedureReturn {
+        /// Procedure name.
+        procedure: String,
+    },
+    /// Message-event output target.
+    MessageEvent {
+        /// Message event name/title.
+        name: String,
+    },
 }
 
 /// Wire form of [`teburu_runtime::InputValue`].

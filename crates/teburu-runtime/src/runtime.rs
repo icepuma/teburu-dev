@@ -56,7 +56,7 @@ use std::fmt;
 
 use teburu_calc::{
     BindOptions, BoundWorkbook, CalcEnvironment, Dependency, FunctionRegistry, MockEnvironment,
-    WorkbookEvaluation, WorkbookEvaluator, bind_workbook, extract_dependencies,
+    WorkbookEvaluation, bind_workbook, extract_dependencies, workbook_session_builder,
 };
 use teburu_core::address::{CellAddr, RangeRef};
 use teburu_core::date::{CivilDate, DateSystem};
@@ -67,6 +67,7 @@ use teburu_core::limits::Limits;
 use teburu_core::package::Package;
 use teburu_core::sheet::SheetKind;
 use teburu_core::workbook::Workbook;
+use teburu_graph::overlay::{GraphComputationOverlay, ScalarComputationValue};
 use teburu_graph::{NodeKind, WorkbookGraph};
 
 use crate::binding::{
@@ -355,16 +356,33 @@ pub struct InputBatchOutcome {
 /// Summary of one recalculation pass.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecalcSummary {
-    /// Number of formula cells evaluated.
+    /// Number of cached formula/spill values in the resulting evaluation
+    /// snapshot (preserves the historical summary field semantics).
     pub evaluated: usize,
-    /// Number of formula values changed compared with the previous evaluation.
+    /// Number of formula cells evaluated in this pass (incremental dirty
+    /// subgraph only when supported).
+    pub evaluated_this_pass: usize,
+    /// Number of formula nodes initially marked dirty for this pass.
+    pub dirty_cells: usize,
+    /// Number of formula/spill values changed compared with the previous
+    /// evaluation.
     pub changed: usize,
+    /// Number of spill anchors recorded in the resulting evaluation.
+    pub spill_count: usize,
     /// Number of error-valued cells found by analysis.
     pub error_cells: usize,
     /// Deterministic diagnostics emitted by the evaluation pass.
     pub diagnostics: Vec<Diagnostic>,
     /// Monotonic recalculation generation counter.
     pub generation: u64,
+    /// Calculation epoch reported by the calc session (equal to generation
+    /// for runtime recalculations).
+    pub epoch: u64,
+    /// Whether this pass was a full evaluation rather than an incremental
+    /// dirty-subgraph pass.
+    pub full: bool,
+    /// Whether results are fresh after this call.
+    pub fresh: bool,
     /// Session working revision at recalculation time.
     pub working_revision: Revision,
 }
@@ -412,6 +430,8 @@ pub struct RuntimeSnapshot {
     pub messages: Vec<MessageEvent>,
     /// Workflow outputs at snapshot time.
     pub workflow_outputs: BTreeMap<String, OutputValue>,
+    /// Persisted calculation/provenance overlay at snapshot time.
+    pub computation_overlay: Option<GraphComputationOverlay>,
 }
 
 /// Plain snapshot export for session inputs/results/requests.
@@ -646,13 +666,16 @@ pub struct WorkbookRuntime {
     graph_diagnostics: Vec<Diagnostic>,
     bound: BoundWorkbook,
     registry: FunctionRegistry,
-    environment: Box<dyn CalcEnvironment>,
+    environment: Option<Box<dyn CalcEnvironment>>,
+    calc_session: Option<teburu_calc::WorkbookSession<'static>>,
     host_provider: Option<Box<dyn HostProvider>>,
     inputs: BTreeMap<String, InputValue>,
     direct_inputs: BTreeMap<(SheetId, CellAddr), InputValue>,
     overlays: BTreeMap<(SheetId, CellAddr), teburu_calc::Value>,
     evaluation: Option<WorkbookEvaluation>,
     analysis: Option<ErrorAnalysis>,
+    computation_overlay: Option<GraphComputationOverlay>,
+    last_recalc_summary: Option<RecalcSummary>,
     dirty: bool,
     base_revision: Revision,
     working_revision: Revision,
@@ -759,13 +782,16 @@ impl WorkbookRuntime {
             graph_diagnostics: graph_result.diagnostics,
             bound,
             registry,
-            environment,
+            environment: Some(environment),
+            calc_session: None,
             host_provider: None,
             inputs: BTreeMap::new(),
             direct_inputs: BTreeMap::new(),
             overlays: BTreeMap::new(),
             evaluation: None,
             analysis: None,
+            computation_overlay: None,
+            last_recalc_summary: None,
             dirty: true,
             base_revision,
             working_revision: base_revision,
@@ -865,6 +891,7 @@ impl WorkbookRuntime {
         let graph_result = WorkbookGraph::from_document(&document);
         let bound = bind_workbook(document.workbook(), &BindOptions::new());
         let base_revision = document.revision();
+        self.release_calc_session();
         self.base = document;
         self.resolved_inputs = resolved_inputs;
         self.resolved_outputs = resolved_outputs;
@@ -879,6 +906,7 @@ impl WorkbookRuntime {
         self.dirty = true;
         self.evaluation = None;
         self.analysis = None;
+        self.computation_overlay = None;
         Ok(())
     }
 
@@ -897,6 +925,198 @@ impl WorkbookRuntime {
     /// Removes the host provider.
     pub fn clear_host_provider(&mut self) {
         self.host_provider = None;
+    }
+
+    /// Returns the installed host provider's declarative descriptor, if any.
+    #[must_use]
+    pub fn host_provider_descriptor(&self) -> Option<crate::host::HostProviderDescriptor> {
+        self.host_provider
+            .as_ref()
+            .map(|provider| provider.descriptor())
+    }
+
+    fn ensure_calc_session(&mut self) -> Result<(), RuntimeError> {
+        if self.calc_session.is_some() {
+            return Ok(());
+        }
+        let environment = self
+            .environment
+            .take()
+            .ok_or_else(|| RuntimeError::InvalidState {
+                reason: "runtime calculation environment is unavailable".to_owned(),
+            })?;
+        let registry = self.registry.clone();
+        let limits = self.options.limits.clone();
+        let session = workbook_session_builder(self.base.workbook().clone())
+            .with_registry(&registry)
+            .with_boxed_environment(environment)
+            .with_limits(&limits)
+            .build();
+        self.calc_session = Some(session);
+        Ok(())
+    }
+
+    fn release_calc_session(&mut self) {
+        if let Some(session) = self.calc_session.take() {
+            self.environment = Some(session.into_environment());
+        }
+    }
+
+    /// Returns the latest calculation/provenance overlay, if any recalculation
+    /// or restored computation state is available.
+    #[must_use]
+    pub const fn calculation_overlay(&self) -> Option<&GraphComputationOverlay> {
+        self.computation_overlay.as_ref()
+    }
+
+    /// Returns the summary of the most recent recalculation call, if any.
+    #[must_use]
+    pub const fn last_recalc_summary(&self) -> Option<&RecalcSummary> {
+        self.last_recalc_summary.as_ref()
+    }
+
+    /// Returns the calc-aware property graph (base projection merged with the
+    /// latest computation overlay) when available, otherwise the base graph.
+    #[must_use]
+    pub fn calculation_graph(&self) -> WorkbookGraph {
+        match &self.computation_overlay {
+            Some(overlay) => self
+                .graph
+                .apply_computation_overlay(self.base.workbook(), overlay),
+            None => self.graph.clone(),
+        }
+    }
+
+    /// Restores a persisted calculation/provenance state (for example from a
+    /// restored bundle without recomputation). When computed values were
+    /// persisted and the state is not dirty, output reads are fresh immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuntimeError::InvalidState`] when the overlay is structurally
+    /// invalid.
+    pub fn restore_computation_state(
+        &mut self,
+        overlay: &GraphComputationOverlay,
+    ) -> Result<(), RuntimeError> {
+        overlay
+            .validate()
+            .map_err(|reason| RuntimeError::InvalidState {
+                reason: format!("invalid persisted computation state: {reason}"),
+            })?;
+        let mut normalized = overlay.clone();
+        normalized.normalize();
+        self.release_calc_session();
+        self.computation_overlay = Some(normalized.clone());
+        if !normalized.computed_values_persisted {
+            self.evaluation = None;
+            self.analysis = None;
+            self.dirty = true;
+            self.working_revision = Revision::new(
+                normalized
+                    .calculation_revision
+                    .max(self.base_revision.get()),
+            );
+            self.recalc_generation = normalized.calculation_epoch;
+            return Ok(());
+        }
+        let mut evaluation = WorkbookEvaluation::default();
+        for ((sheet_id, addr), state) in &normalized.cells {
+            if state.computed
+                && let Some(value) = &state.computed_value
+            {
+                evaluation.values.insert(
+                    (sheet_id.clone(), *addr),
+                    calc_value_from_scalar_computation(value),
+                );
+            }
+        }
+        for spill in &normalized.spills {
+            let status = match spill.status.as_str() {
+                "spilled" => teburu_calc::SpillStatus::Spilled,
+                "obstructed" => teburu_calc::SpillStatus::Obstructed,
+                "limit_exceeded" => teburu_calc::SpillStatus::LimitExceeded,
+                other => {
+                    return Err(RuntimeError::InvalidState {
+                        reason: format!("unknown spill status {other:?} in computation state"),
+                    });
+                }
+            };
+            let sheet_name = self
+                .base
+                .workbook()
+                .sheet(&spill.sheet_id)
+                .map(|sheet| sheet.name().as_str().to_owned())
+                .unwrap_or_else(|| spill.sheet_name.clone());
+            let anchor = (spill.sheet_id.clone(), spill.anchor);
+            evaluation.spills.insert(
+                anchor.clone(),
+                teburu_calc::SpillInfo {
+                    sheet_id: spill.sheet_id.clone(),
+                    sheet_name,
+                    anchor: spill.anchor,
+                    bounds: spill.bounds,
+                    rows: spill.rows,
+                    cols: spill.cols,
+                    status,
+                    obstructed_by: spill.obstructed_by,
+                },
+            );
+            for child in &spill.children {
+                let child_key = (spill.sheet_id.clone(), child.address);
+                evaluation
+                    .spill_owners
+                    .insert(child_key.clone(), anchor.clone());
+                if let Some(value) = &child.value {
+                    evaluation
+                        .values
+                        .entry(child_key)
+                        .or_insert_with(|| calc_value_from_scalar_computation(value));
+                }
+            }
+        }
+        for ((sheet_id, addr), state) in &normalized.cells {
+            if let Some(owner) = &state.spill_owner {
+                evaluation
+                    .spill_owners
+                    .entry((sheet_id.clone(), *addr))
+                    .or_insert_with(|| owner.clone());
+            }
+        }
+        evaluation.dynamic_edges = normalized
+            .dynamic_edges
+            .iter()
+            .map(|edge| teburu_calc::DynamicEdge {
+                dependent: (edge.dependent_sheet_id.clone(), edge.dependent_address),
+                function: edge.function.clone(),
+                sheet_id: edge.target_sheet_id.clone(),
+                sheet_name: edge.target_sheet_name.clone(),
+                bounds: edge.bounds,
+            })
+            .collect();
+        evaluation.dynamic_edges.sort();
+        evaluation.dynamic_edges.dedup();
+        let analysis = analyze_errors(
+            self.base.workbook(),
+            &self.bound,
+            &self.graph,
+            &self.manifest,
+            &self.resolved_outputs,
+            &evaluation,
+            &self.overlays,
+            self.date_system(),
+        );
+        self.evaluation = Some(evaluation);
+        self.analysis = Some(analysis);
+        self.dirty = normalized.dirty;
+        self.working_revision = Revision::new(
+            normalized
+                .calculation_revision
+                .max(self.base_revision.get()),
+        );
+        self.recalc_generation = normalized.calculation_epoch;
+        self.state = SessionState::Ready;
+        Ok(())
     }
 
     // ------------------------------------------------------------------
@@ -1130,6 +1350,80 @@ impl WorkbookRuntime {
         Ok(())
     }
 
+    fn validate_non_workbook_input(
+        &self,
+        binding: &InputBinding,
+        value: &InputValue,
+    ) -> Result<(), RuntimeError> {
+        let size = input_value_size_bytes(value);
+        if size > self.options.limits.max_input_bytes {
+            return Err(RuntimeError::LimitExceeded {
+                limit: "max_input_bytes",
+                actual: size,
+                maximum: self.options.limits.max_input_bytes,
+            });
+        }
+        if let crate::binding::BindingTarget::FileInput {
+            media_types,
+            max_bytes,
+            ..
+        } = &binding.target
+        {
+            let InputValue::Blob(blob) = value else {
+                return Err(RuntimeError::InputConversion {
+                    input: binding.name.clone(),
+                    error: crate::errors::ConversionError::TypeMismatch {
+                        expected: "blob".to_owned(),
+                        actual: value.kind_name(),
+                    },
+                });
+            };
+            let blob_size = u64::try_from(blob.data.len()).unwrap_or(u64::MAX);
+            if let Some(limit) = max_bytes
+                && blob_size > *limit
+            {
+                return Err(RuntimeError::InputConversion {
+                    input: binding.name.clone(),
+                    error: crate::errors::ConversionError::BlobTooLarge {
+                        size: blob_size,
+                        limit: *limit,
+                    },
+                });
+            }
+            if !media_types.is_empty() {
+                let accepted = blob.media_type.as_ref().is_some_and(|media| {
+                    media_types
+                        .iter()
+                        .any(|allowed| allowed.eq_ignore_ascii_case(media))
+                });
+                if !accepted {
+                    return Err(RuntimeError::InputConversion {
+                        input: binding.name.clone(),
+                        error: crate::errors::ConversionError::constraint(
+                            "media_type",
+                            format!(
+                                "blob media type {:?} is not one of {media_types:?}",
+                                blob.media_type
+                            ),
+                        ),
+                    });
+                }
+            }
+            return Ok(());
+        }
+        crate::value::validate_input_value(
+            value,
+            &binding.value_type,
+            &binding.shape,
+            &binding.constraints,
+            self.date_system(),
+        )
+        .map_err(|error| RuntimeError::InputConversion {
+            input: binding.name.clone(),
+            error,
+        })
+    }
+
     fn rebuild_overlays(&mut self) -> Result<(), RuntimeError> {
         let mut overlays: BTreeMap<(SheetId, CellAddr), teburu_calc::Value> = BTreeMap::new();
         let system = self.date_system();
@@ -1229,6 +1523,7 @@ impl WorkbookRuntime {
     }
 
     fn restore_calc_state(&mut self, saved: SavedCalcState) {
+        self.release_calc_session();
         self.inputs = saved.inputs;
         self.direct_inputs = saved.direct_inputs;
         self.overlays = saved.overlays;
@@ -1309,11 +1604,15 @@ impl WorkbookRuntime {
                 .manifest
                 .input(name)
                 .ok_or_else(|| RuntimeError::UnknownInput { name: name.clone() })?;
-            let target = self
-                .resolved_inputs
-                .get(name)
-                .ok_or_else(|| RuntimeError::UnknownInput { name: name.clone() })?;
-            self.validate_named_input(binding, target, value)?;
+            if binding.target.is_workbook_target() {
+                let target = self
+                    .resolved_inputs
+                    .get(name)
+                    .ok_or_else(|| RuntimeError::UnknownInput { name: name.clone() })?;
+                self.validate_named_input(binding, target, value)?;
+            } else {
+                self.validate_non_workbook_input(binding, value)?;
+            }
         }
         let mut new_inputs = self.inputs.clone();
         let mut applied = 0usize;
@@ -1604,20 +1903,34 @@ impl WorkbookRuntime {
             .evaluation
             .as_ref()
             .map(|evaluation| evaluation.values.clone());
-        let mut evaluator = WorkbookEvaluator::new(
-            self.base.workbook(),
-            &self.registry,
-            self.environment.as_mut(),
-            limits,
-        );
-        evaluator.set_overlays(self.overlays.clone());
-        let evaluation = evaluator.evaluate_all().map_err(RuntimeError::Eval)?;
+        self.ensure_calc_session()?;
+        let overlays = self.overlays.clone();
+        let result = {
+            let session = self
+                .calc_session
+                .as_mut()
+                .ok_or_else(|| RuntimeError::InvalidState {
+                    reason: "calculation session is unavailable".to_owned(),
+                })?;
+            session.set_overlays(overlays);
+            session.recalculate_with_limits(limits)
+        }
+        .map_err(RuntimeError::Eval)?;
+        let evaluation = result.evaluation.clone();
+        let stats = result.stats();
         let changed = match &previous_values {
-            Some(previous) => evaluation
-                .values
-                .iter()
-                .filter(|(key, value)| previous.get(*key) != Some(*value))
-                .count(),
+            Some(previous) => {
+                let changed_keys = evaluation
+                    .values
+                    .iter()
+                    .filter(|(key, value)| previous.get(*key) != Some(*value))
+                    .count();
+                let removed = previous
+                    .keys()
+                    .filter(|key| !evaluation.values.contains_key(*key))
+                    .count();
+                changed_keys.saturating_add(removed)
+            }
             None => evaluation.values.len(),
         };
         let analysis = analyze_errors(
@@ -1633,18 +1946,36 @@ impl WorkbookRuntime {
         let evaluated = evaluation.len();
         let error_cells = analysis.error_cells.len();
         let diagnostics = evaluation.diagnostics.clone();
-        self.evaluation = Some(evaluation);
+        self.evaluation = Some(evaluation.clone());
         self.analysis = Some(analysis);
         self.dirty = false;
         self.recalc_generation = self.recalc_generation.saturating_add(1);
-        Ok(RecalcSummary {
+        let overlay = teburu_calc::computation_overlay_from_evaluation(
+            self.base.workbook(),
+            &self.bound,
+            &evaluation,
+            self.working_revision.get(),
+            self.recalc_generation,
+            false,
+            true,
+        );
+        self.computation_overlay = Some(overlay);
+        let summary = RecalcSummary {
             evaluated,
+            evaluated_this_pass: stats.evaluated_cells,
+            dirty_cells: stats.dirty_cells,
             changed,
+            spill_count: stats.spill_count,
             error_cells,
             diagnostics,
             generation: self.recalc_generation,
+            epoch: stats.epoch.max(self.recalc_generation),
+            full: stats.full || previous_values.is_none(),
+            fresh: true,
             working_revision: self.working_revision,
-        })
+        };
+        self.last_recalc_summary = Some(summary.clone());
+        Ok(summary)
     }
 
     /// Returns freshness metadata for an output binding.
@@ -1658,8 +1989,17 @@ impl WorkbookRuntime {
                 name: name.to_owned(),
             });
         }
+        let is_workbook = self
+            .manifest
+            .output(name)
+            .is_some_and(|binding| binding.target.is_workbook_target());
         Ok(OutputMetadata {
-            fresh: !self.dirty && self.evaluation.is_some(),
+            fresh: if is_workbook {
+                !self.dirty && self.evaluation.is_some()
+            } else {
+                self.workflow_outputs.contains_key(name)
+                    || matches!(self.state, SessionState::Completed)
+            },
             recalc_generation: self.recalc_generation,
             working_revision: self.working_revision,
         })
@@ -1683,6 +2023,50 @@ impl WorkbookRuntime {
             .ok_or_else(|| RuntimeError::UnknownOutput {
                 name: name.to_owned(),
             })?;
+        if !binding.target.is_workbook_target() {
+            if let Some(value) = self.workflow_outputs.get(name) {
+                return Ok(value.clone());
+            }
+            if let crate::binding::BindingTarget::WorkflowReturn { workflow }
+            | crate::binding::BindingTarget::ProcedureReturn {
+                procedure: workflow,
+            } = &binding.target
+                && let Some(value) = self.workflow_outputs.get(workflow)
+            {
+                return Ok(value.clone());
+            }
+            if let crate::binding::BindingTarget::MessageEvent { name: event_name } =
+                &binding.target
+            {
+                if let Some(message) = self
+                    .messages
+                    .iter()
+                    .rev()
+                    .find(|message| {
+                        message
+                            .title
+                            .as_deref()
+                            .is_some_and(|title| title.eq_ignore_ascii_case(event_name))
+                    })
+                    .or_else(|| {
+                        (event_name.eq_ignore_ascii_case("message")
+                            || event_name.eq_ignore_ascii_case("last"))
+                        .then(|| self.messages.last())
+                        .flatten()
+                    })
+                {
+                    return Ok(OutputValue::Text(message.text.clone()));
+                }
+                if let Some(value) = self
+                    .messages
+                    .last()
+                    .map(|message| OutputValue::Text(message.text.clone()))
+                {
+                    return Ok(value);
+                }
+            }
+            return Ok(OutputValue::Empty);
+        }
         if self.dirty || self.evaluation.is_none() {
             return Err(RuntimeError::OutputStale {
                 output: name.to_owned(),
@@ -1809,11 +2193,14 @@ impl WorkbookRuntime {
     /// [`SessionState::Ready`] and resets the working revision to
     /// [`Self::base_revision`].
     pub fn reset(&mut self) {
+        self.release_calc_session();
         self.inputs.clear();
         self.direct_inputs.clear();
         self.overlays.clear();
         self.evaluation = None;
         self.analysis = None;
+        self.computation_overlay = None;
+        self.last_recalc_summary = None;
         self.dirty = true;
         self.working_revision = self.base_revision;
         self.recalc_generation = 0;
@@ -1842,6 +2229,7 @@ impl WorkbookRuntime {
             analysis: self.analysis.clone(),
             messages: self.messages.clone(),
             workflow_outputs: self.workflow_outputs.clone(),
+            computation_overlay: self.computation_overlay.clone(),
         }
     }
 
@@ -1859,11 +2247,15 @@ impl WorkbookRuntime {
                 .manifest
                 .input(name)
                 .ok_or_else(|| RuntimeError::UnknownInput { name: name.clone() })?;
-            let target = self
-                .resolved_inputs
-                .get(name)
-                .ok_or_else(|| RuntimeError::UnknownInput { name: name.clone() })?;
-            self.validate_named_input(binding, target, value)?;
+            if binding.target.is_workbook_target() {
+                let target = self
+                    .resolved_inputs
+                    .get(name)
+                    .ok_or_else(|| RuntimeError::UnknownInput { name: name.clone() })?;
+                self.validate_named_input(binding, target, value)?;
+            } else {
+                self.validate_non_workbook_input(binding, value)?;
+            }
         }
         for ((sheet_id, addr), value) in &snapshot.direct_inputs {
             let sheet =
@@ -1899,9 +2291,11 @@ impl WorkbookRuntime {
                 error,
             })?;
         }
+        self.release_calc_session();
         self.inputs = snapshot.inputs;
         self.direct_inputs = snapshot.direct_inputs;
         self.rebuild_overlays()?;
+        self.computation_overlay = snapshot.computation_overlay;
         self.working_revision = snapshot.working_revision;
         self.recalc_generation = snapshot.recalc_generation;
         self.dirty = snapshot.dirty;
@@ -2982,6 +3376,16 @@ impl WorkbookRuntime {
     /// See [`Self::cancel`].
     pub fn cancel_run(&mut self) -> Result<RunOutcome, RuntimeError> {
         self.cancel()
+    }
+}
+
+fn calc_value_from_scalar_computation(value: &ScalarComputationValue) -> teburu_calc::Value {
+    match value {
+        ScalarComputationValue::Empty => teburu_calc::Value::Empty,
+        ScalarComputationValue::Number(number) => teburu_calc::Value::Number(*number),
+        ScalarComputationValue::Text(text) => teburu_calc::Value::Text(text.clone()),
+        ScalarComputationValue::Bool(flag) => teburu_calc::Value::Bool(*flag),
+        ScalarComputationValue::Error(error) => teburu_calc::Value::Error(*error),
     }
 }
 

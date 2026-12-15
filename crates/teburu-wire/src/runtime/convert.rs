@@ -316,6 +316,67 @@ pub(crate) fn target_to_dto(target: &BindingTarget) -> BindingTargetDto {
             table: table.clone(),
             region: table_region_to_dto(*region),
         },
+        BindingTarget::Spill { sheet, anchor } => BindingTargetDto::Spill {
+            sheet: sheet.clone(),
+            anchor: anchor.to_a1(),
+        },
+        BindingTarget::WorkflowArgument {
+            workflow,
+            parameter,
+            position,
+        } => BindingTargetDto::WorkflowArgument {
+            workflow: workflow.clone(),
+            parameter: parameter.clone(),
+            position: *position,
+        },
+        BindingTarget::ProcedureArgument {
+            procedure,
+            parameter,
+            position,
+        } => BindingTargetDto::ProcedureArgument {
+            procedure: procedure.clone(),
+            parameter: parameter.clone(),
+            position: *position,
+        },
+        BindingTarget::PromptField {
+            name,
+            title,
+            message,
+        } => BindingTargetDto::PromptField {
+            name: name.clone(),
+            title: title.clone(),
+            message: message.clone(),
+        },
+        BindingTarget::FormField { form, field } => BindingTargetDto::FormField {
+            form: form.clone(),
+            field: field.clone(),
+        },
+        BindingTarget::MessageResponse { name, title } => BindingTargetDto::MessageResponse {
+            name: name.clone(),
+            title: title.clone(),
+        },
+        BindingTarget::HostInput { name, capability } => BindingTargetDto::HostInput {
+            name: name.clone(),
+            capability: capability.clone(),
+        },
+        BindingTarget::FileInput {
+            name,
+            media_types,
+            max_bytes,
+        } => BindingTargetDto::FileInput {
+            name: name.clone(),
+            media_types: media_types.clone(),
+            max_bytes: *max_bytes,
+        },
+        BindingTarget::WorkflowReturn { workflow } => BindingTargetDto::WorkflowReturn {
+            workflow: workflow.clone(),
+        },
+        BindingTarget::ProcedureReturn { procedure } => BindingTargetDto::ProcedureReturn {
+            procedure: procedure.clone(),
+        },
+        BindingTarget::MessageEvent { name } => {
+            BindingTargetDto::MessageEvent { name: name.clone() }
+        }
     }
 }
 
@@ -338,6 +399,67 @@ pub(crate) fn target_from_dto(dto: &BindingTargetDto) -> Result<BindingTarget, R
             table: table.clone(),
             region: table_region_from_dto(*region),
         }),
+        BindingTargetDto::Spill { sheet, anchor } => Ok(BindingTarget::Spill {
+            sheet: sheet.clone(),
+            anchor: parse_canonical_cell("binding target.anchor", anchor)?,
+        }),
+        BindingTargetDto::WorkflowArgument {
+            workflow,
+            parameter,
+            position,
+        } => Ok(BindingTarget::WorkflowArgument {
+            workflow: workflow.clone(),
+            parameter: parameter.clone(),
+            position: *position,
+        }),
+        BindingTargetDto::ProcedureArgument {
+            procedure,
+            parameter,
+            position,
+        } => Ok(BindingTarget::ProcedureArgument {
+            procedure: procedure.clone(),
+            parameter: parameter.clone(),
+            position: *position,
+        }),
+        BindingTargetDto::PromptField {
+            name,
+            title,
+            message,
+        } => Ok(BindingTarget::PromptField {
+            name: name.clone(),
+            title: title.clone(),
+            message: message.clone(),
+        }),
+        BindingTargetDto::FormField { form, field } => Ok(BindingTarget::FormField {
+            form: form.clone(),
+            field: field.clone(),
+        }),
+        BindingTargetDto::MessageResponse { name, title } => Ok(BindingTarget::MessageResponse {
+            name: name.clone(),
+            title: title.clone(),
+        }),
+        BindingTargetDto::HostInput { name, capability } => Ok(BindingTarget::HostInput {
+            name: name.clone(),
+            capability: capability.clone(),
+        }),
+        BindingTargetDto::FileInput {
+            name,
+            media_types,
+            max_bytes,
+        } => Ok(BindingTarget::FileInput {
+            name: name.clone(),
+            media_types: media_types.clone(),
+            max_bytes: *max_bytes,
+        }),
+        BindingTargetDto::WorkflowReturn { workflow } => Ok(BindingTarget::WorkflowReturn {
+            workflow: workflow.clone(),
+        }),
+        BindingTargetDto::ProcedureReturn { procedure } => Ok(BindingTarget::ProcedureReturn {
+            procedure: procedure.clone(),
+        }),
+        BindingTargetDto::MessageEvent { name } => {
+            Ok(BindingTarget::MessageEvent { name: name.clone() })
+        }
     }
 }
 

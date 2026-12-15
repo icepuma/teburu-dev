@@ -287,6 +287,24 @@ Defined name → target (`Range` or another `DefinedName` node). Occurrence ordi
 - **Required properties:** `declared: Bool` — whether the external qualifier matched a declared workbook external link.
 - **Matching rule:** a numeric qualifier matching a declared 1-based link index, or a qualifier matching (case-insensitively) a declared target or target basename. Undeclared external references create a deterministic synthetic `ExternalWorkbook` (`declared = false`, target case-folded) and emit a `TB-GRAPH-EXTERNAL-UNDECLARED` warning.
 
+### 3.8 `spill` (additive computation-overlay edge kind)
+
+Emitted only by the calc-aware computation overlay merge (§6.1); base projection never emits it.
+
+| From | To | Ordinal | Meaning |
+|---|---|---|---|
+| `Cell` (spill anchor) | `Range` (spill bounds, including anchor) | `0` | Intended/actual spill rectangle and status (`spilled`/`obstructed`/`limit_exceeded`). |
+| `Cell` (spill anchor) | synthetic computed `Cell` (owned spill child) | `1 + child_index` | Direct anchor↔child relationship in row-major child order. |
+
+- **Required properties (both roles):** `spill_role: String` (`range` | `child`), `spill_status: String` (`spilled` | `obstructed` | `limit_exceeded`), `calc_overlay: Bool` (`true` marks overlay-added properties/edges for idempotent incremental updates).
+- **Range edge optional properties:** `sheet_id`, `sheet_name`, `anchor` (A1), `bounds` (normalized A1), `rows: Int`, `cols: Int`, `child_count: Int`, `obstructed_by: String` when obstructed.
+- **Child edge optional properties:** `spill_owner` (anchor A1), `row_offset: Int`, `col_offset: Int`, `child_index: Int`.
+- **Synthetic child cells:** overlay-created `Cell` nodes carry the normal cell required properties (`content_kind = "value"` with the computed scalar as `value_kind`/`value`, or empty when computed values are omitted), plus `calc_overlay = true`, `calc_provenance = "computed"`, `calc_authored = false`, `calc_computed = true`, `calc_flags` including `spill_child`, and spill-owner properties. They are contained by their `Sheet` via a `contains` edge marked `calc_overlay = true`.
+
+### 3.9 Dynamic resolved dependency edges (computation overlay)
+
+After evaluation, resolved `INDIRECT`/`OFFSET` references are added as additional `references` edges with `marker = "dynamic"`, `resolution = "resolved"`, `dynamic_function`, `resolved_by_evaluation = true`, and `calc_overlay = true`. Their ordinals start after the formula's static `references` edges in deterministic order `(dependent, function, target sheet id, target sheet name, bounds)`. `formula_reference_count` is updated to include them and `calc_dynamic_reference_count` records the added count. Base static/dynamic-marker edges are unchanged.
+
 ---
 
 ## 4. Deterministic identifiers and ordering
@@ -311,7 +329,7 @@ The core framing length-prefixes every domain/part; each graph derivation passes
 | `TableColumn` node | `table_column` | workbook ID, case-folded table name, case-folded column name |
 | `ExternalWorkbook` (declared) | `external_workbook` | workbook ID, `declared`, decimal link index, target |
 | `ExternalWorkbook` (undeclared) | `external_workbook` | workbook ID, `undeclared`, case-folded target |
-| Any edge | edge kind tag (`contains`, `references`, `defines`, `table_region`, `column_region`, `structured_table`, `external`) | `teburu.graph.v1`, source `NodeId`, target `NodeId`, decimal `ordinal` |
+| Any edge | edge kind tag (`contains`, `references`, `defines`, `table_region`, `column_region`, `structured_table`, `external`, `spill`) | `teburu.graph.v1`, source `NodeId`, target `NodeId`, decimal `ordinal` |
 
 Rules and stability:
 
@@ -383,7 +401,22 @@ Identical keys always resolve to one `Range` node with identical properties (pro
 9. Unresolved static references (missing sheet, reversed/missing 3D span, unknown defined name/table/column, out-of-table anchor) emit `TB-GRAPH-REFERENCE-UNRESOLVED` warnings and unresolved target nodes; dynamic `INDIRECT`/`OFFSET` references emit dynamic markers without warnings.
 10. Finalize deterministic sorted node/edge vectors, indexes, adjacency lists, and derived cell-dependency views.
 
-### 6.1 Diagnostics (stable codes)
+### 6.1 Calc-aware computation overlay merge (`M7-01`/`M7-02`)
+
+`teburu-graph` exposes `GraphComputationOverlay` and `WorkbookGraph::apply_computation_overlay(workbook, overlay)` plus `build_workbook_graph_with_overlay`, `build_workbook_graph_from_workbook_with_overlay`, and `WorkbookGraph::{from_workbook, from_workbook_with_revision}`. `teburu-calc` constructs overlays from bound dependencies and `WorkbookEvaluation`/`WorkbookSession` (`computation_overlay_from_evaluation`, `computation_overlay_from_session`).
+
+The merge is deterministic and **incremental/idempotent**: it strips any prior overlay (`calc_*` properties except base `calc_mode`, nodes/edges marked `calc_overlay = true`) and re-applies the supplied overlay, so updating an existing enriched graph after edits/recalc produces exactly the same nodes/edges as rebuilding from a fresh base projection. Base graph records, IDs, range interning, ordering, and traversal semantics are unchanged.
+
+Overlay data is additive within `teburu.graph.v1`:
+
+- **Workbook node properties:** `calc_revision: Int`, `calc_epoch: Int`, `calc_dirty: Bool`, `calc_values_persisted: Bool`, `calc_overlay_version: Int` (`1`).
+- **Cell node properties (stored cells):** `calc_authored: Bool`, `calc_computed: Bool`, `calc_dirty: Bool`, `calc_provenance: String` (`authored` | `computed` | `authored_and_computed` | `none`), `calc_revision: Int`, `calc_epoch: Int`, `calc_flags: Array<String>` (sorted subset of `dynamic`, `volatile`, `capability`, `host`, `external`, `unresolved`, `spill_anchor`, `spill_child`, `error`, `dirty`), optional `calc_computed_value_kind: String` + `calc_computed_value: GraphValue` (only when computed values are persisted), optional sorted function arrays `calc_dynamic_functions`, `calc_volatile_functions`, `calc_capability_functions`, `calc_host_functions`, optional `calc_unresolved_references: Int`, optional spill-owner/anchor fields (`calc_spill_owner_sheet_id`, `calc_spill_owner_address`, `calc_spill_bounds`, `calc_spill_rows`, `calc_spill_cols`, `calc_spill_status`, `calc_spill_child_count`, `calc_spill_obstructed_by`).
+- **New edge kind:** `spill` (§3.8).
+- **Resolved dynamic references:** extra `references` edges (§3.9).
+
+Overlay-added nodes/edges carry `calc_overlay = true`; all other additive properties use the `calc_` prefix (the pre-existing base `calc_mode` property is never treated as overlay state). Consumers must ignore unknown `calc_*` properties additively. When optimizing persisted output, `GraphComputationOverlay::without_computed_values()` omits `calc_computed_value*` (and spill-child values) but retains provenance, markers, dirty flags, revision/epoch, dynamic edges, and spill links. Adding required properties, changing ID derivation, or changing `spill`/overlay ordinal rules requires a new graph schema version; v1 readers of bundles fail closed on unknown edge kinds/structural fields, while additive property keys remain forward-compatible inside property maps.
+
+### 6.2 Diagnostics (stable codes)
 
 All projection diagnostics have category `graph` (`DiagnosticCategory::Graph`) and severity `warning`:
 
@@ -463,7 +496,7 @@ All traversal methods handle unknown node IDs, cycles, and empty graphs without 
 1. Node IDs are unique and sorted strictly ascending; edge IDs are unique and sorted strictly ascending.
 2. Every edge endpoint (`from`, `to`) refers to an existing node.
 3. Every property value is a valid `GraphValue` (finite numbers, recursively valid arrays/maps).
-4. Required schema properties listed in §2 are present with the expected `GraphValue` type, including value/formula discriminator fields, defined-name scope fields, form-specific range geometry/classifier fields, reference metadata on `references`/`defines`, and `declared` on `external` edges.
+4. Required schema properties listed in §2 are present with the expected `GraphValue` type, including value/formula discriminator fields, defined-name scope fields, form-specific range geometry/classifier fields, reference metadata on `references`/`defines`, `declared` on `external` edges, and `spill_status`/`spill_role` on `spill` edges.
 
 Violations are returned deterministically as `GraphInvariantError` values (`DuplicateNodeId`, `DuplicateEdgeId`, `NodesNotSorted`, `EdgesNotSorted`, `MissingEdgeEndpoint`, `InvalidPropertyValue`, `MissingRequiredProperty`, `PropertyTypeMismatch`).
 
@@ -474,6 +507,6 @@ Projection guarantees all invariants for valid `WorkbookDocument`s; malformed fo
 ## 10. Versioning and compatibility
 
 - Schema version `teburu.graph.v1` is identified by `GRAPH_SCHEMA_ID = "teburu.graph.v1"` and is included in every ID derivation.
-- Within v1, optional properties may be added additively; consumers must tolerate unknown properties (canonical wire encoding sorts property keys and preserves all values). Existing property names, types, node/edge kinds, ordinal rules, and ID derivation inputs are frozen for v1.
+- Within v1, optional properties may be added additively; consumers must tolerate unknown properties (canonical wire encoding sorts property keys and preserves all values). Existing property names, types, node/edge kinds, ordinal rules, and ID derivation inputs are frozen for v1. The computation overlay adds the additive `spill` edge kind and `calc_*` properties without changing existing IDs, required properties, or base projection output; older bundle readers that do not know `spill` fail closed, while newer readers validate and preserve it.
 - Any change to required properties, ID derivation inputs, range interning keys, or traversal/ordinal semantics requires a new schema version and new schema tag; v1 bundles remain readable under v1 rules.
 - User-supplied workbook IDs are preserved in node properties and in all derived IDs; re-importing identical bytes derives identical graph IDs, and graph equality is structural over sorted nodes/edges and diagnostics.

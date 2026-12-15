@@ -28,8 +28,8 @@ The language inventory accounts for **118** entries across `feature`, `type`, `s
 | `WithEvents class-field/local variables` | `conformance_pending` | Only module-level `WithEvents` variables are sunk. |
 | `Implements interfaces` | `conformance_pending` | Prefixed-method fallback works; full interface type identity is missing. |
 | `Conditional compilation #If/#Const` | `conformance_pending` | Basic conditionals supported; full expression/definitions matrix partial. |
-| `On Error GoTo -1` | `not_started` | Distinct active-handler disable mode not modelled. |
-| `DefInt/DefLng/DefBool type-declaration statements` | `not_started` | Legacy default-type statements are not parsed; use explicit `As` types. |
+| `On Error GoTo -1` | `conformance_pending` | Partial: `On Error GoTo 0`/`Resume Next`/`GoTo label` work; distinct active-handler disable mode is not modelled and fails closed. |
+| `DefInt/DefLng/DefBool type-declaration statements` | `conformance_pending` | Partial: legacy default-type statements are inventoried; explicit `As` type declarations are supported and default-type application remains partial. |
 
 ## Parser/lexer limits and diagnostics
 
@@ -38,5 +38,5 @@ Lexer/parser limits cover source bytes, token count, nesting depth, identifier/l
 ## Tests
 
 - Language/parser/interpreter tests: `crates/teburu-vba/tests/vba_language.rs`, `runtime_smoke.rs`, `vba_events.rs`, `vba_resume.rs`, `vba_security.rs`, `vba_capabilities.rs`.
-- Coverage validation/freshness: `crates/teburu-vba/tests/vba_coverage.rs`.
+- Coverage validation/freshness and completeness audit: `crates/teburu-vba/tests/vba_coverage.rs`; see [coverage-audit.md](coverage-audit.md) for the M10-46 100% accounting audit (118 language entries, 0 `not_started`).
 - Pseudo-fuzz safety tests generate random sources/expressions and assert no panics.

@@ -63,12 +63,14 @@
 #![forbid(unsafe_code)]
 
 pub mod acceptance;
+pub mod scenarios;
 pub mod wild;
 
 pub use acceptance::{
     AcceptanceCase, AcceptancePackError, EXCEL_ACCEPTANCE_EXECUTED, EXCEL_ACCEPTANCE_PACK_JSON,
     EXCEL_ACCEPTANCE_PACK_SCHEMA, EXCEL_VALIDATED, ExcelAcceptancePack,
 };
+pub use scenarios::{ScenarioCell, ScenarioCellContent, ScenarioSpec, scenario, scenarios};
 pub use wild::{
     WILD_MANIFEST_FILE, WILD_MANIFEST_SCHEMA, WildCategory, WildCategoryParseError, WildCorpus,
     WildCorpusError, WildCorpusReport, WildDatasetSummary, WildExcludedSource, WildFetchPolicy,

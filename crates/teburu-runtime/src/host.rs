@@ -21,6 +21,34 @@ use crate::request::{
 };
 use crate::value::InputValue;
 
+/// Declarative descriptor for a host provider's synchronous coverage,
+/// suspend/resume support, limits, and allowlisted capability families.
+///
+/// Providers are always safe to combine with the runtime's suspend/resume
+/// protocol: returning `None` from [`HostProvider::provide_input`] or
+/// [`HostProvider::resolve_capability`] suspends the workflow with typed
+/// pending requests instead of blocking. Providers never receive ambient
+/// filesystem/network access; each explicit request is answered or deferred.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HostProviderDescriptor {
+    /// Human-readable provider name.
+    pub name: String,
+    /// Whether the provider can resolve inputs synchronously.
+    pub sync_inputs: bool,
+    /// Whether the provider can resolve capabilities synchronously.
+    pub sync_capabilities: bool,
+    /// Whether unresolved requests suspend and resume through the runtime API.
+    pub suspend_resume: bool,
+    /// Optional maximum input payload bytes accepted by the provider.
+    pub max_input_bytes: Option<u64>,
+    /// Optional maximum capability response payload bytes accepted.
+    pub max_capability_bytes: Option<u64>,
+    /// Capability names/families the provider can resolve (empty = none/unknown).
+    pub allowed_capabilities: Vec<String>,
+    /// Declared input names the provider recognizes (empty = request-driven).
+    pub declared_inputs: Vec<String>,
+}
+
 /// Host provider callback interface for inputs and capabilities.
 ///
 /// Methods return `Option`: `None` means the provider cannot resolve the
@@ -28,13 +56,27 @@ use crate::value::InputValue;
 /// [`crate::InputRequest`]/[`crate::CapabilityRequest`]. Default
 /// implementations return `None`.
 pub trait HostProvider {
+    /// Returns the provider's static capabilities, sync/suspend constraints,
+    /// and limits. Defaults to an all-false descriptor.
+    fn descriptor(&self) -> HostProviderDescriptor {
+        HostProviderDescriptor::default()
+    }
+
     /// Attempts to synchronously provide a response for `request`.
+    ///
+    /// Returning `None` is the explicit asynchronous/suspend constraint: the
+    /// runtime returns `InputRequired` with the request pending and resumes
+    /// when the host supplies a validated response.
     fn provide_input(&mut self, request: &InputRequest) -> Option<InputResponse> {
         let _ = request;
         None
     }
 
     /// Attempts to synchronously resolve `request`.
+    ///
+    /// Returning `None` suspends with `CapabilityRequired`; policy denials,
+    /// transport failures, and deterministic timeouts should be returned as
+    /// typed `CapabilityResult::Denied`/`Failed`/`Timeout` values.
     fn resolve_capability(&mut self, request: &CapabilityRequest) -> Option<CapabilityResult> {
         let _ = request;
         None
@@ -89,6 +131,7 @@ pub struct MockHost {
     host_objects: BTreeMap<String, BTreeMap<String, String>>,
     external_data: BTreeMap<String, Vec<u8>>,
     custom_capabilities: BTreeMap<String, InputValue>,
+    file_picker_selection: Vec<String>,
 
     input_responses: BTreeMap<String, InputValue>,
 
@@ -127,6 +170,7 @@ impl MockHost {
             host_objects: BTreeMap::new(),
             external_data: BTreeMap::new(),
             custom_capabilities: BTreeMap::new(),
+            file_picker_selection: Vec::new(),
             input_responses: BTreeMap::new(),
             denied_capabilities: BTreeSet::new(),
             failed_capabilities: BTreeMap::new(),
@@ -318,6 +362,19 @@ impl MockHost {
         self
     }
 
+    /// Configures deterministic file-picker selections returned for custom
+    /// `vba.file_picker` capability requests (paths joined by newlines; empty
+    /// means cancelled).
+    #[must_use]
+    pub fn with_file_picker_selection<I, S>(mut self, selected: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.file_picker_selection = selected.into_iter().map(Into::into).collect();
+        self
+    }
+
     /// Denies capabilities with the given capability name (`vfs`, `http`, ...).
     #[must_use]
     pub fn deny_capability(mut self, capability: impl Into<String>) -> Self {
@@ -449,6 +506,16 @@ impl MockHost {
                         reason: "VFS is read-only".to_owned(),
                     };
                 }
+                if let Some(max_bytes) = policy.max_bytes
+                    && data.len() as u64 > max_bytes
+                {
+                    return CapabilityResult::Failed {
+                        message: format!(
+                            "VFS write payload {} bytes exceeds policy max_bytes ({max_bytes})",
+                            data.len()
+                        ),
+                    };
+                }
                 let new_total = self
                     .total_vfs_bytes()
                     .saturating_sub(self.vfs_files.get(&path).map_or(0, |old| old.len() as u64))
@@ -565,6 +632,27 @@ impl MockHost {
 }
 
 impl HostProvider for MockHost {
+    fn descriptor(&self) -> HostProviderDescriptor {
+        HostProviderDescriptor {
+            name: "mock-host".to_owned(),
+            sync_inputs: true,
+            sync_capabilities: true,
+            suspend_resume: true,
+            max_input_bytes: None,
+            max_capability_bytes: None,
+            allowed_capabilities: vec![
+                "vfs".to_owned(),
+                "http".to_owned(),
+                "environment".to_owned(),
+                "clipboard".to_owned(),
+                "host_object".to_owned(),
+                "external_data".to_owned(),
+                "custom".to_owned(),
+            ],
+            declared_inputs: self.input_responses.keys().cloned().collect(),
+        }
+    }
+
     fn provide_input(&mut self, request: &InputRequest) -> Option<InputResponse> {
         self.input_log.push(request.id.to_string());
         let value = self
@@ -676,6 +764,10 @@ impl HostProvider for MockHost {
                 if !policy_permits(name) {
                     CapabilityResult::Denied {
                         reason: format!("custom capability {name:?} not in allowlist"),
+                    }
+                } else if name == "vba.file_picker" {
+                    CapabilityResult::Custom {
+                        value: InputValue::Text(self.file_picker_selection.join("\n")),
                     }
                 } else {
                     match self.custom_capabilities.get(name) {

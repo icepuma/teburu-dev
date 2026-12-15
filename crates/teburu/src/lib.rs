@@ -40,6 +40,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bundle;
+pub mod embedding;
 pub mod error;
 pub mod runtime;
 pub mod vba;
@@ -57,9 +58,11 @@ pub use teburu_wire;
 pub use teburu_wire as wire;
 
 pub use bundle::{
-    BundleFormat, emit_bundle, export_bundle_json, export_bundle_json_bytes, export_bundle_ndjson,
-    export_bundle_zip_bytes, import_bundle_json, import_bundle_json_bytes, import_bundle_ndjson,
-    import_bundle_zip_bytes,
+    BundleFormat, bundle_from_document_with_computation, emit_bundle, export_bundle_json,
+    export_bundle_json_bytes, export_bundle_json_with_computation, export_bundle_ndjson,
+    export_bundle_ndjson_with_computation, export_bundle_zip_bytes,
+    export_bundle_zip_bytes_with_computation, import_bundle_json, import_bundle_json_bytes,
+    import_bundle_ndjson, import_bundle_zip_bytes,
 };
 pub use error::FacadeError;
 pub use runtime::Runtime;

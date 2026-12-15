@@ -27,4 +27,5 @@ teburu-wire = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
+teburu-testkit = { path = "../teburu-testkit" }
 zip = { workspace = true, features = ["deflate"] }

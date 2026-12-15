@@ -3681,6 +3681,26 @@ impl ObjectError {
         }
     }
 
+    fn denied(code: &'static str, construct: impl Into<String>, detail: impl Into<String>) -> Self {
+        Self::Denied {
+            code,
+            construct: construct.into(),
+            detail: detail.into(),
+        }
+    }
+
+    fn unsupported_code(
+        code: &'static str,
+        feature: impl Into<String>,
+        detail: impl Into<String>,
+    ) -> Self {
+        Self::Unsupported {
+            code,
+            feature: feature.into(),
+            detail: detail.into(),
+        }
+    }
+
     /// Converts to a runtime error.
     #[must_use]
     pub fn into_runtime(self) -> crate::interpreter::RuntimeError {
@@ -6010,6 +6030,11 @@ fn get_application_member(state: &mut ObjectModelState, lower: &str) -> Result<V
                 Ok(Value::Object(Some(ObjectRef::HostObject(index))))
             }
         }
+        "commandbars" | "filedialog" => Err(ObjectError::denied(
+            "vba.sandbox.ui_automation_blocked",
+            format!("Application.{lower}"),
+            "legacy UI automation surfaces are blocked by the sandbox; use capability requests instead",
+        )),
         "usercontrol" | "visible" | "windowstate" => Err(ObjectError::unsupported(
             format!("Application.{lower}"),
             "window/UI state is not modelled in the headless sandbox",
@@ -8005,9 +8030,34 @@ fn call_application_method(
                 detail: "file pickers must be dispatched through the capability bridge".to_string(),
             })
         }
-        "quit" => Err(ObjectError::unsupported(
+        "quit" => Err(ObjectError::denied(
+            "vba.sandbox.quit_blocked",
             "Application.Quit",
             "quitting the host application is blocked by the sandbox",
+        )),
+        "sendkeys" | "appactivate" | "onkey" => Err(ObjectError::denied(
+            "vba.sandbox.ui_automation_blocked",
+            format!("Application.{method}"),
+            "UI automation is blocked by the sandbox; no ambient keyboard/window control exists",
+        )),
+        "shell" => Err(ObjectError::denied(
+            "vba.sandbox.shell_blocked",
+            "Application.Shell",
+            "process spawning is blocked by the sandbox; no ambient process execution exists",
+        )),
+        "executeexcel4macro" | "registerxll" => Err(ObjectError::denied(
+            "vba.sandbox.os_platform_blocked",
+            format!("Application.{method}"),
+            "native add-ins and Excel 4.0 macro execution are blocked by the sandbox",
+        )),
+        "ddeinitiate" | "ddeexecute" => Err(ObjectError::denied(
+            "vba.sandbox.com_blocked",
+            format!("Application.{method}"),
+            "DDE/COM automation is blocked by the sandbox",
+        )),
+        "rowsource" | "ontime" | "enablecancelkey" | "checksum" => Err(ObjectError::unsupported(
+            format!("Application.{method}"),
+            "scheduling/UI state is not modelled in the headless sandbox",
         )),
         other => Err(method_unsupported("Application", other)),
     }
@@ -8086,6 +8136,16 @@ fn call_workbook_method(
         "save" | "saveas" | "close" => Err(ObjectError::unsupported(
             format!("Workbook.{method}"),
             "workbook persistence/open-close operations are host-controlled; macros cannot save or close workbooks",
+        )),
+        "exportasfixedformat" => Err(ObjectError::unsupported_code(
+            "vba.object.export_unsupported",
+            "Workbook.ExportAsFixedFormat",
+            "rendering/export to PDF/XPS is host UI/emission work and is not available in the headless sandbox",
+        )),
+        "printout" => Err(ObjectError::unsupported_code(
+            "vba.object.print_unsupported",
+            "Workbook.PrintOut",
+            "printing/rendering is host UI work and is not available in the headless sandbox",
         )),
         other => Err(method_unsupported("Workbook", other)),
     }
@@ -8304,6 +8364,16 @@ fn call_worksheet_method(
                 .map_err(host_error_vba)?;
             Ok(Value::Empty)
         }
+        "printout" => Err(ObjectError::unsupported_code(
+            "vba.object.print_unsupported",
+            "Worksheet.PrintOut",
+            "printing/rendering is host UI work and is not available in the headless sandbox",
+        )),
+        "exportasfixedformat" => Err(ObjectError::unsupported_code(
+            "vba.object.export_unsupported",
+            "Worksheet.ExportAsFixedFormat",
+            "rendering/export to PDF/XPS is host UI/emission work and is not available in the headless sandbox",
+        )),
         "range_named" => Err(method_unsupported("Worksheet", "Range")),
         other => Err(method_unsupported("Worksheet", other)),
     }
@@ -8788,6 +8858,16 @@ fn call_range_method(
                 .map_err(host_error_vba)?;
             Ok(Value::Empty)
         }
+        "printout" => Err(ObjectError::unsupported_code(
+            "vba.object.print_unsupported",
+            "Range.PrintOut",
+            "printing/rendering is host UI work and is not available in the headless sandbox",
+        )),
+        "exportasfixedformat" => Err(ObjectError::unsupported_code(
+            "vba.object.export_unsupported",
+            "Range.ExportAsFixedFormat",
+            "rendering/export to PDF/XPS is host UI/emission work and is not available in the headless sandbox",
+        )),
         "select" | "activate" => Ok(Value::Bool(true)),
         "copy" | "cut" => Err(ObjectError::unsupported(
             format!("Range.{method}"),

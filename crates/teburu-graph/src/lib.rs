@@ -70,6 +70,7 @@
 pub mod graph;
 pub mod ids;
 pub mod model;
+pub mod overlay;
 pub mod projection;
 pub mod traversal;
 pub mod validate;
@@ -85,7 +86,15 @@ pub use model::{
     Edge, EdgeKind, Node, NodeKind, RangeBounds, RangeForm, RangeKey, RangeSheetScope,
     ReferenceKind, ReferenceMarker, ResolutionStatus,
 };
-pub use projection::{GraphBuildResult, build_workbook_graph};
+pub use overlay::{
+    CALC_OVERLAY_PROPERTY, CALC_PROPERTY_PREFIX, CellComputationState, ComputationFlag,
+    DynamicDependencyOverlay, GraphComputationOverlay, OverlayCellKey, ScalarComputationValue,
+    SpillAnchorState, SpillChildState, SpillOverlay,
+};
+pub use projection::{
+    GraphBuildResult, build_workbook_graph, build_workbook_graph_from_workbook,
+    build_workbook_graph_from_workbook_with_overlay, build_workbook_graph_with_overlay,
+};
 pub use traversal::{Direction, Subgraph, TopologicalOrderError};
 pub use validate::{GraphInvariantError, validate_graph};
 pub use value::{GraphValue, GraphValueError};

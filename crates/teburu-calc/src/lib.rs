@@ -251,6 +251,7 @@ pub mod eval;
 pub mod format;
 pub mod functions;
 pub mod graph;
+pub mod graph_overlay;
 pub mod helpers;
 pub mod ir;
 pub mod operators;
@@ -304,6 +305,9 @@ pub use functions::{
 };
 pub use graph::{
     CalcGraph, CalcNode, CalcNodeId, CalcSchedule, CycleScc, ScheduleGroup, build_calc_graph,
+};
+pub use graph_overlay::{
+    computation_overlay_from_evaluation, computation_overlay_from_session, scalar_from_calc_value,
 };
 pub use ir::{
     BoundArray, BoundExpr, BoundExprKind, BoundFormula, BoundName, BoundReference,

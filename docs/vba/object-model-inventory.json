@@ -2084,17 +2084,17 @@
       "adr": [
         "ADR-0007"
       ],
-      "capability": "",
+      "capability": "print",
       "category": "worksheet",
-      "host_dependency": "none",
+      "host_dependency": "host_ui",
       "kind": "method",
       "name": "Worksheet.PrintOut",
-      "notes": "Printing/rendering is host UI work and not started.",
-      "reason": "not_implemented",
+      "notes": "Printing/rendering is host UI/emission work; headless sandbox fails closed with typed vba.object.print_unsupported. Host print capability remains a follow-up.",
+      "reason": "bridge_unsupported",
       "representation": "fail_closed",
       "round_trip": "typed diagnostic; no state change",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model",
-      "status": "not_started",
+      "status": "conformance_pending",
       "volatility": "deterministic"
     },
     {

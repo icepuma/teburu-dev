@@ -532,6 +532,7 @@ dependencies = [
  "teburu-graph",
  "teburu-ooxml",
  "teburu-runtime",
+ "teburu-testkit",
  "teburu-vba",
  "teburu-wire",
  "zip",
@@ -543,6 +544,7 @@ version = "0.1.0"
 dependencies = [
  "teburu-core",
  "teburu-formula",
+ "teburu-graph",
 ]
 
 [[package]]

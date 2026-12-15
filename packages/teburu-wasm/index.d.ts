@@ -96,7 +96,18 @@ export type BindingTargetDto =
   | { kind: 'cell'; sheet: string; cell: string }
   | { kind: 'range'; sheet: string; range: string }
   | { kind: 'defined_name'; name: string; sheet: string | null }
-  | { kind: 'table_region'; table: string; region: 'all' | 'data' | 'headers' | 'totals' };
+  | { kind: 'table_region'; table: string; region: 'all' | 'data' | 'headers' | 'totals' }
+  | { kind: 'spill'; sheet: string; anchor: string }
+  | { kind: 'workflow_argument'; workflow: string; parameter: string; position: number | null }
+  | { kind: 'procedure_argument'; procedure: string; parameter: string; position: number | null }
+  | { kind: 'prompt_field'; name: string; title: string | null; message: string | null }
+  | { kind: 'form_field'; form: string; field: string }
+  | { kind: 'message_response'; name: string; title: string | null }
+  | { kind: 'host_input'; name: string; capability: string | null }
+  | { kind: 'file_input'; name: string; media_types: string[]; max_bytes: number | null }
+  | { kind: 'workflow_return'; workflow: string }
+  | { kind: 'procedure_return'; procedure: string }
+  | { kind: 'message_event'; name: string };
 
 export interface InputBindingDto {
   name: string;

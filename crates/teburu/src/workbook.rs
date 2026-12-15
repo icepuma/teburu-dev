@@ -306,7 +306,11 @@ pub fn runtime_from_bundle(
     crate::bundle::verify_restored_bundle_blobs(restored)?;
     restored.require_emittable()?;
     let document = restored.document()?.clone();
-    Ok(WorkbookRuntime::new(document, manifest, options)?)
+    let mut runtime = WorkbookRuntime::new(document, manifest, options)?;
+    if let Some(overlay) = restored.computation_state() {
+        runtime.restore_computation_state(overlay)?;
+    }
+    Ok(runtime)
 }
 
 /// Builds a runtime from a canonical single-file bundle JSON string.

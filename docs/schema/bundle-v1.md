@@ -30,7 +30,7 @@ Three normative v1 encodings decode to this identical logical bundle:
 
 1. **Canonical single-file JSON** (Section 7.1) with blobs embedded as strict Base64.
 2. **NDJSON tables + raw blob files** (Section 7.2): `manifest.json`, `nodes.ndjson`, `edges.ndjson`, `package_entries.ndjson`, `blobs/<sha256>` (directory map or equivalent files).
-3. **Deterministic ZIP container** (Section 7.3) containing the same NDJSON layout. Any future optional compact binary/CBOR encoding must decode to the identical logical model; JSON/NDJSON is normative.
+3. **Deterministic ZIP container** (Section 7.3) containing the same NDJSON layout. Any future optional compact binary/CBOR encoding must decode to the identical logical model; JSON/NDJSON is normative. Per **ADR-0026**, no optional binary/CBOR encoding is added in v1: canonical JSON, NDJSON+blobs, and deterministic ZIP remain the normative encodings (the evaluation and future-encoding requirements are recorded in `docs/adr/0026-optional-binary-encoding.md`).
 
 ### 1.1 Bundle kinds
 
@@ -51,7 +51,7 @@ All wire values use portable JSON types only: UTF-8 strings, booleans, finite IE
 - **Integer/float distinction:** bundle canonical encoding uses `teburu_wire::json::to_canonical_string_exact` / `write_canonical_exact`, which preserve the distinction between integer zero (`0`) and floating-point zero (`0.0`): float zero is emitted as `0.0` (and `-0.0` is normalized to `0.0`), so typed values such as `GraphValue::Int(0)` and `GraphValue::Number(0.0)` round-trip losslessly. The generic wire helper `to_canonical_string` retains its documented behavior of collapsing numeric zero to integer `0`; bundle code always uses the exact variant.
 - **Strings:** standard RFC 8259 escaping by `serde_json`; invalid UTF-8/escapes/surrogates are rejected at parse time.
 - **Duplicate JSON object keys:** follow `serde_json` semantics (last value wins). Uniqueness invariants are enforced on the decoded structures (node/edge IDs, blob digests, package entry names/orders, change/overlay coordinates, graph records).
-- **Unknown fields:** fail closed. Every v1 structural DTO denies unknown fields (`#[serde(deny_unknown_fields)]`). Additive structural changes require a new schema version. **Exception:** graph node/edge `properties` are arbitrary string-keyed maps of canonical JSON values and are preserved verbatim, so additive property keys within `teburu.graph.v1` round-trip untouched.
+- **Unknown fields:** fail closed. Every v1 structural DTO denies unknown fields (`#[serde(deny_unknown_fields)]`). Additive structural changes require a new schema version, except the two explicitly optional M7-02 fields added to `document` (`computation`) and `manifest` (`persist_computed_values`), which are omitted from legacy/default canonical output and default to absent on decode (old v1 manifests/bundles remain byte-canonical; new bundles carrying computation still use schema tag `teburu.bundle.v1`, and old readers that lack these fields fail closed). **Exception:** graph node/edge `properties` are arbitrary string-keyed maps of canonical JSON values and are preserved verbatim, so additive property keys within `teburu.graph.v1` (including `calc_*` overlay properties) round-trip untouched.
 - **Tagged values:** Excel errors, empty values, and graph property type variants use explicit `kind` tags (Section 3.3). Dates in Excel are finite numeric serials paired with workbook `calc_settings.date_system` (`"1900"` or `"1904"`); core has no separate date cell-value variant, so no lossy conversion is introduced.
 
 ---
@@ -77,6 +77,7 @@ The manifest is the `manifest` object in single-file JSON and the contents of `m
 | `fidelity` | object | yes | Fidelity report (Section 6.2). |
 | `diagnostics` | array | yes | Diagnostic records (Section 6.3). |
 | `document` | object \| null | yes | Full document state (Section 3); required for `full`, must be `null` for `graph_only`. |
+| `persist_computed_values` | bool \| null | no (additive) | Optional M7-02 export option flag. Absent in legacy v1/default exports; when present it must equal `document.computation.computed_values_persisted`, and both fields must be present or both absent. |
 
 ### 2.1 `counts`
 
@@ -201,6 +202,34 @@ Addresses/ranges in wire text must be canonical: cell addresses use uppercase A1
 #### 3.1.4 `ExternalLinkDto`
 
 `{ "index": u32, "target": string, "relationship_id": string|null, "target_mode": "internal"|"external"|null, "sheet_names": [string] }`.
+
+### 3.1.5 `computation` section (optional M7-02 calculation/provenance state)
+
+`DocumentStateDto` has an optional `computation` field (omitted from canonical output when absent; see §1.2). When present it is covered by `hashes.document` and carries:
+
+```text
+ComputationStateDto {
+  calculation_revision: u64,
+  calculation_epoch: u64,
+  dirty: bool,
+  computed_values_persisted: bool,
+  cells: [CellComputationDto],          // strictly sorted by (sheet_id, address)
+  dynamic_edges: [DynamicDependencyDto],
+  spills: [SpillStateDto]
+}
+```
+
+- `CellComputationDto`: `{sheet_id, address, authored: bool, computed: bool, dirty: bool, computed_value: CellValueDto | null, flags: [string], dynamic_functions: [string], volatile_functions: [string], capability_functions: [string], host_functions: [string], unresolved_references: u64, spill_owner_sheet_id: string | null, spill_owner_address: string | null, spill_anchor: SpillAnchorDto | null}`. `flags` entries are from the sorted graph computation flag set (`dynamic`, `volatile`, `capability`, `host`, `external`, `unresolved`, `spill_anchor`, `spill_child`, `error`, `dirty`).
+- `SpillAnchorDto`: `{bounds, rows, cols, status, obstructed_by: string | null, child_count}`.
+- `DynamicDependencyDto`: `{dependent_sheet_id, dependent_address, function, target_sheet_id, target_sheet_name, bounds}`.
+- `SpillStateDto`: `{sheet_id, sheet_name, anchor, bounds, rows, cols, status, obstructed_by: string | null, children: [{address, value: CellValueDto | null}]}`; children are strictly sorted by canonical address.
+
+Semantics:
+
+- `computed_value` is a tagged scalar (`empty`/`number`/`text`/`bool`/`error`, same shape as `CellValueDto`); `null` means omitted (for example `persist_computed_values = false`). When `computed_values_persisted = false`, all cell/spill-child values must be `null` and `computed_values_persisted` must match `manifest.persist_computed_values`.
+- Graph nodes/edges requested with the computation overlay carry the additive `calc_*` properties and `spill` edges documented in [graph-v1.md](./graph-v1.md). With `persist_computed_values = false`, the exporter omits `calc_computed_value`/`calc_computed_value_kind` node properties while preserving provenance, dirty flags, revision/epoch, spill links, and dynamic dependency edges.
+- Restoring a full bundle with persisted values yields a clean runtime session that can read outputs without recomputation (`WorkbookRuntime::restore_computation_state`); restoring without values (or with `dirty = true`) leaves the runtime stale and requires recalculation. The session inputs/env are not part of the workbook bundle; callers apply inputs separately.
+- Validation is fail-closed even after document hashes are recomputed: unknown flags, non-finite values, non-canonical addresses/ranges, unsorted/duplicate cells/children, unknown spill statuses, and unknown sheet references fail closed with `InvalidField`/`InvalidDocument`. Legacy bundles without `document.computation`/`manifest.persist_computed_values` decode exactly as before.
 
 ### 3.2 Document edits, overlays, and limits
 
@@ -403,7 +432,7 @@ blobs/<sha256>            raw blob bytes (full bundles only)
   - mismatched `schema` string → `UnsupportedSchema`.
 - `teburu_wire::bundle::migrate` provides an ordered `SchemaMigration` registry (`from_version`, `to_version`, `apply`). v1 has no legacy migrations (`MIGRATIONS = []`); future versions append ordered steps. Migration output must itself validate as the target version.
 - **Downgrade policy:** not supported. Exporters always emit the current schema version; older readers are expected to reject newer schemas cleanly.
-- **Forward compatibility policy:** v1 rejects unknown structural fields fail-closed. To add structural fields, bump `SCHEMA_VERSION`/`SCHEMA_ID` and add a migration. Additive graph properties inside `properties` maps remain forward-compatible without a bundle version bump (preserved as arbitrary JSON values).
+- **Forward compatibility policy:** v1 rejects unknown structural fields fail-closed. To add other structural fields, bump `SCHEMA_VERSION`/`SCHEMA_ID` and add a migration. The only additive optional fields within v1 are `document.computation` and `manifest.persist_computed_values` (M7-02), which are omitted when unused so legacy canonical bytes and the v1 golden hash are unchanged; old readers reject them fail-closed. Additive graph properties inside `properties` maps remain forward-compatible without a bundle version bump (preserved as arbitrary JSON values).
 - Releases must keep canonical bytes deterministic across platforms for the same logical data and versions; canonical ordering, fixed ZIP metadata, and `BTreeMap` iteration avoid randomized-order drift.
 
 ---
@@ -414,7 +443,7 @@ blobs/<sha256>            raw blob bytes (full bundles only)
 2. **Package fidelity:** all package part payload bytes, part order, part names, content types, roles, dirty flags, ZIP metadata (compression method/sizes/CRC/time/date/flags/raw comment/extra bytes), and original archive bytes round-trip exactly. Identical blobs are deduplicated and content-addressed.
 3. **Workbook model fidelity:** metadata, calculation settings/date system, sheets/visibility/kinds, every stored cell (values, formulas, formula kinds including shared/array/data-table/dynamic metadata, cached values, style/metadata indexes), defined names and scopes/comments/flags, tables/columns/calculated formulas/totals metadata, and external links round-trip exactly (`Workbook` equality).
 4. **Graph fidelity:** node/edge IDs, kinds, labels, typed properties (including integer vs float zero), endpoints, edge ordinals, and deterministic ID-sorted ordering round-trip exactly (`Node`/`Edge` equality).
-5. **Document fidelity:** revision, committed changes relative to baseline, runtime/calculation overlays and provenance, capabilities, fidelity report, diagnostics, and document limits are preserved; restore replays edits through core APIs and verifies the resulting workbook/change set matches the canonical document.
+5. **Document fidelity:** revision, committed changes relative to baseline, runtime/calculation overlays and provenance, optional persisted calculation state (`document.computation`), capabilities, fidelity report, diagnostics, and document limits are preserved; restore replays edits through core APIs and verifies the resulting workbook/change set matches the canonical document. Optional computation state round-trips exactly with computed values persisted (or omitted with markers/provenance retained).
 6. **F0 emission:** original archive bytes are stored as a blob and restored as `Package::original_archive()`. For unmodified packages `is_f0_eligible()` remains true after restore. `teburu-wire` has no `teburu-ooxml` dependency; a higher layer emits F0 bytes from the restored package/archive and modified output from the restored `WorkbookDocument`/`Package`.
 7. **Source of truth on restore:** graph records are preserved verbatim and validated against `teburu.graph.v1`; the canonical `document.workbook` + `changes` + `overlays` are authoritative for restoring core `Workbook`/`WorkbookDocument` state because graph properties do not carry every core field. Raw package parts/blobs are authoritative for unmodeled OPC content. Cross-consistency checked by the wire layer includes `workbook_id`; graph invariants and workbook/document invariants are validated independently.
 8. **Graph-only read-only:** graph-only projections round-trip nodes/edges losslessly but have no package/workbook/document; emission claims are rejected with `GraphOnlyReadOnly`.
@@ -587,6 +616,19 @@ let doc = restored.document()?;              // semantic model/edits/overlays pr
 let map = bundle.to_directory_map()?;        // BTreeMap<String, Vec<u8>>
 let zip_bytes = bundle.to_zip_bytes()?;
 let from_zip = WorkbookBundle::from_zip_bytes(&zip_bytes)?;
+
+// Computation/provenance persistence (M7-02): export with computed values,
+// then restore a fresh runtime without recomputation.
+let bundle = teburu_wire::bundle::WorkbookBundle::from_document_with_computation(
+    &document,
+    &enriched_graph,
+    &computation_overlay,
+    true, // persist_computed_values; false omits values but keeps markers
+)?;
+let restored = teburu_wire::bundle::WorkbookBundle::from_json_str(
+    &bundle.to_canonical_json_string()?,
+)?.restore()?;
+assert_eq!(restored.computation_state(), Some(&computation_overlay));
 
 // Graph-only projection (nodes/edges only, read-only for emission).
 let graph_only = WorkbookBundle::from_graph(&graph)?;

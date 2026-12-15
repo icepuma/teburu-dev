@@ -77,6 +77,12 @@ pub enum EdgeKind {
     StructuredTable,
     /// External-reference range to its [`NodeKind::ExternalWorkbook`] node.
     External,
+    /// Dynamic-array spill relationship from an anchor cell to its spill range
+    /// (`ordinal = 0`) and synthetic/owned child cells (`ordinal = 1 + child index`).
+    ///
+    /// Additive to `teburu.graph.v1`; emitted only by the calc-aware
+    /// computation overlay merge.
+    Spill,
 }
 
 impl EdgeKind {
@@ -91,6 +97,7 @@ impl EdgeKind {
             Self::ColumnRegion => "column_region",
             Self::StructuredTable => "structured_table",
             Self::External => "external",
+            Self::Spill => "spill",
         }
     }
 }

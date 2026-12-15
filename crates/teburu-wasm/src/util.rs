@@ -325,6 +325,36 @@ fn normalize_binding(binding: &mut JsonValue, input: bool) {
                 .entry("region".to_owned())
                 .or_insert_with(|| json!("data"));
         }
+        match target.get("kind").and_then(JsonValue::as_str) {
+            Some("workflow_argument" | "procedure_argument") => {
+                target
+                    .entry("position".to_owned())
+                    .or_insert(JsonValue::Null);
+            }
+            Some("prompt_field") => {
+                target.entry("title".to_owned()).or_insert(JsonValue::Null);
+                target
+                    .entry("message".to_owned())
+                    .or_insert(JsonValue::Null);
+            }
+            Some("message_response") => {
+                target.entry("title".to_owned()).or_insert(JsonValue::Null);
+            }
+            Some("host_input") => {
+                target
+                    .entry("capability".to_owned())
+                    .or_insert(JsonValue::Null);
+            }
+            Some("file_input") => {
+                target
+                    .entry("media_types".to_owned())
+                    .or_insert_with(|| json!([]));
+                target
+                    .entry("max_bytes".to_owned())
+                    .or_insert(JsonValue::Null);
+            }
+            _ => {}
+        }
     }
     if let Some(value_type) = object
         .get_mut("value_type")

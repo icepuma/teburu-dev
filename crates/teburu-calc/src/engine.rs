@@ -424,6 +424,13 @@ impl<'a> WorkbookSessionBuilder<'a> {
         self
     }
 
+    /// Installs an owned boxed calculation environment.
+    #[must_use]
+    pub fn with_boxed_environment(mut self, environment: Box<dyn CalcEnvironment + 'a>) -> Self {
+        self.environment = Some(environment);
+        self
+    }
+
     /// Installs (a clone of) the resource limits.
     #[must_use]
     pub fn with_limits(mut self, limits: &Limits) -> Self {
@@ -611,6 +618,63 @@ impl<'a> WorkbookSession<'a> {
         &self.graph
     }
 
+    /// Returns the bound workbook formulas for this session.
+    #[must_use]
+    pub fn bound_workbook(&self) -> &BoundWorkbook {
+        &self.bound
+    }
+
+    /// Returns whether there are un-recalculated pending edits/overlays.
+    #[must_use]
+    pub fn pending_edits_is_empty(&self) -> bool {
+        self.pending_edits.is_empty()
+    }
+
+    /// Consumes the session and returns its owned calculation environment.
+    #[must_use]
+    pub fn into_environment(self) -> Box<dyn CalcEnvironment + 'a> {
+        self.environment
+    }
+
+    /// Recalculates with explicit per-call limits/fuel budget. The session's
+    /// configured limits are restored after the call; on error the session
+    /// keeps its dirty pending state for a later retry.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EvalError`] when evaluation exceeds the supplied limits.
+    pub fn recalculate_with_limits(&mut self, limits: &Limits) -> Result<RecalcResult, EvalError> {
+        let previous = std::mem::replace(&mut self.limits, limits.clone());
+        let result = self.recalculate();
+        self.limits = previous;
+        result
+    }
+
+    /// Performs a full recalculation with explicit per-call limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EvalError`] when evaluation exceeds the supplied limits.
+    pub fn recalculate_full_with_limits(
+        &mut self,
+        limits: &Limits,
+    ) -> Result<RecalcResult, EvalError> {
+        let previous = std::mem::replace(&mut self.limits, limits.clone());
+        let result = self.recalculate_full();
+        self.limits = previous;
+        result
+    }
+
+    /// Builds the calc-aware graph computation overlay for the current session
+    /// state.
+    #[must_use]
+    pub fn computation_overlay(
+        &self,
+        computed_values_persisted: bool,
+    ) -> teburu_graph::overlay::GraphComputationOverlay {
+        crate::graph_overlay::computation_overlay_from_session(self, computed_values_persisted)
+    }
+
     /// Returns the current deterministic schedule.
     #[must_use]
     pub fn schedule(&self) -> crate::graph::CalcSchedule {
@@ -791,7 +855,9 @@ impl<'a> WorkbookSession<'a> {
             return;
         }
         for key in self.overlays.keys().chain(overlays.keys()) {
-            self.pending_edits.insert(key.clone());
+            if self.overlays.get(key) != overlays.get(key) {
+                self.pending_edits.insert(key.clone());
+            }
         }
         self.overlays = overlays;
         self.revision = self.revision.saturating_add(1);

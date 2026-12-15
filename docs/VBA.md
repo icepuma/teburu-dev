@@ -19,6 +19,7 @@ Teburu executes VBA macros in a **deterministic, sandboxed, resumable interprete
 | Language coverage dashboard | [docs/vba/language-dashboard.md](vba/language-dashboard.md) |
 | Runtime-library coverage dashboard | [docs/vba/runtime-library-dashboard.md](vba/runtime-library-dashboard.md) |
 | Object-model coverage dashboard | [docs/vba/object-model-dashboard.md](vba/object-model-dashboard.md) |
+| Coverage/completeness audit (M10-46) | [docs/vba/coverage-audit.md](vba/coverage-audit.md) |
 
 ## Coverage inventories and dashboards
 
@@ -28,7 +29,7 @@ The documentation-derived inventories are checked into `docs/vba/*-inventory.jso
 - [`docs/vba/runtime-library-inventory.json`](vba/runtime-library-inventory.json)
 - [`docs/vba/object-model-inventory.json`](vba/object-model-inventory.json)
 
-Statuses are one of: `supported`, `input_or_capability_request`, `sandbox_blocked_by_adr`, `not_started`, `conformance_pending`. Every non-supported entry records a reason and notes; OS/COM/ActiveX/UI-automation members are explicitly `sandbox_blocked_by_adr` (ADR-0007/0014/0016) or host-capability-only (`input_or_capability_request`).
+Statuses are one of: `supported`, `input_or_capability_request`, `sandbox_blocked_by_adr`, `not_started`, `conformance_pending`. Every non-supported entry records a reason and notes; OS/COM/ActiveX/UI-automation members are explicitly `sandbox_blocked_by_adr` (ADR-0007/0014/0016) or host-capability-only (`input_or_capability_request`). At the M10-46 audit all three inventories have **0 `not_started`** entries and 100% explicit disposition; the embedded validation rejects unexplained `not_started` entries and `audit_embedded_inventories()` records deterministic doc/spec samples. See [docs/vba/coverage-audit.md](vba/coverage-audit.md), [docs/UNVERIFIED-PARITY.md](UNVERIFIED-PARITY.md), and the deferred [real-Excel VBA acceptance pack](vba/excel-acceptance-vba.md).
 
 The `teburu_vba::coverage` module embeds and validates these inventories (`validate_embedded_inventories`, `runtime_builtin_names`, `check_checked_in_dashboards`) and renders the dashboards deterministically:
 

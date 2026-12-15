@@ -173,7 +173,9 @@ pub use binding::{
     validate_manifest, validate_manifest_structure, validate_manifest_with_limits,
 };
 pub use errors::{ConversionError, RuntimeError, codes};
-pub use host::{HostProvider, MockHost, MockHttpOutcome, normalize_vfs_path};
+pub use host::{
+    HostProvider, HostProviderDescriptor, MockHost, MockHttpOutcome, normalize_vfs_path,
+};
 pub use lint::{
     LintConfidence, LintConfig, LintRule, LintRuleSetting, formula_fingerprint, run_lints,
 };

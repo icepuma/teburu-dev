@@ -335,6 +335,138 @@ pub struct OverlayDto {
     pub value: CellValueDto,
 }
 
+/// Scalar computation-state value encoded with the same tagged shape as
+/// stored cell values.
+pub type ComputationValueDto = CellValueDto;
+
+/// Spill-anchor metadata persisted on a cell computation record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpillAnchorDto {
+    /// Canonical spill rectangle display (for example `A1:B2`).
+    pub bounds: String,
+    /// Array row count.
+    pub rows: u32,
+    /// Array column count.
+    pub cols: u32,
+    /// `spilled` | `obstructed` | `limit_exceeded`.
+    pub status: String,
+    /// First obstructing canonical A1 cell, if known.
+    pub obstructed_by: Option<String>,
+    /// Number of owned child cells.
+    pub child_count: u64,
+}
+
+/// Persisted/overlay computation state for one cell.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CellComputationDto {
+    /// Owning sheet id (`sh_...`).
+    pub sheet_id: String,
+    /// Canonical A1 address.
+    pub address: String,
+    /// Whether the cell has authored workbook content.
+    pub authored: bool,
+    /// Whether a computed result is associated with the cell.
+    pub computed: bool,
+    /// Whether the cell is dirty in the persisted calculation state.
+    pub dirty: bool,
+    /// Computed scalar value when persisted; `null` when omitted.
+    pub computed_value: Option<ComputationValueDto>,
+    /// Sorted dependency/computation flag tags.
+    pub flags: Vec<String>,
+    /// Dynamic function names.
+    pub dynamic_functions: Vec<String>,
+    /// Volatile function names.
+    pub volatile_functions: Vec<String>,
+    /// Capability-gated function names.
+    pub capability_functions: Vec<String>,
+    /// Host/custom/VBA UDF function names.
+    pub host_functions: Vec<String>,
+    /// Number of unresolved dependency targets.
+    pub unresolved_references: u64,
+    /// Owning spill anchor sheet id when this cell is a spill child.
+    pub spill_owner_sheet_id: Option<String>,
+    /// Owning spill anchor A1 address when this cell is a spill child.
+    pub spill_owner_address: Option<String>,
+    /// Spill anchor metadata when this cell is a spill anchor.
+    pub spill_anchor: Option<SpillAnchorDto>,
+}
+
+/// Resolved dynamic dependency edge persisted in computation state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DynamicDependencyDto {
+    /// Dependent formula sheet id.
+    pub dependent_sheet_id: String,
+    /// Dependent formula canonical A1 address.
+    pub dependent_address: String,
+    /// Dynamic function name (`INDIRECT`/`OFFSET`).
+    pub function: String,
+    /// Resolved target sheet id.
+    pub target_sheet_id: String,
+    /// Resolved target canonical sheet name.
+    pub target_sheet_name: String,
+    /// Resolved target canonical range display.
+    pub bounds: String,
+}
+
+/// One owned spill child cell persisted in computation state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpillChildDto {
+    /// Canonical child A1 address.
+    pub address: String,
+    /// Persisted child value when values are persisted.
+    pub value: Option<ComputationValueDto>,
+}
+
+/// Persisted spill layout for one anchor cell.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpillStateDto {
+    /// Owning sheet id.
+    pub sheet_id: String,
+    /// Canonical sheet name.
+    pub sheet_name: String,
+    /// Anchor canonical A1 address.
+    pub anchor: String,
+    /// Canonical spill range display.
+    pub bounds: String,
+    /// Array row count.
+    pub rows: u32,
+    /// Array column count.
+    pub cols: u32,
+    /// `spilled` | `obstructed` | `limit_exceeded`.
+    pub status: String,
+    /// First obstructing canonical A1 cell, if known.
+    pub obstructed_by: Option<String>,
+    /// Owned spill children in ascending address order.
+    pub children: Vec<SpillChildDto>,
+}
+
+/// Optional calculation-state persistence section (M7-02) embedded in
+/// `document.computation` for full bundles. Absent in legacy v1 bundles.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComputationStateDto {
+    /// Session/document revision associated with the calculation state.
+    pub calculation_revision: u64,
+    /// Monotonic calculation epoch/generation.
+    pub calculation_epoch: u64,
+    /// Whether the state is dirty/stale.
+    pub dirty: bool,
+    /// Whether `computed_value` fields carry persisted computed values.
+    pub computed_values_persisted: bool,
+    /// Per-cell computation state in strictly ascending `(sheet_id, address)`
+    /// order.
+    pub cells: Vec<CellComputationDto>,
+    /// Resolved dynamic dependency edges in deterministic order.
+    pub dynamic_edges: Vec<DynamicDependencyDto>,
+    /// Spill layouts in deterministic anchor order.
+    pub spills: Vec<SpillStateDto>,
+}
+
 /// Lossless workbook + document state stored in a full bundle manifest.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -350,6 +482,10 @@ pub struct DocumentStateDto {
     pub changes: Vec<CellChangeDto>,
     /// Runtime/calculation overlays, sorted by `(sheet_id, address)`.
     pub overlays: Vec<OverlayDto>,
+    /// Optional persisted calculation/provenance state (M7-02); absent in
+    /// legacy v1 bundles and when no computation state was attached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computation: Option<ComputationStateDto>,
 }
 
 /// Capability flags DTO.
@@ -650,6 +786,10 @@ pub struct BundleManifestDto {
     pub diagnostics: Vec<DiagnosticDto>,
     /// Full bundle document/workbook state; null for graph-only projections.
     pub document: Option<DocumentStateDto>,
+    /// Optional export option recording whether computed values were persisted
+    /// (M7-02). Absent in legacy v1 bundles and default exports.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persist_computed_values: Option<bool>,
 }
 
 /// Single-file canonical JSON bundle shape.

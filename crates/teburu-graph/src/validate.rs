@@ -416,6 +416,10 @@ fn validate_edge_schema(edge: &Edge, errors: &mut Vec<GraphInvariantError>) {
     if edge.kind == EdgeKind::External {
         require_bool(&owner, &edge.properties, "declared", errors);
     }
+    if edge.kind == EdgeKind::Spill {
+        require_string(&owner, &edge.properties, "spill_status", errors);
+        require_string(&owner, &edge.properties, "spill_role", errors);
+    }
 }
 
 /// Validates a node/edge table pair against graph invariants.

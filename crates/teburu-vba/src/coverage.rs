@@ -226,6 +226,13 @@ pub enum CoverageError {
     MissingRequired(String),
     /// Checked-in dashboard drifted from deterministic render.
     DashboardDrift(String),
+    /// Embedded inventory still contains an unexplained `not_started` entry.
+    UnexplainedNotStarted {
+        /// Inventory schema/file label.
+        inventory: String,
+        /// Entry name.
+        name: String,
+    },
     /// Filesystem error when reading/writing through the CLI binary.
     Io(String),
 }
@@ -282,6 +289,12 @@ impl fmt::Display for CoverageError {
                 write!(
                     formatter,
                     "checked-in dashboard '{name}' is stale; regenerate it"
+                )
+            }
+            Self::UnexplainedNotStarted { inventory, name } => {
+                write!(
+                    formatter,
+                    "embedded inventory '{inventory}' contains unexplained not_started entry '{name}'"
                 )
             }
             Self::Io(detail) => write!(formatter, "inventory I/O error: {detail}"),
@@ -1339,17 +1352,192 @@ pub fn validate_runtime_inventory(
     Ok(counts)
 }
 
+/// One deterministically sampled inventory entry used by the coverage audit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoverageAuditSample {
+    /// Inventory label (`language`, `runtime-library`, `object-model`).
+    pub inventory: &'static str,
+    /// Entry name.
+    pub name: String,
+    /// Coverage status.
+    pub status: CoverageStatus,
+    /// Reason code (empty for supported).
+    pub reason: String,
+    /// Capability identifier (may be empty).
+    pub capability: String,
+    /// Referenced ADRs.
+    pub adr: Vec<String>,
+    /// Source URL recorded for the entry.
+    pub source_url: String,
+    /// Non-empty notes/limitations.
+    pub notes: String,
+}
+
+/// Deterministic completeness-audit report for all three embedded inventories
+/// (M10-46). It records status totals, verifies zero unexplained `not_started`
+/// entries, checks capability/sandbox metadata, and samples entries across
+/// inventories using a fixed LCG seed (no ambient randomness).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoverageAudit {
+    /// Status totals from validation.
+    pub summary: CoverageSummary,
+    /// Total entries across all inventories.
+    pub total_entries: usize,
+    /// Number of `not_started` entries (must be zero at 1.0).
+    pub not_started: usize,
+    /// Sandbox-blocked entries carrying ADR-0007 and non-empty explanatory notes.
+    pub sandbox_blocked_audited: usize,
+    /// Capability-request entries carrying capability/host metadata.
+    pub capability_audited: usize,
+    /// Representative deterministic sample across all inventories.
+    pub sample: Vec<CoverageAuditSample>,
+}
+
+fn audit_sample(
+    inventory: &'static str,
+    entries: &[InventoryEntry],
+    seed: &mut u64,
+    count: usize,
+) -> Vec<CoverageAuditSample> {
+    let mut sample = Vec::new();
+    if entries.is_empty() {
+        return sample;
+    }
+    for _ in 0..count {
+        *seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let index = usize::try_from(*seed % entries.len() as u64).unwrap_or(0);
+        if let Some(entry) = entries.get(index) {
+            sample.push(CoverageAuditSample {
+                inventory,
+                name: entry.name.clone(),
+                status: entry.status,
+                reason: entry.reason.clone(),
+                capability: entry.capability.clone(),
+                adr: entry.adr.clone(),
+                source_url: entry.source_url.clone(),
+                notes: entry.notes.clone(),
+            });
+        }
+    }
+    sample
+}
+
+/// Runs the deterministic M10-46 completeness audit over all embedded
+/// inventories without touching the filesystem.
+///
+/// # Errors
+///
+/// Returns [`CoverageError`] if any embedded inventory is invalid, stale, or
+/// contains an unexplained `not_started` entry.
+pub fn audit_embedded_inventories() -> Result<CoverageAudit, CoverageError> {
+    let summary = validate_embedded_inventories()?;
+    let language = language_inventory()?;
+    let runtime = runtime_inventory()?;
+    let object_model = object_model_inventory()?;
+    let not_started = summary.language.not_started
+        + summary.runtime.not_started
+        + summary.object_model.not_started;
+    let mut sandbox_blocked_audited = 0usize;
+    let mut capability_audited = 0usize;
+    for (inventory, doc) in [
+        ("language", &language),
+        ("runtime-library", &runtime),
+        ("object-model", &object_model),
+    ] {
+        for entry in &doc.entries {
+            if entry.status == CoverageStatus::NotStarted {
+                return Err(CoverageError::UnexplainedNotStarted {
+                    inventory: inventory.to_owned(),
+                    name: entry.name.clone(),
+                });
+            }
+            if entry.notes.trim().is_empty() {
+                return Err(CoverageError::InvalidField {
+                    field: format!("{inventory}.{}.notes", entry.name),
+                    detail: "audit requires non-empty notes/limitations".to_string(),
+                });
+            }
+            if entry.status == CoverageStatus::SandboxBlockedByAdr {
+                if !entry.adr.iter().any(|adr| adr == "ADR-0007") {
+                    return Err(CoverageError::UnknownAdr {
+                        name: entry.name.clone(),
+                        adr: "missing ADR-0007 reference for sandbox_blocked_by_adr".to_string(),
+                    });
+                }
+                sandbox_blocked_audited += 1;
+            }
+            if entry.status == CoverageStatus::InputOrCapabilityRequest
+                && (entry.capability.trim().is_empty() || entry.notes.trim().is_empty())
+            {
+                return Err(CoverageError::InvalidField {
+                    field: format!("{inventory}.{}.capability", entry.name),
+                    detail: "capability entries require capability and note metadata".to_string(),
+                });
+            }
+            if entry.status == CoverageStatus::InputOrCapabilityRequest {
+                capability_audited += 1;
+            }
+        }
+    }
+    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+    let mut sample = audit_sample("language", &language.entries, &mut seed, 6);
+    sample.extend(audit_sample(
+        "runtime-library",
+        &runtime.entries,
+        &mut seed,
+        6,
+    ));
+    sample.extend(audit_sample(
+        "object-model",
+        &object_model.entries,
+        &mut seed,
+        8,
+    ));
+    let total_entries = summary.language.total + summary.runtime.total + summary.object_model.total;
+    Ok(CoverageAudit {
+        summary,
+        total_entries,
+        not_started,
+        sandbox_blocked_audited,
+        capability_audited,
+        sample,
+    })
+}
+
+fn check_no_embedded_not_started(
+    inventory: &'static str,
+    doc: &InventoryDocument,
+) -> Result<(), CoverageError> {
+    if let Some(entry) = doc
+        .entries
+        .iter()
+        .find(|entry| entry.status == CoverageStatus::NotStarted)
+    {
+        return Err(CoverageError::UnexplainedNotStarted {
+            inventory: inventory.to_owned(),
+            name: entry.name.clone(),
+        });
+    }
+    Ok(())
+}
+
 /// Validates all embedded inventories and runtime builtin consistency.
 ///
 /// # Errors
 ///
 /// Returns [`CoverageError`] on any inventory or consistency failure.
 pub fn validate_embedded_inventories() -> Result<CoverageSummary, CoverageError> {
-    let language = validate_document(&language_inventory()?, LANGUAGE_SCHEMA)?;
+    let language_doc = language_inventory()?;
+    check_no_embedded_not_started("language-inventory.json", &language_doc)?;
+    let language = validate_document(&language_doc, LANGUAGE_SCHEMA)?;
     let runtime_doc = runtime_inventory()?;
+    check_no_embedded_not_started("runtime-library-inventory.json", &runtime_doc)?;
     let runtime =
         validate_runtime_inventory(&runtime_doc, crate::stdlib::builtin_function_names())?;
     let object_doc = object_model_inventory()?;
+    check_no_embedded_not_started("object-model-inventory.json", &object_doc)?;
     let object_model = validate_document(&object_doc, OBJECT_MODEL_SCHEMA)?;
     Ok(CoverageSummary {
         language,

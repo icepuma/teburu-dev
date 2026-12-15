@@ -1644,3 +1644,72 @@ fn run_output_file_and_bundle_directory_missing_blob_fails_closed() {
         Some("bundle")
     );
 }
+
+#[test]
+fn cli_quote_calculator_scenario_run_and_validate_parity() {
+    let temp = TempDir::new("scenario-quote");
+    let (workbook, manifest) = setup_quote(&temp);
+    let inputs = temp.write_str("inputs.json", &inputs_json(10.0, 50.0));
+    let validate = run_cli(&[
+        "validate",
+        &workbook,
+        "--manifest",
+        &manifest,
+        "--mode",
+        "static",
+    ]);
+    assert_eq!(validate.code, 0, "stderr: {}", validate.stderr);
+    let run = run_cli(&[
+        "run",
+        &workbook,
+        "--manifest",
+        &manifest,
+        "--inputs",
+        &inputs,
+    ]);
+    assert_eq!(run.code, 0, "stderr: {}", run.stderr);
+    let value = run.json();
+    let outputs = value
+        .as_object()
+        .and_then(|object| object.get("outputs"))
+        .and_then(JsonValue::as_object)
+        .expect("outputs");
+    assert_eq!(
+        outputs
+            .get("total")
+            .and_then(|value| value.as_object())
+            .and_then(|object| object.get("value"))
+            .and_then(JsonValue::as_f64),
+        Some(500.0)
+    );
+    assert_eq!(
+        outputs
+            .get("label")
+            .and_then(|value| value.as_object())
+            .and_then(|object| object.get("value"))
+            .and_then(JsonValue::as_str),
+        Some("high")
+    );
+}
+
+#[test]
+fn cli_extended_manifest_invalid_target_role_is_schema_error() {
+    let temp = TempDir::new("extended-manifest");
+    let workbook = temp.write("quote.xlsx", quote_xlsx_bytes());
+    let manifest = temp.write_str(
+        "manifest.json",
+        r#"{"schema":"teburu.runtime.manifest.v1","schema_version":1,"version":1,"inputs":[{"name":"bad","target":{"kind":"spill","sheet":"Sheet1","anchor":"A1"},"value_type":{"kind":"number"},"shape":{"kind":"scalar"},"constraints":{"min":null,"max":null,"min_length":null,"max_length":null,"allowed_values":[]},"default":null,"overwrite":"reject_formulas","description":""}],"outputs":[]}"#,
+    );
+    let output = run_cli(&["validate", &workbook, "--manifest", &manifest]);
+    assert_eq!(output.code, 2);
+    let error = output.error_json();
+    assert_eq!(
+        error
+            .as_object()
+            .and_then(|object| object.get("error"))
+            .and_then(|value| value.as_object())
+            .and_then(|object| object.get("kind"))
+            .and_then(JsonValue::as_str),
+        Some("schema")
+    );
+}
