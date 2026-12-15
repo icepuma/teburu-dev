@@ -95,9 +95,9 @@
 | `Range.Replace` | P | One rectangle in memory. Literal and wildcard matches can change text, numbers and formulas. All edits must fit the cell and batch limits before the host writes any change. Byte, format and formula version options remain open. |
 | `Range.Locked`, `Range.FormulaHidden` | S | Memory flags default to True and False respectively. Mixed ranges return Null. Clear resets both flags. ClearContents retains them. No edit enforcement or file persistence. |
 | `Range.SpecialCells` | P | Constants, formulas, blanks, notes and last cell. Constants and formulas support value masks. Unsupported selectors return `vba.object.special_cells_unsupported`. |
-| `Range.Merge`/merge metadata | P | Not represented (fail closed). |
+| `Range.Merge [Across]`, `UnMerge`, `MergeArea`, `MergeCells` | S | Memory host only. Merge one rectangle or each row. Reject partial overlaps, covered cell writes and merges that would discard data. Use a single cell for MergeArea. Mixed MergeCells returns Null. |
 | `Worksheet.Comments` | S | Enumerate notes in memory. Use Count, one-based Item and Comment.Parent. |
-| `Comment.Shape` | P | No note shape formatting or threaded comments. |
+| `Comment.Shape` | S | Memory host only. The note and its shape share text and visibility. Use Shape controls for size, position, fill and line. Deleting either removes both. Threaded comments are outside this model. |
 
 ## Names / ListObjects / ListColumns / ListRows
 
@@ -109,6 +109,7 @@
 | `Worksheet.ListObjects([name])`, `ListObject` indexed/For Each | S | From `WorkbookHost::tables`. |
 | `ListObjects.Add(SourceType, Source, LinkSource, Headers, Destination)` | S | Creates table metadata from Range/address source; Destination single-cell anchor or matching range; auto `TableN` name; headers xlYes/xlNo/xlGuess; Memory host effect log. |
 | `ListObject.Name` (get/set), `Range`, `HeaderRowRange`, `DataBodyRange`, `TotalsRowRange` (Nothing if none), `ShowHeader`, `ShowTotals` (get/set), `Delete`, `Resize(Range)` | S | Metadata updates via host (`rename_table`/`update_table`/`delete_table`); column count fixed on resize; same-sheet validation; totals range requires >=2 rows; effect log. |
+| `ListColumn.TotalsCalculation` | S | Read the imported setting or set a column on the memory host. All ten codes are available. This metadata change does not insert or calculate a totals formula. |
 | `ListObject.ListColumns([name|index])`, `ListColumns.Count/Item/For Each`; `ListColumn.Name`, `Index`, `Range`, `DataBodyRange` | S | Named/index lookup; address arithmetic. |
 | `ListObject.ListRows([index])`, `ListRows.Count/Item/For Each`; `ListRow.Index`, `Range` | S | Data-body rows excluding header/totals. |
 | Table/column/row structural mutations (add/delete columns/rows, totals calculation/formulas, structured-ref calc) | P | Column/row add/remove and formula evaluation delegated to host/formula follow-up; fail closed. |

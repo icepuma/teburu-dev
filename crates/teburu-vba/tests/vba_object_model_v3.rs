@@ -1951,3 +1951,181 @@ fn empty_shapes_range_rejects_the_first_index() {
         Some(9)
     );
 }
+
+#[test]
+fn table_totals_calculation_round_trips_by_column() {
+    let source = r#"Function Main() As String
+    Dim lo As ListObject, qty As ListColumn, result As String
+    Set lo = Sheet1.ListObjects.Add(1, Sheet1.Range("A1:B4"), False, xlYes)
+    Set qty = lo.ListColumns(2)
+    result = CStr(qty.TotalsCalculation)
+    Dim kind As Variant
+    For Each kind In Array(xlTotalsCalculationSum, xlTotalsCalculationAverage, xlTotalsCalculationCount, xlTotalsCalculationCountNums, xlTotalsCalculationMin, xlTotalsCalculationMax, xlTotalsCalculationStdDev, xlTotalsCalculationVar, xlTotalsCalculationCustom, xlTotalsCalculationNone)
+        qty.TotalsCalculation = kind
+        result = result & CStr(lo.ListColumns(2).TotalsCalculation)
+    Next kind
+    lo.ShowTotals = True
+    qty.TotalsCalculation = xlTotalsCalculationSum
+    On Error Resume Next
+    qty.TotalsCalculation = -1
+    Main = result & "|" & CStr(Err.Number) & "|" & CStr(qty.TotalsCalculation) & "|" & CStr(lo.ListColumns(1).TotalsCalculation)
+End Function"#;
+    let (value, interpreter) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "01234567890|1004|1|0");
+    assert_eq!(
+        effect_kinds(&interpreter)
+            .iter()
+            .filter(|k| *k == "table.update")
+            .count(),
+        12
+    );
+}
+
+#[test]
+fn merge_across_tracks_each_row_and_preserves_anchors() {
+    let source = r#"Function Main() As String
+    Dim area As Range, result As String
+    Set area = Sheet1.Range("A1:C2")
+    Sheet1.Range("A1").Value = 7
+    Sheet1.Range("A2").Value = 9
+    area.Merge Across:=True
+    result = Sheet1.Range("C2").MergeArea.Address & "|" & CStr(area.MergeCells)
+    Sheet1.Range("B1").UnMerge
+    result = result & "|" & CStr(IsNull(area.MergeCells)) & "|" & Sheet1.Range("C1").MergeArea.Address & "|" & Sheet1.Range("A1").MergeArea.Address
+    area.MergeCells = False
+    result = result & "|" & CStr(area.MergeCells) & "|" & CStr(Sheet1.Range("A2").Value)
+    Sheet1.Range("A1:C1").MergeCells = True
+    Main = result & "|" & Sheet1.Range("B1").MergeArea.Address & "|" & CStr(Sheet1.Range("A1").Value)
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(
+        text(value),
+        "$A$2:$C$2|True|True|$C$1|$A$1|False|9|$A$1:$C$1|7"
+    );
+}
+
+#[test]
+fn merge_rejects_data_loss_overlaps_and_writes_to_covered_cells() {
+    let source = r#"Function Main() As String
+    Dim result As String
+    On Error Resume Next
+    Sheet1.Range("B2").Formula = "=1+2"
+    Sheet1.Range("A1:B2").Merge True
+    result = CStr(Err.Number) & "|" & CStr(Sheet1.Range("A1").MergeCells) & "|" & Sheet1.Range("B2").Formula
+    Err.Clear
+    Sheet1.Range("A1:B1").Merge
+    Sheet1.Range("B1:C1").Merge
+    result = result & "|" & CStr(Err.Number)
+    Err.Clear
+    Sheet1.Range("B1").Value = 4
+    Main = result & "|" & CStr(Err.Number) & "|" & Sheet1.Range("B1").MergeArea.Address
+End Function"#;
+    let (value, interpreter) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "1004|False|=1+2|1004|1004|$A$1:$B$1");
+    assert_eq!(
+        effect_kinds(&interpreter)
+            .iter()
+            .filter(|k| *k == "range.merge")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn merge_requires_a_host_that_preserves_merged_areas() {
+    let mut interpreter = object_interpreter("Sub S()\nSheet1.Range(\"A1:B2\").Merge\nEnd Sub\n");
+    interpreter.set_workbook_host(Box::new(empty_core_host()));
+    assert_eq!(
+        interpreter.run("S", &[]).unwrap_err().code(),
+        "vba.object.unrepresentable"
+    );
+    interpreter.set_workbook_host(Box::new(document_host()));
+    assert_eq!(
+        interpreter.run("S", &[]).unwrap_err().code(),
+        "vba.object.unrepresentable"
+    );
+}
+
+#[test]
+fn comment_shape_and_note_share_text_visibility_and_lifetime() {
+    let source = r#"Function Main() As String
+    Dim note As Comment, box As Shape, result As String
+    Set note = Sheet1.Range("B3").AddComment("Review", "Alice")
+    Set box = note.Shape
+    box.Width = 140
+    box.Fill.ForeColor.RGB = 255
+    box.Visible = True
+    result = CStr(box.Type = msoComment) & "|" & CStr(note.Visible) & "|" & box.TextFrame.Text
+    note.Visible = False
+    box.TextFrame.Text = "Done"
+    result = result & "|" & CStr(box.Visible) & "|" & note.Text & "|" & CStr(note.Shape.Width) & "|" & CStr(Sheet1.Shapes(box.Name).Fill.ForeColor.RGB)
+    note.Delete
+    On Error Resume Next
+    Dim w As Double
+    w = box.Width
+    Main = result & "|" & CStr(Err.Number) & "|" & CStr(Sheet1.Shapes.Count)
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "True|True|Review|False|Done|140|255|9|0");
+}
+
+#[test]
+fn covered_cells_reject_entire_value_and_formula_batches() {
+    let mut book = MemoryWorkbook::new("Book");
+    let start = CellAddr::parse_a1("A1").unwrap();
+    let area = RangeRef::parse_a1("B2:C2").unwrap();
+    book.set_merge("Sheet1", area, Some(false)).unwrap();
+    assert!(
+        book.set_range_values(
+            "Sheet1",
+            start,
+            &[
+                vec![CellValue::Number(1.0); 3],
+                vec![CellValue::Number(2.0); 3]
+            ]
+        )
+        .is_err()
+    );
+    assert!(
+        book.set_range_formulas(
+            "Sheet1",
+            start,
+            &[vec!["=1".into(); 3], vec!["=2".into(); 3]]
+        )
+        .is_err()
+    );
+    assert!(book.cell("Sheet1", start).unwrap().is_none());
+    assert!(book.cell("Sheet1", area.top_left()).unwrap().is_none());
+    assert!(
+        book.sort_range(
+            "Sheet1",
+            area,
+            &[teburu_vba::SortKeySpec {
+                column_offset: 0,
+                ascending: true,
+                match_case: false
+            }],
+            false
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn comment_shape_rejects_invalid_text_without_changing_the_note() {
+    let mut book = MemoryWorkbook::new("Book");
+    let cell = CellAddr::parse_a1("C1").unwrap();
+    let note = teburu_vba::CommentInfo {
+        text: "ok".into(),
+        author: "A".into(),
+        visible: true,
+    };
+    book.set_comment("Sheet1", cell, &note).unwrap();
+    let name = book.comment_shape_name("Sheet1", cell).unwrap().unwrap();
+    let mut shape = book.shape("Sheet1", &name).unwrap().unwrap();
+    shape.text = "x".repeat(32768);
+    assert!(book.update_shape("Sheet1", &shape).is_err());
+    assert_eq!(book.comment("Sheet1", cell).unwrap(), Some(note));
+    book.delete_shape("Sheet1", &name).unwrap();
+    assert!(book.comment_cells("Sheet1").unwrap().is_empty());
+}

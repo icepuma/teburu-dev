@@ -972,3 +972,210 @@ fn pivot_parent_totals_are_independent_of_visible_subtotals() {
         }
     }
 }
+
+#[test]
+fn grouping_function_vectors_keep_each_group_and_its_totals_together() {
+    let f = Fixture::new(&["Sheet1"]);
+    for (formula, rows, cols, expected) in [
+        (
+            "GROUPBY({1;1;2},{3;7;9},HSTACK(SUM,LAMBDA(x,MAX(x))),0,1)",
+            3,
+            3,
+            vec![1., 10., 7., 2., 9., 9.],
+        ),
+        (
+            "GROUPBY({1;1;2},{3;7;9},VSTACK(SUM,MIN),0,0,-2)",
+            4,
+            2,
+            vec![1., 10., 1., 3., 2., 9., 2., 9.],
+        ),
+        (
+            "PIVOTBY({1;1;1},{1;1;2},{3;7;9},HSTACK(SUM,MIN),0,0,,1)",
+            1,
+            7,
+            vec![1., 10., 3., 9., 9., 19., 3.],
+        ),
+        (
+            "PIVOTBY({1;1;1},{1;1;2},{3;7;9},VSTACK(SUM,MAX),0,0,,0)",
+            2,
+            3,
+            vec![1., 10., 9., 1., 7., 9.],
+        ),
+    ] {
+        let (r, c, values) = array_value(f.eval("Sheet1", formula).value);
+        assert_eq!((r, c), (rows, cols), "{formula}");
+        assert!(
+            values.starts_with(&expected.into_iter().map(Value::Number).collect::<Vec<_>>()),
+            "{formula}: {values:?}"
+        );
+    }
+}
+
+#[test]
+fn grouping_sort_vectors_follow_hierarchy_or_table_priority() {
+    let f = Fixture::new(&["Sheet1"]);
+    for (formula, expected) in [
+        (
+            "GROUPBY({1,1;1,2;2,1;2,2},{1;2;3;4},SUM,0,0,{-2,-1})",
+            vec![4., 3., 2., 1.],
+        ),
+        (
+            "GROUPBY({1,1;1,2;2,1;2,2},{1;2;3;4},SUM,0,0,{-2;-1},,1)",
+            vec![4., 2., 3., 1.],
+        ),
+        (
+            "PIVOTBY({1;1;1;1},{1,1;1,2;2,1;2,2},{1;2;3;4},SUM,0,0,,0,{-1,2})",
+            vec![3., 4., 1., 2.],
+        ),
+    ] {
+        let (_, c, v) = array_value(f.eval("Sheet1", formula).value);
+        let measures = if c == 3 {
+            v.into_iter().skip(2).step_by(3).collect()
+        } else {
+            v[1..].to_vec()
+        };
+        assert_eq!(
+            measures,
+            expected.into_iter().map(Value::Number).collect::<Vec<_>>(),
+            "{formula}"
+        );
+    }
+    for order in ["{1,-1}", "{1,3}", "{1,2;2,1}", "{0,1}"] {
+        assert_eq!(
+            f.eval(
+                "Sheet1",
+                &format!("GROUPBY({{1,1;2,2}},{{3;4}},SUM,0,0,{order})")
+            )
+            .value,
+            Value::Error(ExcelError::Value)
+        );
+    }
+}
+
+#[test]
+fn pivot_headers_preserve_field_types_and_leading_totals() {
+    let f = Fixture::new(&["Sheet1"]);
+    let (rows,cols,v)=array_value(f.eval("Sheet1",r#"PIVOTBY({"Item";"A";"A"},{"Year","Quarter";2025,1;2025,2},{"Units";4;6},SUM,3,0,,-1)"#).value);
+    assert_eq!((rows, cols), (3, 4));
+    assert_eq!(
+        v,
+        vec![
+            Value::Empty,
+            Value::Text("Total".into()),
+            Value::Number(2025.),
+            Value::Number(2025.),
+            Value::Text("Item".into()),
+            Value::Empty,
+            Value::Number(1.),
+            Value::Number(2.),
+            Value::Text("A".into()),
+            Value::Number(10.),
+            Value::Number(4.),
+            Value::Number(6.)
+        ]
+    );
+}
+
+#[test]
+fn grouping_vectors_check_expanded_spills_and_isolate_errors() {
+    let f = Fixture::new(&["Sheet1"]);
+    let registry = FunctionRegistry::with_builtins();
+    for (formula, cells) in [
+        ("GROUPBY({1;2},{3;4},HSTACK(SUM,MAX),0,0)", 6),
+        ("PIVOTBY({1;2},{1;1},{3;4},VSTACK(SUM,MAX),0,0,,0)", 8),
+        ("PIVOTBY({1;1},{1,1;1,2},{3;4},SUM,2,0,,0)", 9),
+    ] {
+        for limit in [cells - 1, cells] {
+            let result = f.eval_with(
+                "Sheet1",
+                formula,
+                &mut MockEnvironment::default(),
+                &Limits::default().with_max_array_cells(limit),
+                &registry,
+            );
+            if limit == cells {
+                assert!(
+                    matches!(result.unwrap().value, Value::Array(_)),
+                    "{formula}"
+                );
+            } else {
+                assert!(
+                    matches!(result,Err(EvalError::ArrayLimitExceeded{cells:n,..}) if n==cells),
+                    "{formula}: {result:?}"
+                );
+            }
+        }
+    }
+    let (_, _, v) = array_value(
+        f.eval(
+            "Sheet1",
+            "GROUPBY({1;2},{2;#N/A},HSTACK(SUM,PERCENTOF),0,0)",
+        )
+        .value,
+    );
+    assert_eq!(v[1], Value::Number(2.));
+    assert_eq!(v[2], Value::Error(ExcelError::Na));
+}
+
+#[test]
+fn grouping_reads_function_and_sort_vectors_from_cells() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_text("Sheet1", "D1", "SUM");
+    f.set_text("Sheet1", "E1", "MAX");
+    f.set_number("Sheet1", "F1", -1.);
+    f.set_number("Sheet1", "F2", 2.);
+    let (r, c, values) = array_value(
+        f.eval("Sheet1", "GROUPBY({1,1;2,1;2,1},{5;2;1},D1:E1,0,0,F1:F2)")
+            .value,
+    );
+    assert_eq!((r, c), (2, 4));
+    assert_eq!(values, [2., 1., 3., 2., 1., 1., 5., 5.].map(Value::Number));
+}
+
+#[test]
+fn grouping_counts_do_not_inherit_numeric_errors() {
+    let f = Fixture::new(&["Sheet1"]);
+    let (_, _, v) = array_value(
+        f.eval(
+            "Sheet1",
+            r#"GROUPBY({1;1;1;1},{2;#N/A;"";TRUE},HSTACK(SUM,COUNT,COUNTA),0,0)"#,
+        )
+        .value,
+    );
+    assert_eq!(
+        v,
+        [
+            Value::Number(1.),
+            Value::Error(ExcelError::Na),
+            Value::Number(1.),
+            Value::Number(4.)
+        ]
+    );
+}
+
+#[test]
+fn grouping_variance_uses_sample_and_population_denominators() {
+    let f = Fixture::new(&["Sheet1"]);
+    let (_, _, v) = array_value(
+        f.eval(
+            "Sheet1",
+            "GROUPBY({1;1;1;2},{2;4;6;4},HSTACK(VAR.S,VAR.P,STDEV.S,STDEV.P),0,0)",
+        )
+        .value,
+    );
+    assert_eq!(
+        v,
+        [
+            Value::Number(1.),
+            Value::Number(4.),
+            Value::Number(8. / 3.),
+            Value::Number(2.),
+            Value::Number((8_f64 / 3.).sqrt()),
+            Value::Number(2.),
+            Value::Error(ExcelError::Div0),
+            Value::Number(0.),
+            Value::Error(ExcelError::Div0),
+            Value::Number(0.)
+        ]
+    );
+}

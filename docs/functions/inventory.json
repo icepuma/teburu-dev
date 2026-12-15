@@ -81,6 +81,11 @@
       "date": "2026-12-15",
       "reviewer": "Codex",
       "note": "PHONETIC supports stored OOXML guides and partial spans. Verified the Microsoft Tokyo and Osaka examples through workbook import. OS language settings and automatic reading generation are outside the stored-guide contract. No desktop Excel run."
+    },
+    {
+      "date": "2026-12-15",
+      "reviewer": "Codex",
+      "note": "Verified AMORLINC for all four bases, leap days, a partial final payment and exhausted salvage. Added VDB switch and grouping vector tests. No desktop Excel run."
     }
   ],
   "functions": [
@@ -276,10 +281,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-calc/src/builtins/financial.rs",
-      "reason": "Basis 2 is rejected. Compare the last partial period and rounding at salvage with Excel (FIN-004).",
+      "reason": null,
       "adr": null
     },
     {
@@ -3851,7 +3856,7 @@
       "state": "conformance_pending",
       "implementation": "registry",
       "module": "crates/teburu-calc/src/builtins/grouping.rs",
-      "reason": "Hierarchy and table sorts, filtered subtotals and grand totals are implemented. Vector aggregators, sort arrays and exact subtotal captions remain open (NEW-002).",
+      "reason": "Field sort vectors, HSTACK and VSTACK functions, hierarchy and table ordering, filtered subtotals and grand totals work. Automatic headers and exact vector captions remain open (NEW-002).",
       "adr": null
     },
     {
@@ -6717,7 +6722,7 @@
       "state": "conformance_pending",
       "implementation": "registry",
       "module": "crates/teburu-calc/src/builtins/grouping.rs",
-      "reason": "Both axes support subtotals, measure sorts and parent totals for PERCENTOF and lambdas. Multi-row headers, vector aggregators and exact parent layout need comparison (NEW-003).",
+      "reason": "Both axes support field sort vectors and subtotals. Typed header rows and HSTACK and VSTACK functions work. Check captions and parent totals at crossed subtotals (NEW-003).",
       "adr": null
     },
     {
@@ -9172,7 +9177,7 @@
       "state": "conformance_pending",
       "implementation": "registry",
       "module": "crates/teburu-calc/src/builtins/financial.rs",
-      "reason": "The schedule consumes fuel per period and stops at one million periods. Compare fractional periods and switch points with Excel (FIN-004).",
+      "reason": "Tests cover fractional intervals around the straight-line switch, no_switch and published examples. Fractional asset lives still need comparison. Schedules stop at one million periods (FIN-004).",
       "adr": null
     },
     {

@@ -30,6 +30,11 @@ The campaign covers the full synthetic verification surface required by M12-05:
 
 ## Follow-up checks
 
+The latest run on 2026-12-15 passed all 2,215 workspace tests with zero skips.
+The [open cases](#tests-for-open-cases) include commands and test files.
+The build also verified 100 public workbooks and nine export round trips.
+Desktop Excel and VBA acceptance remain open.
+
 The first 2026-12-15 follow-up ran 2,134 workspace tests with no failures or skips.
 It includes 20 tests in [functions_more.rs](../crates/teburu-calc/tests/functions_more.rs)
 and 51 in [import.rs](../crates/teburu-ooxml/tests/import.rs).
@@ -73,21 +78,21 @@ cargo test --workspace --all-features --doc --locked
 |---|---:|---:|---:|---:|---:|---:|
 | Language | 118 | 109 | 3 | 3 | 3 | **0** |
 | Runtime library | 169 | 130 | 26 | 12 | 1 | **0** |
-| Object model | 410 | 313 | 17 | 16 | 64 | **0** |
-| **Total** | **697** | **552** | **46** | **31** | **68** | **0** |
+| Object model | 410 | 316 | 17 | 16 | 61 | **0** |
+| **Total** | **697** | **555** | **46** | **31** | **65** | **0** |
 
 Function inventory (`xtask functions check`): **526** catalog entries, **521**
-registered, **485** `supported`, **22** `conformance_pending` (all named in the
+registered, **486** `supported`, **21** `conformance_pending` (all named in the
 parity register and checked by `xtask conformance check`), **16**
 `capability_gated`, **3** `excluded_by_adr`, **0** `not_started`.
 
 ## Tests for open cases
 
-The inventories list **22 worksheet functions and 68 VBA entries** as open.
+The inventories list **21 worksheet functions and 65 VBA entries** as open.
 The tables include completed cases for regression tests.
 
-You can work on many open cases without Excel. Start with vector aggregators,
-multi-row pivot headers, namespace-aware XPath or the memory host. For file changes,
+You can work on many open cases without Excel. Start with pivot captions,
+namespace-aware XPath or the memory host. For file changes,
 test a complete save and reload. For a comparison with the Excel forecast
 solver, use the same timeline and record each parameter separately.
 
@@ -108,8 +113,8 @@ jq -r '(.functions // .entries)[] |
 | VBA reason | Entries | Next check |
 |---|---:|---|
 | `partial` | 11 | Add a failing case for the missing option or input. Verify the supported cases still pass. |
-| `not_implemented` | 10 | Define the result or state change. Check invalid arguments and the no-change case. |
-| `bridge_unsupported` | 31 | Check what the host can store. Verify the saved file after reopening it. Keep the error if the host cannot preserve the change. |
+| `not_implemented` | 9 | Define the result or state change. Check invalid arguments and the no-change case. |
+| `bridge_unsupported` | 29 | Check what the host can store. Verify the saved file after reopening it. Keep the error if the host cannot preserve the change. |
 | `structural_f3` | 12 | Check the effect on references, names and worksheet parts before enabling structural edits. |
 | `parity_unverified` | 4 | Compare observable results and side effects with desktop Excel. |
 
@@ -128,11 +133,12 @@ cargo run --locked -p xtask -- conformance check
 |---|---|---|
 | ASC, DBCS, JIS | [Japanese width pairs](../crates/teburu-calc/tests/functions_regex_text.rs) and [locale and range inputs](../crates/teburu-calc/tests/functions_locale.rs) | Supported for Unicode ASCII, space and Japanese katakana. Check [ASC](https://support.microsoft.com/ja-jp/excel/functions/asc-function), [DBCS](https://support.microsoft.com/en-us/excel/functions/dbcs-function) and [JIS](https://support.microsoft.com/ja-jp/excel/functions/jis-function) with エクセル and ｴｸｾﾙ. OS code pages are outside this contract. |
 | ODDFPRICE, ODDFYIELD, ODDLPRICE, ODDLYIELD | [Financial examples](../crates/teburu-calc/tests/functions_financial.rs) | Check [first price](https://support.microsoft.com/en-us/excel/functions/oddfprice-function), [first yield](https://support.microsoft.com/en-us/excel/functions/oddfyield-function), [last price](https://support.microsoft.com/en-us/excel/functions/oddlprice-function) and [last yield](https://support.microsoft.com/en-us/excel/functions/oddlyield-function) to the displayed precision. Compare long stubs across leap days, month ends and all five day-count bases. |
-| AMORLINC, AMORDEGRC, VDB | [Depreciation tests](../crates/teburu-calc/tests/functions_financial.rs) | Check basis 2 for [AMORLINC](https://support.microsoft.com/en-us/excel/functions/amorlinc-function) and [AMORDEGRC](https://support.microsoft.com/en-us/excel/functions/amordegrc-function). Check the final partial period and the next period. Compare the [VDB](https://support.microsoft.com/en-us/excel/functions/vdb-function) switch point and rounding at salvage. VDB limits the complete schedule to one million periods. |
+| YEARFRAC, AMORLINC | [Actual/actual and salvage](../crates/teburu-calc/tests/functions_financial.rs) | Compare a short interval across New Year with one that includes [29 February](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oe376/1ec74566-c0ec-4358-81e6-9ffc4539fa06). Check all four bases through the last partial payment. |
+| AMORDEGRC, VDB | [Depreciation tests](../crates/teburu-calc/tests/functions_financial.rs) | Check basis 2 for [AMORLINC](https://support.microsoft.com/en-us/excel/functions/amorlinc-function) and [AMORDEGRC](https://support.microsoft.com/en-us/excel/functions/amordegrc-function). Check the final partial period and the next period. Compare the [VDB](https://support.microsoft.com/en-us/excel/functions/vdb-function) switch point and rounding at salvage. VDB limits the complete schedule to one million periods. |
 | LOGISTIC.DIST, LAPLACE.DIST, UNIFORM.DIST | [Distribution tests](../crates/teburu-calc/tests/functions_distributions.rs) | Supplemental functions. Confirm availability and signatures before comparing density and cumulative results. The tests include scales of 1E308. |
 | FORECAST.ETS, FORECAST.ETS.CONFINT, FORECAST.ETS.SEASONALITY, FORECAST.ETS.STAT | [Forecast tests](../crates/teburu-calc/tests/functions_ets.rs) | Check duplicate timestamps, a gap at the start and the 30% limit for [missing data](https://support.microsoft.com/en-us/excel/functions/forecast-ets-stat-function). Compare smoothing parameters and intervals on the same timeline. |
 | TRIMRANGE | [Parser](../crates/teburu-formula/tests/printer_roundtrip.rs), [edge modes](../crates/teburu-calc/tests/functions_dynamic_completion.rs) and [spills](../crates/teburu-calc/tests/spills.rs) | Check all 16 row and column combinations. Compare the three [trim references](https://support.microsoft.com/en-us/excel/functions/trimrange-function) with explicit calls. Test empty text separately from empty cells. |
-| GROUPBY, PIVOTBY | [Dynamic arrays](../crates/teburu-calc/tests/functions_dynamic_completion.rs) | For [GROUPBY](https://support.microsoft.com/en-us/excel/functions/groupby-function), check the average of 2, 8 and 2. The subtotal must be 4 even if the group averages are 2 and 8. Test leading and trailing totals. Compare spill dimensions and cell values separately. Use `LAMBDA(subset,totalset,SUM(subset)/SUM(totalset))` to check [PIVOTBY](https://support.microsoft.com/en-us/excel/functions/pivotby-function) against PERCENTOF. Include empty strings, multilevel headers, subtotals and parent totals. |
+| GROUPBY, PIVOTBY | [Dynamic arrays](../crates/teburu-calc/tests/functions_dynamic_completion.rs) | For [GROUPBY](https://support.microsoft.com/en-us/excel/functions/groupby-function), check the average of 2, 8 and 2. The subtotal must be 4 even if the group averages are 2 and 8. Test leading and trailing totals. Compare spill dimensions and cell values separately. Use `LAMBDA(subset,totalset,SUM(subset)/SUM(totalset))` to check [PIVOTBY](https://support.microsoft.com/en-us/excel/functions/pivotby-function) against PERCENTOF. Test horizontal and vertical function lists, cell references, field sort vectors, typed headers and output limits. With an error cell, compare COUNT and COUNTA with SUM. Compare captions and parent totals at crossed subtotals. |
 | PHONETIC | [Workbook examples](../crates/teburu/tests/runtime_facade.rs), [import](../crates/teburu-ooxml/tests/import.rs) and [formula cases](../crates/teburu-calc/tests/functions_text_completion.rs) | Check the [Tokyo and Osaka examples](https://support.microsoft.com/en-us/excel/functions/phonetic-function) after import. For [partial runs](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.phoneticrun), preserve gaps and reject overlaps. A single guide without either offset covers the entire cell. The engine reads stored guides only. |
 | FORMATNUMBER | [Text tests](../crates/teburu-calc/tests/functions_text_completion.rs) | Record displayed and stored values separately. Preferred display formats remain open. |
 | FILTERXML | [XML tests](../crates/teburu-calc/tests/functions_capability.rs) | Check [XPath](https://www.w3.org/TR/1999/REC-xpath-19991116/) positions per parent, chained filters, numeric comparisons, boolean precedence and duplicate matches across a union. Namespace-aware XPath and general expressions remain outside the bounded subset. |
@@ -149,6 +155,9 @@ Use synthetic modules only. Never run macros from the wild corpus.
 
 | Area | Test entry point | What to compare |
 |---|---|---|
+| Range.Merge | [Merge tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Compare [Across](https://learn.microsoft.com/en-us/office/vba/api/excel.range.merge) with a block merge. Unmerge from an interior cell. Check that failed writes leave all cells intact. |
+| Table totals | [Column tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Set all ten [calculation codes](https://learn.microsoft.com/en-us/office/vba/api/excel.xltotalscalculation) on one column. Check another column and the effect log. |
+| Comment.Shape | [Note tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Edit [the note shape](https://learn.microsoft.com/en-us/office/vba/api/excel.comment.shape) through both objects. Check text, visibility, paint and deletion. |
 | Project conditions | [Language cases](../crates/teburu-vba/tests/vba_language.rs) | Build two modules with the same project arguments. Override one module and compare analysis with execution. Check [conditional expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/efd3d84d-0d78-4456-882e-8422cf2938a5) and inactive Unicode lines. |
 | Shape selection and paint | [Object model tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Select [shapes](https://learn.microsoft.com/en-us/office/vba/api/excel.shapes.range) by number, name and array. Compare [line](https://learn.microsoft.com/en-us/office/vba/api/excel.shape.line) and [fill](https://learn.microsoft.com/en-us/office/vba/api/excel.shape.fill) colors separately. Read the original record after invalid input. |
 | Scoped names | [Object model tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Define the same name in a [workbook](https://learn.microsoft.com/en-us/office/vba/api/excel.workbook.names) and two [worksheets](https://learn.microsoft.com/en-us/office/vba/api/excel.worksheet.names). Edit [RefersTo](https://learn.microsoft.com/en-us/office/vba/api/excel.name.refersto) and delete one name. Verify the other two. |

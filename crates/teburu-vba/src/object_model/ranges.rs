@@ -501,3 +501,147 @@ pub(super) fn replace(
         .map_err(host_error_vba)?;
     Ok(Value::Bool(true))
 }
+
+pub(super) fn merge_property(
+    state: &mut ObjectModelState,
+    range: &RangeObject,
+    area: bool,
+) -> Result<Value, ObjectError> {
+    check_areas(range)?;
+    if area {
+        if range.areas.len() != 1 || range.primary().cell_count() != 1 {
+            return Err(vba_error(1004, "MergeArea requires one cell"));
+        }
+        let cell = range.primary();
+        let merged = state
+            .host
+            .merged_area(&range.sheet, cell.top_left())
+            .map_err(host_error_vba)?;
+        return Ok(Value::Object(Some(
+            state.alloc_range(&range.sheet, merged.unwrap_or(cell)),
+        )));
+    }
+    let mut result = None;
+    for &part in &range.areas {
+        for (row, col) in coordinates(part) {
+            let addr = cell_from_row_col(row.into(), col.into())?;
+            let merged = state
+                .host
+                .merged_area(&range.sheet, addr)
+                .map_err(host_error_vba)?
+                .is_some();
+            if result.is_some_and(|prev| prev != merged) {
+                return Ok(Value::Null);
+            }
+            result = Some(merged);
+        }
+    }
+    Ok(Value::Bool(result.unwrap_or(false)))
+}
+
+pub(super) fn set_merge(
+    state: &mut ObjectModelState,
+    range: &RangeObject,
+    across: Option<bool>,
+) -> Result<(), ObjectError> {
+    if range.areas.len() != 1 {
+        return Err(vba_error(1004, "Merge requires one area"));
+    }
+    check_areas(range)?;
+    state
+        .host
+        .set_merge(&range.sheet, range.primary(), across)
+        .map_err(host_error_vba)
+}
+
+impl super::MemorySheet {
+    pub(super) fn check_write(&self, addr: CellAddr) -> Result<(), HostError> {
+        if self
+            .merges
+            .get(&(addr.row(), addr.col()))
+            .is_some_and(|area| area.top_left() != addr)
+        {
+            return Err(HostError::InvalidArgument(
+                "Cannot write to a covered cell".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_matrix<T>(
+        &self,
+        start: CellAddr,
+        rows: &[Vec<T>],
+    ) -> Result<(), HostError> {
+        if self.merges.is_empty() {
+            return Ok(());
+        }
+        for (r, row) in rows.iter().enumerate() {
+            for c in 0..row.len() {
+                let addr = CellAddr::new(
+                    start.row().saturating_add(r as u32),
+                    start.col().saturating_add(c as u32),
+                )
+                .map_err(|e| HostError::InvalidReference(e.to_string()))?;
+                self.check_write(addr)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn set_merge(
+        &mut self,
+        mut area: RangeRef,
+        across: Option<bool>,
+    ) -> Result<(), HostError> {
+        check_size(area.cell_count())?;
+        let start = area.top_left();
+        if across.is_none() && area.cell_count() == 1 {
+            area = self
+                .merges
+                .get(&(start.row(), start.col()))
+                .copied()
+                .unwrap_or(area);
+        }
+        let start = area.top_left();
+        // Validate every row before changing any of them. There is no confirmation dialog.
+        for key in coordinates(area) {
+            if let Some(old) = self.merges.get(&key)
+                && (!area.contains(old.top_left()) || !area.contains(old.bottom_right()))
+            {
+                return Err(HostError::InvalidArgument(
+                    "Cannot change part of a merged area".into(),
+                ));
+            }
+            if across.is_some()
+                && (key.1 != start.col() || (across == Some(false) && key.0 != start.row()))
+                && self.cells.get(&key).is_some_and(|cell| {
+                    cell.formula.is_some() || !matches!(cell.value, CellValue::Empty)
+                })
+            {
+                return Err(HostError::InvalidArgument(
+                    "Merge would discard cell data".into(),
+                ));
+            }
+        }
+        for row in area.top_left().row()..=area.bottom_right().row() {
+            let target = if across == Some(true) {
+                let cell = |col| {
+                    CellAddr::new(row, col).map_err(|e| HostError::InvalidReference(e.to_string()))
+                };
+                RangeRef::from_addrs(cell(start.col())?, cell(area.bottom_right().col())?)
+                    .map_err(|e| HostError::InvalidReference(e.to_string()))?
+            } else {
+                area
+            };
+            for col in start.col()..=area.bottom_right().col() {
+                if across.is_some() && target.cell_count() > 1 {
+                    self.merges.insert((row, col), target);
+                } else {
+                    self.merges.remove(&(row, col));
+                }
+            }
+        }
+        Ok(())
+    }
+}

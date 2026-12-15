@@ -11,6 +11,9 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+- Added function and field sort vectors to `GROUPBY` and `PIVOTBY`. Pivot headers preserve field types on separate rows.
+- Corrected actual/actual year lengths across New Year for `YEARFRAC` and financial functions.
+- Added safe range merges, linked note shapes and table column total settings on the VBA memory host.
 - Preserved uncovered text in partial `PHONETIC` readings. Import rejects overlapping spans and invalid UTF-16 boundaries.
 - Added hierarchical grouping and pivot subtotals, measure sorts, parent percentages and XPath predicates.
 - Applied VBA project constants to analysis and execution. Bounded `Like` memory use and preserved source offsets after inactive Unicode lines.

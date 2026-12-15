@@ -293,3 +293,39 @@ pub(crate) fn volatile_metadata(
         .with_arg_mode(ArgMode::Value)
         .with_volatility(Volatility::Volatile)
 }
+
+/// Actual/actual basis shared by YEARFRAC and the financial functions.
+/// Intervals longer than a year use the average length of all calendar years touched.
+#[cfg(any(feature = "date", feature = "financial"))]
+fn actual_year_length(start: (i32, u8, u8), end: (i32, u8, u8)) -> f64 {
+    use teburu_core::date::is_leap_year;
+    let (first, m1, d1) = start.min(end);
+    let (last, m2, d2) = start.max(end);
+    if first == last {
+        return if is_leap_year(first) { 366.0 } else { 365.0 };
+    }
+    if last == first + 1 && (m2, d2) <= (m1, d1) {
+        let includes_leap_day = (is_leap_year(first) && (m1, d1) <= (2, 29))
+            || (is_leap_year(last) && (m2, d2) >= (2, 29));
+        return if includes_leap_day { 366.0 } else { 365.0 };
+    }
+    let leap_days = |y: i32| y / 4 - y / 100 + y / 400;
+    365.0 + f64::from(leap_days(last) - leap_days(first - 1)) / f64::from(last - first + 1)
+}
+
+#[cfg(any(feature = "math", feature = "database", feature = "lookup"))]
+fn variance(values: &[f64], sample: bool) -> Option<f64> {
+    let count = values.len();
+    if count == 0 || (sample && count < 2) {
+        return None;
+    }
+    let average = values.iter().sum::<f64>() / count as f64;
+    let total: f64 = values
+        .iter()
+        .map(|value| {
+            let difference = value - average;
+            difference * difference
+        })
+        .sum();
+    Some(total / if sample { count - 1 } else { count } as f64)
+}

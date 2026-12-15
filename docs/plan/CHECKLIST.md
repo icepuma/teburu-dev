@@ -12,12 +12,23 @@
 
 ## Follow-up verification
 
+The [grouping tests](../../crates/teburu-calc/tests/functions_dynamic_completion.rs)
+reproduced errors for function and sort vectors. The [date tests](../../crates/teburu-calc/tests/functions_financial.rs)
+reproduced a 365.5-day denominator for a one-day interval across New Year.
+The [VBA tests](../../crates/teburu-vba/tests/vba_object_model_v3.rs) cover
+merge safety, note shapes and table column settings. **21 worksheet functions
+and 65 VBA entries** remain open. The workspace checks passed with 2,215 tests,
+zero skips, nine workbook round trips and the quick benchmarks. Rust 1.89,
+wasm32 and the API snapshot checks passed. Desktop acceptance has not run.
+
+### Previous verification
+
 The [current checks](../CONFORMANCE.md#tests-for-open-cases) cover grouping,
 pivot subtotals, parent percentages, XPath predicates, project constants,
 shape ranges, paint and scoped names. Before the fix, the two subtotal
 regressions returned 4 rows instead of 6. The phonetic import tests also
 reproduced lost text outside guide spans before the fix. The Microsoft examples
-pass after workbook import. **22 worksheet functions and 68 VBA entries** remain open.
+pass after workbook import.
 The workspace run passed 2,198 tests with zero skips. Rust 1.89 and wasm32
 checks passed for calculation, functions, OOXML and VBA. The public API matches
 the updated snapshot. No release tag exists for a version comparison.

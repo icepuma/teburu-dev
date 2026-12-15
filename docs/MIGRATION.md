@@ -29,6 +29,14 @@ initialize solid line and fill data. A custom host can implement `shape` for
 single-record reads and `delete_name_full` for scoped deletion. The default
 rejects local deletion. Keep a name intact if its new definition fails.
 
+Pivot headers now keep each column field on a separate row. Numeric keys
+remain numbers. Allow one more header row for multiple measures.
+
+Custom `WorkbookHost` implementations can implement `merged_area`, `set_merge`
+and `comment_shape_name`. The defaults reject these operations. The memory
+host lists note shapes in `Worksheet.Shapes`. Use a shape name when the index
+can change after note edits.
+
 Custom `WorkbookHost` implementations can opt into note enumeration, cell
 protection flags and atomic replacement. The default methods return errors.
 Validate the full batch before writing any cell in `apply_replacements`.

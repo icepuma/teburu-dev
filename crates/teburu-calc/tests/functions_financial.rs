@@ -1130,3 +1130,74 @@ fn depreciation_charges_each_period_including_periods_before_the_interval() {
         );
     }
 }
+
+#[test]
+fn actual_actual_separates_anniversaries_from_long_intervals() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    for (start, end, days, year) in [
+        ((2023, 12, 31), (2024, 1, 1), 1., 365.),
+        ((2023, 12, 31), (2024, 2, 29), 60., 366.),
+        ((2024, 2, 29), (2025, 2, 28), 365., 366.),
+        ((2024, 3, 1), (2025, 3, 1), 365., 365.),
+        ((2024, 3, 1), (2025, 3, 2), 366., 365.5),
+        ((2099, 7, 1), (2100, 7, 1), 365., 365.),
+    ] {
+        date(&mut f, "A1", start.0, start.1, start.2);
+        date(&mut f, "A2", end.0, end.1, end.2);
+        close(num(&f, "=YEARFRAC(A1,A2,1)"), days / year, 1e-12);
+        close(
+            num(&f, "=AMORLINC(1000,A1,A2,0,0,0.2,1)"),
+            200. * days / year,
+            1e-12,
+        );
+    }
+}
+
+#[test]
+fn amorlinc_last_payment_exhausts_cost_less_salvage_for_each_basis() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    date(&mut f, "A1", 2024, 1, 1);
+    date(&mut f, "A2", 2024, 7, 1);
+    for (basis, first) in [
+        (0, 100.),
+        (1, 200. * 182. / 366.),
+        (3, 200. * 182. / 365.),
+        (4, 100.),
+    ] {
+        let expected = [first, 200., 200., 200., 149. - first, 0.];
+        let mut total = 0.;
+        for (period, amount) in expected.iter().enumerate() {
+            let actual = num(
+                &f,
+                &format!("=AMORLINC(1000,A1,A2,251,{period},0.2,{basis})"),
+            );
+            close(actual, *amount, 1e-12);
+            total += actual;
+        }
+        close(total, 749., 1e-12);
+    }
+    assert_eq!(num(&f, "=AMORLINC(1000,A1,A2,960,0,0.2)"), 40.);
+    assert_eq!(num(&f, "=AMORLINC(1000,A1,A2,960,1,0.2)"), 0.);
+}
+
+#[test]
+fn vdb_switch_and_fractional_intervals_use_the_same_schedule() {
+    let f = Fixture::new(&["Sheet1"]);
+    for (flag, amounts) in [
+        ("FALSE", [400., 240., 144., 108., 108.]),
+        ("TRUE", [400., 240., 144., 86.4, 51.84]),
+    ] {
+        for (p, expected) in amounts.iter().enumerate() {
+            close(
+                num(&f, &format!("=VDB(1000,0,5,{p},{},2,{flag})", p + 1)),
+                *expected,
+                1e-12,
+            );
+        }
+        close(
+            num(&f, &format!("=VDB(1000,0,5,2.75,4.5,2,{flag})")),
+            36. + amounts[3] + amounts[4] * 0.5,
+            1e-12,
+        );
+    }
+}

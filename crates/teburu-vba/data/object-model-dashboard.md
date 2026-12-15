@@ -19,11 +19,11 @@
 
 | Status | Count |
 |---|---:|
-| `supported` | 313 |
+| `supported` | 316 |
 | `input_or_capability_request` | 17 |
 | `sandbox_blocked_by_adr` | 16 |
 | `not_started` | 0 |
-| `conformance_pending` | 64 |
+| `conformance_pending` | 61 |
 | **total** | **410** |
 
 ## Family / category counts
@@ -31,18 +31,18 @@
 | Category | Total | supported | input_or_capability_request | sandbox_blocked_by_adr | not_started | conformance_pending | Detail |
 |---|---:|---:|---:|---:|---:|---:|---|
 | `application` | 57 | 40 | 2 | 11 | 0 | 4 | [detail](../../../docs/vba/object-model-matrix.md) |
-| `comments` | 7 | 6 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/object-model-matrix.md) |
+| `comments` | 7 | 7 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `conditional_formatting` | 19 | 18 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `formatting` | 29 | 28 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `forms_events` | 19 | 9 | 5 | 2 | 0 | 3 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `host_objects` | 12 | 1 | 8 | 3 | 0 | 0 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `names` | 12 | 11 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `protection` | 2 | 2 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/object-model-matrix.md) |
-| `range` | 45 | 36 | 0 | 0 | 0 | 9 | [detail](../../../docs/vba/object-model-matrix.md) |
+| `range` | 45 | 37 | 0 | 0 | 0 | 8 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `representability_matrix` | 10 | 0 | 1 | 0 | 0 | 9 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `shapes_charts` | 57 | 46 | 0 | 0 | 0 | 11 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `sort_filter` | 8 | 6 | 0 | 0 | 0 | 2 | [detail](../../../docs/vba/object-model-matrix.md) |
-| `tables` | 24 | 21 | 0 | 0 | 0 | 3 | [detail](../../../docs/vba/object-model-matrix.md) |
+| `tables` | 24 | 22 | 0 | 0 | 0 | 2 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `validation` | 15 | 15 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `windows` | 23 | 21 | 0 | 0 | 0 | 2 | [detail](../../../docs/vba/object-model-matrix.md) |
 | `workbook` | 32 | 21 | 1 | 0 | 0 | 10 | [detail](../../../docs/vba/object-model-matrix.md) |
@@ -126,7 +126,7 @@ Entries: 7 · [family detail notes](../../../docs/vba/object-model-matrix.md) ·
 | Comment.Visible | property | `supported` | - | deterministic | - | ADR-0007, ADR-0014 | host_metadata_no_ambient / memory_host_effect_log; document/core fail-closed where metadata is unrepresentable | Comment visibility flag get/set. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 | Comment.Delete | method | `supported` | - | deterministic | - | ADR-0007, ADR-0014 | host_metadata_no_ambient / memory_host_effect_log; document/core fail-closed where metadata is unrepresentable | Deletes comment through host metadata. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 | Worksheet.Comments | property | `supported` | - | deterministic | - | ADR-0007, ADR-0014 | host_metadata_no_ambient / MemoryWorkbook metadata and session state only | Enumerate cell notes, read Count and one-based Item, and follow Comment.Parent. Threaded comments are separate. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/excel.worksheet.comments) |
-| Comment.Shape | property | `conformance_pending` | not_implemented | deterministic | - | ADR-0007, ADR-0014 | fail_closed / memory_host_effect_log; document/core fail-closed where metadata is unrepresentable | Comment shape formatting is not modelled. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
+| Comment.Shape | property | `supported` | - | deterministic | - | ADR-0007, ADR-0014 | host_metadata_no_ambient / MemoryWorkbook note metadata only | A cell note owns a live msoComment shape. Text, visibility, size and paint use the shape controls. Deleting the note removes the shape. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/excel.comment.shape) |
 
 ### Family `conditional_formatting`
 
@@ -312,7 +312,7 @@ Entries: 45 · [family detail notes](../../../docs/vba/object-model-matrix.md) �
 | Range.Find | member | `conformance_pending` | partial | deterministic | - | ADR-0007 | in_memory_hook / read only | Search one area by formula, cached value or note. The session saves LookIn, LookAt and SearchOrder. Byte and format filters remain open. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/excel.range.find) |
 | Range.Replace | member | `conformance_pending` | partial | deterministic | - | ADR-0007 | in_memory_hook / Atomic MemoryWorkbook edits only | Replace text, numbers and formulas in one area. Byte, format and formula version options remain open. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/excel.range.replace) |
 | Range.SpecialCells | member | `conformance_pending` | partial | deterministic | - | ADR-0007 | in_memory_hook / read-only selection | Select constants and formulas by value mask, blanks, notes or the last cell. Other selectors return a typed error. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/excel.range.specialcells) |
-| Range.Merge | member | `conformance_pending` | bridge_unsupported | deterministic | - | ADR-0007 | fail_closed / typed diagnostic; no state change | Range merge/unmerge structural formatting is not modelled. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
+| Range.Merge | member | `supported` | - | deterministic | - | ADR-0007 | host_metadata_no_ambient / MemoryWorkbook metadata only. Core and Document hosts reject merge changes. | Merge a rectangle or each row with Across. Read MergeArea for a single cell, get or set MergeCells and call UnMerge. Reject partial overlaps and any merge that would discard data. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/excel.range.merge) |
 | Range.Interior on Core/Document host | member | `conformance_pending` | bridge_unsupported | deterministic | - | ADR-0007 | fail_closed / typed diagnostic; no state change | Formatting mutations on CoreWorkbookHost/DocumentWorkbookHost fail closed with vba.object.unrepresentable. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 
 ### Family `representability_matrix`
@@ -438,7 +438,7 @@ Entries: 24 · [family detail notes](../../../docs/vba/object-model-matrix.md) �
 | ListRow | object | `supported` | - | deterministic | - | ADR-0007, ADR-0014 | host_metadata_no_ambient / memory_host_effect_log; document/core fail-closed where metadata is unrepresentable | Data-body row metadata handle. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 | ListRow.Index | property | `supported` | - | deterministic | - | ADR-0007, ADR-0014 | host_metadata_no_ambient / memory_host_effect_log; document/core fail-closed where metadata is unrepresentable | 1-based data-row index. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 | ListRow.Range | property | `supported` | - | deterministic | - | ADR-0007, ADR-0014 | host_metadata_no_ambient / memory_host_effect_log; document/core fail-closed where metadata is unrepresentable | Row range address. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
-| ListObject.TotalsCalculation | property | `conformance_pending` | bridge_unsupported | deterministic | - | ADR-0007, ADR-0014 | fail_closed / memory_host_effect_log; document/core fail-closed where metadata is unrepresentable | Totals calculation/structured-reference formula evaluation is host/formula follow-up. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
+| ListObject.TotalsCalculation | property | `supported` | - | deterministic | - | ADR-0007, ADR-0014 | host_metadata_no_ambient / MemoryWorkbook table metadata only. Core and Document hosts read imported settings. | Use ListObject.ListColumns(index).TotalsCalculation. Read and write the ten XlTotalsCalculation settings. This property stores metadata only. It does not evaluate totals formulas. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/excel.listcolumn.totalscalculation) |
 | ListColumns.Add | method | `conformance_pending` | structural_f3 | deterministic | - | ADR-0007, ADR-0014 | fail_closed / memory_host_effect_log; document/core fail-closed where metadata is unrepresentable | Adding/removing table columns/rows is a table structural mutation not modelled. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 | ListRows.Add | method | `conformance_pending` | structural_f3 | deterministic | - | ADR-0007, ADR-0014 | fail_closed / memory_host_effect_log; document/core fail-closed where metadata is unrepresentable | Adding table rows is a table structural mutation not modelled. | [json](object-model-inventory.json) [detail](../../../docs/vba/object-model-matrix.md) [source](https://learn.microsoft.com/en-us/office/vba/api/overview/excel/object-model) |
 

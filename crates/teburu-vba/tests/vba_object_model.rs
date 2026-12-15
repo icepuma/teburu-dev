@@ -867,7 +867,6 @@ fn unavailable_host_and_structural_operations_report_the_member() {
         "Sheet1.Paste",
         "Sheet1.Range(\"A1\").Copy",
         "Sheet1.Range(\"A1\").Cut",
-        "Sheet1.Range(\"A1:B2\").Merge",
         "Set x = Sheet1.Comments.Unknown",
         "Set x = Sheet1.Drawings",
         "Set x = Sheet1.Sort",

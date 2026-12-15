@@ -425,25 +425,6 @@ fn fn_dget(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResul
     excel_from(result)
 }
 
-fn variance(values: &[f64], population: bool) -> Result<f64, ExcelError> {
-    let count = values.len();
-    if count == 0 || (!population && count < 2) {
-        return Err(ExcelError::Div0);
-    }
-    let mean = values.iter().sum::<f64>() / count as f64;
-    let sum_squares: f64 = values.iter().map(|value| (value - mean).powi(2)).sum();
-    let denominator = if population { count } else { count - 1 } as f64;
-    finite_result(sum_squares / denominator)
-}
-
-fn finite_result(value: f64) -> Result<f64, ExcelError> {
-    if value.is_finite() {
-        Ok(value)
-    } else {
-        Err(ExcelError::Num)
-    }
-}
-
 fn database_variance(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
@@ -454,7 +435,7 @@ fn database_variance(
         let (database, field, rows) = database_rows(ctx, args)?;
         let field = require_field(field)?;
         let values = numeric_field_values(&database, &rows, field)?;
-        let variance = variance(&values, population)?;
+        let variance = super::variance(&values, !population).ok_or(ExcelError::Div0)?;
         let result = if standard_deviation {
             variance.sqrt()
         } else {

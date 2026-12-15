@@ -495,39 +495,17 @@ fn day_count_days(system: DateSystem, start: i64, end: i64, basis: i64) -> Resul
     }
 }
 
-fn days_in_year(year: i32) -> i64 {
-    if days_in_month(year, 2).is_ok_and(|days| days == 29) {
-        366
-    } else {
-        365
-    }
-}
-
 fn yearfrac_basis(system: DateSystem, start: f64, end: f64, basis: i64) -> Result<f64, ExcelError> {
     let start_day = serial_floor(system, start)?;
     let end_day = serial_floor(system, end)?;
     let days = day_count_days(system, start_day, end_day, basis)?;
     match basis {
         0 | 2 | 4 => Ok(days as f64 / 360.0),
-        1 => {
-            if days == 0 {
-                return Ok(0.0);
-            }
-            let (y1, _, _) = day_to_civil(system, start_day)?;
-            let (y2, _, _) = day_to_civil(system, end_day)?;
-            let denominator = if y1 == y2 {
-                days_in_year(y1) as f64
-            } else {
-                let low = y1.min(y2);
-                let high = y1.max(y2);
-                let mut total = 0i64;
-                for year in low..=high {
-                    total += days_in_year(year);
-                }
-                total as f64 / f64::from(high - low + 1)
-            };
-            Ok(days as f64 / denominator)
-        }
+        1 => Ok(days as f64
+            / super::actual_year_length(
+                day_to_civil(system, start_day)?,
+                day_to_civil(system, end_day)?,
+            )),
         3 => Ok(days as f64 / 365.0),
         _ => Err(ExcelError::Num),
     }

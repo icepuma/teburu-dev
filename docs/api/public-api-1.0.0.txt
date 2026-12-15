@@ -25552,6 +25552,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::clear_range(&mut self, &str, 
 pub fn teburu_vba::object_model::CoreWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::CoreWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -25569,6 +25570,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::evaluate(&mut self, &str) -> 
 pub fn teburu_vba::object_model::CoreWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::CoreWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -25590,6 +25592,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::set_enable_events(&mut self, 
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -25674,6 +25677,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::clear_range(&mut self, &s
 pub fn teburu_vba::object_model::DocumentWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -25691,6 +25695,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::evaluate(&mut self, &str)
 pub fn teburu_vba::object_model::DocumentWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -25712,6 +25717,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::set_enable_events(&mut se
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -25864,6 +25870,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::clear_range(&mut self, &str, te
 pub fn teburu_vba::object_model::MemoryWorkbook::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::MemoryWorkbook::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -25881,6 +25888,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::evaluate(&mut self, &str) -> co
 pub fn teburu_vba::object_model::MemoryWorkbook::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::MemoryWorkbook::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -25902,6 +25910,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::set_enable_events(&mut self, bo
 pub fn teburu_vba::object_model::MemoryWorkbook::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::MemoryWorkbook::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26385,6 +26394,7 @@ pub fn teburu_vba::object_model::WorkbookHost::clear_range(&mut self, &str, tebu
 pub fn teburu_vba::object_model::WorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::WorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::WorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26402,6 +26412,7 @@ pub fn teburu_vba::object_model::WorkbookHost::evaluate(&mut self, &str) -> core
 pub fn teburu_vba::object_model::WorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::WorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::WorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -26423,6 +26434,7 @@ pub fn teburu_vba::object_model::WorkbookHost::set_enable_events(&mut self, bool
 pub fn teburu_vba::object_model::WorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::WorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::WorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::WorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26469,6 +26481,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::clear_range(&mut self, &str, 
 pub fn teburu_vba::object_model::CoreWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::CoreWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26486,6 +26499,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::evaluate(&mut self, &str) -> 
 pub fn teburu_vba::object_model::CoreWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::CoreWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -26507,6 +26521,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::set_enable_events(&mut self, 
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26553,6 +26568,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::clear_range(&mut self, &s
 pub fn teburu_vba::object_model::DocumentWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26570,6 +26586,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::evaluate(&mut self, &str)
 pub fn teburu_vba::object_model::DocumentWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -26591,6 +26608,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::set_enable_events(&mut se
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26637,6 +26655,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::clear_range(&mut self, &str, te
 pub fn teburu_vba::object_model::MemoryWorkbook::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::MemoryWorkbook::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26654,6 +26673,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::evaluate(&mut self, &str) -> co
 pub fn teburu_vba::object_model::MemoryWorkbook::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::MemoryWorkbook::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -26675,6 +26695,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::set_enable_events(&mut self, bo
 pub fn teburu_vba::object_model::MemoryWorkbook::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::MemoryWorkbook::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26721,6 +26742,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::clear_range(&mut self, &st
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -26738,6 +26760,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::evaluate(&mut self, &str) 
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -26759,6 +26782,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_enable_events(&mut sel
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -27905,6 +27929,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::clear_range(&mut self, &st
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -27922,6 +27947,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::evaluate(&mut self, &str) 
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -27943,6 +27969,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_enable_events(&mut sel
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -32166,6 +32193,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::clear_range(&mut self, &str, 
 pub fn teburu_vba::object_model::CoreWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::CoreWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -32183,6 +32211,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::evaluate(&mut self, &str) -> 
 pub fn teburu_vba::object_model::CoreWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::CoreWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -32204,6 +32233,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::set_enable_events(&mut self, 
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -32573,6 +32603,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::clear_range(&mut self, &s
 pub fn teburu_vba::object_model::DocumentWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -32590,6 +32621,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::evaluate(&mut self, &str)
 pub fn teburu_vba::object_model::DocumentWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -32611,6 +32643,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::set_enable_events(&mut se
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -33867,6 +33900,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::clear_range(&mut self, &str, te
 pub fn teburu_vba::object_model::MemoryWorkbook::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::MemoryWorkbook::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -33884,6 +33918,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::evaluate(&mut self, &str) -> co
 pub fn teburu_vba::object_model::MemoryWorkbook::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::MemoryWorkbook::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -33905,6 +33940,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::set_enable_events(&mut self, bo
 pub fn teburu_vba::object_model::MemoryWorkbook::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::MemoryWorkbook::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -35082,6 +35118,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::clear_range(&mut self, &st
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -35099,6 +35136,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::evaluate(&mut self, &str) 
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -35120,6 +35158,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_enable_events(&mut sel
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -36811,6 +36850,7 @@ pub fn teburu_vba::WorkbookHost::clear_range(&mut self, &str, teburu_core::addre
 pub fn teburu_vba::WorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::WorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::WorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -36828,6 +36868,7 @@ pub fn teburu_vba::WorkbookHost::evaluate(&mut self, &str) -> core::result::Resu
 pub fn teburu_vba::WorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::WorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::WorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -36849,6 +36890,7 @@ pub fn teburu_vba::WorkbookHost::set_enable_events(&mut self, bool)
 pub fn teburu_vba::WorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::WorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::WorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::WorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -36895,6 +36937,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::clear_range(&mut self, &str, 
 pub fn teburu_vba::object_model::CoreWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::CoreWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -36912,6 +36955,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::evaluate(&mut self, &str) -> 
 pub fn teburu_vba::object_model::CoreWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::CoreWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -36933,6 +36977,7 @@ pub fn teburu_vba::object_model::CoreWorkbookHost::set_enable_events(&mut self, 
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::CoreWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::CoreWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -36979,6 +37024,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::clear_range(&mut self, &s
 pub fn teburu_vba::object_model::DocumentWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -36996,6 +37042,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::evaluate(&mut self, &str)
 pub fn teburu_vba::object_model::DocumentWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -37017,6 +37064,7 @@ pub fn teburu_vba::object_model::DocumentWorkbookHost::set_enable_events(&mut se
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::DocumentWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::DocumentWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -37063,6 +37111,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::clear_range(&mut self, &str, te
 pub fn teburu_vba::object_model::MemoryWorkbook::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::object_model::MemoryWorkbook::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -37080,6 +37129,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::evaluate(&mut self, &str) -> co
 pub fn teburu_vba::object_model::MemoryWorkbook::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::object_model::MemoryWorkbook::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -37101,6 +37151,7 @@ pub fn teburu_vba::object_model::MemoryWorkbook::set_enable_events(&mut self, bo
 pub fn teburu_vba::object_model::MemoryWorkbook::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::object_model::MemoryWorkbook::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::object_model::MemoryWorkbook::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::object_model::MemoryWorkbook::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -37147,6 +37198,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::clear_range(&mut self, &st
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::clone_box(&self) -> alloc::boxed::Box<dyn teburu_vba::object_model::WorkbookHost>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_vba::object_model::CommentInfo>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment_cells(&self, &str) -> core::result::Result<alloc::vec::Vec<teburu_core::address::CellAddr>, teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::comment_shape_name(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<alloc::string::String>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::define_name(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::define_name_full(&mut self, &str, &str, core::option::Option<&str>, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::delete_chart(&mut self, &str, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
@@ -37164,6 +37216,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::evaluate(&mut self, &str) 
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::font(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::FontFormat, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::format_conditions(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::vec::Vec<teburu_vba::object_model::ConditionalFormatRule>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::interior(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<teburu_vba::object_model::InteriorFormat, teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::merged_area(&self, &str, teburu_core::address::CellAddr) -> core::result::Result<core::option::Option<teburu_core::address::RangeRef>, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::names(&self) -> alloc::vec::Vec<teburu_vba::object_model::NameInfo>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::number_format(&self, &str, teburu_core::address::RangeRef) -> core::result::Result<alloc::string::String, teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::protection_flag(&self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag) -> core::result::Result<core::option::Option<bool>, teburu_vba::object_model::HostError>
@@ -37185,6 +37238,7 @@ pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_enable_events(&mut sel
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_font(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::FontFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_format_conditions(&mut self, &str, teburu_core::address::RangeRef, &[teburu_vba::object_model::ConditionalFormatRule]) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_interior(&mut self, &str, teburu_core::address::RangeRef, &teburu_vba::object_model::InteriorFormat) -> core::result::Result<(), teburu_vba::object_model::HostError>
+pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_merge(&mut self, &str, teburu_core::address::RangeRef, core::option::Option<bool>) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_number_format(&mut self, &str, teburu_core::address::RangeRef, &str) -> core::result::Result<(), teburu_vba::object_model::HostError>
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<(teburu_core::ids::SheetId, teburu_core::address::CellAddr), teburu_calc::value::Value>)
 pub fn teburu_vba::runtime_host::RuntimeWorkbookHost::set_protection_flag(&mut self, &str, teburu_core::address::RangeRef, teburu_vba::object_model::ProtectionFlag, bool) -> core::result::Result<(), teburu_vba::object_model::HostError>

@@ -2586,22 +2586,6 @@ fn mean(values: &[f64]) -> Option<f64> {
     Some(total / values.len() as f64)
 }
 
-fn variance(values: &[f64], sample: bool) -> Option<f64> {
-    let count = values.len();
-    if count == 0 || (sample && count < 2) {
-        return None;
-    }
-    let average = mean(values)?;
-    let total: f64 = values
-        .iter()
-        .map(|value| {
-            let difference = value - average;
-            difference * difference
-        })
-        .sum();
-    Some(total / if sample { count - 1 } else { count } as f64)
-}
-
 fn sorted(values: &[f64]) -> Vec<f64> {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
@@ -2697,15 +2681,15 @@ fn aggregate_result(
                 values.iter().product()
             }
         }
-        AggregateKind::StdevS => variance(values, true)
+        AggregateKind::StdevS => super::variance(values, true)
             .map(f64::sqrt)
             .ok_or(ExcelError::Div0)?,
-        AggregateKind::StdevP => variance(values, false)
+        AggregateKind::StdevP => super::variance(values, false)
             .map(f64::sqrt)
             .ok_or(ExcelError::Div0)?,
         AggregateKind::Sum => values.iter().sum(),
-        AggregateKind::VarS => variance(values, true).ok_or(ExcelError::Div0)?,
-        AggregateKind::VarP => variance(values, false).ok_or(ExcelError::Div0)?,
+        AggregateKind::VarS => super::variance(values, true).ok_or(ExcelError::Div0)?,
+        AggregateKind::VarP => super::variance(values, false).ok_or(ExcelError::Div0)?,
         AggregateKind::Median => {
             if values.is_empty() {
                 return Err(ExcelError::Num);

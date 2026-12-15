@@ -31,12 +31,12 @@
   },
   "counts": {
     "capability_gated": 16,
-    "conformance_pending": 22,
+    "conformance_pending": 21,
     "excluded_by_adr": 3,
     "implemented": 0,
     "not_started": 0,
     "pilot": 0,
-    "supported": 485
+    "supported": 486
   },
   "families": {
     "addin": {
@@ -966,12 +966,12 @@
     "financial": {
       "counts": {
         "capability_gated": 0,
-        "conformance_pending": 7,
+        "conformance_pending": 6,
         "excluded_by_adr": 0,
         "implemented": 0,
         "not_started": 0,
         "pilot": 0,
-        "supported": 48
+        "supported": 49
       },
       "functions": [
         {
@@ -994,9 +994,9 @@
         },
         {
           "name": "AMORLINC",
-          "state": "conformance_pending",
+          "state": "supported",
           "module": "crates/teburu-calc/src/builtins/financial.rs",
-          "reason": "Basis 2 is rejected. Compare the last partial period and rounding at salvage with Excel (FIN-004)."
+          "reason": null
         },
         {
           "name": "COUPDAYBS",
@@ -1272,7 +1272,7 @@
           "name": "VDB",
           "state": "conformance_pending",
           "module": "crates/teburu-calc/src/builtins/financial.rs",
-          "reason": "The schedule consumes fuel per period and stops at one million periods. Compare fractional periods and switch points with Excel (FIN-004)."
+          "reason": "Tests cover fractional intervals around the straight-line switch, no_switch and published examples. Fractional asset lives still need comparison. Schedules stop at one million periods (FIN-004)."
         },
         {
           "name": "XIRR",
@@ -1677,7 +1677,7 @@
           "name": "GROUPBY",
           "state": "conformance_pending",
           "module": "crates/teburu-calc/src/builtins/grouping.rs",
-          "reason": "Hierarchy and table sorts, filtered subtotals and grand totals are implemented. Vector aggregators, sort arrays and exact subtotal captions remain open (NEW-002)."
+          "reason": "Field sort vectors, HSTACK and VSTACK functions, hierarchy and table ordering, filtered subtotals and grand totals work. Automatic headers and exact vector captions remain open (NEW-002)."
         },
         {
           "name": "HLOOKUP",
@@ -1737,7 +1737,7 @@
           "name": "PIVOTBY",
           "state": "conformance_pending",
           "module": "crates/teburu-calc/src/builtins/grouping.rs",
-          "reason": "Both axes support subtotals, measure sorts and parent totals for PERCENTOF and lambdas. Multi-row headers, vector aggregators and exact parent layout need comparison (NEW-003)."
+          "reason": "Both axes support field sort vectors and subtotals. Typed header rows and HSTACK and VSTACK functions work. Check captions and parent totals at crossed subtotals (NEW-003)."
         },
         {
           "name": "ROW",
@@ -3441,9 +3441,9 @@
     },
     {
       "name": "AMORLINC",
-      "state": "conformance_pending",
+      "state": "supported",
       "module": "crates/teburu-calc/src/builtins/financial.rs",
-      "reason": "Basis 2 is rejected. Compare the last partial period and rounding at salvage with Excel (FIN-004)."
+      "reason": null
     },
     {
       "name": "AND",
@@ -4625,7 +4625,7 @@
       "name": "GROUPBY",
       "state": "conformance_pending",
       "module": "crates/teburu-calc/src/builtins/grouping.rs",
-      "reason": "Hierarchy and table sorts, filtered subtotals and grand totals are implemented. Vector aggregators, sort arrays and exact subtotal captions remain open (NEW-002)."
+      "reason": "Field sort vectors, HSTACK and VSTACK functions, hierarchy and table ordering, filtered subtotals and grand totals work. Automatic headers and exact vector captions remain open (NEW-002)."
     },
     {
       "name": "GROWTH",
@@ -5579,7 +5579,7 @@
       "name": "PIVOTBY",
       "state": "conformance_pending",
       "module": "crates/teburu-calc/src/builtins/grouping.rs",
-      "reason": "Both axes support subtotals, measure sorts and parent totals for PERCENTOF and lambdas. Multi-row headers, vector aggregators and exact parent layout need comparison (NEW-003)."
+      "reason": "Both axes support field sort vectors and subtotals. Typed header rows and HSTACK and VSTACK functions work. Check captions and parent totals at crossed subtotals (NEW-003)."
     },
     {
       "name": "PMT",
@@ -6395,7 +6395,7 @@
       "name": "VDB",
       "state": "conformance_pending",
       "module": "crates/teburu-calc/src/builtins/financial.rs",
-      "reason": "The schedule consumes fuel per period and stops at one million periods. Compare fractional periods and switch points with Excel (FIN-004)."
+      "reason": "Tests cover fractional intervals around the straight-line switch, no_switch and published examples. Fractional asset lives still need comparison. Schedules stop at one million periods (FIN-004)."
     },
     {
       "name": "VLOOKUP",

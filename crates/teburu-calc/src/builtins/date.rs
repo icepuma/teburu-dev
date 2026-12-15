@@ -5,7 +5,7 @@
 //! rules cover return types 1, 2, 11..17, and ISO 8601 (21). Ambiguous
 //! early-1900/system-boundary corners are best-effort unverified parity.
 
-use teburu_core::date::{CivilDate, DateError, DateSystem, days_in_month};
+use teburu_core::date::{CivilDate, DateError, DateSystem, days_in_month, is_leap_year};
 use teburu_core::value::ExcelError;
 
 use crate::coerce::{DateOrder, Locale, coerce_to_number, coerce_to_text};
@@ -476,10 +476,6 @@ fn day_of_year(year: i32, month: u8, day: u8) -> i64 {
     base + i64::from(day) + leap_adjust
 }
 
-fn is_leap_year(year: i32) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
-}
-
 fn jan1_weekday_sun0(system: DateSystem, year: i32) -> Option<i64> {
     let date = CivilDate::new(year, 1, 1).ok()?;
     let serial = system.date_to_serial_integer(date).ok()?;
@@ -628,11 +624,6 @@ fn fn_second(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     time_component(ctx, args, 3)
 }
 
-fn civil_day_parts(system: DateSystem, serial: f64) -> Result<(i32, u8, u8), ExcelError> {
-    let (year, month, day) = date_parts(system, serial)?;
-    Ok((year, month, day))
-}
-
 fn serial_day_number(system: DateSystem, serial: f64) -> Result<i64, ExcelError> {
     if !serial.is_finite() || serial < 0.0 {
         return Err(ExcelError::Num);
@@ -642,14 +633,6 @@ fn serial_day_number(system: DateSystem, serial: f64) -> Result<i64, ExcelError>
         return Err(ExcelError::Num);
     }
     Ok(day as i64)
-}
-
-fn is_leap(year: i32) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
-}
-
-fn days_in_year(year: i32) -> i64 {
-    if is_leap(year) { 366 } else { 365 }
 }
 
 fn fn_datedif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -663,8 +646,8 @@ fn fn_datedif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
         if end_day < start_day {
             return Err(ExcelError::Num);
         }
-        let (start_year, start_month, start_date) = civil_day_parts(system, start)?;
-        let (end_year, end_month, end_date) = civil_day_parts(system, end)?;
+        let (start_year, start_month, start_date) = date_parts(system, start)?;
+        let (end_year, end_month, end_date) = date_parts(system, end)?;
         match unit.as_str() {
             "D" => Ok((end_day - start_day) as f64),
             "Y" => {
@@ -846,23 +829,8 @@ fn yearfrac_value(system: DateSystem, start: f64, end: f64, basis: i64) -> Resul
     match basis {
         0 => Ok(days360_value(system, start, end, false)? / 360.0),
         1 => {
-            if days == 0.0 {
-                return Ok(0.0);
-            }
-            let (start_year, _, _) = civil_day_parts(system, start)?;
-            let (end_year, _, _) = civil_day_parts(system, end)?;
-            let denominator = if start_year == end_year {
-                days_in_year(start_year) as f64
-            } else {
-                let low = start_year.min(end_year);
-                let high = start_year.max(end_year);
-                let mut total_days = 0i64;
-                for year in low..=high {
-                    total_days += days_in_year(year);
-                }
-                total_days as f64 / f64::from(high - low + 1)
-            };
-            Ok(days / denominator)
+            Ok(days
+                / super::actual_year_length(date_parts(system, start)?, date_parts(system, end)?))
         }
         2 => Ok(days / 360.0),
         3 => Ok(days / 365.0),

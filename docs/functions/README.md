@@ -149,7 +149,7 @@ cargo check -p teburu-functions --no-default-features --features math
 ## Current coverage (M6 waves 1-10 + completion slice)
 
 See `dashboard.md` for the live counts. The default feature build registers 521
-canonical functions across 526 catalog entries (485 `supported`, 22
+canonical functions across 526 catalog entries (486 `supported`, 21
 `conformance_pending`, 16 `capability_gated`, 3 `excluded_by_adr`, and 0
 `not_started`; `LET`/`LAMBDA` are evaluator special forms and the three
 add-in/automation entries are excluded by ADR-0004/ADR-0025).
@@ -181,12 +181,12 @@ Delivered in the M6-06/M6-10/M6-11 slice:
 Delivered in the M6-07/M6-12/M6-13/M6-14 slice:
 
 - Financial (55): all TVM, cash-flow (`NPV`/`XNPV`/`IRR`/`XIRR`/`MIRR`),
-  depreciation (`SLN`/`SYD`/`DB`/`DDB`/`VDB`/`AMORLINC`/`AMORDEGRC`), basis
+  depreciation (`SLN`/`SYD`/`DB`/`DDB`/`VDB`/`AMORDEGRC`), basis
   0-4 day-count helpers, coupon/bond/T-bill/securities (`ACCRINT*`, `COUP*`,
   `DISC`, `DURATION`, `INTRATE`, `MDURATION`, `PRICE*`, `RECEIVED`, `TBILL*`,
   `YIELD*`, odd first/last coupon variants), `ISPMT`, `EFFECT`/`NOMINAL`,
   `DOLLARDE`/`DOLLARFR` with deterministic bounded Newton/bisection solvers;
-  odd-coupon/VDB/AMOR* entries are `conformance_pending` with documented
+  odd-coupon/VDB/AMORDEGRC entries are `conformance_pending` with documented
   approximations (`FIN-*`).
 - Engineering (54): two's-complement base conversions, bounded bitwise
   functions, complex/`IM*` functions with strict parsing and `i`/`j` suffix
@@ -221,7 +221,16 @@ Delivered in the M6 completion slice (zero `not_started`):
 - Use `=GROUPBY(A2:B20,C2:C20,SUM,0,2)` for subtotals after each parent.
   Use `-2` to put them first. Table mode sorts fields independently and
   excludes subtotals. `PIVOTBY` applies depth separately to each axis.
-  Multi-row headers and vector aggregators still need checks.
+  Use `=GROUPBY(A2:B20,C2:C20,HSTACK(SUM,MAX),0,0,{1,-2})` to show
+  the sum and maximum side by side. This sorts the second field in descending
+  order inside each parent. Use `VSTACK(SUM,MAX)` for two rows per group.
+  A sort vector can include field columns only. Use one index to sort by value.
+  With headers on, each pivot column field has its own row.
+  You can also put function names in a row of cells and sort keys in a column.
+  For example, put `COUNT` in D1, `COUNTA` in E1, `-1` in F1 and `2` in F2.
+  Use `=GROUPBY(A2:B20,C2:C20,D1:E1,0,0,F1:F2)`. Error cells count for
+  `COUNTA` only. For variance or standard deviation, use `VAR.S` and `STDEV.S`
+  for a sample, or `VAR.P` and `STDEV.P` for the population.
 - Use `=FILTERXML(A1,"//item[@cost>=10 and @ready='yes'][last()]")` for
   the last matching item under each parent. Predicates run from left to right.
   General XPath and namespace axes remain outside the supported subset.

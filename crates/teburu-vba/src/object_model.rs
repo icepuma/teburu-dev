@@ -767,6 +767,23 @@ pub trait WorkbookHost: fmt::Debug {
     fn effects(&self) -> Vec<ObjectEffect> {
         Vec::new()
     }
+    /// Returns the merged rectangle containing this cell, if any.
+    fn merged_area(&self, _sheet: &str, _addr: CellAddr) -> Result<Option<RangeRef>, HostError> {
+        Err(HostError::Unrepresentable(
+            "Merged areas are unavailable on this host".into(),
+        ))
+    }
+    /// Merge as a block (Some(false)), merge each row (Some(true)), or unmerge (None).
+    fn set_merge(
+        &mut self,
+        _sheet: &str,
+        _range: RangeRef,
+        _across: Option<bool>,
+    ) -> Result<(), HostError> {
+        Err(HostError::Unrepresentable(
+            "Merged areas are unavailable on this host".into(),
+        ))
+    }
     /// Reads a cell protection flag. A mixed range returns None.
     fn protection_flag(
         &self,
@@ -935,6 +952,16 @@ pub trait WorkbookHost: fmt::Debug {
         let _ = (sheet, addr);
         Err(HostError::Unrepresentable(
             "comments/notes are not persisted by this host".to_string(),
+        ))
+    }
+    /// Returns the shape name for a cell note, if present.
+    fn comment_shape_name(
+        &self,
+        _sheet: &str,
+        _addr: CellAddr,
+    ) -> Result<Option<String>, HostError> {
+        Err(HostError::Unrepresentable(
+            "Comment shapes are unavailable on this host".into(),
         ))
     }
     /// Sets or replaces a comment/note at a cell.
@@ -1263,25 +1290,40 @@ pub struct MemoryWorkbook {
     number_formats: BTreeMap<(String, u32, u32), String>,
     validations: BTreeMap<(String, RangeRef), ValidationRule>,
     format_conditions: BTreeMap<(String, RangeRef), Vec<ConditionalFormatRule>>,
-    comments: BTreeMap<(String, u32, u32), CommentInfo>,
     sheet_protections: BTreeMap<String, SheetProtection>,
     workbook_protection: WorkbookProtection,
     document_properties: BTreeMap<String, String>,
     auto_filters: BTreeMap<String, AutoFilterInfo>,
-    shapes: BTreeMap<String, Vec<ShapeInfo>>,
     charts: BTreeMap<String, Vec<ChartInfo>>,
     windows: Vec<WindowInfo>,
     effects: Vec<ObjectEffect>,
 }
 
 #[derive(Debug, Clone)]
+struct MemoryNote {
+    author: String,
+    shape: ShapeInfo,
+}
+
+#[derive(Debug, Clone)]
 struct MemorySheet {
+    notes: BTreeMap<CellAddr, MemoryNote>,
+    shapes: Vec<ShapeInfo>,
     name: String,
     visibility: String,
     cells: BTreeMap<(u32, u32), CellSnapshot>,
+    merges: BTreeMap<(u32, u32), RangeRef>,
     protection: BTreeMap<(u32, u32), u8>,
     tab_color: Option<i32>,
     right_to_left: bool,
+}
+
+impl MemorySheet {
+    fn all_shapes(&self) -> impl Iterator<Item = &ShapeInfo> {
+        self.shapes
+            .iter()
+            .chain(self.notes.values().map(|note| &note.shape))
+    }
 }
 
 impl MemoryWorkbook {
@@ -1315,6 +1357,9 @@ impl MemoryWorkbook {
                 name: "Sheet1".to_string(),
                 visibility: "visible".to_string(),
                 cells: BTreeMap::new(),
+                notes: BTreeMap::new(),
+                shapes: Vec::new(),
+                merges: BTreeMap::new(),
                 protection: BTreeMap::new(),
                 tab_color: None,
                 right_to_left: false,
@@ -1333,12 +1378,10 @@ impl MemoryWorkbook {
             number_formats: BTreeMap::new(),
             validations: BTreeMap::new(),
             format_conditions: BTreeMap::new(),
-            comments: BTreeMap::new(),
             sheet_protections: BTreeMap::new(),
             workbook_protection: WorkbookProtection::default(),
             document_properties,
             auto_filters: BTreeMap::new(),
-            shapes: BTreeMap::new(),
             charts: BTreeMap::new(),
             windows: vec![window],
             effects: Vec::new(),
@@ -1357,6 +1400,9 @@ impl MemoryWorkbook {
                 name: name.clone(),
                 visibility: "visible".to_string(),
                 cells: BTreeMap::new(),
+                notes: BTreeMap::new(),
+                shapes: Vec::new(),
+                merges: BTreeMap::new(),
                 protection: BTreeMap::new(),
                 tab_color: None,
                 right_to_left: false,
@@ -1494,6 +1540,19 @@ impl MemoryWorkbook {
                     .iter()
                     .position(|candidate| candidate.name.eq_ignore_ascii_case(sheet))
             })
+    }
+
+    fn memory_sheet(&self, sheet: &str) -> Result<&MemorySheet, HostError> {
+        self.sheet_index(sheet)
+            .map(|i| &self.sheets[i])
+            .ok_or_else(|| HostError::UnknownSheet(sheet.into()))
+    }
+
+    fn memory_sheet_mut(&mut self, sheet: &str) -> Result<&mut MemorySheet, HostError> {
+        let index = self
+            .sheet_index(sheet)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.into()))?;
+        Ok(&mut self.sheets[index])
     }
 
     fn canonical_sheet(&self, sheet: &str) -> Result<String, HostError> {
@@ -1654,6 +1713,9 @@ impl WorkbookHost for MemoryWorkbook {
             .sheet_index(sheet)
             .ok_or_else(|| HostError::UnknownSheet(sheet.into()))?;
         check_size(changes.len() as u64)?;
+        for (addr, _) in &changes {
+            self.sheets[index].check_write(*addr)?;
+        }
         let count = changes.len();
         let cells = &mut self.sheets[index].cells;
         for (addr, cell) in changes {
@@ -1680,6 +1742,7 @@ impl WorkbookHost for MemoryWorkbook {
         let index = self
             .sheet_index(sheet)
             .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
+        self.sheets[index].check_matrix(start, values)?;
         for (row_offset, row) in values.iter().enumerate() {
             for (col_offset, value) in row.iter().enumerate() {
                 let addr = CellAddr::new(
@@ -1714,6 +1777,7 @@ impl WorkbookHost for MemoryWorkbook {
         let index = self
             .sheet_index(sheet)
             .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
+        self.sheets[index].check_matrix(start, formulas)?;
         for (row_offset, row) in formulas.iter().enumerate() {
             for (col_offset, formula) in row.iter().enumerate() {
                 let addr = CellAddr::new(
@@ -1883,6 +1947,34 @@ impl WorkbookHost for MemoryWorkbook {
 
     fn effects(&self) -> Vec<ObjectEffect> {
         self.effects.clone()
+    }
+
+    fn merged_area(&self, sheet: &str, addr: CellAddr) -> Result<Option<RangeRef>, HostError> {
+        Ok(self
+            .memory_sheet(sheet)?
+            .merges
+            .get(&(addr.row(), addr.col()))
+            .copied())
+    }
+
+    fn set_merge(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+        across: Option<bool>,
+    ) -> Result<(), HostError> {
+        self.memory_sheet_mut(sheet)?.set_merge(range, across)?;
+        self.revision += 1;
+        self.record_effect(
+            if across.is_some() {
+                "range.merge"
+            } else {
+                "range.unmerge"
+            },
+            Self::sheet_target(sheet, range),
+            format!("across={across:?}"),
+        );
+        Ok(())
     }
 
     fn protection_flag(
@@ -2157,22 +2249,27 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn comment_cells(&self, sheet: &str) -> Result<Vec<CellAddr>, HostError> {
-        let name = self.canonical_sheet(sheet)?;
-        self.comments
-            .range((name.clone(), 0, 0)..=(name, u32::MAX, u32::MAX))
-            .map(|((_, row, col), _)| {
-                CellAddr::new(*row, *col).map_err(|e| HostError::InvalidReference(e.to_string()))
-            })
-            .collect()
+        Ok(self.memory_sheet(sheet)?.notes.keys().copied().collect())
+    }
+
+    fn comment_shape_name(&self, sheet: &str, addr: CellAddr) -> Result<Option<String>, HostError> {
+        Ok(self
+            .memory_sheet(sheet)?
+            .notes
+            .get(&addr)
+            .map(|note| note.shape.name.clone()))
     }
 
     fn comment(&self, sheet: &str, addr: CellAddr) -> Result<Option<CommentInfo>, HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
-        Ok(self.comments.get(&(name, addr.row(), addr.col())).cloned())
+        Ok(self
+            .memory_sheet(sheet)?
+            .notes
+            .get(&addr)
+            .map(|note| CommentInfo {
+                author: note.author.clone(),
+                text: note.shape.text.clone(),
+                visible: note.shape.visible,
+            }))
     }
 
     fn set_comment(
@@ -2181,13 +2278,30 @@ impl WorkbookHost for MemoryWorkbook {
         addr: CellAddr,
         comment: &CommentInfo,
     ) -> Result<(), HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
-        self.comments
-            .insert((name.clone(), addr.row(), addr.col()), comment.clone());
+        if comment.text.len() > 32767 || comment.text.contains('\0') {
+            return Err(HostError::InvalidArgument("Invalid comment text".into()));
+        }
+        let revision = self.revision;
+        let ws = self.memory_sheet_mut(sheet)?;
+        let name = ws.name.clone();
+        let note = match ws.notes.entry(addr) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                let id = format!("Comment {}", revision + 1);
+                if ws.shapes.iter().any(|s| s.name.eq_ignore_ascii_case(&id)) {
+                    return Err(HostError::InvalidArgument(
+                        "Comment shape name already exists".into(),
+                    ));
+                }
+                entry.insert(MemoryNote {
+                    author: String::new(),
+                    shape: ShapeInfo::new(id, 4),
+                })
+            }
+        };
+        note.author.clone_from(&comment.author);
+        note.shape.text.clone_from(&comment.text);
+        note.shape.visible = comment.visible;
         self.revision += 1;
         self.record_effect(
             "comment.set",
@@ -2198,13 +2312,9 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn delete_comment(&mut self, sheet: &str, addr: CellAddr) -> Result<(), HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
-        self.comments
-            .remove(&(name.clone(), addr.row(), addr.col()));
+        let ws = self.memory_sheet_mut(sheet)?;
+        let name = ws.name.clone();
+        ws.notes.remove(&addr);
         self.revision += 1;
         self.record_effect(
             "comment.delete",
@@ -2387,46 +2497,31 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn shapes(&self, sheet: &str) -> Result<Vec<ShapeInfo>, HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
-        Ok(self.shapes.get(&name).cloned().unwrap_or_default())
+        Ok(self.memory_sheet(sheet)?.all_shapes().cloned().collect())
     }
 
     fn shape(&self, sheet: &str, name: &str) -> Result<Option<ShapeInfo>, HostError> {
-        let index = self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.into()))?;
         Ok(self
-            .shapes
-            .get(&self.sheets[index].name)
-            .and_then(|list| {
-                list.iter()
-                    .find(|shape| shape.name.eq_ignore_ascii_case(name))
-            })
+            .memory_sheet(sheet)?
+            .all_shapes()
+            .find(|s| s.name.eq_ignore_ascii_case(name))
             .cloned())
     }
 
     fn add_shape(&mut self, sheet: &str, shape: &ShapeInfo) -> Result<(), HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
         validate_shape(shape).map_err(HostError::InvalidArgument)?;
-        let list = self.shapes.entry(name.clone()).or_default();
-        if list
-            .iter()
-            .any(|existing| existing.name.eq_ignore_ascii_case(&shape.name))
+        let ws = self.memory_sheet_mut(sheet)?;
+        if ws
+            .all_shapes()
+            .any(|s| s.name.eq_ignore_ascii_case(&shape.name))
         {
             return Err(HostError::InvalidArgument(format!(
                 "shape '{}' already exists",
                 shape.name
             )));
         }
-        list.push(shape.clone());
+        let name = ws.name.clone();
+        ws.shapes.push(shape.clone());
         self.revision += 1;
         self.record_effect(
             "shape.add",
@@ -2440,23 +2535,23 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn update_shape(&mut self, sheet: &str, shape: &ShapeInfo) -> Result<(), HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
         validate_shape(shape).map_err(HostError::InvalidArgument)?;
-        let list = self.shapes.entry(name.clone()).or_default();
-        let Some(existing) = list
+        let ws = self.memory_sheet_mut(sheet)?;
+        let name = ws.name.clone();
+        let existing = ws
+            .shapes
             .iter_mut()
-            .find(|existing| existing.name.eq_ignore_ascii_case(&shape.name))
-        else {
-            return Err(HostError::InvalidArgument(format!(
-                "shape '{}' not found",
-                shape.name
-            )));
-        };
-        *existing = shape.clone();
+            .chain(ws.notes.values_mut().map(|n| &mut n.shape))
+            .find(|s| s.name.eq_ignore_ascii_case(&shape.name))
+            .ok_or_else(|| {
+                HostError::InvalidArgument(format!("shape '{}' not found", shape.name))
+            })?;
+        if existing.shape_type == 4
+            && (shape.shape_type != 4 || shape.text.len() > 32767 || shape.text.contains('\0'))
+        {
+            return Err(HostError::InvalidArgument("Invalid comment shape".into()));
+        }
+        existing.clone_from(shape);
         self.revision += 1;
         self.record_effect(
             "shape.update",
@@ -2467,19 +2562,21 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn delete_shape(&mut self, sheet: &str, name: &str) -> Result<(), HostError> {
-        let sheet_name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
-        let list = self.shapes.entry(sheet_name.clone()).or_default();
-        let before = list.len();
-        list.retain(|shape| !shape.name.eq_ignore_ascii_case(name));
-        if list.len() == before {
-            return Err(HostError::InvalidArgument(format!(
-                "shape '{name}' not found"
-            )));
+        let ws = self.memory_sheet_mut(sheet)?;
+        let sheet_name = ws.name.clone();
+        if let Some((&addr, _)) = ws
+            .notes
+            .iter()
+            .find(|(_, n)| n.shape.name.eq_ignore_ascii_case(name))
+        {
+            return self.delete_comment(sheet, addr);
         }
+        let i = ws
+            .shapes
+            .iter()
+            .position(|s| s.name.eq_ignore_ascii_case(name))
+            .ok_or_else(|| HostError::InvalidArgument(format!("shape '{name}' not found")))?;
+        ws.shapes.remove(i);
         self.revision += 1;
         self.record_effect("shape.delete", format!("{sheet_name}!{name}"), "");
         Ok(())
@@ -2624,6 +2721,12 @@ impl WorkbookHost for MemoryWorkbook {
         let index = self
             .sheet_index(sheet)
             .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
+        let merges = &self.sheets[index].merges;
+        if !merges.is_empty() && ranges::coordinates(range).any(|key| merges.contains_key(&key)) {
+            return Err(HostError::InvalidArgument(
+                "Cannot sort merged cells".into(),
+            ));
+        }
         let sheet_name = self.sheets[index].name.clone();
         let rows = range.row_count() as usize;
         let cols = range.col_count() as usize;
@@ -5891,6 +5994,20 @@ pub fn set_member(
                 )
                 .map_err(host_error_vba)
         }
+        HostObject::ListColumn { table, index } if lower == "totalscalculation" => {
+            let mut info = find_table(state, table)?;
+            let column = info
+                .columns
+                .get_mut(index.wrapping_sub(1))
+                .ok_or_else(|| vba_error(9, "table column no longer exists"))?;
+            let code = value_to_i64(&value)?;
+            let function = usize::try_from(code)
+                .ok()
+                .and_then(|i| TOTAL_FUNCTIONS.get(i))
+                .ok_or_else(|| vba_error(1004, "invalid TotalsCalculation"))?;
+            column.totals_function = (code != 0).then(|| (*function).to_owned());
+            state.host.update_table(&info).map_err(host_error_vba)
+        }
         HostObject::ListObject { name: table } => {
             let mut info = find_table(state, table)?;
             match lower.as_str() {
@@ -6783,6 +6900,20 @@ fn table_data_body_range(table: &TableInfo) -> Option<RangeRef> {
     RangeRef::from_addrs(start, end).ok()
 }
 
+// OOXML totalsRowFunction tokens in XlTotalsCalculation order.
+const TOTAL_FUNCTIONS: [&str; 10] = [
+    "none",
+    "sum",
+    "average",
+    "count",
+    "countNums",
+    "min",
+    "max",
+    "stdDev",
+    "var",
+    "custom",
+];
+
 fn get_list_column_member(
     state: &mut ObjectModelState,
     table_name: &str,
@@ -6798,6 +6929,14 @@ fn get_list_column_member(
     };
     let col_addr = table.range.top_left().col() + (index as u32).saturating_sub(1);
     match lower {
+        "totalscalculation" => {
+            let function = column.totals_function.as_deref().unwrap_or("none");
+            TOTAL_FUNCTIONS
+                .iter()
+                .position(|f| f.eq_ignore_ascii_case(function))
+                .map(|code| Value::Long(code as i32))
+                .ok_or_else(|| vba_error(1004, "unknown totals row function"))
+        }
         "name" => Ok(Value::String(column.name.clone())),
         "index" => Ok(Value::Long(index as i32)),
         "databodyrange" => {
@@ -6872,6 +7011,7 @@ fn get_range_member(
 ) -> Result<Value, ObjectError> {
     let primary = range.primary();
     match lower {
+        "mergearea" | "mergecells" => ranges::merge_property(state, range, lower == "mergearea"),
         "value" | "value2" => {
             let host = state.host.as_ref();
             let rows = host
@@ -7191,6 +7331,7 @@ fn set_range_member(
 ) -> Result<(), ObjectError> {
     let primary = range.primary();
     match lower {
+        "mergecells" => ranges::set_merge(state, range, value_truthy(value)?.then_some(false)),
         "locked" | "formulahidden" => {
             ranges::protection(state, range, lower, Some(value)).map(|_| ())
         }
@@ -9458,6 +9599,23 @@ fn call_range_method(
         }),
         "find" => ranges::find_cell(state, range, args),
         "replace" => ranges::replace(state, range, args),
+        "merge" | "unmerge" => {
+            let across = if lower == "merge" {
+                let bound = bind_args("Merge", &["Across"], 0, args)?;
+                Some(
+                    bound[0]
+                        .as_ref()
+                        .map(value_truthy)
+                        .transpose()?
+                        .unwrap_or(false),
+                )
+            } else {
+                bind_args("UnMerge", &[], 0, args)?;
+                None
+            };
+            ranges::set_merge(state, range, across)?;
+            Ok(Value::Empty)
+        }
         "specialcells" => ranges::special_cells(state, range, args),
         other => Err(method_unsupported("Range", other)),
     }
@@ -11489,6 +11647,14 @@ fn get_comment_member(
     lower: &str,
 ) -> Result<Value, ObjectError> {
     let addr = range.top_left();
+    if lower == "shape" {
+        let name = state
+            .host
+            .comment_shape_name(sheet, addr)
+            .map_err(host_error_vba)?
+            .ok_or_else(|| vba_error(9, "comment shape not found"))?;
+        return Ok(shapes::shape(state, sheet, name));
+    }
     let comment = state
         .host
         .comment(sheet, addr)
