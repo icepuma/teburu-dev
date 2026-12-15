@@ -59,7 +59,7 @@
 mod array;
 #[cfg(feature = "cube")]
 mod capability_cube;
-#[cfg(any(feature = "cube", feature = "web"))]
+#[cfg(any(feature = "cube", feature = "web", feature = "text"))]
 mod capability_helpers;
 #[cfg(feature = "web")]
 mod capability_web;
@@ -71,8 +71,12 @@ mod date;
 mod distributions;
 #[cfg(feature = "engineering")]
 mod engineering;
+#[cfg(feature = "statistical")]
+mod ets;
 #[cfg(feature = "financial")]
 mod financial;
+#[cfg(feature = "lookup")]
+mod grouping;
 #[cfg(feature = "lambda")]
 mod lambda;
 #[cfg(feature = "logical")]
@@ -110,8 +114,10 @@ use crate::value::Value;
     feature = "engineering",
     feature = "database",
     feature = "cube",
+    feature = "format",
     feature = "web"
 ))]
+#[allow(unused_imports)]
 pub(crate) use crate::helpers::{
     arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
     lift_unary, number_value, reference_populated_values, trunc_i64, value_to_array,
@@ -153,10 +159,14 @@ pub fn register_all(registry: &mut FunctionRegistry) -> Result<(), RegistryError
     distributions::register(registry)?;
     #[cfg(feature = "statistical")]
     regression::register(registry)?;
+    #[cfg(feature = "statistical")]
+    ets::register(registry)?;
     #[cfg(feature = "date")]
     date::register(registry)?;
     #[cfg(feature = "lookup")]
     lookup::register(registry)?;
+    #[cfg(feature = "lookup")]
+    grouping::register(registry)?;
     #[cfg(feature = "lambda")]
     lambda::register(registry)?;
     #[cfg(feature = "array")]
@@ -227,6 +237,7 @@ pub fn enabled_families() -> Vec<&'static str> {
     feature = "engineering",
     feature = "database",
     feature = "cube",
+    feature = "format",
     feature = "web"
 ))]
 pub(crate) fn meta(
@@ -251,8 +262,10 @@ pub(crate) fn meta(
     feature = "engineering",
     feature = "database",
     feature = "cube",
+    feature = "format",
     feature = "web"
 ))]
+#[allow(dead_code)]
 pub(crate) fn register_native(
     registry: &mut FunctionRegistry,
     metadata: FunctionMetadata,
@@ -276,8 +289,10 @@ pub(crate) fn register_native(
     feature = "engineering",
     feature = "database",
     feature = "cube",
+    feature = "format",
     feature = "web"
 ))]
+#[allow(dead_code)]
 pub(crate) fn reference_aggregation_metadata(
     name: &str,
     min_args: usize,
@@ -302,8 +317,10 @@ pub(crate) fn reference_aggregation_metadata(
     feature = "engineering",
     feature = "database",
     feature = "cube",
+    feature = "format",
     feature = "web"
 ))]
+#[allow(dead_code)]
 pub(crate) fn volatile_metadata(
     name: &str,
     min_args: usize,

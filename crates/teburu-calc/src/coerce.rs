@@ -34,13 +34,14 @@
 //! # Numeric text parsing
 //!
 //! Parsing uses the injected [`Locale`] separators (default invariant `en-US`:
-//! `.` decimal, `,` grouping). It accepts optional surrounding whitespace,
-//! leading `+`/`-` or parenthesized negatives, common currency prefixes
-//! (`$`, `€`, `£`, `¥`), grouping separators when they form valid three-digit
-//! groups, a decimal separator, scientific notation (`E`/`e`), and a trailing
-//! `%` (divided by 100). Whitespace inside the number, `NaN`/`INF` tokens, and
-//! malformed grouping are rejected with `#VALUE!`; finite overflow returns
-//! `#NUM!`.
+//! `.` decimal, `,` grouping; the built-in matrix also covers `de-DE`,
+//! `fr-FR`, `es-ES`, and `ja-JP`). It accepts optional surrounding whitespace,
+//! leading `+`/`-` or parenthesized negatives, common currency prefixes or
+//! trailing suffixes (`$`, `€`, `£`, `¥`, or the injected locale symbol),
+//! grouping separators when they form valid three-digit groups, a decimal
+//! separator, scientific notation (`E`/`e`), and a trailing `%` (divided by
+//! 100). Whitespace inside the number, `NaN`/`INF` tokens, and malformed
+//! grouping are rejected with `#VALUE!`; finite overflow returns `#NUM!`.
 
 use teburu_core::value::ExcelError;
 
@@ -49,18 +50,210 @@ use crate::value::Value;
 /// Maximum significant decimal digits used for text conversion/General format.
 pub const MAX_SIGNIFICANT_DIGITS: usize = 15;
 
-/// Locale-dependent numeric separators injected through the calc environment.
+/// Identifier for the documented built-in locale matrix.
+///
+/// Custom locales created with [`Locale::new`] use [`LocaleId::Custom`] and
+/// inherit invariant English month/weekday names and month-first numeric date
+/// order while honoring their injected separators and currency symbol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LocaleId {
+    /// Invariant `en-US` defaults.
+    EnUs,
+    /// German (`de-DE`) defaults.
+    DeDe,
+    /// French (`fr-FR`) defaults.
+    FrFr,
+    /// Spanish (`es-ES`) defaults.
+    EsEs,
+    /// Japanese (`ja-JP`) defaults.
+    JaJp,
+    /// Caller-supplied separators via [`Locale::new`].
+    Custom,
+}
+
+impl LocaleId {
+    /// Returns the stable locale tag.
+    #[must_use]
+    pub const fn tag(self) -> &'static str {
+        match self {
+            Self::EnUs => "en-US",
+            Self::DeDe => "de-DE",
+            Self::FrFr => "fr-FR",
+            Self::EsEs => "es-ES",
+            Self::JaJp => "ja-JP",
+            Self::Custom => "custom",
+        }
+    }
+
+    /// Returns the numeric date token order for ambiguous `dd/mm/yyyy` text.
+    #[must_use]
+    pub const fn date_order(self) -> DateOrder {
+        match self {
+            Self::EnUs | Self::Custom => DateOrder::MonthDayYear,
+            Self::DeDe | Self::FrFr | Self::EsEs => DateOrder::DayMonthYear,
+            Self::JaJp => DateOrder::YearMonthDay,
+        }
+    }
+}
+
+/// Date component order used when parsing ambiguous numeric date text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DateOrder {
+    /// `yyyy/mm/dd` (ISO four-digit years are always recognized first).
+    YearMonthDay,
+    /// `mm/dd/yyyy` (`en-US` default).
+    MonthDayYear,
+    /// `dd/mm/yyyy` or `dd.mm.yyyy` (`de-DE`, `fr-FR`, `es-ES`).
+    DayMonthYear,
+}
+
+/// Locale-dependent separators, currency symbol, and culture names injected
+/// through the calc environment.
 ///
 /// The default/invariant locale is `en-US`: `.` decimal and `,` grouping.
 /// Formula syntax itself is always invariant (comma argument separators, period
-/// decimal) as stored in OOXML; locale affects text-to-number coercion and
-/// number-to-text formatting.
+/// decimal) as stored in OOXML; locale affects text-to-number coercion,
+/// number-to-text formatting, date-text parsing/names, and criteria numeric
+/// parsing.
+///
+/// The built-in matrix covers `en-US`, `de-DE`, `fr-FR`, `es-ES`, and `ja-JP`.
+/// Expected behavior follows documented locale separator/currency/date-name
+/// conventions; no host locale is ever consulted.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Locale {
     decimal_separator: char,
     grouping_separator: Option<char>,
     currency_symbol: char,
+    id: LocaleId,
 }
+
+const EN_MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const EN_MONTHS_SHORT: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+const EN_MONTHS_NARROW: [&str; 12] = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const EN_WEEKDAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+const EN_WEEKDAYS_SHORT: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const DE_MONTHS: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
+const DE_MONTHS_SHORT: [&str; 12] = [
+    "Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez",
+];
+const DE_MONTHS_NARROW: [&str; 12] = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const DE_WEEKDAYS: [&str; 7] = [
+    "Sonntag",
+    "Montag",
+    "Dienstag",
+    "Mittwoch",
+    "Donnerstag",
+    "Freitag",
+    "Samstag",
+];
+const DE_WEEKDAYS_SHORT: [&str; 7] = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+
+const FR_MONTHS: [&str; 12] = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+];
+const FR_MONTHS_SHORT: [&str; 12] = [
+    "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
+    "déc.",
+];
+const FR_MONTHS_NARROW: [&str; 12] = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const FR_WEEKDAYS: [&str; 7] = [
+    "dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi",
+];
+const FR_WEEKDAYS_SHORT: [&str; 7] = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+
+const ES_MONTHS: [&str; 12] = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+];
+const ES_MONTHS_SHORT: [&str; 12] = [
+    "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic",
+];
+const ES_MONTHS_NARROW: [&str; 12] = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const ES_WEEKDAYS: [&str; 7] = [
+    "domingo",
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado",
+];
+const ES_WEEKDAYS_SHORT: [&str; 7] = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+const JA_MONTHS: [&str; 12] = [
+    "1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月",
+];
+const JA_MONTHS_NARROW: [&str; 12] = [
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12",
+];
+const JA_WEEKDAYS: [&str; 7] = [
+    "日曜日",
+    "月曜日",
+    "火曜日",
+    "水曜日",
+    "木曜日",
+    "金曜日",
+    "土曜日",
+];
+const JA_WEEKDAYS_SHORT: [&str; 7] = ["日", "月", "火", "水", "木", "金", "土"];
 
 impl Locale {
     /// Returns the default invariant `en-US` locale (`.` decimal, `,` grouping).
@@ -70,6 +263,7 @@ impl Locale {
             decimal_separator: '.',
             grouping_separator: Some(','),
             currency_symbol: '$',
+            id: LocaleId::EnUs,
         }
     }
 
@@ -77,6 +271,50 @@ impl Locale {
     #[must_use]
     pub const fn invariant() -> Self {
         Self::en_us()
+    }
+
+    /// Returns the `de-DE` locale (`,` decimal, `.` grouping, `€` currency).
+    #[must_use]
+    pub const fn de_de() -> Self {
+        Self {
+            decimal_separator: ',',
+            grouping_separator: Some('.'),
+            currency_symbol: '€',
+            id: LocaleId::DeDe,
+        }
+    }
+
+    /// Returns the `fr-FR` locale (`,` decimal, space grouping, `€` currency).
+    #[must_use]
+    pub const fn fr_fr() -> Self {
+        Self {
+            decimal_separator: ',',
+            grouping_separator: Some(' '),
+            currency_symbol: '€',
+            id: LocaleId::FrFr,
+        }
+    }
+
+    /// Returns the `es-ES` locale (`,` decimal, `.` grouping, `€` currency).
+    #[must_use]
+    pub const fn es_es() -> Self {
+        Self {
+            decimal_separator: ',',
+            grouping_separator: Some('.'),
+            currency_symbol: '€',
+            id: LocaleId::EsEs,
+        }
+    }
+
+    /// Returns the `ja-JP` locale (`.` decimal, `,` grouping, `¥` currency).
+    #[must_use]
+    pub const fn ja_jp() -> Self {
+        Self {
+            decimal_separator: '.',
+            grouping_separator: Some(','),
+            currency_symbol: '¥',
+            id: LocaleId::JaJp,
+        }
     }
 
     /// Creates a locale with the given decimal and grouping separators.
@@ -89,6 +327,7 @@ impl Locale {
             decimal_separator,
             grouping_separator,
             currency_symbol: '$',
+            id: LocaleId::Custom,
         }
     }
 
@@ -115,6 +354,188 @@ impl Locale {
     #[must_use]
     pub const fn currency_symbol(&self) -> char {
         self.currency_symbol
+    }
+
+    /// Returns the locale identifier/name.
+    #[must_use]
+    pub const fn id(&self) -> LocaleId {
+        self.id
+    }
+
+    /// Returns the stable locale tag (for example `"de-DE"` or `"custom"`).
+    #[must_use]
+    pub const fn tag(&self) -> &'static str {
+        self.id.tag()
+    }
+
+    /// Returns the numeric date component order for this locale.
+    #[must_use]
+    pub const fn date_order(&self) -> DateOrder {
+        self.id.date_order()
+    }
+
+    /// Returns a localized month name (`month` is 1-based; `width` mirrors
+    /// format tokens: 3 = short, 4 = long, other/5 = narrow).
+    #[must_use]
+    pub fn month_name(&self, month: u8, width: usize) -> &'static str {
+        let index = usize::from(month.saturating_sub(1));
+        match self.id {
+            LocaleId::EnUs | LocaleId::Custom => match width {
+                3 => EN_MONTHS_SHORT.get(index).copied().unwrap_or(""),
+                5 => EN_MONTHS_NARROW.get(index).copied().unwrap_or(""),
+                _ => EN_MONTHS.get(index).copied().unwrap_or(""),
+            },
+            LocaleId::DeDe => match width {
+                3 => DE_MONTHS_SHORT.get(index).copied().unwrap_or(""),
+                5 => DE_MONTHS_NARROW.get(index).copied().unwrap_or(""),
+                _ => DE_MONTHS.get(index).copied().unwrap_or(""),
+            },
+            LocaleId::FrFr => match width {
+                3 => FR_MONTHS_SHORT.get(index).copied().unwrap_or(""),
+                5 => FR_MONTHS_NARROW.get(index).copied().unwrap_or(""),
+                _ => FR_MONTHS.get(index).copied().unwrap_or(""),
+            },
+            LocaleId::EsEs => match width {
+                3 => ES_MONTHS_SHORT.get(index).copied().unwrap_or(""),
+                5 => ES_MONTHS_NARROW.get(index).copied().unwrap_or(""),
+                _ => ES_MONTHS.get(index).copied().unwrap_or(""),
+            },
+            LocaleId::JaJp => match width {
+                5 => JA_MONTHS_NARROW.get(index).copied().unwrap_or(""),
+                _ => JA_MONTHS.get(index).copied().unwrap_or(""),
+            },
+        }
+    }
+
+    /// Returns a localized weekday name (`weekday_sun0` is 0=Sunday; width 3
+    /// selects the short name, otherwise the full name).
+    #[must_use]
+    pub fn weekday_name(&self, weekday_sun0: u8, width: usize) -> &'static str {
+        let index = usize::from(weekday_sun0 % 7);
+        match self.id {
+            LocaleId::EnUs | LocaleId::Custom => {
+                if width == 3 {
+                    EN_WEEKDAYS_SHORT.get(index).copied().unwrap_or("")
+                } else {
+                    EN_WEEKDAYS.get(index).copied().unwrap_or("")
+                }
+            }
+            LocaleId::DeDe => {
+                if width == 3 {
+                    DE_WEEKDAYS_SHORT.get(index).copied().unwrap_or("")
+                } else {
+                    DE_WEEKDAYS.get(index).copied().unwrap_or("")
+                }
+            }
+            LocaleId::FrFr => {
+                if width == 3 {
+                    FR_WEEKDAYS_SHORT.get(index).copied().unwrap_or("")
+                } else {
+                    FR_WEEKDAYS.get(index).copied().unwrap_or("")
+                }
+            }
+            LocaleId::EsEs => {
+                if width == 3 {
+                    ES_WEEKDAYS_SHORT.get(index).copied().unwrap_or("")
+                } else {
+                    ES_WEEKDAYS.get(index).copied().unwrap_or("")
+                }
+            }
+            LocaleId::JaJp => {
+                if width == 3 {
+                    JA_WEEKDAYS_SHORT.get(index).copied().unwrap_or("")
+                } else {
+                    JA_WEEKDAYS.get(index).copied().unwrap_or("")
+                }
+            }
+        }
+    }
+
+    /// Resolves a localized (or invariant English) month name to 1..=12.
+    #[must_use]
+    pub fn month_from_name(&self, name: &str) -> Option<u8> {
+        let needle = name.trim().trim_end_matches('.').to_lowercase();
+        if needle.is_empty() {
+            return None;
+        }
+        for month in 1..=12u8 {
+            for width in [3usize, 4, 5] {
+                let localized = self.month_name(month, width);
+                if !localized.is_empty()
+                    && localized
+                        .trim_end_matches('.')
+                        .to_lowercase()
+                        .starts_with(&needle)
+                    && (needle.chars().count() >= 3 || localized.to_lowercase() == needle)
+                {
+                    return Some(month);
+                }
+                let english = Locale::en_us().month_name(month, width);
+                if !english.is_empty()
+                    && english
+                        .trim_end_matches('.')
+                        .to_lowercase()
+                        .starts_with(&needle)
+                    && (needle.chars().count() >= 3 || english.to_lowercase() == needle)
+                {
+                    return Some(month);
+                }
+            }
+        }
+        // Exact full-name match first (handles short prefixes such as "mai").
+        for month in 1..=12u8 {
+            for locale in [self.clone(), Locale::en_us()] {
+                for width in [3usize, 4, 5] {
+                    if locale
+                        .month_name(month, width)
+                        .trim_end_matches('.')
+                        .to_lowercase()
+                        == needle
+                    {
+                        return Some(month);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Converts text to uppercase using deterministic Unicode mappings (not
+    /// host locale/title-case state).
+    #[must_use]
+    pub fn upper(&self, text: &str) -> String {
+        text.to_uppercase()
+    }
+
+    /// Converts text to lowercase using deterministic Unicode mappings.
+    #[must_use]
+    pub fn lower(&self, text: &str) -> String {
+        text.to_lowercase()
+    }
+
+    /// Converts text to title case using deterministic Unicode mappings.
+    #[must_use]
+    pub fn proper(&self, text: &str) -> String {
+        let mut result = String::with_capacity(text.len());
+        let mut new_word = true;
+        for ch in text.chars() {
+            if ch.is_alphabetic() {
+                if new_word {
+                    for upper in ch.to_uppercase() {
+                        result.push(upper);
+                    }
+                } else {
+                    for lower in ch.to_lowercase() {
+                        result.push(lower);
+                    }
+                }
+                new_word = false;
+            } else {
+                result.push(ch);
+                new_word = true;
+            }
+        }
+        result
     }
 }
 
@@ -334,6 +755,12 @@ pub fn parse_number_text_with_separators(
         body = rest.trim_start();
     } else if let Some(rest) = body.strip_prefix('+') {
         body = rest.trim_start();
+    }
+    body = body.trim();
+    if let Some(last) = body.chars().last()
+        && (is_currency(last) || last == currency_symbol)
+    {
+        body = body[..body.len() - last.len_utf8()].trim_end();
     }
     if body.is_empty() {
         return Err(ExcelError::Value);

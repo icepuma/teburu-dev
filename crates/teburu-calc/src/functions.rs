@@ -82,6 +82,7 @@ pub const CAPABILITY_FUNCTIONS: &[&str] = &[
     "CUBESET",
     "CUBESETCOUNT",
     "CUBEVALUE",
+    "DETECTLANGUAGE",
     "ENTITY",
     "FIELDVALUE",
     "FILTERXML",
@@ -89,6 +90,7 @@ pub const CAPABILITY_FUNCTIONS: &[&str] = &[
     "IMAGE",
     "RTD",
     "STOCKHISTORY",
+    "TRANSLATE",
     "WEBSERVICE",
 ];
 
@@ -102,6 +104,9 @@ pub const CAPABILITY_FUNCTIONS: &[&str] = &[
 pub const BASELINE_FUNCTIONS: &[&str] = &[
     "ABS",
     "ACOS",
+    "ACOT",
+    "ACOTH",
+    "AGGREGATE",
     "AND",
     "ADDRESS",
     "AREAS",
@@ -130,7 +135,11 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "COUNTBLANK",
     "COUNTIF",
     "COUNTIFS",
+    "COT",
+    "COTH",
     "COVAR",
+    "CSC",
+    "CSCH",
     "DATE",
     "DATEVALUE",
     "DAY",
@@ -138,6 +147,7 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "DB",
     "DDB",
     "DEGREES",
+    "DETECTLANGUAGE",
     "DROP",
     "EDATE",
     "EOMONTH",
@@ -152,10 +162,16 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "FIND",
     "FLOOR",
     "FORECAST",
+    "FORECAST.ETS",
+    "FORECAST.ETS.CONFINT",
+    "FORECAST.ETS.SEASONALITY",
+    "FORECAST.ETS.STAT",
+    "FORMATNUMBER",
     "FORMULATEXT",
     "FV",
     "GCD",
     "GETPIVOTDATA",
+    "GROUPBY",
     "HLOOKUP",
     "HOUR",
     "HSTACK",
@@ -200,12 +216,16 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "MATCH",
     "MAX",
     "MAXIFS",
+    "MDETERM",
     "MEDIAN",
     "MID",
     "MIN",
     "MINIFS",
     "MINUTE",
+    "MINVERSE",
+    "MMULT",
     "MOD",
+    "MUNIT",
     "MONTH",
     "MROUND",
     "N",
@@ -219,8 +239,11 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "OFFSET",
     "OR",
     "PERCENTILE",
+    "PERCENTOF",
     "PERMUT",
+    "PHONETIC",
     "PI",
+    "PIVOTBY",
     "PMT",
     "POWER",
     "PPMT",
@@ -249,6 +272,8 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "RTD",
     "SCAN",
     "SEARCH",
+    "SEC",
+    "SECH",
     "SECOND",
     "SEQUENCE",
     "SHEET",
@@ -267,6 +292,8 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "SUMIF",
     "SUMIFS",
     "SUMPRODUCT",
+    "SUMSQ",
+    "SUBTOTAL",
     "SWITCH",
     "SYD",
     "TAN",
@@ -281,8 +308,10 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "TODAY",
     "TOCOL",
     "TOROW",
+    "TRANSLATE",
     "TREND",
     "TRIM",
+    "TRIMRANGE",
     "TRUE",
     "TRUNC",
     "TYPE",
@@ -300,6 +329,7 @@ pub const BASELINE_FUNCTIONS: &[&str] = &[
     "WORKDAY",
     "WRAPCOLS",
     "WRAPROWS",
+    "BAHTTEXT",
     "XLOOKUP",
     "XMATCH",
     "XOR",
@@ -352,6 +382,88 @@ pub fn is_volatile_function(name: &str) -> bool {
 pub fn is_capability_function(name: &str) -> bool {
     let canonical = canonical_function_name(name);
     canonical.starts_with("CUBE") || is_in_sorted(CAPABILITY_FUNCTIONS, &canonical)
+}
+
+/// Returns whether `formula` contains a call to any function in `names`.
+///
+/// This is a deterministic, literal-skipping scanner used by `SUBTOTAL` and
+/// `AGGREGATE` nested-aggregation suppression. It ignores double-quoted string
+/// literals and single-quoted sheet names, strips recognized `_xlfn.`/`_xlws.`
+/// prefix chains, and requires an opening parenthesis after the identifier.
+/// It does not parse full formula grammar; ambiguous/nested expressions that
+/// cannot be detected remain documented parity limitations.
+#[must_use]
+pub fn formula_mentions_function(formula: &str, names: &[&str]) -> bool {
+    let chars: Vec<char> = formula.chars().collect();
+    let mut index = 0usize;
+    while index < chars.len() {
+        let ch = chars[index];
+        if ch == '"' {
+            index += 1;
+            while index < chars.len() {
+                if chars[index] == '"' {
+                    if chars.get(index + 1) == Some(&'"') {
+                        index += 2;
+                        continue;
+                    }
+                    index += 1;
+                    break;
+                }
+                index += 1;
+            }
+            continue;
+        }
+        if ch == '\'' {
+            index += 1;
+            while index < chars.len() {
+                if chars[index] == '\'' {
+                    if chars.get(index + 1) == Some(&'\'') {
+                        index += 2;
+                        continue;
+                    }
+                    index += 1;
+                    break;
+                }
+                index += 1;
+            }
+            continue;
+        }
+        if ch.is_ascii_alphabetic() || ch == '_' {
+            let start = index;
+            while index < chars.len()
+                && (chars[index].is_ascii_alphanumeric()
+                    || matches!(chars[index], '.' | '_' | '\\'))
+            {
+                index += 1;
+            }
+            let mut lookahead = index;
+            while lookahead < chars.len() && chars[lookahead].is_whitespace() {
+                lookahead += 1;
+            }
+            if chars.get(lookahead) == Some(&'(') {
+                let token: String = chars[start..index]
+                    .iter()
+                    .collect::<String>()
+                    .to_ascii_uppercase();
+                let mut base = token.as_str();
+                loop {
+                    if let Some(rest) = base.strip_prefix("_XLFN.") {
+                        base = rest;
+                    } else if let Some(rest) = base.strip_prefix("_XLWS.") {
+                        base = rest;
+                    } else {
+                        break;
+                    }
+                }
+                if names.iter().any(|name| base.eq_ignore_ascii_case(name)) {
+                    return true;
+                }
+            }
+            continue;
+        }
+        index += 1;
+    }
+    false
 }
 
 fn is_in_sorted(sorted: &[&str], value: &str) -> bool {

@@ -51,12 +51,13 @@
 //!   lists, and the object-safe [`FunctionResolver`] hook.
 //! - [`value`] — runtime [`Value`], bounded [`value::Array`], [`Reference`],
 //!   and [`LambdaClosure`] model.
-//! - [`coerce`] — [`Locale`], coercion matrix, numeric text parsing, and
-//!   General number formatting.
+//! - [`coerce`] — [`Locale`]/[`LocaleId`]/[`DateOrder`], coercion matrix,
+//!   numeric text parsing, and General number formatting.
 //! - [`mod@format`] — shared Excel number-format parser/evaluator used by text
 //!   functions and formatting functions.
 //! - [`operators`] — unary/binary Excel operators and array lifting.
-//! - [`mod@env`] — [`CalcEnvironment`], [`MockEnvironment`], and [`Fuel`].
+//! - [`mod@env`] — [`CalcEnvironment`], [`MockEnvironment`] (including
+//!   deterministic hidden/filtered row hooks), and [`Fuel`].
 //! - [`registry`] — [`FunctionRegistry`], [`FunctionMetadata`], and the
 //!   [`Function`] / [`FunctionContext`] ABI.
 //! - [`helpers`] — public function-authoring helpers (argument coercion,
@@ -98,24 +99,36 @@
 //! and incremental session recalculation, iterative circular calculation,
 //! bounded evaluation traces, and runtime overlays.
 //!
+//! Completion-wave functions included: reciprocal/hyperbolic trig, matrix
+//! algebra (`MDETERM`/`MINVERSE`/`MMULT`/`MUNIT`), `SUMSQ`, `PERCENTOF`,
+//! hidden/filtered-row `SUBTOTAL`/`AGGREGATE` (via injected environment hooks),
+//! modern dynamic-array `GROUPBY`/`PIVOTBY`/`TRIMRANGE`, deterministic
+//! `FORECAST.ETS*`, Thai `BAHTTEXT`, `PHONETIC`, `FORMATNUMBER`, and
+//! capability-gated `DETECTLANGUAGE`/`TRANSLATE` (`ai`/`transform`)
+//! functions. The injected [`Locale`] matrix covers `en-US`, `de-DE`, `fr-FR`,
+//! `es-ES`, and `ja-JP` separators, currency, localized date names/order,
+//! criteria, and case conversion (ADR-0019/ADR-0025). All 526 catalog entries
+//! are accounted for (zero `not_started`); see `docs/functions/dashboard.md`
+//! and ADR-0025.
+//!
 //! Deferred/document gaps and unverified Excel-parity assumptions:
-//! remaining M6 catalog families (financial, engineering, database, cube/web,
-//! regex text, `FORECAST.ETS*`); `CELL`/`INFO` style/environment fields are
-//! approximated from injected capabilities/defaults; hidden-row visibility for
-//! `SUBTOTAL`/`AGGREGATE` is unavailable in the evaluator context; localized
-//! month/currency names in the format engine; R1C1 reference text in
-//! `INDIRECT` (`a1=FALSE` returns `#REF!`; parser R1C1 support is out of
-//! scope); locale date/currency text parsing intricacies; exact
-//! Unicode/collation parity (for example `UNIQUE` text equality and sorting are
-//! case-insensitive/deterministic approximations); `XMATCH` binary search
-//! modes are evaluated as deterministic linear scans; iterative calculation
-//! uses deterministic Gauss-Seidel sweeps in node order (no real Excel oracle);
-//! and overlapping spill precedence is decided by deterministic calculation
-//! order. Excel error values remain values while engine diagnostics are
-//! reported separately. Behavior is derived from public documentation and
+//! `CELL`/`INFO` style/environment fields are approximated from injected
+//! capabilities/defaults; OOXML row visibility/filter metadata is not imported
+//! into `Workbook` so `SUBTOTAL`/`AGGREGATE` visibility must be injected;
+//! preview/approximate `GROUPBY`/`PIVOTBY`/`TRIMRANGE`/`FORECAST.ETS*`/
+//! `FORMATNUMBER`/`PHONETIC` corners are `conformance_pending`; R1C1 reference
+//! text in `INDIRECT` (`a1=FALSE` returns `#REF!`; parser R1C1 support is out of
+//! scope); full locale/culture/currency/date grammar and East-Asian codepages;
+//! exact Unicode/collation parity (for example `UNIQUE` text equality and
+//! sorting are case-insensitive/deterministic approximations); `XMATCH` binary
+//! search modes are evaluated as deterministic linear scans; iterative
+//! calculation uses deterministic Gauss-Seidel sweeps in node order (no real
+//! Excel oracle); and overlapping spill precedence is decided by deterministic
+//! calculation order. Excel error values remain values while engine diagnostics
+//! are reported separately. Behavior is derived from public documentation and
 //! synthetic fixtures with no real Excel oracle; ambiguous corners are tracked
 //! as unverified Excel parity (see [`coerce`], [`mod@format`], [`operators`],
-//! [`spill`], [`engine`], and [`builtins`] docs).
+//! [`spill`], [`engine`], and [`builtins`] docs, and `docs/functions/PARITY-NOTES.md`).
 //!
 //! # Binding policy summary
 //!
@@ -256,8 +269,8 @@ pub use binder::{
 };
 pub use builtins::register_all as register_builtin_functions;
 pub use coerce::{
-    Locale, MAX_SIGNIFICANT_DIGITS, coerce_to_bool, coerce_to_number, coerce_to_text,
-    format_number_general, parse_number_text, parse_number_text_with_separators,
+    DateOrder, Locale, LocaleId, MAX_SIGNIFICANT_DIGITS, coerce_to_bool, coerce_to_number,
+    coerce_to_text, format_number_general, parse_number_text, parse_number_text_with_separators,
 };
 pub use criteria::Criteria;
 pub use deps::{
@@ -286,8 +299,8 @@ pub use format::{
 };
 pub use functions::{
     BASELINE_FUNCTIONS, CAPABILITY_FUNCTIONS, FunctionOrigin, FunctionResolver, VOLATILE_FUNCTIONS,
-    canonical_function_name, is_capability_function, is_dynamic_function,
-    is_known_builtin_function, is_volatile_function,
+    canonical_function_name, formula_mentions_function, is_capability_function,
+    is_dynamic_function, is_known_builtin_function, is_volatile_function,
 };
 pub use graph::{
     CalcGraph, CalcNode, CalcNodeId, CalcSchedule, CycleScc, ScheduleGroup, build_calc_graph,

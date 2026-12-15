@@ -70,6 +70,8 @@ fn capability_gated_metadata_declares_capabilities_and_prefixes() {
         ("FIELDVALUE", vec!["linked-data"], None),
         ("ENTITY", vec!["linked-data"], None),
         ("GETPIVOTDATA", vec!["pivot"], None),
+        ("DETECTLANGUAGE", vec!["ai"], Some("_xlfn.")),
+        ("TRANSLATE", vec!["transform"], None),
     ] {
         let metadata = registry.metadata(name).expect("capability metadata");
         let mut caps = metadata.capabilities.clone();
@@ -81,6 +83,86 @@ fn capability_gated_metadata_declares_capabilities_and_prefixes() {
         expected.sort();
         assert_eq!(caps, expected, "{name}");
         assert_eq!(metadata.prefix.as_deref(), prefix, "{name}");
+    }
+}
+
+#[test]
+fn completion_wave_metadata_is_registered_with_documented_arity() {
+    let registry = FunctionRegistry::with_builtins();
+    for (name, category, min, max) in [
+        ("ACOT", FunctionCategory::Math, 1, Some(1)),
+        ("ACOTH", FunctionCategory::Math, 1, Some(1)),
+        ("COT", FunctionCategory::Math, 1, Some(1)),
+        ("COTH", FunctionCategory::Math, 1, Some(1)),
+        ("CSC", FunctionCategory::Math, 1, Some(1)),
+        ("CSCH", FunctionCategory::Math, 1, Some(1)),
+        ("SEC", FunctionCategory::Math, 1, Some(1)),
+        ("SECH", FunctionCategory::Math, 1, Some(1)),
+        ("MDETERM", FunctionCategory::Math, 1, Some(1)),
+        ("MINVERSE", FunctionCategory::Math, 1, Some(1)),
+        ("MMULT", FunctionCategory::Math, 2, Some(2)),
+        ("MUNIT", FunctionCategory::Math, 1, Some(1)),
+        ("SUMSQ", FunctionCategory::Math, 1, None),
+        ("PERCENTOF", FunctionCategory::Math, 2, Some(2)),
+        ("GROUPBY", FunctionCategory::Lookup, 3, Some(8)),
+        ("PIVOTBY", FunctionCategory::Lookup, 4, Some(11)),
+        ("TRIMRANGE", FunctionCategory::Lookup, 1, Some(3)),
+        ("FORECAST.ETS", FunctionCategory::Statistical, 3, Some(6)),
+        (
+            "FORECAST.ETS.CONFINT",
+            FunctionCategory::Statistical,
+            3,
+            Some(7),
+        ),
+        (
+            "FORECAST.ETS.SEASONALITY",
+            FunctionCategory::Statistical,
+            2,
+            Some(4),
+        ),
+        (
+            "FORECAST.ETS.STAT",
+            FunctionCategory::Statistical,
+            3,
+            Some(6),
+        ),
+        ("BAHTTEXT", FunctionCategory::Text, 1, Some(1)),
+        ("PHONETIC", FunctionCategory::Text, 1, Some(1)),
+        ("FORMATNUMBER", FunctionCategory::Text, 1, Some(2)),
+        ("DETECTLANGUAGE", FunctionCategory::Text, 1, Some(1)),
+        ("TRANSLATE", FunctionCategory::Text, 1, Some(3)),
+    ] {
+        let metadata = registry
+            .metadata(name)
+            .unwrap_or_else(|| panic!("missing {name}"));
+        assert_eq!(metadata.canonical_name, name);
+        assert_eq!(metadata.category, category, "{name}");
+        assert_eq!(metadata.min_args, min, "{name}");
+        assert_eq!(metadata.max_args, max, "{name}");
+    }
+    for (name, prefix) in [
+        ("PERCENTOF", Some("_xlfn.")),
+        ("GROUPBY", Some("_xlfn.")),
+        ("PIVOTBY", Some("_xlfn.")),
+        ("TRIMRANGE", None),
+        ("FORMATNUMBER", Some("_xlfn.")),
+        ("DETECTLANGUAGE", Some("_xlfn.")),
+        ("TRANSLATE", None),
+    ] {
+        assert_eq!(
+            registry.metadata(name).expect("metadata").prefix.as_deref(),
+            prefix,
+            "{name}"
+        );
+    }
+    for name in ["DETECTLANGUAGE", "TRANSLATE"] {
+        assert_eq!(
+            registry.metadata(name).expect("metadata").capabilities,
+            match name {
+                "DETECTLANGUAGE" => vec!["ai".to_owned()],
+                _ => vec!["transform".to_owned()],
+            }
+        );
     }
 }
 
@@ -147,6 +229,16 @@ fn cross_family_outputs_are_repeatable_and_never_non_finite() {
         "=CONVERT(1,\"m2\",\"cm2\")",
         "=REGEXREPLACE(\"a1b2\",\"\\d\",\"X\")",
         "=FILTERXML(\"<r><a>1</a></r>\",\"/r/a\")",
+        "=ACOT(0.5)",
+        "=MDETERM({1,2;3,4})",
+        "=MMULT({1,2;3,4},{2,0;0,3})",
+        "=SUMSQ({1,2,3})",
+        "=PERCENTOF({1,2},{1,2,3,4})",
+        "=FORECAST.ETS(6,{2,4,6,8,10},{1,2,3,4,5},0)",
+        "=BAHTTEXT(1234.56)",
+        "=FORMATNUMBER(12.5,\"0.00\")",
+        "=TRIMRANGE({1,2;3,4})",
+        "=GROUPBY({\"A\";\"B\"},{1;2},SUM,0,0)",
     ] {
         let first = fixture.eval("Sheet1", formula).value;
         let second = fixture.eval("Sheet1", formula).value;

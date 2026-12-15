@@ -2,8 +2,11 @@
 
 `teburu-calc` owns one shared Excel format-code engine used by text coercion and
 the formatting functions (`TEXT`, `DOLLAR`, `FIXED`, `VALUE`/`NUMBERVALUE` text
-parsing). It is deterministic, injected-locale/date-system aware, and does not
-read host locale, clock, or environment state.
+parsing, and `FORMATNUMBER` code validation). It is deterministic,
+injected-locale/date-system aware, and does not read host locale, clock, or
+environment state. `Locale` provides the `en-US`/`de-DE`/`fr-FR`/`es-ES`/`ja-JP`
+matrix for separators, currency symbols, month/weekday names, and numeric date
+order; custom locales default to English names.
 
 ## API
 
@@ -70,7 +73,8 @@ malformed codes.
 renders as the fictional `1900-02-29`; serial `0` renders as the Excel day-zero
 `1900-01-00`. Negative/out-of-range serials return
 `FormatError::DateOutOfRange` (functions map to `#VALUE!`). Month and weekday
-names are invariant English; localized names are a documented follow-up.
+names come from the injected locale matrix (short width 3, long width 4,
+narrow width 5); full CLDR variations remain out of scope (`LOCALE-001`).
 
 ## Precision
 
@@ -85,7 +89,7 @@ emulated globally; see `PARITY-NOTES.md` (`FMT-001`, `FMT-002`).
 |---|---|
 | `*x` fill | Emits one `x` (no column width available). |
 | `_x` spacing | Emits one space regardless of `x` width. |
-| Localized month/weekday names | English invariant names. |
+| Full CLDR month/weekday variants/locale calendar | Documented five-locale names only; custom locales use English; non-Gregorian calendars unsupported. |
 | `DBNum` digit substitution | Ignored. |
 | Condition with no matching section | Empty string (no fabricated value). |
 | Negative/out-of-range date serial | `FormatError::DateOutOfRange` → `#VALUE!`. |

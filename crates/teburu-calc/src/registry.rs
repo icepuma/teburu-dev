@@ -558,6 +558,38 @@ pub trait FunctionContext {
         let _ = (function, capability);
     }
 
+    /// Returns whether a worksheet row is manually hidden according to the
+    /// injected environment.
+    ///
+    /// Defaults to [`CalcEnvironment::is_row_hidden`]; rows are 1-based Excel
+    /// row numbers and `sheet_name` is the canonical sheet name. Used by
+    /// `SUBTOTAL`/`AGGREGATE` hidden-row behavior.
+    fn row_hidden(&self, sheet_name: &str, row: u32) -> bool {
+        self.environment().is_row_hidden(sheet_name, row)
+    }
+
+    /// Returns whether a worksheet row is hidden by an active filter according
+    /// to the injected environment.
+    fn row_filtered(&self, sheet_name: &str, row: u32) -> bool {
+        self.environment().is_row_filtered(sheet_name, row)
+    }
+
+    /// Returns whether the formula stored at `(sheet_id, addr)` calls any of
+    /// the named worksheet functions.
+    ///
+    /// Defaults to scanning [`FunctionContext::formula_text`] with
+    /// [`crate::functions::formula_mentions_function`]. Used by `SUBTOTAL` and
+    /// `AGGREGATE` to suppress nested aggregate cells.
+    fn cell_formula_mentions(
+        &self,
+        sheet_id: &SheetId,
+        addr: CellAddr,
+        function_names: &[&str],
+    ) -> bool {
+        self.formula_text(sheet_id, addr)
+            .is_some_and(|text| crate::functions::formula_mentions_function(&text, function_names))
+    }
+
     /// Returns populated cell coordinates inside `reference` in deterministic
     /// sheet/row-major order.
     ///

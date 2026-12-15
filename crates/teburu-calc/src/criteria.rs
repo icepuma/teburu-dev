@@ -279,6 +279,7 @@ fn wildcard_match_chars(pattern: &[char], text: &[char]) -> bool {
 
 /// Evaluates the criteria argument at `arguments[criteria_index]` and
 /// constructs a [`Criteria`].
+#[allow(dead_code)]
 pub(crate) fn criteria_arg(
     ctx: &mut dyn FunctionContext,
     arguments: &[CallArg<'_>],

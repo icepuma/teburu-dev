@@ -11,7 +11,7 @@
 | Statistical helpers | `crates/teburu-calc/src/builtins/{stat_helpers,statistical,distributions,regression}.rs` |
 | Special math kernels | `crates/teburu-calc/src/special.rs` |
 | Bounded regex engine | `crates/teburu-calc/src/regex.rs`, ADR-0023 |
-| Built-in families | `crates/teburu-calc/src/builtins/{logical,math,text,date,lookup,array,lambda,financial,engineering,database,capability_cube,capability_web,capability_helpers}.rs` |
+| Built-in families | `crates/teburu-calc/src/builtins/{logical,math,text,date,lookup,grouping,array,lambda,financial,engineering,database,capability_cube,capability_web,capability_helpers,ets}.rs` |
 | Composition/feature forwarding | `crates/teburu-functions/src/lib.rs` |
 | Catalog/coverage | `docs/functions/inventory.json`, dashboard, this directory |
 
@@ -76,16 +76,24 @@ Use `crate::helpers`/`super` helpers instead of duplicating ABI boilerplate:
   overflow/domain, `#DIV/0!` for division by zero, `#N/A` for no match.
 - Never panic on untrusted input: checked arithmetic, saturating lengths, no
   unchecked indexing, no `unwrap` unless the invariant is local and proven.
-- Read separators from `ctx.locale()`; read date epoch from `ctx.date_system()`.
-  Month/day names are currently invariant English (documented gap for localized
-  cultures).
+- Read separators, currency, date order, and month/weekday names from
+  `ctx.locale()` (`en-US`, `de-DE`, `fr-FR`, `es-ES`, `ja-JP`; custom locales
+  default English names); read date epoch from `ctx.date_system()`. Never read
+  host locale/environment. See `PARITY-NOTES.md` `LOCALE-001` for documented
+  gaps.
 - Use injected clock/RNG/capabilities for volatile/environment-dependent work.
+- Hidden/filtered row behavior for aggregates uses
+  `FunctionContext::row_hidden`/`row_filtered` (backed by
+  `CalcEnvironment::is_row_hidden`/`is_row_filtered`); use
+  `FunctionContext::cell_formula_mentions` for deterministic nested-call
+  suppression (`SUBTOTAL`/`AGGREGATE`).
 
 ## Capability functions and deterministic mocks
 
 Host-dependent functions (`WEBSERVICE`, `CUBE*`, `STOCKHISTORY`, `IMAGE`, `RTD`,
-`FIELDVALUE`, `ENTITY`, `GETPIVOTDATA`, and any future capability-gated
-entries) declare metadata capabilities via `.with_capability("...")`. The
+`FIELDVALUE`, `ENTITY`, `GETPIVOTDATA`, `DETECTLANGUAGE`/`ai`, `TRANSLATE`/
+`transform`, and any future capability-gated entries) declare metadata
+capabilities via `.with_capability("...")` per ADR-0025. The
 calculation engine never touches the network, filesystem, or host UI; the
 embedding host injects deterministic string capabilities through
 `CalcEnvironment::capability`, with `MockEnvironment::with_capability` in tests
@@ -95,7 +103,10 @@ and headless use.
 the built-in capability functions:
 
 - `<capability>.<FUNCTION>.<args>` (arguments joined by `|`) then
-  `<capability>.<FUNCTION>` then base `<capability>`;
+  `<capability>.<FUNCTION>` then base `<capability>`
+  (`DETECTLANGUAGE`: `ai.DETECTLANGUAGE.<text>`; `TRANSLATE`:
+  `transform.TRANSLATE.<text>|<source>|<target>` with omitted languages as
+  empty segments);
 - payload values parse as numbers, text, `num:`/`text:`/`str:`/`bool:`,
   `array:r1c1,r1c2;r2c1,r2c2` (quoted cells supported), Excel error literals,
   or the state tokens `pending`/`enabled`/`ready`/`mock` -> `#GETTING_DATA`
@@ -136,7 +147,9 @@ The `*B` functions (`FINDB`, `LEFTB`, `LENB`, `MIDB`, `REPLACEB`, `RIGHTB`,
 `PARITY-NOTES.md` `TEXT-005` (ASCII 1 byte, other Unicode scalar values 2
 bytes, whole-character boundaries). `ASC`/`DBCS`/`JIS` are limited to
 full-width/half-width ASCII and ideographic space (documented
-`conformance_pending`); `BAHTTEXT`/`PHONETIC` remain `not_started` with reasons.
+`conformance_pending`). `BAHTTEXT` implements documented Thai baht/satang word
+rules; `PHONETIC` returns deterministic original/upper-left text because
+furigana runs are not modeled (`conformance_pending`).
 
 ## Custom and host functions
 
@@ -156,20 +169,48 @@ ADR-0004/ADR-0005 and the `M6-18` follow-up notes.
 ## Number formatting
 
 `TEXT`, `DOLLAR`, `FIXED`, `VALUE`, and `NUMBERVALUE` share
-`teburu_calc::format`. The engine owns sections/conditions, decimals, grouping,
-scaling, percentages, scientific, simple fractions, date/time tokens, currency
-literals, `_`/`*` approximations, and `@`. See `FORMAT-ENGINE.md` for the exact
-scope and unsupported tokens. Do not implement private format parsers in a
-function.
+`teburu_calc::format`; `FORMATNUMBER` validates its format code through the
+same engine and preserves the runtime value (preferred display-format metadata
+is not stored on calc values, documented `conformance_pending`). The engine owns
+sections/conditions, decimals, grouping, scaling, percentages, scientific,
+simple fractions, date/time tokens, localized month/weekday names from the
+injected `Locale`, currency literals, `_`/`*` approximations, and `@`. See
+`FORMAT-ENGINE.md` for the exact scope and unsupported tokens. Do not implement
+private format parsers in a function.
+
+## Resource budgets and hidden rows
+
+- New array/matrix/ETS functions must honor `ctx.max_array_cells()` (via
+  `ctx.make_array` or pre-checks), consume `ctx.consume_fuel` in user-sized
+  loops, and return typed `FunctionError::Eval(EvalError::...)` for budget
+  breaches. Deterministic caps include matrix dimension `128`
+  (`matrix_dimension`), ETS observations `10_000` (`ets_points`), complex text
+  input `32_767` bytes (`complex_text_length`), and regex caps from ADR-0023
+  (`regex_*`).
+- Prefer mapping non-finite numeric results to `#NUM!`/documented Excel errors
+  (`number_value`), never returning NaN/Inf.
+- Hidden/filtered rows are injected through
+  `CalcEnvironment::is_row_hidden`/`is_row_filtered` and
+  `MockEnvironment::with_hidden_row(s)`/`with_filtered_row(s)`; nested
+  `SUBTOTAL`/`AGGREGATE` suppression uses
+  `FunctionContext::cell_formula_mentions` (literal-skipping deterministic
+  scanner). OOXML row visibility is not imported into `Workbook` yet
+  (`MATH-002`).
 
 ## Feature families
 
 `teburu-calc` features: `family-all` (default umbrella), `logical`, `math`,
 `statistical`, `text` (enables `format`), `date`, `lookup`, `array`, `lambda`,
 `financial`, `engineering`, `database`, `cube`, `web`, and `format`.
-`teburu-functions` forwards the same names. Trimming features must leave the
-crate compiling and `with_builtins()` registering the retained families; the
-default build must keep all existing tests passing.
+`teburu-functions` forwards the same names, but its workspace dependency still
+inherits `teburu-calc` default features at MSRV 1.89; verify trimmed builds with
+`cargo check -p teburu-calc --no-default-features --features <family>`. Trimming
+features must leave the crate compiling and `with_builtins()` registering the
+retained families; the default build must keep all existing tests passing.
+New completion functions live in their existing families: math (trig/matrix/
+`SUMSQ`/`PERCENTOF`/hidden-row aggregates), lookup (`GROUPBY`/`PIVOTBY`/
+`TRIMRANGE`), statistical (`FORECAST.ETS*`), and text (`BAHTTEXT`/`PHONETIC`/
+`FORMATNUMBER`/`DETECTLANGUAGE`/`TRANSLATE`).
 
 ## Catalog and dashboard workflow
 
@@ -202,6 +243,12 @@ Mirror the existing integration suites:
 - `crates/teburu-calc/tests/functions_database.rs` (M6-14 `D*` functions and criteria)
 - `crates/teburu-calc/tests/functions_capability.rs` (M6-14 cube/web/external capabilities and FILTERXML)
 - `crates/teburu-calc/tests/functions_regex_text.rs` (M6-07 regex, `*B`, ASC/DBCS/JIS, limits/ReDoS)
+- `crates/teburu-calc/tests/functions_math_completion.rs` (trig/matrices/SUMSQ/PERCENTOF, hidden/nested SUBTOTAL/AGGREGATE, budgets)
+- `crates/teburu-calc/tests/functions_dynamic_completion.rs` (`GROUPBY`/`PIVOTBY`/`TRIMRANGE`)
+- `crates/teburu-calc/tests/functions_ets.rs` (`FORECAST.ETS*`)
+- `crates/teburu-calc/tests/functions_text_completion.rs` (`BAHTTEXT`/`PHONETIC`/`FORMATNUMBER`/AI capability functions)
+- `crates/teburu-calc/tests/functions_locale_matrix.rs` (M6-16 five-locale matrix)
+- `crates/teburu-calc/tests/functions_accuracy_completion.rs` (M6-17 identities, extremes, determinism, budgets)
 - Unit tests next to the format engine, special functions, regex engine, and family modules.
 
 Use `Fixture::eval_*` helpers for formula-level behavior, and dependency-free

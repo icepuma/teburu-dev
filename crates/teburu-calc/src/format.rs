@@ -26,9 +26,10 @@
 //!
 //! - Text output has no column width: `*x` fill emits the character once and
 //!   `_x` emits a single space instead of the width of `x`.
-//! - Month and weekday names are invariant English names. The [`Locale`] type
-//!   currently carries separators and a currency symbol only; localized month
-//!   names are a documented gap.
+//! - Month and weekday names come from the injected [`Locale`] matrix
+//!   (`en-US`, `de-DE`, `fr-FR`, `es-ES`, `ja-JP`; custom locales default to
+//!   English names). Full CLDR variations and non-Gregorian calendars remain out
+//!   of scope.
 //! - Number rounding uses Rust's deterministic fixed-decimal formatting
 //!   (correctly rounded binary-to-decimal conversion). Excel's 15-digit decimal
 //!   cleanup before display can differ at ties; see `docs/UNVERIFIED-PARITY.md`
@@ -1455,9 +1456,9 @@ fn render_date(
                     DatePart::Month(count) => match count {
                         1 => parts.month.to_string(),
                         2 => format!("{:02}", parts.month),
-                        3 => month_name(parts.month, 3).to_owned(),
-                        4 => month_name(parts.month, 4).to_owned(),
-                        _ => month_name(parts.month, 5).to_owned(),
+                        3 => locale.month_name(parts.month, 3).to_owned(),
+                        4 => locale.month_name(parts.month, 4).to_owned(),
+                        _ => locale.month_name(parts.month, 5).to_owned(),
                     },
                     DatePart::Minute(count) => {
                         if *count >= 2 {
@@ -1469,8 +1470,8 @@ fn render_date(
                     DatePart::Day(count) => match count {
                         1 => parts.day.to_string(),
                         2 => format!("{:02}", parts.day),
-                        3 => weekday_name(parts.weekday_sun0, 3).to_owned(),
-                        _ => weekday_name(parts.weekday_sun0, 4).to_owned(),
+                        3 => locale.weekday_name(parts.weekday_sun0, 3).to_owned(),
+                        _ => locale.weekday_name(parts.weekday_sun0, 4).to_owned(),
                     },
                     DatePart::Hour(count) => {
                         let hour = if has_ampm {
@@ -1537,55 +1538,6 @@ fn render_date(
         }
     }
     Ok(result)
-}
-
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-
-const WEEKDAYS: [&str; 7] = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-];
-
-fn month_name(month: u8, width: usize) -> &'static str {
-    let name = MONTHS
-        .get(usize::from(month.saturating_sub(1)))
-        .copied()
-        .unwrap_or("");
-    match width {
-        3 => &name[..name.len().min(3)],
-        5 => &name[..name.len().min(1)],
-        _ => name,
-    }
-}
-
-fn weekday_name(weekday_sun0: u8, width: usize) -> &'static str {
-    let name = WEEKDAYS
-        .get(usize::from(weekday_sun0))
-        .copied()
-        .unwrap_or("");
-    if width == 3 {
-        &name[..name.len().min(3)]
-    } else {
-        name
-    }
 }
 
 #[cfg(test)]

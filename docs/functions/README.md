@@ -108,21 +108,51 @@ composition owned by other slices. What landed instead:
 - `teburu-functions` as the composition/re-export layer (`builtin_registry`,
   `register_builtin_functions`, `builtin_function_names`,
   `enabled_families`) with forwarding features. Because the workspace
-  dependency inherits `teburu-calc`'s default features, use `teburu-calc` directly
-  (or a facade feature mapping owned by the facade crate) when a truly trimmed
-  build is required; the additive calc features are the supported trimming
-  mechanism in this slice.
+  dependency inherits `teburu-calc`'s default features (the MSRV 1.89 workspace
+  manifest rejects overriding `default-features = false` on an inherited
+  dependency), use `teburu-calc` directly when a truly trimmed build is
+  required; the additive calc features are the supported trimming mechanism in
+  this slice. A root/workspace or facade feature mapping is a follow-up owned by
+  those crates (root `Cargo.toml` was intentionally untouched here).
 
 The remaining M5-23 gap is the physical move of family modules out of
 `teburu-calc`; it should be tracked as a refactor once the facade's registry
 composition is co-owned.
 
-## Current coverage (M6 waves 1-10 slice)
+### Feature-pack verification commands and results (M5-23 partial)
 
-See `dashboard.md` for the live counts. The default feature build registers 495
-canonical functions across 526 catalog entries (465 `supported`, 18
-`conformance_pending`, 14 `capability_gated`, 3 `excluded_by_adr`, and 26
-`not_started`).
+Verified locally (all compile cleanly, no warnings, with `--locked`):
+
+```bash
+for f in logical math statistical text date lookup array lambda financial \
+         engineering database cube web format; do
+  cargo check -p teburu-calc --no-default-features --features "$f"
+done
+cargo check -p teburu-calc --no-default-features
+cargo check -p teburu-functions --all-features
+cargo check -p teburu-functions --no-default-features
+cargo check -p teburu-functions --no-default-features --features math
+```
+
+- Every individual additive family feature in `teburu-calc` compiles and
+  registers only its retained modules (`format` also compiles standalone and is
+  implied by `text`); `--no-default-features` compiles with an empty builtin
+  registry.
+- `teburu-functions` forwarding features are syntactically wired for every
+  family, but because its workspace dependency on `teburu-calc` inherits
+  default features (and MSRV 1.89 rejects overriding `default-features = false`
+  on an inherited workspace dependency), a truly trimmed `teburu-functions`
+  build requires either depending on `teburu-calc` directly or changing the
+  root workspace/facade dependency feature mapping (out of scope here; root
+  `Cargo.toml` was not modified).
+
+## Current coverage (M6 waves 1-10 + completion slice)
+
+See `dashboard.md` for the live counts. The default feature build registers 521
+canonical functions across 526 catalog entries (480 `supported`, 27
+`conformance_pending`, 16 `capability_gated`, 3 `excluded_by_adr`, and 0
+`not_started`; `LET`/`LAMBDA` are evaluator special forms and the three
+add-in/automation entries are excluded by ADR-0004/ADR-0025).
 
 Delivered in the M6-06/M6-10/M6-11 slice:
 
@@ -178,14 +208,42 @@ Delivered in the M6-07/M6-12/M6-13/M6-14 slice:
   and `ASC`/`DBCS`/`JIS` ASCII/space width conversions (conformance_pending for
   kana/codepage limitations; `REGEX-*`/`TEXT-005`).
 
-Remaining `not_started` entries (26) are the newer Microsoft 365 preview/
-linked-data/aggregation functions (`DETECTLANGUAGE`, `FORMATNUMBER`, `GROUPBY`,
-`PERCENTOF`, `PIVOTBY`, `TRANSLATE`, `TRIMRANGE`), `BAHTTEXT`/`PHONETIC`, time
-series `FORECAST.ETS*`, and unimplemented math/lookup `ACOT`/`ACOTH`/`COT`/
-`COTH`/`CSC`/`CSCH`/`SEC`/`SECH`/`MMULT`/`MINVERSE`/`MDETERM`/`MUNIT`/`SUMSQ`
-follow-ups; each carries its reason in `inventory.json`. `LOGISTIC.DIST`,
-`LAPLACE.DIST`, and `UNIFORM.DIST` remain supplemental `conformance_pending`
-entries from M6-11.
+Delivered in the M6 completion slice (zero `not_started`):
+
+- Math completion: `ACOT`, `ACOTH`, `COT`, `COTH`, `CSC`, `CSCH`, `SEC`,
+  `SECH`, `MDETERM`, `MINVERSE`, `MMULT`, `MUNIT`, `SUMSQ`, `PERCENTOF`
+  (partial-pivoting matrix solvers, 128×128 dimension cap, array/fuel budgets,
+  documented domain/error behavior); `SUBTOTAL`/`AGGREGATE` now honor injected
+  hidden/filtered row hooks and nested aggregate suppression
+  (`crates/teburu-calc/tests/functions_math_completion.rs`).
+- Modern dynamic arrays: `GROUPBY`, `PIVOTBY`, `TRIMRANGE` with deterministic
+  documented grouping/pivot/trim semantics (marked `conformance_pending` for
+  preview-layout corners; `functions_dynamic_completion.rs`).
+- Time-series forecasting: `FORECAST.ETS`, `FORECAST.ETS.CONFINT`,
+  `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT` with deterministic additive
+  Holt/Holt-Winters fitting, seasonality detection, missing-data completion,
+  duplicate aggregation, and statistics/confidence layout
+  (`conformance_pending`; `functions_ets.rs`).
+- Text/capability completion: `BAHTTEXT` (Thai baht/satang text),
+  `PHONETIC` (deterministic original/upper-left text fallback,
+  `conformance_pending`), `FORMATNUMBER` (shared format-engine validation,
+  value-preserving, `conformance_pending`), and capability-gated Microsoft 365
+  service functions `DETECTLANGUAGE` (`ai`) and `TRANSLATE` (`transform`) with
+  deterministic mock payload contracts, `#N/A` + diagnostic when absent, and no
+  ambient network (`functions_text_completion.rs`, ADR-0025).
+- Locale/culture matrix (`en-US`, `de-DE`, `fr-FR`, `es-ES`, `ja-JP` plus
+  custom): numeric/currency parsing/formatting, localized date names/order,
+  criteria, and case conversion with no host-locale leakage
+  (`functions_locale_matrix.rs`).
+- Accuracy/determinism audit: closed-form identities, extreme/domain fixtures,
+  repeated-run equality, resource-budget diagnostics, and inventory audit
+  (`functions_accuracy_completion.rs`, `PARITY-NOTES.md` `NEW-*`/`LOCALE-*`/
+  `AUDIT-*`).
+
+`LOGISTIC.DIST`, `LAPLACE.DIST`, and `UNIFORM.DIST` remain supplemental
+`conformance_pending` entries from M6-11. All `conformance_pending` entries
+carry explicit reasons in `inventory.json`; capability-gated entries declare
+capabilities and deterministic mock contracts (ADR-0025).
 
 ### Baseline refresh cadence and triage policy (M6-15)
 
@@ -202,17 +260,21 @@ required in the same change.
 
 ### Coverage/semantics audit status (M6-20 groundwork)
 
-All 526 catalog entries have an explicit disposition; the default 495-function
+All 526 catalog entries have an explicit disposition; the default 521-function
 registry matches inventory metadata/arity/aliases/prefixes/capabilities and the
-dashboard is generated from the same checked-in data. 14 capability-gated
+dashboard is generated from the same checked-in data. 16 capability-gated
 functions are registered with deterministic mock/absence behavior rather than
-silent stubs; 3 add-in/automation entries are `excluded_by_adr`; 26 entries
-remain `not_started` with reasons for the next wave. No real Excel oracle has
-been run; ambiguous corners and tolerances are recorded in `PARITY-NOTES.md`
-(`FIN-*`, `ENG-*`, `DB-*`, `WEB-*`, `REGEX-*`, `TEXT-005`, `M6-1516`) for
-folding into `docs/UNVERIFIED-PARITY.md`. Native/WASM determinism uses pure
-deterministic code paths and injected environment only; bit-equality fixtures
-and profiling follow-ups are listed in `PARITY-NOTES.md` `M6-1516`.
+silent stubs; 3 add-in/automation entries are `excluded_by_adr` under
+ADR-0004/ADR-0025; zero entries are `not_started`; 27 `conformance_pending`
+entries carry documented reasons. ADR-0025 records the exclusion/capability/
+conformance policy and locale/determinism/resource-budget decisions. No real
+Excel oracle has been run; ambiguous corners and tolerances are recorded in
+`PARITY-NOTES.md` (`NEW-*`, `LOCALE-*`, `AUDIT-*`, `FIN-*`, `ENG-*`, `DB-*`,
+`WEB-*`, `REGEX-*`, `TEXT-005`, `M6-1516`) for folding into
+`docs/UNVERIFIED-PARITY.md`. Native/WASM determinism uses pure deterministic
+code paths and injected environment only; native-vs-WASM bit-equality goldens
+for the new kernels and profiling follow-ups are listed in `PARITY-NOTES.md`
+`AUDIT-002`/`M6-1516`.
 
 ## Updating the baseline
 

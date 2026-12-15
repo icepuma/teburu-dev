@@ -16,7 +16,9 @@
 //! functions truncate fractional inputs, require values in `0..=2^48-1`, and
 //! `BITLSHIFT`/`BITRSHIFT` accept shift amounts in `-53..=53`. Complex
 //! functions parse a strict `a+bi`/`a+bj` grammar and emit canonical text in
-//! the operand suffix. Bessel series/asymptotic expansions are deterministic,
+//! the operand suffix; complex text inputs are capped at 32,767 bytes
+//! (`TB-CALC-RESOURCE-LIMIT`, resource `complex_text_length`) and complex
+//! references honor array/fuel budgets. Bessel series/asymptotic expansions are deterministic,
 //! bounded, and reject invalid orders/domains with `#NUM!`. All calculations
 //! use plain IEEE-754 arithmetic and standard elementary functions (no host
 //! math FFI or ambient state) and are wasm32-compatible.
@@ -26,7 +28,7 @@ use std::f64::consts::{LN_2, LN_10, PI};
 use teburu_core::value::ExcelError;
 
 use crate::coerce::{Locale, coerce_to_number, coerce_to_text, format_number_general};
-use crate::error::FunctionResult;
+use crate::error::{EvalError, FunctionError, FunctionResult};
 use crate::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
     RegistryError,
@@ -828,6 +830,8 @@ fn parse_strict_number(text: &str) -> Result<f64, ExcelError> {
     }
 }
 
+const MAX_COMPLEX_TEXT_BYTES: usize = 32_767;
+
 fn parse_complex_text(input: &str) -> Result<Complex, ExcelError> {
     let text = input.trim();
     if text.is_empty() {
@@ -882,42 +886,47 @@ fn parse_complex_text(input: &str) -> Result<Complex, ExcelError> {
     }
 }
 
+fn complex_text_arg(text: &str) -> FunctionResult<Complex> {
+    if text.len() > MAX_COMPLEX_TEXT_BYTES {
+        return Err(FunctionError::Eval(EvalError::ResourceLimitExceeded {
+            resource: "complex_text_length",
+            limit: MAX_COMPLEX_TEXT_BYTES as u64,
+        }));
+    }
+    parse_complex_text(text).map_err(FunctionError::Excel)
+}
+
 fn complex_arg(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
     index: usize,
-) -> Result<Complex, ExcelError> {
-    let raw = arg_raw(ctx, args, index).map_err(|error| match error {
-        crate::error::FunctionError::Excel(error) => error,
-        crate::error::FunctionError::Eval(_) => ExcelError::Num,
-    })?;
+) -> FunctionResult<Complex> {
+    let raw = arg_raw(ctx, args, index)?;
     let raw = match raw {
         Value::Array(array) if array.len() == 1 => array.get(0, 0).cloned().unwrap_or(Value::Empty),
         Value::Reference(reference) => {
-            let array = ctx
-                .reference_to_array(&reference)
-                .map_err(|_| ExcelError::Value)?;
+            let array = ctx.reference_to_array(&reference)?;
             array.get(0, 0).cloned().unwrap_or(Value::Empty)
         }
         other => other,
     };
     let locale = ctx.locale().clone();
     match raw {
-        Value::Error(error) => Err(error),
+        Value::Error(error) => Err(error.into()),
         Value::Number(number) => {
             if number.is_finite() {
                 Ok(Complex::new(number, 0.0, 'i'))
             } else {
-                Err(ExcelError::Num)
+                Err(ExcelError::Num.into())
             }
         }
-        Value::Text(text) => parse_complex_text(&text),
+        Value::Text(text) => complex_text_arg(&text),
         Value::Empty | Value::Missing => Ok(Complex::new(0.0, 0.0, 'i')),
         Value::Bool(_) => {
             let text = coerce_to_text(&raw, &locale)?;
-            parse_complex_text(&text)
+            complex_text_arg(&text)
         }
-        Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => Err(ExcelError::Value),
+        Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => Err(ExcelError::Value.into()),
     }
 }
 
@@ -975,12 +984,9 @@ fn complex_unary(
     args: &[CallArg<'_>],
     func: fn(Complex) -> Result<Complex, ExcelError>,
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let value = complex_arg(ctx, args, 0)?;
-        let out = func(value)?;
-        complex_result(out, ctx)
-    })();
-    excel_from(result)
+    let value = complex_arg(ctx, args, 0)?;
+    let out = func(value).map_err(FunctionError::Excel)?;
+    complex_result(out, ctx).map_err(FunctionError::Excel)
 }
 
 fn complex_binary(
@@ -988,74 +994,53 @@ fn complex_binary(
     args: &[CallArg<'_>],
     func: fn(Complex, Complex) -> Result<Complex, ExcelError>,
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let left = complex_arg(ctx, args, 0)?;
-        let right = complex_arg(ctx, args, 1)?;
-        let out = func(left, right)?;
-        complex_result(out, ctx)
-    })();
-    excel_from(result)
+    let left = complex_arg(ctx, args, 0)?;
+    let right = complex_arg(ctx, args, 1)?;
+    let out = func(left, right).map_err(FunctionError::Excel)?;
+    complex_result(out, ctx).map_err(FunctionError::Excel)
 }
 
 fn fn_complex(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let re = number_arg(ctx, args, 0)?;
-        let im = number_arg(ctx, args, 1)?;
-        let suffix = if is_missing_slot(args, 2) {
-            "i".to_owned()
-        } else {
-            arg_text(ctx, args, 2).map_err(|error| match error {
-                crate::error::FunctionError::Excel(error) => error,
-                crate::error::FunctionError::Eval(_) => ExcelError::Value,
-            })?
-        };
-        if suffix != "i" && suffix != "j" {
-            return Err(ExcelError::Value);
-        }
-        let suffix_char = suffix.chars().next().unwrap_or('i');
-        if !re.is_finite() || !im.is_finite() {
-            return Err(ExcelError::Num);
-        }
-        let complex = Complex::new(re, im, suffix_char);
-        let text = format_complex(complex, ctx.locale())?;
-        Ok(Value::Text(text))
-    })();
-    excel_from(result)
+    let re = number_arg(ctx, args, 0)?;
+    let im = number_arg(ctx, args, 1)?;
+    let suffix = if is_missing_slot(args, 2) {
+        "i".to_owned()
+    } else {
+        arg_text(ctx, args, 2)?
+    };
+    if suffix != "i" && suffix != "j" {
+        return Err(ExcelError::Value.into());
+    }
+    let suffix_char = suffix.chars().next().unwrap_or('i');
+    if !re.is_finite() || !im.is_finite() {
+        return Err(ExcelError::Num.into());
+    }
+    let complex = Complex::new(re, im, suffix_char);
+    let text = format_complex(complex, ctx.locale())?;
+    Ok(Value::Text(text))
 }
 
 fn im_abs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let value = complex_arg(ctx, args, 0)?;
-        finite_value(value.re.hypot(value.im))
-    })();
-    excel_from(result)
+    let value = complex_arg(ctx, args, 0)?;
+    finite_value(value.re.hypot(value.im)).map_err(FunctionError::Excel)
 }
 
 fn im_imaginary(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let value = complex_arg(ctx, args, 0)?;
-        finite_value(value.im)
-    })();
-    excel_from(result)
+    let value = complex_arg(ctx, args, 0)?;
+    finite_value(value.im).map_err(FunctionError::Excel)
 }
 
 fn im_real(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let value = complex_arg(ctx, args, 0)?;
-        finite_value(value.re)
-    })();
-    excel_from(result)
+    let value = complex_arg(ctx, args, 0)?;
+    finite_value(value.re).map_err(FunctionError::Excel)
 }
 
 fn im_argument(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let value = complex_arg(ctx, args, 0)?;
-        if value.re == 0.0 && value.im == 0.0 {
-            return Err(ExcelError::Div0);
-        }
-        finite_value(value.im.atan2(value.re))
-    })();
-    excel_from(result)
+    let value = complex_arg(ctx, args, 0)?;
+    if value.re == 0.0 && value.im == 0.0 {
+        return Err(ExcelError::Div0.into());
+    }
+    finite_value(value.im.atan2(value.re)).map_err(FunctionError::Excel)
 }
 
 fn im_conjugate(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -1231,11 +1216,10 @@ fn im_sub(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult
 }
 
 fn im_power(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let base = complex_arg(ctx, args, 0)?;
-        let exponent = complex_arg(ctx, args, 1)?;
-        let out = if exponent.im == 0.0 && exponent.re.fract() == 0.0 && exponent.re.abs() <= 1024.0
-        {
+    let base = complex_arg(ctx, args, 0)?;
+    let exponent = complex_arg(ctx, args, 1)?;
+    let out = (|| -> Result<Complex, ExcelError> {
+        if exponent.im == 0.0 && exponent.re.fract() == 0.0 && exponent.re.abs() <= 1024.0 {
             let mut result = Complex::new(1.0, 0.0, base.suffix);
             let mut factor = base;
             let mut power = exponent.re.abs() as u32;
@@ -1249,9 +1233,9 @@ fn im_power(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
                 }
             }
             if exponent.re < 0.0 {
-                Complex::new(1.0, 0.0, base.suffix).div(result)?
+                Complex::new(1.0, 0.0, base.suffix).div(result)
             } else {
-                result
+                Ok(result)
             }
         } else {
             if base.re == 0.0 && base.im == 0.0 {
@@ -1260,108 +1244,108 @@ fn im_power(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
             let ln = complex_ln(base)?;
             let product = ln.mul(exponent);
             let magnitude = product.re.exp();
-            Complex::new(
+            Ok(Complex::new(
                 magnitude * product.im.cos(),
                 magnitude * product.im.sin(),
                 base.suffix,
-            )
-        };
-        complex_result(out, ctx)
-    })();
-    excel_from(result)
+            ))
+        }
+    })()
+    .map_err(FunctionError::Excel)?;
+    complex_result(out, ctx).map_err(FunctionError::Excel)
 }
 
 fn collect_complex_values(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
-) -> Result<Vec<Complex>, ExcelError> {
+) -> FunctionResult<Vec<Complex>> {
+    let locale = ctx.locale().clone();
     let mut values = Vec::new();
     for index in 0..args.len() {
         if is_missing_slot(args, index) {
             continue;
         }
-        let raw = arg_raw(ctx, args, index).map_err(|error| match error {
-            crate::error::FunctionError::Excel(error) => error,
-            crate::error::FunctionError::Eval(_) => ExcelError::Num,
-        })?;
+        let raw = arg_raw(ctx, args, index)?;
         match raw {
             Value::Reference(reference) => {
-                let array = ctx
-                    .reference_to_array(&reference)
-                    .map_err(|_| ExcelError::Value)?;
-                collect_complex_array(&array, &mut values)?;
+                let array = ctx.reference_to_array(&reference)?;
+                collect_complex_array(ctx, &array, &mut values, &locale)?;
             }
-            Value::Array(array) => collect_complex_array(&array, &mut values)?,
-            Value::Error(error) => return Err(error),
+            Value::Array(array) => {
+                collect_complex_array(ctx, &array, &mut values, &locale)?;
+            }
+            Value::Error(error) => return Err(error.into()),
             Value::Missing | Value::Empty => {}
-            scalar => values.push(complex_from_scalar(&scalar, ctx.locale())?),
+            scalar => values.push(complex_from_scalar(&scalar, &locale)?),
         }
     }
     if values.is_empty() {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
     Ok(values)
 }
 
-fn collect_complex_array(array: &Array, values: &mut Vec<Complex>) -> Result<(), ExcelError> {
+fn collect_complex_array(
+    ctx: &mut dyn FunctionContext,
+    array: &Array,
+    values: &mut Vec<Complex>,
+    locale: &Locale,
+) -> FunctionResult<()> {
     for value in array.values() {
+        ctx.consume_fuel(1)?;
         match value {
-            Value::Error(error) => return Err(*error),
+            Value::Error(error) => return Err((*error).into()),
             Value::Empty | Value::Missing => {}
             Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => {
-                return Err(ExcelError::Value);
+                return Err(ExcelError::Value.into());
             }
-            other => values.push(complex_from_scalar(other, &Locale::en_us())?),
+            other => values.push(complex_from_scalar(other, locale)?),
         }
     }
     Ok(())
 }
 
-fn complex_from_scalar(value: &Value, locale: &Locale) -> Result<Complex, ExcelError> {
+fn complex_from_scalar(value: &Value, locale: &Locale) -> FunctionResult<Complex> {
     match value {
-        Value::Error(error) => Err(*error),
+        Value::Error(error) => Err((*error).into()),
         Value::Number(number) => {
             if number.is_finite() {
                 Ok(Complex::new(*number, 0.0, 'i'))
             } else {
-                Err(ExcelError::Num)
+                Err(ExcelError::Num.into())
             }
         }
-        Value::Text(text) => parse_complex_text(text),
+        Value::Text(text) => complex_text_arg(text),
         Value::Empty | Value::Missing => Ok(Complex::new(0.0, 0.0, 'i')),
         Value::Bool(_) => {
             let text = coerce_to_text(value, locale)?;
-            parse_complex_text(&text)
+            complex_text_arg(&text)
         }
-        Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => Err(ExcelError::Value),
+        Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => Err(ExcelError::Value.into()),
     }
 }
 
 fn im_sum(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let values = collect_complex_values(ctx, args)?;
-        let mut total = Complex::new(0.0, 0.0, values[0].suffix);
-        for value in values {
-            total = total.add(value);
-        }
-        complex_result(total, ctx)
-    })();
-    excel_from(result)
+    let values = collect_complex_values(ctx, args)?;
+    let suffix = values.first().map(|value| value.suffix).unwrap_or('i');
+    let mut total = Complex::new(0.0, 0.0, suffix);
+    for value in values {
+        total = total.add(value);
+    }
+    complex_result(total, ctx).map_err(FunctionError::Excel)
 }
 
 fn im_product(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<Value, ExcelError> {
-        let values = collect_complex_values(ctx, args)?;
-        let mut total = Complex::new(1.0, 0.0, values[0].suffix);
-        for value in values {
-            total = total.mul(value);
-            if !total.is_finite() {
-                return Err(ExcelError::Num);
-            }
+    let values = collect_complex_values(ctx, args)?;
+    let suffix = values.first().map(|value| value.suffix).unwrap_or('i');
+    let mut total = Complex::new(1.0, 0.0, suffix);
+    for value in values {
+        total = total.mul(value);
+        if !total.is_finite() {
+            return Err(ExcelError::Num.into());
         }
-        complex_result(total, ctx)
-    })();
-    excel_from(result)
+    }
+    complex_result(total, ctx).map_err(FunctionError::Excel)
 }
 
 // ---------------------------------------------------------------------------

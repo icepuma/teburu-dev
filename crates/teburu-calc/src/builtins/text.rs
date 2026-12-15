@@ -26,13 +26,15 @@ use crate::coerce::{
     parse_number_text_with_separators,
 };
 use crate::error::{EvalError, FunctionError, FunctionResult};
-use crate::format::format_value_code;
+use crate::format::{format_number_code, format_value_code};
 use crate::regex::{Regex, RegexError};
 use crate::registry::{
-    ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry, RegistryError,
+    ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
+    RegistryError,
 };
 use crate::value::Value;
 
+use super::capability_helpers::{CapabilityLookup, argument_key_from_values, lookup_capability};
 use super::{
     arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
     lift_unary, meta, number_value, register_native, trunc_i64, value_to_array,
@@ -297,6 +299,43 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
         meta("JIS", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
         "JIS",
         fn_dbcs,
+    )?;
+    register_native(
+        registry,
+        meta("BAHTTEXT", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "BAHTTEXT",
+        fn_bahttext,
+    )?;
+    register_native(
+        registry,
+        meta("PHONETIC", 1, Some(1), cat).with_arg_mode(ArgMode::Reference),
+        "PHONETIC",
+        fn_phonetic,
+    )?;
+    register_native(
+        registry,
+        meta("FORMATNUMBER", 1, Some(2), cat)
+            .with_prefix("_xlfn.")
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "FORMATNUMBER",
+        fn_formatnumber,
+    )?;
+    register_native(
+        registry,
+        meta("DETECTLANGUAGE", 1, Some(1), cat)
+            .with_prefix("_xlfn.")
+            .with_capability("ai")
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "DETECTLANGUAGE",
+        fn_detectlanguage,
+    )?;
+    register_native(
+        registry,
+        meta("TRANSLATE", 1, Some(3), cat)
+            .with_capability("transform")
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "TRANSLATE",
+        fn_translate,
     )?;
     Ok(())
 }
@@ -616,7 +655,7 @@ fn fn_lower(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
     lift_unary(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
-            Ok(text) => Value::Text(text.to_lowercase()),
+            Ok(text) => Value::Text(locale.lower(&text)),
             Err(error) => Value::Error(error),
         },
     })
@@ -628,33 +667,10 @@ fn fn_upper(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
     lift_unary(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
-            Ok(text) => Value::Text(text.to_uppercase()),
+            Ok(text) => Value::Text(locale.upper(&text)),
             Err(error) => Value::Error(error),
         },
     })
-}
-
-fn proper_text(text: &str) -> String {
-    let mut result = String::with_capacity(text.len());
-    let mut new_word = true;
-    for ch in text.chars() {
-        if ch.is_alphabetic() {
-            if new_word {
-                for upper in ch.to_uppercase() {
-                    result.push(upper);
-                }
-            } else {
-                for lower in ch.to_lowercase() {
-                    result.push(lower);
-                }
-            }
-            new_word = false;
-        } else {
-            result.push(ch);
-            new_word = true;
-        }
-    }
-    result
 }
 
 fn fn_proper(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -663,7 +679,7 @@ fn fn_proper(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     lift_unary(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
-            Ok(text) => Value::Text(proper_text(&text)),
+            Ok(text) => Value::Text(locale.proper(&text)),
             Err(error) => Value::Error(error),
         },
     })
@@ -2027,6 +2043,325 @@ fn fn_asc(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult
 
 fn fn_dbcs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     width_transform(ctx, args, true)
+}
+
+// ---------------------------------------------------------------------------
+// BAHTTEXT, PHONETIC, FORMATNUMBER, DETECTLANGUAGE, TRANSLATE
+// ---------------------------------------------------------------------------
+
+const THAI_DIGITS: [&str; 10] = [
+    "ศูนย์",
+    "หนึ่ง",
+    "สอง",
+    "สาม",
+    "สี่",
+    "ห้า",
+    "หก",
+    "เจ็ด",
+    "แปด",
+    "เก้า",
+];
+const THAI_POSITIONS: [&str; 6] = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"];
+const MAX_BAHT_INTEGER: f64 = 999_999_999_999.0;
+
+fn thai_six_digit(mut group: u32, higher_groups: bool) -> String {
+    let mut result = String::new();
+    let mut emitted_higher = false;
+    for position in (0..=5).rev() {
+        let power = 10u32.pow(position as u32);
+        let digit = (group / power) % 10;
+        if digit == 0 {
+            continue;
+        }
+        let word = THAI_DIGITS[digit as usize];
+        match position {
+            0 => {
+                if digit == 1 && (emitted_higher || higher_groups) {
+                    result.push_str("เอ็ด");
+                } else {
+                    result.push_str(word);
+                }
+            }
+            1 => {
+                if digit == 1 {
+                    result.push_str("สิบ");
+                } else if digit == 2 {
+                    result.push_str("ยี่สิบ");
+                } else {
+                    result.push_str(word);
+                    result.push_str("สิบ");
+                }
+            }
+            _ => {
+                result.push_str(word);
+                result.push_str(THAI_POSITIONS[position as usize]);
+            }
+        }
+        emitted_higher = true;
+        group %= power;
+    }
+    result
+}
+
+fn thai_integer_text(mut value: u64) -> String {
+    if value == 0 {
+        return "ศูนย์".to_owned();
+    }
+    let mut chunks = Vec::new();
+    while value > 0 {
+        chunks.push((value % 1_000_000) as u32);
+        value /= 1_000_000;
+    }
+    let mut output = String::new();
+    for index in (0..chunks.len()).rev() {
+        let chunk = chunks[index];
+        if chunk == 0 {
+            continue;
+        }
+        let higher_nonzero = chunks[index + 1..].iter().any(|value| *value != 0);
+        output.push_str(&thai_six_digit(chunk, higher_nonzero));
+        for _ in 0..index {
+            output.push_str("ล้าน");
+        }
+    }
+    output
+}
+
+fn baht_text(number: f64) -> Result<String, ExcelError> {
+    if !number.is_finite() {
+        return Err(ExcelError::Num);
+    }
+    if number.abs() > MAX_BAHT_INTEGER {
+        return Err(ExcelError::Num);
+    }
+    let negative = number < 0.0;
+    // Add a tiny decimal tie tolerance before rounding to satang so values
+    // such as 1.005 (binary 1.0049999999999999) round as users expect.
+    let scaled = (number.abs() * 100.0 + 1e-9).round();
+    if !scaled.is_finite() || scaled < 0.0 {
+        return Err(ExcelError::Num);
+    }
+    let total_satang = scaled as u64;
+    let integer = total_satang / 100;
+    let satang = total_satang % 100;
+    if integer > 999_999_999_999 {
+        return Err(ExcelError::Num);
+    }
+    let mut output = String::new();
+    if negative && total_satang != 0 {
+        output.push_str("ลบ");
+    }
+    output.push_str(&thai_integer_text(integer));
+    output.push_str("บาท");
+    if satang == 0 {
+        output.push_str("ถ้วน");
+    } else {
+        output.push_str(&thai_integer_text(satang));
+        output.push_str("สตางค์");
+    }
+    Ok(output)
+}
+
+fn fn_bahttext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => match baht_text(number) {
+                Ok(text) => Value::Text(text),
+                Err(error) => Value::Error(error),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn phonetic_from_text(text: &str) -> Value {
+    // Phonetic/furigana runs are not represented in the calc value model;
+    // return the original text deterministically (documented conformance gap).
+    Value::Text(text.to_owned())
+}
+
+fn fn_phonetic(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let raw = arg_raw(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    match raw {
+        Value::Error(error) => Err(error.into()),
+        Value::Reference(reference) => {
+            let [area] = reference.areas() else {
+                return Ok(Value::Error(ExcelError::Na));
+            };
+            let sheet_id = area.sheet_id.clone();
+            let addr = area.top_left();
+            let value = ctx.cell_value(&sheet_id, addr)?;
+            match value {
+                Value::Error(error) => Err(error.into()),
+                Value::Empty | Value::Missing => Ok(Value::Text(String::new())),
+                Value::Text(text) => Ok(phonetic_from_text(&text)),
+                Value::Number(_) | Value::Bool(_) => match coerce_to_text(&value, &locale) {
+                    Ok(text) => Ok(phonetic_from_text(&text)),
+                    Err(error) => Ok(Value::Error(error)),
+                },
+                Value::Array(array) => {
+                    let first = array.get(0, 0).cloned().unwrap_or(Value::Empty);
+                    match first {
+                        Value::Text(text) => Ok(phonetic_from_text(&text)),
+                        Value::Empty | Value::Missing => Ok(Value::Text(String::new())),
+                        Value::Error(error) => Err(error.into()),
+                        other => match coerce_to_text(&other, &locale) {
+                            Ok(text) => Ok(phonetic_from_text(&text)),
+                            Err(error) => Ok(Value::Error(error)),
+                        },
+                    }
+                }
+                Value::Reference(_) | Value::Lambda(_) => Ok(Value::Error(ExcelError::Value)),
+            }
+        }
+        Value::Array(array) => {
+            let first = array.get(0, 0).cloned().unwrap_or(Value::Empty);
+            match first {
+                Value::Error(error) => Err(error.into()),
+                Value::Empty | Value::Missing => Ok(Value::Text(String::new())),
+                Value::Text(text) => Ok(phonetic_from_text(&text)),
+                other => match coerce_to_text(&other, &locale) {
+                    Ok(text) => Ok(phonetic_from_text(&text)),
+                    Err(error) => Ok(Value::Error(error)),
+                },
+            }
+        }
+        Value::Empty | Value::Missing => Ok(Value::Text(String::new())),
+        Value::Text(text) => Ok(phonetic_from_text(&text)),
+        Value::Number(_) | Value::Bool(_) => match coerce_to_text(&raw, &locale) {
+            Ok(text) => Ok(phonetic_from_text(&text)),
+            Err(error) => Ok(Value::Error(error)),
+        },
+        Value::Lambda(_) => Ok(Value::Error(ExcelError::Value)),
+    }
+}
+
+fn fn_formatnumber(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    if let Value::Error(error) = value {
+        return Err(error.into());
+    }
+    if !is_missing_slot(args, 1) {
+        let format_value = arg_value(ctx, args, 1)?;
+        if let Value::Error(error) = format_value {
+            return Err(error.into());
+        }
+        let locale = ctx.locale().clone();
+        let code = coerce_to_text(&format_value, &locale)?;
+        if !code.is_empty() {
+            let system = ctx.date_system();
+            if let Err(error) = format_number_code(0.0, &code, &locale, system) {
+                return Err(error.excel_error().into());
+            }
+        }
+    }
+    // FORMATNUMBER returns the value unchanged (number/comparison semantics are
+    // preserved); the preferred display format is not stored on calc values.
+    Ok(value)
+}
+
+fn capability_result(result: CapabilityLookup, absent: ExcelError) -> Value {
+    match result {
+        CapabilityLookup::Missing => Value::Error(absent),
+        CapabilityLookup::Pending => Value::Error(ExcelError::GettingData),
+        CapabilityLookup::Value(value) => value,
+    }
+}
+
+fn detect_language_text(ctx: &mut dyn FunctionContext, text: &str) -> FunctionResult<Value> {
+    let locale = ctx.locale().clone();
+    let key = argument_key_from_values(&[Value::Text(text.to_owned())], &locale)?;
+    let result = lookup_capability(ctx, "DETECTLANGUAGE", &["ai"], &key);
+    Ok(capability_result(result, ExcelError::Na))
+}
+
+fn fn_detectlanguage(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    match value {
+        Value::Error(error) => Err(error.into()),
+        Value::Text(text) => detect_language_text(ctx, &text),
+        Value::Array(array) => {
+            let rows = array.rows();
+            let cols = array.cols();
+            let mut results = Vec::with_capacity(array.len());
+            for cell in array.values() {
+                match cell {
+                    Value::Error(error) => return Err((*error).into()),
+                    Value::Text(text) => results.push(detect_language_text(ctx, text)?),
+                    _ => results.push(Value::Error(ExcelError::Value)),
+                }
+            }
+            let result = ctx.make_array(rows, cols, results)?;
+            Ok(Value::Array(result))
+        }
+        _ => Err(ExcelError::Value.into()),
+    }
+}
+
+fn translate_text(
+    ctx: &mut dyn FunctionContext,
+    text: &str,
+    source: &str,
+    target: &str,
+) -> FunctionResult<Value> {
+    let locale = ctx.locale().clone();
+    let key = argument_key_from_values(
+        &[
+            Value::Text(text.to_owned()),
+            Value::Text(source.to_owned()),
+            Value::Text(target.to_owned()),
+        ],
+        &locale,
+    )?;
+    let result = lookup_capability(ctx, "TRANSLATE", &["transform"], &key);
+    Ok(capability_result(result, ExcelError::Na))
+}
+
+fn optional_translate_language(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    index: usize,
+) -> FunctionResult<String> {
+    if is_missing_slot(args, index) {
+        return Ok(String::new());
+    }
+    let value = arg_value(ctx, args, index)?;
+    if let Value::Error(error) = value {
+        return Err(error.into());
+    }
+    let locale = ctx.locale().clone();
+    Ok(coerce_to_text(&value, &locale)?)
+}
+
+fn fn_translate(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let source = optional_translate_language(ctx, args, 1)?;
+    let target = optional_translate_language(ctx, args, 2)?;
+    match value {
+        Value::Error(error) => Err(error.into()),
+        Value::Text(text) => translate_text(ctx, &text, &source, &target),
+        Value::Array(array) => {
+            let rows = array.rows();
+            let cols = array.cols();
+            let mut results = Vec::with_capacity(array.len());
+            for cell in array.values() {
+                match cell {
+                    Value::Error(error) => return Err((*error).into()),
+                    Value::Text(text) => {
+                        results.push(translate_text(ctx, text, &source, &target)?);
+                    }
+                    _ => results.push(Value::Error(ExcelError::Value)),
+                }
+            }
+            let result = ctx.make_array(rows, cols, results)?;
+            Ok(Value::Array(result))
+        }
+        _ => Err(ExcelError::Value.into()),
+    }
 }
 
 #[cfg(test)]

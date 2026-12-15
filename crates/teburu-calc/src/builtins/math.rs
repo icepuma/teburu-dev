@@ -1,9 +1,11 @@
 //! Mathematical pilot functions.
 
+use teburu_core::address::CellAddr;
+use teburu_core::ids::SheetId;
 use teburu_core::value::ExcelError;
 
 use crate::coerce::{coerce_to_number, coerce_to_text};
-use crate::error::FunctionResult;
+use crate::error::{EvalError, FunctionError, FunctionResult};
 use crate::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
     RegistryError,
@@ -217,6 +219,14 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
         ("ODD", fn_odd),
         ("FACT", fn_fact),
         ("FACTDOUBLE", fn_factdouble),
+        ("ACOT", fn_acot),
+        ("ACOTH", fn_acoth),
+        ("COT", fn_cot),
+        ("COTH", fn_coth),
+        ("CSC", fn_csc),
+        ("CSCH", fn_csch),
+        ("SEC", fn_sec),
+        ("SECH", fn_sech),
     ] {
         register_native(
             registry,
@@ -389,6 +399,51 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
             .with_array_behavior(ArrayBehavior::ArrayAware),
         "AGGREGATE",
         fn_aggregate,
+    )?;
+    register_native(
+        registry,
+        reference_aggregation_metadata("SUMSQ", 1, cat),
+        "SUMSQ",
+        fn_sumsq,
+    )?;
+    register_native(
+        registry,
+        meta("PERCENTOF", 2, Some(2), cat)
+            .with_prefix("_xlfn.")
+            .with_arg_mode(ArgMode::Reference)
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "PERCENTOF",
+        fn_percentof,
+    )?;
+    register_native(
+        registry,
+        meta("MDETERM", 1, Some(1), cat)
+            .with_arg_mode(ArgMode::Reference)
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "MDETERM",
+        fn_mdeterm,
+    )?;
+    register_native(
+        registry,
+        meta("MINVERSE", 1, Some(1), cat)
+            .with_arg_mode(ArgMode::Reference)
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "MINVERSE",
+        fn_minverse,
+    )?;
+    register_native(
+        registry,
+        meta("MMULT", 2, Some(2), cat)
+            .with_arg_mode(ArgMode::Reference)
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "MMULT",
+        fn_mmult,
+    )?;
+    register_native(
+        registry,
+        meta("MUNIT", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ArrayAware),
+        "MUNIT",
+        fn_munit,
     )?;
     Ok(())
 }
@@ -1188,6 +1243,142 @@ fn fn_atanh(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
             Err(ExcelError::Num)
         } else {
             Ok(number.atanh())
+        }
+    })
+}
+
+fn unary_math_lifted(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    func: fn(f64) -> Result<f64, ExcelError>,
+) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_number(other, &locale) {
+            Ok(number) => match func(number) {
+                Ok(result) => number_value(result),
+                Err(error) => Value::Error(error),
+            },
+            Err(error) => Value::Error(error),
+        },
+    })
+}
+
+fn fn_acot(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_math_lifted(ctx, args, |number| Ok(1.0f64.atan2(number)))
+}
+
+fn fn_acoth(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_math_lifted(ctx, args, |number| {
+        if number.abs() <= 1.0 {
+            return Err(ExcelError::Num);
+        }
+        let result = 0.5 * ((number + 1.0) / (number - 1.0)).ln();
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_cot(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_math_lifted(ctx, args, |number| {
+        let sine = number.sin();
+        if sine == 0.0 {
+            return Err(ExcelError::Div0);
+        }
+        let result = number.cos() / sine;
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_coth(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_math_lifted(ctx, args, |number| {
+        if number == 0.0 {
+            return Err(ExcelError::Div0);
+        }
+        let tanh = number.tanh();
+        if tanh == 0.0 {
+            return Err(ExcelError::Num);
+        }
+        let result = 1.0 / tanh;
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_csc(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_math_lifted(ctx, args, |number| {
+        let sine = number.sin();
+        if sine == 0.0 {
+            return Err(ExcelError::Div0);
+        }
+        let result = 1.0 / sine;
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_csch(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_math_lifted(ctx, args, |number| {
+        if number == 0.0 {
+            return Err(ExcelError::Div0);
+        }
+        let sinh = number.sinh();
+        if sinh.is_infinite() {
+            return Ok(0.0);
+        }
+        if sinh == 0.0 {
+            return Err(ExcelError::Num);
+        }
+        let result = 1.0 / sinh;
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_sec(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_math_lifted(ctx, args, |number| {
+        let cosine = number.cos();
+        if cosine == 0.0 {
+            return Err(ExcelError::Div0);
+        }
+        let result = 1.0 / cosine;
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
+        }
+    })
+}
+
+fn fn_sech(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    unary_math_lifted(ctx, args, |number| {
+        let cosh = number.cosh();
+        if cosh.is_infinite() {
+            return Ok(0.0);
+        }
+        let result = 1.0 / cosh;
+        if result.is_finite() {
+            Ok(result)
+        } else {
+            Err(ExcelError::Num)
         }
     })
 }
@@ -2094,14 +2285,54 @@ fn aggregate_kind(function_num: i64) -> Option<AggregateKind> {
     })
 }
 
-fn collect_aggregate_values(
+#[derive(Debug, Clone, Copy, Default)]
+struct AggregateCollectOptions {
+    ignore_errors: bool,
+    ignore_hidden: bool,
+    ignore_filtered: bool,
+    suppress_subtotal: bool,
+    suppress_aggregate: bool,
+}
+
+fn aggregate_target_excluded(
+    ctx: &dyn FunctionContext,
+    sheet_id: &SheetId,
+    addr: CellAddr,
+    options: AggregateCollectOptions,
+) -> bool {
+    let sheet_name = ctx
+        .workbook()
+        .sheet(sheet_id)
+        .map(|sheet| sheet.name().as_str().to_owned())
+        .unwrap_or_default();
+    let hidden = ctx.row_hidden(&sheet_name, addr.row());
+    let filtered = ctx.row_filtered(&sheet_name, addr.row());
+    if options.ignore_filtered && filtered {
+        return true;
+    }
+    if options.ignore_hidden && (hidden || filtered) {
+        return true;
+    }
+    if options.suppress_subtotal && ctx.cell_formula_mentions(sheet_id, addr, &["SUBTOTAL"]) {
+        return true;
+    }
+    if options.suppress_aggregate
+        && ctx.cell_formula_mentions(sheet_id, addr, &["SUBTOTAL", "AGGREGATE"])
+    {
+        return true;
+    }
+    false
+}
+
+fn collect_aggregate_values_with_options(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
     start: usize,
     end: usize,
-    ignore_errors: bool,
+    options: AggregateCollectOptions,
 ) -> FunctionResult<Vec<f64>> {
     let mut numbers = Vec::new();
+    let locale = ctx.locale().clone();
     for index in start..end.min(args.len()) {
         if is_missing_slot(args, index) {
             continue;
@@ -2109,11 +2340,16 @@ fn collect_aggregate_values(
         let raw = arg_raw(ctx, args, index)?;
         match raw {
             Value::Reference(reference) => {
-                let values = reference_populated_values(ctx, &reference)?;
-                for value in values {
+                let targets = ctx.populated_cells_in_reference(&reference);
+                for (sheet_id, addr) in targets {
+                    ctx.consume_fuel(1)?;
+                    if aggregate_target_excluded(ctx, &sheet_id, addr, options) {
+                        continue;
+                    }
+                    let value = ctx.cell_value(&sheet_id, addr)?;
                     match value {
                         Value::Number(number) => numbers.push(number),
-                        Value::Error(error) if ignore_errors => {
+                        Value::Error(error) if options.ignore_errors => {
                             let _ = error;
                         }
                         Value::Error(error) => return Err(error.into()),
@@ -2123,9 +2359,10 @@ fn collect_aggregate_values(
             }
             Value::Array(array) => {
                 for value in array.values() {
+                    ctx.consume_fuel(1)?;
                     match value {
                         Value::Number(number) => numbers.push(*number),
-                        Value::Error(error) if ignore_errors => {
+                        Value::Error(error) if options.ignore_errors => {
                             let _ = error;
                         }
                         Value::Error(error) => return Err((*error).into()),
@@ -2136,11 +2373,10 @@ fn collect_aggregate_values(
             Value::Number(number) => numbers.push(number),
             Value::Bool(boolean) => numbers.push(if boolean { 1.0 } else { 0.0 }),
             Value::Text(text) => {
-                let locale = ctx.locale().clone();
                 numbers.push(coerce_to_number(&Value::Text(text), &locale)?);
             }
             Value::Empty | Value::Missing => {}
-            Value::Error(error) if ignore_errors => {
+            Value::Error(error) if options.ignore_errors => {
                 let _ = error;
             }
             Value::Error(error) => return Err(error.into()),
@@ -2150,11 +2386,31 @@ fn collect_aggregate_values(
     Ok(numbers)
 }
 
-fn count_non_empty(
+fn collect_aggregate_values(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
     start: usize,
     end: usize,
+    ignore_errors: bool,
+) -> FunctionResult<Vec<f64>> {
+    collect_aggregate_values_with_options(
+        ctx,
+        args,
+        start,
+        end,
+        AggregateCollectOptions {
+            ignore_errors,
+            ..AggregateCollectOptions::default()
+        },
+    )
+}
+
+fn count_non_empty_with_options(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    start: usize,
+    end: usize,
+    options: AggregateCollectOptions,
 ) -> FunctionResult<usize> {
     let mut count = 0usize;
     for index in start..end.min(args.len()) {
@@ -2164,14 +2420,22 @@ fn count_non_empty(
         let raw = arg_raw(ctx, args, index)?;
         match raw {
             Value::Reference(reference) => {
-                count += reference_populated_values(ctx, &reference)?.len();
+                let targets = ctx.populated_cells_in_reference(&reference);
+                for (sheet_id, addr) in targets {
+                    ctx.consume_fuel(1)?;
+                    if aggregate_target_excluded(ctx, &sheet_id, addr, options) {
+                        continue;
+                    }
+                    count += 1;
+                }
             }
             Value::Array(array) => {
-                count += array
-                    .values()
-                    .iter()
-                    .filter(|value| !matches!(value, Value::Missing))
-                    .count();
+                for value in array.values() {
+                    ctx.consume_fuel(1)?;
+                    if !matches!(value, Value::Missing) {
+                        count += 1;
+                    }
+                }
             }
             Value::Empty | Value::Missing => {}
             Value::Error(_) => count += 1,
@@ -2386,46 +2650,51 @@ fn aggregate_result(
 
 fn fn_subtotal(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let function_num = arg_number(ctx, args, 0)?;
-    let Some(mut function_num) = trunc_i64(function_num) else {
+    let Some(function_num) = trunc_i64(function_num) else {
         return Err(ExcelError::Value.into());
     };
-    if (101..=111).contains(&function_num) {
-        function_num -= 100;
-    }
-    if !(1..=11).contains(&function_num) {
+    let (base_num, ignore_hidden) = if (101..=111).contains(&function_num) {
+        (function_num - 100, true)
+    } else {
+        (function_num, false)
+    };
+    if !(1..=11).contains(&base_num) {
         return Err(ExcelError::Value.into());
     }
-    let Some(kind) = aggregate_kind(function_num) else {
+    let Some(kind) = aggregate_kind(base_num) else {
         return Err(ExcelError::Value.into());
     };
-    if matches!(
-        kind,
-        AggregateKind::Average | AggregateKind::Count | AggregateKind::CountA
-    ) {
-        if kind == AggregateKind::CountA {
-            let count = count_non_empty(ctx, args, 1, args.len())?;
-            return Ok(Value::Number(count as f64));
-        }
-        let values = collect_aggregate_values(ctx, args, 1, args.len(), true)?;
-        return aggregate_result(kind, &values, None).map_err(Into::into);
+    let options = AggregateCollectOptions {
+        ignore_errors: kind == AggregateKind::Count,
+        ignore_hidden,
+        ignore_filtered: true,
+        suppress_subtotal: true,
+        suppress_aggregate: false,
+    };
+    if kind == AggregateKind::CountA {
+        let count = count_non_empty_with_options(ctx, args, 1, args.len(), options)?;
+        return Ok(Value::Number(count as f64));
     }
-    let values = collect_aggregate_values(ctx, args, 1, args.len(), false)?;
+    let values = collect_aggregate_values_with_options(ctx, args, 1, args.len(), options)?;
     aggregate_result(kind, &values, None).map_err(Into::into)
 }
 
 fn fn_aggregate(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let function_num = arg_number(ctx, args, 0)?;
-    let options = arg_number(ctx, args, 1)?;
-    if !options.is_finite() || !(0.0..=7.0).contains(&options.trunc()) {
+    let options_number = arg_number(ctx, args, 1)?;
+    if !options_number.is_finite() || !(0.0..=7.0).contains(&options_number.trunc()) {
         return Err(ExcelError::Value.into());
     }
+    let option_code = options_number.trunc() as i64;
     let Some(function_num) = trunc_i64(function_num) else {
         return Err(ExcelError::Value.into());
     };
     let Some(kind) = aggregate_kind(function_num) else {
         return Err(ExcelError::Value.into());
     };
-    let ignore_errors = matches!(options.trunc() as i64, 2 | 3 | 6 | 7);
+    let ignore_errors = matches!(option_code, 2 | 3 | 6 | 7);
+    let ignore_hidden = matches!(option_code, 1 | 3 | 5 | 7);
+    let suppress_nested = option_code <= 3;
     let k_required = matches!(
         kind,
         AggregateKind::Large
@@ -2443,16 +2712,244 @@ fn fn_aggregate(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
     } else {
         (args.len(), None)
     };
+    let collect_options = AggregateCollectOptions {
+        ignore_errors: ignore_errors || matches!(kind, AggregateKind::Count),
+        ignore_hidden,
+        ignore_filtered: false,
+        suppress_subtotal: suppress_nested,
+        suppress_aggregate: suppress_nested,
+    };
     if kind == AggregateKind::CountA {
-        let count = count_non_empty(ctx, args, 2, end)?;
+        let count = count_non_empty_with_options(ctx, args, 2, end, collect_options)?;
         return Ok(Value::Number(count as f64));
     }
-    let values = collect_aggregate_values(
-        ctx,
-        args,
-        2,
-        end,
-        ignore_errors || matches!(kind, AggregateKind::Count),
-    )?;
+    let values = collect_aggregate_values_with_options(ctx, args, 2, end, collect_options)?;
     aggregate_result(kind, &values, k).map_err(Into::into)
+}
+
+fn fn_sumsq(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let numbers = collect_aggregate_numbers(ctx, args)?;
+    let mut total = 0.0;
+    for number in numbers {
+        total += number * number;
+    }
+    Ok(number_value(total))
+}
+
+fn fn_percentof(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let subset = collect_aggregate_values(ctx, args, 0, 1, false)?;
+    let all = collect_aggregate_values(ctx, args, 1, 2, false)?;
+    let subset_sum: f64 = subset.iter().sum();
+    let all_sum: f64 = all.iter().sum();
+    if all_sum == 0.0 {
+        return Err(ExcelError::Div0.into());
+    }
+    Ok(number_value(subset_sum / all_sum))
+}
+
+const MAX_MATRIX_DIM: usize = 128;
+
+fn matrix_dimension_exceeded() -> FunctionError {
+    FunctionError::Eval(EvalError::ResourceLimitExceeded {
+        resource: "matrix_dimension",
+        limit: MAX_MATRIX_DIM as u64,
+    })
+}
+
+fn matrix_from_arg(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    index: usize,
+) -> FunctionResult<(usize, usize, Vec<Vec<f64>>)> {
+    let raw = arg_raw(ctx, args, index)?;
+    if let Value::Error(error) = raw {
+        return Err(error.into());
+    }
+    let array = value_to_array(ctx, &raw)?;
+    let rows = array.rows();
+    let cols = array.cols();
+    if rows > MAX_MATRIX_DIM || cols > MAX_MATRIX_DIM {
+        return Err(matrix_dimension_exceeded());
+    }
+    let mut matrix = Vec::with_capacity(rows);
+    for row_index in 0..rows {
+        let mut row = Vec::with_capacity(cols);
+        for col_index in 0..cols {
+            let Some(value) = array.get(row_index, col_index) else {
+                return Err(ExcelError::Value.into());
+            };
+            match value {
+                Value::Number(number) => {
+                    if !number.is_finite() {
+                        return Err(ExcelError::Num.into());
+                    }
+                    row.push(*number);
+                }
+                Value::Error(error) => return Err((*error).into()),
+                _ => return Err(ExcelError::Value.into()),
+            }
+        }
+        matrix.push(row);
+    }
+    Ok((rows, cols, matrix))
+}
+
+fn consume_matrix_fuel(ctx: &mut dyn FunctionContext, operations: usize) -> FunctionResult<()> {
+    let steps = u64::try_from(operations.max(1)).unwrap_or(u64::MAX);
+    ctx.consume_fuel(steps)?;
+    Ok(())
+}
+
+#[allow(clippy::needless_range_loop)]
+fn fn_mdeterm(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let (rows, cols, mut matrix) = matrix_from_arg(ctx, args, 0)?;
+    if rows != cols {
+        return Err(ExcelError::Value.into());
+    }
+    let n = rows;
+    consume_matrix_fuel(ctx, n.saturating_mul(n).saturating_mul(n))?;
+    let mut determinant = 1.0;
+    let mut sign = 1.0;
+    for col in 0..n {
+        let mut pivot_row = col;
+        let mut pivot_abs = matrix[col][col].abs();
+        for row in (col + 1)..n {
+            let candidate = matrix[row][col].abs();
+            if candidate > pivot_abs {
+                pivot_abs = candidate;
+                pivot_row = row;
+            }
+        }
+        if pivot_abs == 0.0 {
+            return Ok(Value::Number(0.0));
+        }
+        if pivot_row != col {
+            matrix.swap(col, pivot_row);
+            sign = -sign;
+        }
+        let pivot = matrix[col][col];
+        determinant *= pivot;
+        for row in (col + 1)..n {
+            let factor = matrix[row][col] / pivot;
+            for inner in (col + 1)..n {
+                matrix[row][inner] -= factor * matrix[col][inner];
+            }
+        }
+    }
+    let result = determinant * sign;
+    if result.is_finite() {
+        Ok(Value::Number(result))
+    } else {
+        Ok(Value::Error(ExcelError::Num))
+    }
+}
+
+#[allow(clippy::needless_range_loop)]
+fn fn_minverse(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let (rows, cols, matrix) = matrix_from_arg(ctx, args, 0)?;
+    if rows != cols {
+        return Err(ExcelError::Value.into());
+    }
+    let n = rows;
+    consume_matrix_fuel(ctx, n.saturating_mul(n).saturating_mul(n))?;
+    let mut augmented = vec![vec![0.0f64; n.saturating_mul(2)]; n];
+    for row in 0..n {
+        for col in 0..n {
+            augmented[row][col] = matrix[row][col];
+        }
+        augmented[row][n + row] = 1.0;
+    }
+    for col in 0..n {
+        let mut pivot_row = col;
+        let mut pivot_abs = augmented[col][col].abs();
+        for row in (col + 1)..n {
+            let candidate = augmented[row][col].abs();
+            if candidate > pivot_abs {
+                pivot_abs = candidate;
+                pivot_row = row;
+            }
+        }
+        if pivot_abs <= 1e-14 {
+            return Err(ExcelError::Num.into());
+        }
+        if pivot_row != col {
+            augmented.swap(col, pivot_row);
+        }
+        let pivot = augmented[col][col];
+        for value in &mut augmented[col] {
+            *value /= pivot;
+        }
+        for row in 0..n {
+            if row == col {
+                continue;
+            }
+            let factor = augmented[row][col];
+            if factor == 0.0 {
+                continue;
+            }
+            for inner in 0..augmented[row].len() {
+                augmented[row][inner] -= factor * augmented[col][inner];
+            }
+        }
+    }
+    let mut values = Vec::with_capacity(n.saturating_mul(n));
+    for row in 0..n {
+        for col in 0..n {
+            let value = augmented[row][n + col];
+            if !value.is_finite() {
+                return Err(ExcelError::Num.into());
+            }
+            values.push(Value::Number(value));
+        }
+    }
+    let result = ctx.make_array(n, n, values)?;
+    Ok(Value::Array(result))
+}
+
+#[allow(clippy::needless_range_loop)]
+fn fn_mmult(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let (rows_a, cols_a, a) = matrix_from_arg(ctx, args, 0)?;
+    let (rows_b, cols_b, b) = matrix_from_arg(ctx, args, 1)?;
+    if cols_a != rows_b {
+        return Err(ExcelError::Value.into());
+    }
+    consume_matrix_fuel(ctx, rows_a.saturating_mul(cols_a).saturating_mul(cols_b))?;
+    let mut values = Vec::with_capacity(rows_a.saturating_mul(cols_b));
+    for row in 0..rows_a {
+        for col in 0..cols_b {
+            let mut total = 0.0;
+            for inner in 0..cols_a {
+                total += a[row][inner] * b[inner][col];
+            }
+            if !total.is_finite() {
+                return Err(ExcelError::Num.into());
+            }
+            values.push(Value::Number(total));
+        }
+    }
+    let result = ctx.make_array(rows_a, cols_b, values)?;
+    Ok(Value::Array(result))
+}
+
+fn fn_munit(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let number = arg_number(ctx, args, 0)?;
+    let Some(dimension) = trunc_i64(number) else {
+        return Err(ExcelError::Value.into());
+    };
+    if dimension < 1 {
+        return Err(ExcelError::Value.into());
+    }
+    let dimension = usize::try_from(dimension).map_err(|_| ExcelError::Value)?;
+    if dimension > MAX_MATRIX_DIM {
+        return Err(matrix_dimension_exceeded());
+    }
+    consume_matrix_fuel(ctx, dimension.saturating_mul(dimension))?;
+    let mut values = Vec::with_capacity(dimension.saturating_mul(dimension));
+    for row in 0..dimension {
+        for col in 0..dimension {
+            values.push(Value::Number(if row == col { 1.0 } else { 0.0 }));
+        }
+    }
+    let result = ctx.make_array(dimension, dimension, values)?;
+    Ok(Value::Array(result))
 }

@@ -8,7 +8,7 @@
 use teburu_core::date::{CivilDate, DateError, DateSystem, days_in_month};
 use teburu_core::value::ExcelError;
 
-use crate::coerce::{coerce_to_number, coerce_to_text};
+use crate::coerce::{DateOrder, Locale, coerce_to_number, coerce_to_text};
 use crate::error::FunctionResult;
 use crate::registry::{
     ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry, RegistryError,
@@ -729,7 +729,11 @@ fn fn_datedif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     })
 }
 
-fn parse_date_serial_with_text(value: &Value, system: DateSystem) -> Result<f64, ExcelError> {
+fn parse_date_serial_with_text(
+    value: &Value,
+    system: DateSystem,
+    locale: &Locale,
+) -> Result<f64, ExcelError> {
     match value {
         Value::Number(number) => {
             if number.is_finite() {
@@ -738,7 +742,7 @@ fn parse_date_serial_with_text(value: &Value, system: DateSystem) -> Result<f64,
                 Err(ExcelError::Num)
             }
         }
-        Value::Text(text) => parse_date_text(text, system),
+        Value::Text(text) => parse_date_text(text, system, locale),
         Value::Empty | Value::Missing => Ok(0.0),
         Value::Bool(_) => Err(ExcelError::Value),
         Value::Error(error) => Err(*error),
@@ -751,10 +755,9 @@ fn fn_days(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResul
     let start = arg_value(ctx, args, 1)?;
     let locale = ctx.locale().clone();
     let system = ctx.date_system();
-    let _ = locale;
     let result = (|| -> Result<f64, ExcelError> {
-        let end = parse_date_serial_with_text(&end, system)?;
-        let start = parse_date_serial_with_text(&start, system)?;
+        let end = parse_date_serial_with_text(&end, system, &locale)?;
+        let start = parse_date_serial_with_text(&start, system, &locale)?;
         Ok(end.floor() - start.floor())
     })();
     Ok(match result {
@@ -976,6 +979,7 @@ fn collect_holidays(
         return Err(error.into());
     }
     let system = ctx.date_system();
+    let locale = ctx.locale().clone();
     let mut holidays = Vec::new();
     let push_value = |value: &Value, holidays: &mut Vec<i64>| -> Result<(), ExcelError> {
         match value {
@@ -984,7 +988,7 @@ fn collect_holidays(
                 holidays.push(day);
             }
             Value::Text(text) => {
-                let serial = parse_date_text(text, system)?;
+                let serial = parse_date_text(text, system, &locale)?;
                 holidays.push(serial.floor() as i64);
             }
             Value::Error(error) => return Err(*error),
@@ -1147,32 +1151,8 @@ fn fn_workday_intl(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Funct
     })
 }
 
-const MONTH_NAMES: [&str; 12] = [
-    "january",
-    "february",
-    "march",
-    "april",
-    "may",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
-];
-
-fn month_from_name(name: &str) -> Option<u8> {
-    let lowered = name.to_ascii_lowercase();
-    for (index, month) in MONTH_NAMES.iter().enumerate() {
-        if lowered == *month || (lowered.len() >= 3 && month.starts_with(&lowered)) {
-            return u8::try_from(index + 1).ok();
-        }
-        if lowered.len() >= 3 && lowered == month[..3] {
-            return u8::try_from(index + 1).ok();
-        }
-    }
-    None
+fn month_from_name(name: &str, locale: &Locale) -> Option<u8> {
+    locale.month_from_name(name)
 }
 
 fn resolve_year(year: i64) -> i64 {
@@ -1187,7 +1167,7 @@ fn resolve_year(year: i64) -> i64 {
     }
 }
 
-fn parse_date_text(text: &str, system: DateSystem) -> Result<f64, ExcelError> {
+fn parse_date_text(text: &str, system: DateSystem, locale: &Locale) -> Result<f64, ExcelError> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return Err(ExcelError::Value);
@@ -1220,14 +1200,21 @@ fn parse_date_text(text: &str, system: DateSystem) -> Result<f64, ExcelError> {
         }
         [first, second, year] if year.len() == 4 || year.len() == 2 => {
             let year = resolve_year(year.parse::<i64>().map_err(|_| ExcelError::Value)?);
-            if let (Ok(month), Ok(day)) = (first.parse::<u8>(), second.parse::<u8>()) {
-                (year, month, day)
-            } else if let Some(month) = month_from_name(first) {
+            if let Some(month) = month_from_name(first, locale) {
                 let day = second.parse::<u8>().map_err(|_| ExcelError::Value)?;
                 (year, month, day)
-            } else if let Some(month) = month_from_name(second) {
+            } else if let Some(month) = month_from_name(second, locale) {
                 let day = first.parse::<u8>().map_err(|_| ExcelError::Value)?;
                 (year, month, day)
+            } else if let (Ok(first_number), Ok(second_number)) =
+                (first.parse::<u8>(), second.parse::<u8>())
+            {
+                match locale.date_order() {
+                    DateOrder::DayMonthYear => (year, second_number, first_number),
+                    DateOrder::MonthDayYear | DateOrder::YearMonthDay => {
+                        (year, first_number, second_number)
+                    }
+                }
             } else {
                 return Err(ExcelError::Value);
             }
@@ -1322,7 +1309,7 @@ fn fn_datevalue(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
     lift_unary(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
-            Ok(text) => match parse_date_text(&text, system) {
+            Ok(text) => match parse_date_text(&text, system, &locale) {
                 Ok(serial) => number_value(serial),
                 Err(error) => Value::Error(error),
             },

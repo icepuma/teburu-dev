@@ -30,13 +30,13 @@
     ]
   },
   "counts": {
-    "capability_gated": 14,
-    "conformance_pending": 18,
+    "capability_gated": 16,
+    "conformance_pending": 27,
     "excluded_by_adr": 3,
     "implemented": 0,
-    "not_started": 26,
+    "not_started": 0,
     "pilot": 0,
-    "supported": 465
+    "supported": 480
   },
   "families": {
     "addin": {
@@ -1581,10 +1581,10 @@
     "lookup": {
       "counts": {
         "capability_gated": 5,
-        "conformance_pending": 0,
+        "conformance_pending": 3,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 3,
+        "not_started": 0,
         "pilot": 0,
         "supported": 34
       },
@@ -1675,9 +1675,9 @@
         },
         {
           "name": "GROUPBY",
-          "state": "not_started",
-          "module": null,
-          "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/grouping.rs",
+          "reason": "Microsoft 365 preview dynamic-array function; deterministic grouping/aggregation subset implemented (eta-reduced built-ins or LAMBDA, header/filter/sort modes, grand totals); subtotal hierarchies, vector aggregators, and full preview layout semantics remain unverified (PARITY-NOTES.md NEW-002)."
         },
         {
           "name": "HLOOKUP",
@@ -1735,9 +1735,9 @@
         },
         {
           "name": "PIVOTBY",
-          "state": "not_started",
-          "module": null,
-          "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/grouping.rs",
+          "reason": "Microsoft 365 preview dynamic-array function; deterministic row/column grouping subset implemented (flat header row, missing col_fields single group, grand totals, PERCENTOF relative_to flat totals); subtotal hierarchies, multi-row headers, vector aggregators, and full preview layout semantics remain unverified (PARITY-NOTES.md NEW-003)."
         },
         {
           "name": "ROW",
@@ -1795,9 +1795,9 @@
         },
         {
           "name": "TRIMRANGE",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/grouping.rs",
+          "reason": "Modern dynamic-array trimming implemented deterministically over references/arrays (trim rows/cols 0-3, blank=Empty/Missing, all-blank=#CALC!, dynamic reference tracking); trim-ref operators (.:.) and formula/array blank-edge corners remain unverified (PARITY-NOTES.md NEW-001)."
         },
         {
           "name": "UNIQUE",
@@ -1849,9 +1849,9 @@
         "conformance_pending": 2,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 14,
+        "not_started": 0,
         "pilot": 0,
-        "supported": 64
+        "supported": 78
       },
       "functions": [
         {
@@ -1874,21 +1874,21 @@
         },
         {
           "name": "ACOT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
           "name": "ACOTH",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
           "name": "AGGREGATE",
           "state": "conformance_pending",
           "module": "crates/teburu-calc/src/builtins/math.rs",
-          "reason": "Hidden-row visibility and nested SUBTOTAL/AGGREGATE suppression are unavailable in the evaluator context; options 0-7 are accepted and error-ignoring options are implemented."
+          "reason": "Hidden/filtered-row semantics via injected CalcEnvironment row hooks and nested SUBTOTAL/AGGREGATE suppression are implemented; options 0-7 accepted, error-ignoring options implemented; OOXML row visibility/filter metadata is not imported into Workbook (PARITY-NOTES.md MATH-002/STAT-005)."
         },
         {
           "name": "ARABIC",
@@ -1970,26 +1970,26 @@
         },
         {
           "name": "COT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
           "name": "COTH",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
           "name": "CSC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
           "name": "CSCH",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
@@ -2084,20 +2084,20 @@
         },
         {
           "name": "MDETERM",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
           "name": "MINVERSE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
           "name": "MMULT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
@@ -2120,8 +2120,8 @@
         },
         {
           "name": "MUNIT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
@@ -2132,9 +2132,9 @@
         },
         {
           "name": "PERCENTOF",
-          "state": "not_started",
-          "module": null,
-          "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
+          "reason": null
         },
         {
           "name": "PI",
@@ -2210,14 +2210,14 @@
         },
         {
           "name": "SEC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
           "name": "SECH",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
@@ -2266,7 +2266,7 @@
           "name": "SUBTOTAL",
           "state": "conformance_pending",
           "module": "crates/teburu-calc/src/builtins/math.rs",
-          "reason": "Hidden-row visibility and nested SUBTOTAL/AGGREGATE suppression are unavailable in the evaluator context; function numbers 1-11/101-111 are implemented without filtered-row knowledge."
+          "reason": "Hidden/filtered-row semantics via injected CalcEnvironment row hooks and nested SUBTOTAL/AGGREGATE suppression are implemented; OOXML row visibility/filter metadata is not imported into Workbook, so row visibility must be injected (PARITY-NOTES.md MATH-002/STAT-005)."
         },
         {
           "name": "SUM",
@@ -2294,8 +2294,8 @@
         },
         {
           "name": "SUMSQ",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/math.rs",
           "reason": null
         },
         {
@@ -2339,10 +2339,10 @@
     "statistical": {
       "counts": {
         "capability_gated": 0,
-        "conformance_pending": 3,
+        "conformance_pending": 7,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 4,
+        "not_started": 0,
         "pilot": 0,
         "supported": 107
       },
@@ -2559,27 +2559,27 @@
         },
         {
           "name": "FORECAST.ETS",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/ets.rs",
+          "reason": "Deterministic additive Holt/Holt-Winters ETS approximation with bounded parameter-grid solver, automatic/explicit seasonality, missing-data completion, and duplicate aggregation; Excel private AAA solver details are not oracle-verified (PARITY-NOTES.md NEW-004)."
         },
         {
           "name": "FORECAST.ETS.CONFINT",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/ets.rs",
+          "reason": "Deterministic confidence radius from normal quantile and in-sample residual standard error around FORECAST.ETS; Excel confidence scaling and AAA residual conventions are not oracle-verified (PARITY-NOTES.md NEW-004)."
         },
         {
           "name": "FORECAST.ETS.SEASONALITY",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/ets.rs",
+          "reason": "Deterministic detrended-autocorrelation seasonality detection (periods 2-366; 0 when none detected) shared with FORECAST.ETS automatic seasonality; Excel detection heuristics are not oracle-verified (PARITY-NOTES.md NEW-004)."
         },
         {
           "name": "FORECAST.ETS.STAT",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/ets.rs",
+          "reason": "Deterministic statistics layout (1 alpha, 2 beta, 3 gamma, 4 MASE, 5 SMAPE %, 6 MAE, 7 RMSE, 8 step size) derived from the fitted ETS model; Excel AAA parameter/error conventions are not oracle-verified (PARITY-NOTES.md NEW-004)."
         },
         {
           "name": "FORECAST.LINEAR",
@@ -3035,13 +3035,13 @@
     },
     "text": {
       "counts": {
-        "capability_gated": 0,
-        "conformance_pending": 3,
+        "capability_gated": 2,
+        "conformance_pending": 5,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 5,
+        "not_started": 0,
         "pilot": 0,
-        "supported": 42
+        "supported": 43
       },
       "functions": [
         {
@@ -3058,9 +3058,9 @@
         },
         {
           "name": "BAHTTEXT",
-          "state": "not_started",
-          "module": null,
-          "reason": "Thai baht text rules and locale data deferred."
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
         },
         {
           "name": "CHAR",
@@ -3094,9 +3094,9 @@
         },
         {
           "name": "DETECTLANGUAGE",
-          "state": "not_started",
-          "module": null,
-          "reason": "Microsoft 365 language detection is newer than the wave baseline; M6-15 refresh."
+          "state": "capability_gated",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": "Microsoft 365 service-backed AI language-detection function; requires injected host capability 'ai' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007)."
         },
         {
           "name": "DOLLAR",
@@ -3130,9 +3130,9 @@
         },
         {
           "name": "FORMATNUMBER",
-          "state": "not_started",
-          "module": null,
-          "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": "Microsoft 365 function implemented as value-preserving validation through the shared format engine; per-cell preferred display-format metadata is not represented in calc values or OOXML emission (PARITY-NOTES.md NEW-006)."
         },
         {
           "name": "JIS",
@@ -3190,9 +3190,9 @@
         },
         {
           "name": "PHONETIC",
-          "state": "not_started",
-          "module": null,
-          "reason": "Furigana extraction requires locale-specific phonetic data; deferred."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": "Deterministic upper-left/original text fallback implemented; phonetic/furigana runs are not represented in shared strings or calc values and Far-East locale behavior is not modeled (PARITY-NOTES.md NEW-005)."
         },
         {
           "name": "PROPER",
@@ -3304,9 +3304,9 @@
         },
         {
           "name": "TRANSLATE",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "capability_gated",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": "Microsoft 365 service-backed translation function; requires injected host capability 'transform' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007)."
         },
         {
           "name": "TRIM",
@@ -3411,14 +3411,14 @@
     },
     {
       "name": "ACOT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
       "name": "ACOTH",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
@@ -3431,7 +3431,7 @@
       "name": "AGGREGATE",
       "state": "conformance_pending",
       "module": "crates/teburu-calc/src/builtins/math.rs",
-      "reason": "Hidden-row visibility and nested SUBTOTAL/AGGREGATE suppression are unavailable in the evaluator context; options 0-7 are accepted and error-ignoring options are implemented."
+      "reason": "Hidden/filtered-row semantics via injected CalcEnvironment row hooks and nested SUBTOTAL/AGGREGATE suppression are implemented; options 0-7 accepted, error-ignoring options implemented; OOXML row visibility/filter metadata is not imported into Workbook (PARITY-NOTES.md MATH-002/STAT-005)."
     },
     {
       "name": "AMORDEGRC",
@@ -3537,9 +3537,9 @@
     },
     {
       "name": "BAHTTEXT",
-      "state": "not_started",
-      "module": null,
-      "reason": "Thai baht text rules and locale data deferred."
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
     },
     {
       "name": "BASE",
@@ -3873,14 +3873,14 @@
     },
     {
       "name": "COT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
       "name": "COTH",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
@@ -3975,14 +3975,14 @@
     },
     {
       "name": "CSC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
       "name": "CSCH",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
@@ -4149,9 +4149,9 @@
     },
     {
       "name": "DETECTLANGUAGE",
-      "state": "not_started",
-      "module": null,
-      "reason": "Microsoft 365 language detection is newer than the wave baseline; M6-15 refresh."
+      "state": "capability_gated",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": "Microsoft 365 service-backed AI language-detection function; requires injected host capability 'ai' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007)."
     },
     {
       "name": "DEVSQ",
@@ -4485,27 +4485,27 @@
     },
     {
       "name": "FORECAST.ETS",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/ets.rs",
+      "reason": "Deterministic additive Holt/Holt-Winters ETS approximation with bounded parameter-grid solver, automatic/explicit seasonality, missing-data completion, and duplicate aggregation; Excel private AAA solver details are not oracle-verified (PARITY-NOTES.md NEW-004)."
     },
     {
       "name": "FORECAST.ETS.CONFINT",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/ets.rs",
+      "reason": "Deterministic confidence radius from normal quantile and in-sample residual standard error around FORECAST.ETS; Excel confidence scaling and AAA residual conventions are not oracle-verified (PARITY-NOTES.md NEW-004)."
     },
     {
       "name": "FORECAST.ETS.SEASONALITY",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/ets.rs",
+      "reason": "Deterministic detrended-autocorrelation seasonality detection (periods 2-366; 0 when none detected) shared with FORECAST.ETS automatic seasonality; Excel detection heuristics are not oracle-verified (PARITY-NOTES.md NEW-004)."
     },
     {
       "name": "FORECAST.ETS.STAT",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/ets.rs",
+      "reason": "Deterministic statistics layout (1 alpha, 2 beta, 3 gamma, 4 MASE, 5 SMAPE %, 6 MAE, 7 RMSE, 8 step size) derived from the fitted ETS model; Excel AAA parameter/error conventions are not oracle-verified (PARITY-NOTES.md NEW-004)."
     },
     {
       "name": "FORECAST.LINEAR",
@@ -4515,9 +4515,9 @@
     },
     {
       "name": "FORMATNUMBER",
-      "state": "not_started",
-      "module": null,
-      "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": "Microsoft 365 function implemented as value-preserving validation through the shared format engine; per-cell preferred display-format metadata is not represented in calc values or OOXML emission (PARITY-NOTES.md NEW-006)."
     },
     {
       "name": "FORMULATEXT",
@@ -4623,9 +4623,9 @@
     },
     {
       "name": "GROUPBY",
-      "state": "not_started",
-      "module": null,
-      "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/grouping.rs",
+      "reason": "Microsoft 365 preview dynamic-array function; deterministic grouping/aggregation subset implemented (eta-reduced built-ins or LAMBDA, header/filter/sort modes, grand totals); subtotal hierarchies, vector aggregators, and full preview layout semantics remain unverified (PARITY-NOTES.md NEW-002)."
     },
     {
       "name": "GROWTH",
@@ -5193,8 +5193,8 @@
     },
     {
       "name": "MDETERM",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
@@ -5247,8 +5247,8 @@
     },
     {
       "name": "MINVERSE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
@@ -5259,8 +5259,8 @@
     },
     {
       "name": "MMULT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
@@ -5307,8 +5307,8 @@
     },
     {
       "name": "MUNIT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
@@ -5523,9 +5523,9 @@
     },
     {
       "name": "PERCENTOF",
-      "state": "not_started",
-      "module": null,
-      "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "reason": null
     },
     {
       "name": "PERCENTRANK",
@@ -5565,9 +5565,9 @@
     },
     {
       "name": "PHONETIC",
-      "state": "not_started",
-      "module": null,
-      "reason": "Furigana extraction requires locale-specific phonetic data; deferred."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": "Deterministic upper-left/original text fallback implemented; phonetic/furigana runs are not represented in shared strings or calc values and Far-East locale behavior is not modeled (PARITY-NOTES.md NEW-005)."
     },
     {
       "name": "PI",
@@ -5577,9 +5577,9 @@
     },
     {
       "name": "PIVOTBY",
-      "state": "not_started",
-      "module": null,
-      "reason": "Microsoft 365 preview function newer than the wave baseline; M6-15 refresh."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/grouping.rs",
+      "reason": "Microsoft 365 preview dynamic-array function; deterministic row/column grouping subset implemented (flat header row, missing col_fields single group, grand totals, PERCENTOF relative_to flat totals); subtotal hierarchies, multi-row headers, vector aggregators, and full preview layout semantics remain unverified (PARITY-NOTES.md NEW-003)."
     },
     {
       "name": "PMT",
@@ -5865,14 +5865,14 @@
     },
     {
       "name": "SEC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
       "name": "SECH",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
@@ -6041,7 +6041,7 @@
       "name": "SUBTOTAL",
       "state": "conformance_pending",
       "module": "crates/teburu-calc/src/builtins/math.rs",
-      "reason": "Hidden-row visibility and nested SUBTOTAL/AGGREGATE suppression are unavailable in the evaluator context; function numbers 1-11/101-111 are implemented without filtered-row knowledge."
+      "reason": "Hidden/filtered-row semantics via injected CalcEnvironment row hooks and nested SUBTOTAL/AGGREGATE suppression are implemented; OOXML row visibility/filter metadata is not imported into Workbook, so row visibility must be injected (PARITY-NOTES.md MATH-002/STAT-005)."
     },
     {
       "name": "SUM",
@@ -6069,8 +6069,8 @@
     },
     {
       "name": "SUMSQ",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/math.rs",
       "reason": null
     },
     {
@@ -6255,9 +6255,9 @@
     },
     {
       "name": "TRANSLATE",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "capability_gated",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": "Microsoft 365 service-backed translation function; requires injected host capability 'transform' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007)."
     },
     {
       "name": "TRANSPOSE",
@@ -6285,9 +6285,9 @@
     },
     {
       "name": "TRIMRANGE",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/grouping.rs",
+      "reason": "Modern dynamic-array trimming implemented deterministically over references/arrays (trim rows/cols 0-3, blank=Empty/Missing, all-blank=#CALC!, dynamic reference tracking); trim-ref operators (.:.) and formula/array blank-edge corners remain unverified (PARITY-NOTES.md NEW-001)."
     },
     {
       "name": "TRUE",

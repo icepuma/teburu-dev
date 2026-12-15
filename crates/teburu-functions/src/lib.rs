@@ -16,10 +16,13 @@
 //! ```
 //!
 //! Additive family features (`logical`, `math`, `statistical`, `text`, `date`,
-//! `lookup`, `array`, `lambda`, `format`, and the `family-all` umbrella) forward
-//! to `teburu-calc` features. With default features all implemented families are
-//! registered; trimmed builds remove the corresponding families from the
-//! returned registry.
+//! `lookup`, `array`, `lambda`, `financial`, `engineering`, `database`, `cube`,
+//! `web`, `format`, and the `family-all` umbrella) forward to `teburu-calc`
+//! features. With default features all implemented families are registered.
+//! Because the workspace dependency inherits `teburu-calc` default features,
+//! truly trimmed builds currently require depending on `teburu-calc` directly
+//! (or adding a facade/functions dependency mapping outside this crate's
+//! manifest); see `docs/functions/README.md` M5-23 status.
 
 #![forbid(unsafe_code)]
 
@@ -81,6 +84,13 @@ mod tests {
             "NORM.DIST",
             "LINEST",
             "CELL",
+            "ACOT",
+            "MDETERM",
+            "GROUPBY",
+            "FORECAST.ETS",
+            "BAHTTEXT",
+            "DETECTLANGUAGE",
+            "TRANSLATE",
         ] {
             assert!(registry.contains(name), "missing {name}");
         }

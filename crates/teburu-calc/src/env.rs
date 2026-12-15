@@ -6,7 +6,7 @@
 //! implementation; [`MockEnvironment`] is a deterministic default suitable for
 //! tests and headless evaluation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use teburu_core::date::{CivilDate, CivilTime};
@@ -59,6 +59,26 @@ pub trait CalcEnvironment {
         let _ = name;
         None
     }
+
+    /// Returns whether a worksheet row is manually hidden.
+    ///
+    /// Rows are 1-based Excel row numbers and sheets are matched by canonical
+    /// sheet name. The default is `false` (no hidden rows); workbooks/importers
+    /// or tests that model row visibility inject deterministic state through
+    /// this hook for `SUBTOTAL`/`AGGREGATE` hidden-row behavior.
+    fn is_row_hidden(&self, sheet_name: &str, row: u32) -> bool {
+        let _ = (sheet_name, row);
+        false
+    }
+
+    /// Returns whether a worksheet row is hidden by an active filter.
+    ///
+    /// The default is `false`. `SUBTOTAL` excludes filtered rows regardless of
+    /// function number in this engine's documented model.
+    fn is_row_filtered(&self, sheet_name: &str, row: u32) -> bool {
+        let _ = (sheet_name, row);
+        false
+    }
 }
 
 /// Deterministic default/test environment with fixed clock, seeded SplitMix64
@@ -70,6 +90,8 @@ pub struct MockEnvironment {
     locale: Locale,
     rng_state: u64,
     capabilities: BTreeMap<String, String>,
+    hidden_rows: BTreeMap<String, BTreeSet<u32>>,
+    filtered_rows: BTreeMap<String, BTreeSet<u32>>,
 }
 
 impl MockEnvironment {
@@ -92,6 +114,8 @@ impl MockEnvironment {
             locale: Locale::en_us(),
             rng_state: Self::DEFAULT_SEED,
             capabilities: BTreeMap::new(),
+            hidden_rows: BTreeMap::new(),
+            filtered_rows: BTreeMap::new(),
         }
     }
 
@@ -162,6 +186,48 @@ impl MockEnvironment {
         self
     }
 
+    /// Marks a 1-based worksheet row as manually hidden on `sheet`.
+    #[must_use]
+    pub fn with_hidden_row(mut self, sheet: impl Into<String>, row: u32) -> Self {
+        self.hidden_rows
+            .entry(sheet.into())
+            .or_default()
+            .insert(row);
+        self
+    }
+
+    /// Marks multiple 1-based worksheet rows as manually hidden on `sheet`.
+    #[must_use]
+    pub fn with_hidden_rows<I>(mut self, sheet: impl Into<String>, rows: I) -> Self
+    where
+        I: IntoIterator<Item = u32>,
+    {
+        let set = self.hidden_rows.entry(sheet.into()).or_default();
+        set.extend(rows);
+        self
+    }
+
+    /// Marks a 1-based worksheet row as hidden by an active filter on `sheet`.
+    #[must_use]
+    pub fn with_filtered_row(mut self, sheet: impl Into<String>, row: u32) -> Self {
+        self.filtered_rows
+            .entry(sheet.into())
+            .or_default()
+            .insert(row);
+        self
+    }
+
+    /// Marks multiple 1-based worksheet rows as filtered out on `sheet`.
+    #[must_use]
+    pub fn with_filtered_rows<I>(mut self, sheet: impl Into<String>, rows: I) -> Self
+    where
+        I: IntoIterator<Item = u32>,
+    {
+        let set = self.filtered_rows.entry(sheet.into()).or_default();
+        set.extend(rows);
+        self
+    }
+
     /// Returns the current clock date.
     #[must_use]
     pub const fn date(&self) -> CivilDate {
@@ -204,6 +270,18 @@ impl CalcEnvironment for MockEnvironment {
     fn capability(&self, name: &str) -> Option<String> {
         self.capabilities.get(name).cloned()
     }
+
+    fn is_row_hidden(&self, sheet_name: &str, row: u32) -> bool {
+        self.hidden_rows
+            .get(sheet_name)
+            .is_some_and(|rows| rows.contains(&row))
+    }
+
+    fn is_row_filtered(&self, sheet_name: &str, row: u32) -> bool {
+        self.filtered_rows
+            .get(sheet_name)
+            .is_some_and(|rows| rows.contains(&row))
+    }
 }
 
 impl<T: CalcEnvironment + ?Sized> CalcEnvironment for &mut T {
@@ -221,6 +299,14 @@ impl<T: CalcEnvironment + ?Sized> CalcEnvironment for &mut T {
 
     fn capability(&self, name: &str) -> Option<String> {
         (**self).capability(name)
+    }
+
+    fn is_row_hidden(&self, sheet_name: &str, row: u32) -> bool {
+        (**self).is_row_hidden(sheet_name, row)
+    }
+
+    fn is_row_filtered(&self, sheet_name: &str, row: u32) -> bool {
+        (**self).is_row_filtered(sheet_name, row)
     }
 }
 
