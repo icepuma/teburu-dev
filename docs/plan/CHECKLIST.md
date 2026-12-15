@@ -376,7 +376,7 @@ Each wave requires the full per-function DoD; split wave items into per-function
 - [x] **M8-18** Maintain the **deferred Excel acceptance pack** for emission: edited fixtures + no-repair/recalc/feature-preservation checklist + optional later automation, clearly marked unexecuted and linked from the unverified-parity register.
 - [ ] **M8-19** Add patch-safety property/fuzz tests under limits: random edits never produce malformed XML/OPC or drop entries; failures are typed and transactional; fuzz re-import and validators, including seeded mutations of wild-corpus packages.
 - [ ] **M8-20** Benchmark patch/emit on large synthetic and wild-corpus workbooks; ensure only dirty parts/cells are parsed/rewritten; record memory and latency budgets vs M0.
-- [ ] **M8-21** Document the fidelity contract, verification status, mutation modes, unsupported edits, and recovery/error guidance in the user guide.
+- [x] **M8-21** Document the fidelity contract, verification status, mutation modes, unsupported edits, and recovery/error guidance in the user guide.
 
 ### Exit gate — M8
 
@@ -417,7 +417,7 @@ Each wave requires the full per-function DoD; split wave items into per-function
 - [x] **M9-22** Build the error-detection fixture suite with synthetic workbooks covering `#REF!`, missing sheets/names, invalid table/structured refs, cycles, `#SPILL!`, `#DIV/0!`, `#VALUE!`, `#NAME?`, `#N/A`, type/shape mismatches, off-by-one/blank-cell consistency lints, and explain traces; tune rules against false positives.
 - [ ] **M9-23** Benchmark repeated runtime flows (set inputs → recalc → read outputs, reset, large dependency chains, many sessions) and memory use; enforce budgets and optimize hot paths without unsafe hacks.
 - [x] **M9-24** Fuzz/harden the runtime: arbitrary input values/shapes, malformed or hostile binding manifests, random edit sequences, limit exhaustion; no panics/hangs; deterministic errors.
-- [ ] **M9-25** Write the runtime/binding/validation guide: manifest reference, all input kinds and the input-request/resume protocol, form/message schemas, type/date/shape conversion rules, diagnostic codes, lints, error attribution, what-if/reset semantics, performance/capacity guidance, and examples.
+- [x] **M9-25** Write the runtime/binding/validation guide: manifest reference, all input kinds and the input-request/resume protocol, form/message schemas, type/date/shape conversion rules, diagnostic codes, lints, error attribution, what-if/reset semantics, performance/capacity guidance, and examples.
 - [x] **M9-26** Implement binding-manifest/session serialization helpers: persist manifests beside app data (outside workbook bundles), export session inputs/pending requests/results for reproducibility, version and migrate manifests; tests.
 - [ ] **M9-27** Add synthetic end-to-end app scenarios (e.g. quote calculator, loan model, unit converter, inventory roll-up, prompt/form-driven workflow) with input/output bindings, required API-supplied inputs, message outputs, and intentional broken variants that `validate()` must diagnose; use as acceptance tests for native and later TS parity.
 
