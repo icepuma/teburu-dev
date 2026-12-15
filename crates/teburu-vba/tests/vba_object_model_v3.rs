@@ -8,8 +8,8 @@ use teburu_core::{
     SheetKind, SheetName, Workbook, WorkbookDocument, WorkbookId, WorkbookMetadata,
 };
 use teburu_vba::{
-    CoreWorkbookHost, DocumentWorkbookHost, ExecutionLimits, HostError, Interpreter,
-    MemoryWorkbook, Program, SandboxHost, Value, WorkbookHost,
+    BorderFormat, CoreWorkbookHost, DocumentWorkbookHost, ExecutionLimits, FontFormat, HostError,
+    InteriorFormat, Interpreter, MemoryWorkbook, Program, SandboxHost, Value, WorkbookHost,
 };
 
 fn object_interpreter(source: &str) -> Interpreter {
@@ -320,6 +320,37 @@ fn number_format_multi_cell_and_invalid_codes() {
         let error = run_obj_err(&source, "S");
         assert_eq!(error.vba_number(), Some(5), "statement {statement}");
     }
+}
+
+#[test]
+fn formatting_getters_resolve_sheet_names_case_insensitively() {
+    let mut host = MemoryWorkbook::new("Book1");
+    let range = RangeRef::parse_a1("A1").unwrap();
+    let interior = InteriorFormat {
+        color: Some(255),
+        color_index: Some(3),
+        pattern: Some(1),
+        pattern_color_index: Some(4),
+    };
+    let font = FontFormat {
+        name: Some("Arial".to_string()),
+        ..FontFormat::default_style()
+    };
+    let border = BorderFormat {
+        line_style: Some(1),
+        weight: Some(2),
+        color: Some(0),
+        color_index: Some(-4105),
+    };
+    host.set_interior("Sheet1", range, &interior).unwrap();
+    host.set_font("Sheet1", range, &font).unwrap();
+    host.set_border("Sheet1", range, 9, &border).unwrap();
+    host.set_number_format("Sheet1", range, "#,##0").unwrap();
+
+    assert_eq!(host.interior("sheet1", range).unwrap(), interior);
+    assert_eq!(host.font("sheet1", range).unwrap(), font);
+    assert_eq!(host.border("sheet1", range, 9).unwrap(), border);
+    assert_eq!(host.number_format("sheet1", range).unwrap(), "#,##0");
 }
 
 // ---------------------------------------------------------------------------

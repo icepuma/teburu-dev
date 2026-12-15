@@ -1417,6 +1417,12 @@ impl MemoryWorkbook {
                     .position(|candidate| candidate.name.eq_ignore_ascii_case(sheet))
             })
     }
+
+    fn canonical_sheet(&self, sheet: &str) -> Result<String, HostError> {
+        self.sheet_index(sheet)
+            .map(|index| self.sheets[index].name.clone())
+            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))
+    }
 }
 
 impl Default for MemoryWorkbook {
@@ -1634,7 +1640,6 @@ impl WorkbookHost for MemoryWorkbook {
         range: RangeRef,
         clear_formats: bool,
     ) -> Result<(), HostError> {
-        let _ = clear_formats;
         let index = self
             .sheet_index(sheet)
             .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?;
@@ -1762,10 +1767,11 @@ impl WorkbookHost for MemoryWorkbook {
 
     fn interior(&self, sheet: &str, range: RangeRef) -> Result<InteriorFormat, HostError> {
         let cells = self.range_cells(sheet, range)?;
+        let canonical = self.canonical_sheet(sheet)?;
         let (row, col) = cells.first().copied().unwrap_or((1, 1));
         Ok(self
             .interiors
-            .get(&(sheet.to_string(), row, col))
+            .get(&(canonical, row, col))
             .cloned()
             .unwrap_or_default())
     }
@@ -1777,7 +1783,7 @@ impl WorkbookHost for MemoryWorkbook {
         format: &InteriorFormat,
     ) -> Result<(), HostError> {
         let cells = self.range_cells(sheet, range)?;
-        let canonical = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        let canonical = self.canonical_sheet(sheet)?;
         for (row, col) in &cells {
             self.interiors
                 .insert((canonical.clone(), *row, *col), format.clone());
@@ -1793,10 +1799,11 @@ impl WorkbookHost for MemoryWorkbook {
 
     fn font(&self, sheet: &str, range: RangeRef) -> Result<FontFormat, HostError> {
         let cells = self.range_cells(sheet, range)?;
+        let canonical = self.canonical_sheet(sheet)?;
         let (row, col) = cells.first().copied().unwrap_or((1, 1));
         Ok(self
             .fonts
-            .get(&(sheet.to_string(), row, col))
+            .get(&(canonical, row, col))
             .cloned()
             .unwrap_or_else(FontFormat::default_style))
     }
@@ -1808,7 +1815,7 @@ impl WorkbookHost for MemoryWorkbook {
         format: &FontFormat,
     ) -> Result<(), HostError> {
         let cells = self.range_cells(sheet, range)?;
-        let canonical = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        let canonical = self.canonical_sheet(sheet)?;
         for (row, col) in &cells {
             self.fonts
                 .insert((canonical.clone(), *row, *col), format.clone());
@@ -1824,10 +1831,11 @@ impl WorkbookHost for MemoryWorkbook {
 
     fn border(&self, sheet: &str, range: RangeRef, edge: i32) -> Result<BorderFormat, HostError> {
         let cells = self.range_cells(sheet, range)?;
+        let canonical = self.canonical_sheet(sheet)?;
         let (row, col) = cells.first().copied().unwrap_or((1, 1));
         Ok(self
             .borders
-            .get(&(sheet.to_string(), row, col, edge))
+            .get(&(canonical, row, col, edge))
             .cloned()
             .unwrap_or(BorderFormat {
                 line_style: Some(-4142),
@@ -1845,7 +1853,7 @@ impl WorkbookHost for MemoryWorkbook {
         format: &BorderFormat,
     ) -> Result<(), HostError> {
         let cells = self.range_cells(sheet, range)?;
-        let canonical = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        let canonical = self.canonical_sheet(sheet)?;
         for (row, col) in &cells {
             self.borders
                 .insert((canonical.clone(), *row, *col, edge), format.clone());
@@ -1861,10 +1869,11 @@ impl WorkbookHost for MemoryWorkbook {
 
     fn number_format(&self, sheet: &str, range: RangeRef) -> Result<String, HostError> {
         let cells = self.range_cells(sheet, range)?;
+        let canonical = self.canonical_sheet(sheet)?;
         let (row, col) = cells.first().copied().unwrap_or((1, 1));
         Ok(self
             .number_formats
-            .get(&(sheet.to_string(), row, col))
+            .get(&(canonical, row, col))
             .cloned()
             .unwrap_or_else(|| "General".to_string()))
     }
@@ -1881,7 +1890,7 @@ impl WorkbookHost for MemoryWorkbook {
             ));
         }
         let cells = self.range_cells(sheet, range)?;
-        let canonical = self.sheets[self.sheet_index(sheet).unwrap()].name.clone();
+        let canonical = self.canonical_sheet(sheet)?;
         for (row, col) in &cells {
             self.number_formats
                 .insert((canonical.clone(), *row, *col), format.to_string());
