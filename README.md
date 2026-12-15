@@ -17,6 +17,7 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [CLI guide](docs/CLI.md) — native `teburu` commands for validate/run/explain/info/emit and lossless bundle export/import with input-request automation.
 - [Worksheet-function coverage dashboard](docs/functions/dashboard.md) — official Microsoft function baseline (523 entries), registry↔inventory coverage, state totals, authoring/DoD guides, and `xtask functions check`.
 - [Number-format engine and function parity notes](docs/functions/FORMAT-ENGINE.md) — supported format-code scope, approximations, and function-wave parity gaps.
+- [VBA runtime capabilities](docs/vba/runtime-capabilities.md) and [object-model matrix](docs/vba/object-model-matrix.md) — suspend/resume, events, forms, VFS/network/host capabilities, protected projects, supported/unsupported object members.
 
 ## Current scope snapshot
 
