@@ -14,6 +14,7 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Wild corpus notes](docs/plan/WILD-CORPUS.md) and **[first fetched dataset](fixtures/wild/demo-set-1/README.md)** — 93 pinned files (2.07 MB, 9 sources) with manifest hashes, licenses/notices, and reproducible fetch script.
 - [Unverified Excel/VBA parity register](docs/UNVERIFIED-PARITY.md) — behaviors implemented from specs/synthetic fixtures that still await real Excel/VBA acceptance, plus deferred-acceptance status.
 - [Project decisions, governance, and support policy](docs/GOVERNANCE.md) — AGPL §13 source offer, dependency/from-scratch policy, MSRV/versioning/support/release cadence.
+- [Error and diagnostic code reference](docs/ERROR-CODES.md) — runtime/calc/OOXML/bundle/VBA/WASM error surfaces, CLI exit codes, and Excel error values.
 - [Threat model and abuse cases](docs/THREAT-MODEL.md) — untrusted workbook/bundle/VBA/capability/WASM/webservice threats and mitigations.
 - [Performance budgets and measurement policy](docs/PERFORMANCE.md) — initial targets, measurement plan, and profiling follow-ups.
 - [Deferred Excel/VBA acceptance pack](docs/EXCEL-ACCEPTANCE.md) — unexecuted no-repair, recalculation, fidelity, and VBA checklists for when an Excel environment becomes available.

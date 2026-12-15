@@ -21,6 +21,7 @@ Before opening an issue, search existing issues and read the planning docs so re
 - [Wild-corpus notes](docs/plan/WILD-CORPUS.md) and [demo-set-1 dataset](fixtures/wild/demo-set-1/README.md).
 - [Architecture Decision Records](docs/adr/README.md) — accepted design decisions.
 - [Contributing guide](CONTRIBUTING.md) — build, test, and commit conventions.
+- [Documentation index](../README.md) — product brief, FAQ, runtime/VBA/WASM/CLI/export guides, error codes, governance, threat model, and parity/acceptance registers.
 
 ## Scope notes
 
