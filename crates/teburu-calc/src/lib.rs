@@ -241,6 +241,7 @@ pub mod graph;
 pub mod helpers;
 pub mod ir;
 pub mod operators;
+pub mod regex;
 pub mod registry;
 pub mod special;
 pub mod spill;
@@ -271,10 +272,11 @@ pub use engine::{
 };
 pub use env::{CalcEnvironment, Fuel, MockEnvironment};
 pub use error::{
-    DIAG_ARRAY_LIMIT, DIAG_CYCLE, DIAG_DYNAMIC_PASS_LIMIT, DIAG_FUEL_EXHAUSTED,
-    DIAG_FUNCTION_ARITY, DIAG_ITERATIVE_MAX_ITERATIONS, DIAG_ITERATIVE_OSCILLATION,
-    DIAG_RECURSION_LIMIT, DIAG_SPILL_LIMIT, DIAG_SPILL_NOT_SPILLED, DIAG_SPILL_OBSTRUCTED,
-    DIAG_STABILIZATION_LIMIT, DIAG_UNSUPPORTED, EvalError, FunctionError, FunctionResult,
+    DIAG_ARRAY_LIMIT, DIAG_CAPABILITY_UNAVAILABLE, DIAG_CYCLE, DIAG_DYNAMIC_PASS_LIMIT,
+    DIAG_FUEL_EXHAUSTED, DIAG_FUNCTION_ARITY, DIAG_ITERATIVE_MAX_ITERATIONS,
+    DIAG_ITERATIVE_OSCILLATION, DIAG_RECURSION_LIMIT, DIAG_RESOURCE_LIMIT, DIAG_SPILL_LIMIT,
+    DIAG_SPILL_NOT_SPILLED, DIAG_SPILL_OBSTRUCTED, DIAG_STABILIZATION_LIMIT, DIAG_UNSUPPORTED,
+    EvalError, FunctionError, FunctionResult,
 };
 pub use eval::{
     CellKey, Evaluation, Evaluator, evaluate_formula, evaluate_formula_ast, evaluate_formula_at,

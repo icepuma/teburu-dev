@@ -47,6 +47,11 @@ pub const DIAG_STABILIZATION_LIMIT: &str = "TB-CALC-STABILIZATION-LIMIT";
 pub const DIAG_ITERATIVE_MAX_ITERATIONS: &str = "TB-CALC-ITERATIVE-MAX-ITERATIONS";
 /// Stable diagnostic code for an oscillating iterative-calculation SCC.
 pub const DIAG_ITERATIVE_OSCILLATION: &str = "TB-CALC-ITERATIVE-OSCILLATION";
+/// Stable diagnostic code for a host capability that is absent or denied.
+pub const DIAG_CAPABILITY_UNAVAILABLE: &str = "TB-CALC-CAPABILITY-UNAVAILABLE";
+/// Stable diagnostic code for a bounded engine resource limit (regex, XML,
+/// transport payloads, and similar deterministic caps).
+pub const DIAG_RESOURCE_LIMIT: &str = "TB-CALC-RESOURCE-LIMIT";
 
 /// Typed evaluation budget error.
 ///
@@ -72,6 +77,16 @@ pub enum EvalError {
         /// Configured maximum depth.
         limit: u32,
     },
+    /// A bounded engine resource (regex steps/input, XML nodes/depth,
+    /// transport payload size, solver iterations) exceeded its deterministic
+    /// cap.
+    ResourceLimitExceeded {
+        /// Stable identifier of the limited resource (for example
+        /// `"regex_steps"` or `"xml_depth"`).
+        resource: &'static str,
+        /// Configured cap.
+        limit: u64,
+    },
 }
 
 impl EvalError {
@@ -82,6 +97,7 @@ impl EvalError {
             Self::FuelExhausted { .. } => DIAG_FUEL_EXHAUSTED,
             Self::ArrayLimitExceeded { .. } => DIAG_ARRAY_LIMIT,
             Self::RecursionLimitExceeded { .. } => DIAG_RECURSION_LIMIT,
+            Self::ResourceLimitExceeded { .. } => DIAG_RESOURCE_LIMIT,
         }
     }
 
@@ -114,6 +130,12 @@ impl fmt::Display for EvalError {
                 write!(
                     formatter,
                     "evaluation recursion depth exceeds limit {limit}"
+                )
+            }
+            Self::ResourceLimitExceeded { resource, limit } => {
+                write!(
+                    formatter,
+                    "resource limit exceeded for {resource} (limit {limit})"
                 )
             }
         }

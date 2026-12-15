@@ -306,9 +306,11 @@ fn validate_registry(inventory: &Inventory) -> Vec<String> {
             ));
             continue;
         };
-        if !IMPLEMENTED_STATES.contains(&entry.state.as_str()) {
+        let capability_entry =
+            entry.state == "capability_gated" && !metadata.capabilities.is_empty();
+        if !IMPLEMENTED_STATES.contains(&entry.state.as_str()) && !capability_entry {
             errors.push(format!(
-                "registry function {name} has inventory state {:?}; expected an implemented state",
+                "registry function {name} has inventory state {:?}; expected an implemented or capability_gated state with capabilities",
                 entry.state
             ));
         }

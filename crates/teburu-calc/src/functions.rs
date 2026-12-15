@@ -82,6 +82,7 @@ pub const CAPABILITY_FUNCTIONS: &[&str] = &[
     "CUBESET",
     "CUBESETCOUNT",
     "CUBEVALUE",
+    "ENTITY",
     "FIELDVALUE",
     "FILTERXML",
     "GETPIVOTDATA",

@@ -10,7 +10,8 @@
 | Shared authoring helpers | `crates/teburu-calc/src/helpers.rs` |
 | Statistical helpers | `crates/teburu-calc/src/builtins/{stat_helpers,statistical,distributions,regression}.rs` |
 | Special math kernels | `crates/teburu-calc/src/special.rs` |
-| Built-in families | `crates/teburu-calc/src/builtins/{logical,math,text,date,lookup,array,lambda}.rs` |
+| Bounded regex engine | `crates/teburu-calc/src/regex.rs`, ADR-0023 |
+| Built-in families | `crates/teburu-calc/src/builtins/{logical,math,text,date,lookup,array,lambda,financial,engineering,database,capability_cube,capability_web,capability_helpers}.rs` |
 | Composition/feature forwarding | `crates/teburu-functions/src/lib.rs` |
 | Catalog/coverage | `docs/functions/inventory.json`, dashboard, this directory |
 
@@ -41,7 +42,11 @@ Rules:
 - Set `Volatility::Volatile` only for clock/RNG/environment-dependent functions,
   and use `ctx.environment()`/`ctx.environment_mut()`.
 - Declare `capabilities` for host-dependent functions. If the capability is
-  absent, return the documented Excel error/diagnostic; never fabricate.
+  absent, return the documented Excel error and record a capability diagnostic
+  through `ctx.record_capability_issue(function, capability)`; never fabricate
+  data or perform ambient I/O. Inventory entries stay `capability_gated` with
+  `implementation: "registry"` when the registered implementation returns the
+  documented unavailable/error result and supports injected host mocks.
 - Array behavior is advisory metadata **and** an implementation obligation:
   `ElementwiseLifted` functions must lift arrays themselves via `lift_unary`;
   `ArrayAware` functions must shape results with `ctx.make_array`.
@@ -76,6 +81,78 @@ Use `crate::helpers`/`super` helpers instead of duplicating ABI boilerplate:
   cultures).
 - Use injected clock/RNG/capabilities for volatile/environment-dependent work.
 
+## Capability functions and deterministic mocks
+
+Host-dependent functions (`WEBSERVICE`, `CUBE*`, `STOCKHISTORY`, `IMAGE`, `RTD`,
+`FIELDVALUE`, `ENTITY`, `GETPIVOTDATA`, and any future capability-gated
+entries) declare metadata capabilities via `.with_capability("...")`. The
+calculation engine never touches the network, filesystem, or host UI; the
+embedding host injects deterministic string capabilities through
+`CalcEnvironment::capability`, with `MockEnvironment::with_capability` in tests
+and headless use.
+
+`builtins/capability_helpers.rs` documents the shared payload grammar used by
+the built-in capability functions:
+
+- `<capability>.<FUNCTION>.<args>` (arguments joined by `|`) then
+  `<capability>.<FUNCTION>` then base `<capability>`;
+- payload values parse as numbers, text, `num:`/`text:`/`str:`/`bool:`,
+  `array:r1c1,r1c2;r2c1,r2c2` (quoted cells supported), Excel error literals,
+  or the state tokens `pending`/`enabled`/`ready`/`mock` -> `#GETTING_DATA`
+  and `blocked`/`denied` -> `#BLOCKED!`;
+- a missing required capability returns the function's documented Excel error
+  (`#N/A`, or `#REF!` for `GETPIVOTDATA`) and emits a
+  `TB-CALC-CAPABILITY-UNAVAILABLE` diagnostic through
+  `FunctionContext::record_capability_issue` (the default trait method is a
+  no-op for custom contexts that do not report diagnostics; the evaluator
+  records category `capability`, severity `warning`).
+
+`WEBSERVICE` adds deterministic URL checks (`http://`/`https://` only),
+optional `network.allowlist` (comma-separated hosts, `*.domain` wildcard),
+request/response byte caps read from `network.max_request_bytes` (default
+2048) and `network.max_response_bytes` (default 65536), and simulated timeout
+via `network.timeout_ms` (default 5000) plus `network.latency.<url>`; response
+bodies are injected as `network.response.<url>`. No async/ambient transport is
+available in this slice: pending payloads surface `#GETTING_DATA` and timeouts
+or denied/size-limited requests surface `#VALUE!`. The host transport/capability
+contract and payload grammar are tracked in `PARITY-NOTES.md` `WEB-003`.
+
+`FILTERXML` is implemented with a bounded in-house XML parser/XPath subset and
+requires no capability; its limits and supported XPath subset are documented in
+`PARITY-NOTES.md` `WEB-002`, and input/size/depth cap breaches return typed
+`EvalError::ResourceLimitExceeded` diagnostics.
+
+## Regex and legacy byte text functions
+
+`REGEXTEST`, `REGEXEXTRACT`, and `REGEXREPLACE` use the in-house bounded engine
+in `teburu_calc::regex` (ADR-0023). Do not add a private regex parser in the
+text module. Argument modes, character positions, supported dialect, step/input
+caps, and typed `RegexError` -> `EvalError::ResourceLimitExceeded` mapping live
+in ADR-0023 and `PARITY-NOTES.md` `REGEX-001`. Invalid patterns/arguments return
+`#VALUE!`; no match returns `#N/A`.
+
+The `*B` functions (`FINDB`, `LEFTB`, `LENB`, `MIDB`, `REPLACEB`, `RIGHTB`,
+`SEARCHB`) use the shared deterministic width policy documented in
+`PARITY-NOTES.md` `TEXT-005` (ASCII 1 byte, other Unicode scalar values 2
+bytes, whole-character boundaries). `ASC`/`DBCS`/`JIS` are limited to
+full-width/half-width ASCII and ideographic space (documented
+`conformance_pending`); `BAHTTEXT`/`PHONETIC` remain `not_started` with reasons.
+
+## Custom and host functions
+
+Custom functions register through the same metadata-driven ABI
+(`FunctionRegistry::register`, `register_closure`, `register_arc`,
+`register_factory`) with explicit canonical name, arity, category, origin
+(`FunctionOrigin::Custom`/`Host`/`Vba`), volatility, argument mode, array
+behavior, and capabilities. The closure template at the top of
+`teburu-calc/src/helpers.rs` is a compiling example; custom functions receive
+`FunctionContext` helpers for coercion, arrays, references, lazy evaluation,
+fuel, locale/date-system, and capabilities. Registered custom names are added
+to binder extra-function resolution through `extra_function_names`; unknown
+names remain `#NAME?` plus diagnostics. Keep host callbacks synchronous and
+deterministic in this slice; native/WASM bridge implications are recorded in
+ADR-0004/ADR-0005 and the `M6-18` follow-up notes.
+
 ## Number formatting
 
 `TEXT`, `DOLLAR`, `FIXED`, `VALUE`, and `NUMBERVALUE` share
@@ -89,7 +166,8 @@ function.
 
 `teburu-calc` features: `family-all` (default umbrella), `logical`, `math`,
 `statistical`, `text` (enables `format`), `date`, `lookup`, `array`, `lambda`,
-`format`. `teburu-functions` forwards the same names. Trimming features must leave the
+`financial`, `engineering`, `database`, `cube`, `web`, and `format`.
+`teburu-functions` forwards the same names. Trimming features must leave the
 crate compiling and `with_builtins()` registering the retained families; the
 default build must keep all existing tests passing.
 
@@ -119,7 +197,12 @@ Mirror the existing integration suites:
 - `crates/teburu-calc/tests/functions_distributions.rs` (M6-11 distributions/tests/regression)
 - `crates/teburu-calc/tests/functions_locale.rs` (M6-16 locale/culture and extreme fixtures)
 - `crates/teburu-calc/tests/functions_accuracy.rs` (offline accuracy identities/inverse harness)
-- Unit tests next to the format engine, special functions, and family modules.
+- `crates/teburu-calc/tests/functions_financial.rs` (M6-12 TVM/cash-flow/depreciation/bonds)
+- `crates/teburu-calc/tests/functions_engineering.rs` (M6-13 base/bitwise/complex/Bessel/CONVERT)
+- `crates/teburu-calc/tests/functions_database.rs` (M6-14 `D*` functions and criteria)
+- `crates/teburu-calc/tests/functions_capability.rs` (M6-14 cube/web/external capabilities and FILTERXML)
+- `crates/teburu-calc/tests/functions_regex_text.rs` (M6-07 regex, `*B`, ASC/DBCS/JIS, limits/ReDoS)
+- Unit tests next to the format engine, special functions, regex engine, and family modules.
 
 Use `Fixture::eval_*` helpers for formula-level behavior, and dependency-free
 unit tests for pure helpers/golden tables. Include array/reference/omitted/

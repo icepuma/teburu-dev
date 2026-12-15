@@ -2152,6 +2152,22 @@ impl FunctionContext for Evaluator<'_> {
         self.environment.capability(name)
     }
 
+    fn record_capability_issue(&mut self, function: &str, capability: &str) {
+        let location = match self.current_anchor {
+            Some(addr) => DiagnosticLocation::sheet_cell(self.current_sheet_name.clone(), addr),
+            None => DiagnosticLocation::sheet(self.current_sheet_name.clone()),
+        };
+        self.diagnostics.push(Diagnostic::new(
+            crate::error::DIAG_CAPABILITY_UNAVAILABLE,
+            Severity::Warning,
+            DiagnosticCategory::Capability,
+            format!(
+                "function {function} needs host capability '{capability}', which is unavailable or denied"
+            ),
+            location,
+        ));
+    }
+
     fn max_array_cells(&self) -> u64 {
         self.limits.max_array_cells
     }

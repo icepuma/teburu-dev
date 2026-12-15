@@ -53,13 +53,16 @@ catalog/baseline authority.
 | `implemented` | Code and basic tests landed; documentation/fixture review not complete. |
 | `conformance_pending` | Implemented and tested, but a documented limitation/parity gap remains. **Requires a reason.** |
 | `supported` | Definition of Done satisfied: metadata, implementation, rustdoc, happy/edge/error/coercion/array/omitted-argument/locale tests, spec-derived fixtures, parity notes, and dashboard entry. |
-| `capability_gated` | Needs a host capability/provider. **Requires `capabilities` and a reason.** |
+| `capability_gated` | Needs a host capability/provider. **Requires `capabilities` and a reason.** Registered implementations may use this state when they return the documented unavailable/Excel-compatible error (and diagnostic) without the capability and support deterministic injected mocks with it. |
 | `excluded_by_adr` | Deliberately outside the built-in worksheet-function scope. **Requires an ADR reference and reason.** |
 
 Implemented states (`pilot`, `implemented`, `conformance_pending`, `supported`)
 must have `implementation` set to `registry`, or `evaluator` for the documented
-`LET`/`LAMBDA` special forms. `not_started` entries must not claim an
-implementation.
+`LET`/`LAMBDA` special forms. `capability_gated` entries may use
+`implementation: "registry"` when a capability-checking implementation is
+registered (metadata/inventory arity, aliases, prefixes, and capabilities are
+still validated) or `none` while unimplemented. `not_started` entries must not
+claim an implementation.
 
 ## Commands
 
@@ -86,7 +89,8 @@ dependency-direction check. The check fails on broken JSON/schema, missing
 source metadata, duplicate/unknown entries, invalid states, missing
 reasons/ADR/capability lists, registry functions absent from the inventory,
 inventory entries that falsely claim a registry implementation, metadata/arity/
-alias/prefix mismatches, and stale dashboards. `not_started` is allowed for
+alias/prefix/capability mismatches (including capability-gated registered
+functions), and stale dashboards. `not_started` is allowed for
 waves not yet delivered; a 1.0 gate will additionally require every catalog
 entry to be accounted for by an implemented/capability/excluded disposition.
 
@@ -98,8 +102,9 @@ because moving the registry ABI across crates would touch the binder/evaluator
 composition owned by other slices. What landed instead:
 
 - additive `teburu-calc` family features (`family-all`, `logical`, `math`,
-  `statistical`, `text`/`format`, `date`, `lookup`, `array`, `lambda`) with
-  unchanged default behavior and tests;
+  `statistical`, `text`/`format`, `date`, `lookup`, `array`, `lambda`,
+  `financial`, `engineering`, `database`, `cube`, `web`) with unchanged default
+  behavior and tests;
 - `teburu-functions` as the composition/re-export layer (`builtin_registry`,
   `register_builtin_functions`, `builtin_function_names`,
   `enabled_families`) with forwarding features. Because the workspace
@@ -112,11 +117,11 @@ The remaining M5-23 gap is the physical move of family modules out of
 `teburu-calc`; it should be tracked as a refactor once the facade's registry
 composition is co-owned.
 
-## Current coverage (M6 waves 1-6 slice)
+## Current coverage (M6 waves 1-10 slice)
 
-See `dashboard.md` for the live counts. The default feature build registers 344
-canonical functions across 526 catalog entries (339 `supported`, 7
-`conformance_pending`, 14 capability-gated, 3 excluded by ADR, and 163
+See `dashboard.md` for the live counts. The default feature build registers 495
+canonical functions across 526 catalog entries (465 `supported`, 18
+`conformance_pending`, 14 `capability_gated`, 3 `excluded_by_adr`, and 26
 `not_started`).
 
 Delivered in the M6-06/M6-10/M6-11 slice:
@@ -143,12 +148,71 @@ Delivered in the M6-06/M6-10/M6-11 slice:
   locale/accuracy test matrices in
   `crates/teburu-calc/tests/functions_{wave1,statistical,distributions,locale,accuracy}.rs`.
 
-Remaining `not_started` entries are mostly financial, engineering, database,
-cube/web, regex text, capability-preview, and time-series forecast (`FORECAST.ETS*`)
-families; regex functions remain deferred pending a regex-engine ADR.
-`ASC`/`DBCS`/`JIS`, `BAHTTEXT`, and `PHONETIC` are cataloged with reasons.
-`LOGISTIC.DIST`, `LAPLACE.DIST`, and `UNIFORM.DIST` are supplemental catalog
-entries added for the M6-11 distribution wave and are `conformance_pending`.
+Delivered in the M6-07/M6-12/M6-13/M6-14 slice:
+
+- Financial (55): all TVM, cash-flow (`NPV`/`XNPV`/`IRR`/`XIRR`/`MIRR`),
+  depreciation (`SLN`/`SYD`/`DB`/`DDB`/`VDB`/`AMORLINC`/`AMORDEGRC`), basis
+  0-4 day-count helpers, coupon/bond/T-bill/securities (`ACCRINT*`, `COUP*`,
+  `DISC`, `DURATION`, `INTRATE`, `MDURATION`, `PRICE*`, `RECEIVED`, `TBILL*`,
+  `YIELD*`, odd first/last coupon variants), `ISPMT`, `EFFECT`/`NOMINAL`,
+  `DOLLARDE`/`DOLLARFR` with deterministic bounded Newton/bisection solvers;
+  odd-coupon/VDB/AMOR* entries are `conformance_pending` with documented
+  approximations (`FIN-*`).
+- Engineering (54): two's-complement base conversions, bounded bitwise
+  functions, complex/`IM*` functions with strict parsing and `i`/`j` suffix
+  formatting, deterministic Bessel series/asymptotic, `ERF*`/`ERFC*`, `DELTA`,
+  `GESTEP`, and full `CONVERT` unit/prefix tables including temperature,
+  binary prefixes, and compound area/volume units (`ENG-*`).
+- Database (12): all `D*` functions over database/field/criteria ranges using
+  the shared criteria engine with field/header/blank/error semantics (`DB-001`).
+- Web/cube/external capability functions (14): `ENCODEURL`, pure bounded
+  `FILTERXML` (conformance_pending XPath subset), `WEBSERVICE` transport mock
+  with allowlist/size/timeout limits, cube/OLAP `CUBE*`, `STOCKHISTORY`,
+  `IMAGE`, `RTD`, `FIELDVALUE`, `ENTITY`, `GETPIVOTDATA`, `HYPERLINK`;
+  capability-gated entries return Excel-compatible unavailable errors plus
+  `TB-CALC-CAPABILITY-UNAVAILABLE` diagnostics and support deterministic mock
+  capabilities (`WEB-*`).
+- Text/regex (13): bounded in-house regex engine with ADR-0023 for
+  `REGEXTEST`/`REGEXEXTRACT`/`REGEXREPLACE` (step/input/pattern/ReDoS limits,
+  typed limit errors), legacy `*B` byte functions with documented width policy,
+  and `ASC`/`DBCS`/`JIS` ASCII/space width conversions (conformance_pending for
+  kana/codepage limitations; `REGEX-*`/`TEXT-005`).
+
+Remaining `not_started` entries (26) are the newer Microsoft 365 preview/
+linked-data/aggregation functions (`DETECTLANGUAGE`, `FORMATNUMBER`, `GROUPBY`,
+`PERCENTOF`, `PIVOTBY`, `TRANSLATE`, `TRIMRANGE`), `BAHTTEXT`/`PHONETIC`, time
+series `FORECAST.ETS*`, and unimplemented math/lookup `ACOT`/`ACOTH`/`COT`/
+`COTH`/`CSC`/`CSCH`/`SEC`/`SECH`/`MMULT`/`MINVERSE`/`MDETERM`/`MUNIT`/`SUMSQ`
+follow-ups; each carries its reason in `inventory.json`. `LOGISTIC.DIST`,
+`LAPLACE.DIST`, and `UNIFORM.DIST` remain supplemental `conformance_pending`
+entries from M6-11.
+
+### Baseline refresh cadence and triage policy (M6-15)
+
+The catalog snapshot is refreshed deliberately rather than incidentally:
+re-fetch the official alphabetical Microsoft Support page at least once per
+milestone wave (or when a new function family is requested), record the
+URL/date/hash and `review_log` entry, and reconcile added/removed/renamed names
+without deleting entries (move to `capability_gated`, `conformance_pending`, or
+`excluded_by_adr` with a reason). New preview entries are triaged as
+`not_started` with a documented reason unless implemented in the same slice;
+capability-dependent entities are recorded as `capability_gated` with their
+capability names. Dashboard regeneration and `xtask functions check` are
+required in the same change.
+
+### Coverage/semantics audit status (M6-20 groundwork)
+
+All 526 catalog entries have an explicit disposition; the default 495-function
+registry matches inventory metadata/arity/aliases/prefixes/capabilities and the
+dashboard is generated from the same checked-in data. 14 capability-gated
+functions are registered with deterministic mock/absence behavior rather than
+silent stubs; 3 add-in/automation entries are `excluded_by_adr`; 26 entries
+remain `not_started` with reasons for the next wave. No real Excel oracle has
+been run; ambiguous corners and tolerances are recorded in `PARITY-NOTES.md`
+(`FIN-*`, `ENG-*`, `DB-*`, `WEB-*`, `REGEX-*`, `TEXT-005`, `M6-1516`) for
+folding into `docs/UNVERIFIED-PARITY.md`. Native/WASM determinism uses pure
+deterministic code paths and injected environment only; bit-equality fixtures
+and profiling follow-ups are listed in `PARITY-NOTES.md` `M6-1516`.
 
 ## Updating the baseline
 

@@ -23,6 +23,11 @@ lookup = ["teburu-calc/lookup"]
 array = ["teburu-calc/array"]
 lambda = ["teburu-calc/lambda"]
 statistical = ["teburu-calc/statistical"]
+financial = ["teburu-calc/financial"]
+engineering = ["teburu-calc/engineering"]
+database = ["teburu-calc/database"]
+cube = ["teburu-calc/cube"]
+web = ["teburu-calc/web"]
 
 [dependencies]
 teburu-calc = { workspace = true }

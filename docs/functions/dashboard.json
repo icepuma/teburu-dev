@@ -31,12 +31,12 @@
   },
   "counts": {
     "capability_gated": 14,
-    "conformance_pending": 7,
+    "conformance_pending": 18,
     "excluded_by_adr": 3,
     "implemented": 0,
-    "not_started": 163,
+    "not_started": 26,
     "pilot": 0,
-    "supported": 339
+    "supported": 465
   },
   "families": {
     "addin": {
@@ -337,44 +337,44 @@
         {
           "name": "CUBEKPIMEMBER",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: cube."
+          "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+          "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
         },
         {
           "name": "CUBEMEMBER",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: cube."
+          "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+          "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
         },
         {
           "name": "CUBEMEMBERPROPERTY",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: cube."
+          "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+          "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
         },
         {
           "name": "CUBERANKEDMEMBER",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: cube."
+          "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+          "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
         },
         {
           "name": "CUBESET",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: cube."
+          "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+          "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
         },
         {
           "name": "CUBESETCOUNT",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: cube."
+          "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+          "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
         },
         {
           "name": "CUBEVALUE",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: cube."
+          "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+          "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
         }
       ]
     },
@@ -384,81 +384,81 @@
         "conformance_pending": 0,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 12,
+        "not_started": 0,
         "pilot": 0,
-        "supported": 0
+        "supported": 12
       },
       "functions": [
         {
           "name": "DAVERAGE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DCOUNT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DCOUNTA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DGET",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DMAX",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DMIN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DPRODUCT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DSTDEV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DSTDEVP",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DSUM",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DVAR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         },
         {
           "name": "DVARP",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/database.rs",
           "reason": null
         }
       ]
@@ -632,333 +632,333 @@
         "conformance_pending": 0,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 54,
+        "not_started": 0,
         "pilot": 0,
-        "supported": 0
+        "supported": 54
       },
       "functions": [
         {
           "name": "BESSELI",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BESSELJ",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BESSELK",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BESSELY",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BIN2DEC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BIN2HEX",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BIN2OCT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BITAND",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BITLSHIFT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BITOR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BITRSHIFT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "BITXOR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "COMPLEX",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "CONVERT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "DEC2BIN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "DEC2HEX",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "DEC2OCT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "DELTA",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "ERF",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "ERF.PRECISE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "ERFC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "ERFC.PRECISE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "GESTEP",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "HEX2BIN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "HEX2DEC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "HEX2OCT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMABS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMAGINARY",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMARGUMENT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMCONJUGATE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMCOS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMCOSH",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMCOT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMCSC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMCSCH",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMDIV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMEXP",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMLN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMLOG10",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMLOG2",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMPOWER",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMPRODUCT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMREAL",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMSEC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMSECH",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMSIN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMSINH",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMSQRT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMSUB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMSUM",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "IMTAN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "OCT2BIN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "OCT2DEC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         },
         {
           "name": "OCT2HEX",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/engineering.rs",
           "reason": null
         }
       ]
@@ -966,342 +966,342 @@
     "financial": {
       "counts": {
         "capability_gated": 0,
-        "conformance_pending": 0,
+        "conformance_pending": 7,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 55,
+        "not_started": 0,
         "pilot": 0,
-        "supported": 0
+        "supported": 48
       },
       "functions": [
         {
           "name": "ACCRINT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "ACCRINTM",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "AMORDEGRC",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
+          "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
         },
         {
           "name": "AMORLINC",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
+          "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
         },
         {
           "name": "COUPDAYBS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "COUPDAYS",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "COUPDAYSNC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "COUPNCD",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "COUPNUM",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "COUPPCD",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "CUMIPMT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "CUMPRINC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "DB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "DDB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "DISC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "DOLLARDE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "DOLLARFR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "DURATION",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "EFFECT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "FV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "FVSCHEDULE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "INTRATE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "IPMT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "IRR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "ISPMT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "MDURATION",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "MIRR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "NOMINAL",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "NPER",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "NPV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "ODDFPRICE",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
+          "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
         },
         {
           "name": "ODDFYIELD",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
+          "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
         },
         {
           "name": "ODDLPRICE",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
+          "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
         },
         {
           "name": "ODDLYIELD",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
+          "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
         },
         {
           "name": "PDURATION",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "PMT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "PPMT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "PRICE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "PRICEDISC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "PRICEMAT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "PV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "RATE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "RECEIVED",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "RRI",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "SLN",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "SYD",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "TBILLEQ",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "TBILLPRICE",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "TBILLYIELD",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "VDB",
-          "state": "not_started",
-          "module": null,
-          "reason": null
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
+          "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
         },
         {
           "name": "XIRR",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "XNPV",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "YIELD",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "YIELDDISC",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         },
         {
           "name": "YIELDMAT",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/financial.rs",
           "reason": null
         }
       ]
@@ -1440,8 +1440,8 @@
         {
           "name": "STOCKHISTORY",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: linked-data, network."
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+          "reason": "Requires injected host linked-data and network capabilities; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
         },
         {
           "name": "TYPE",
@@ -1580,13 +1580,13 @@
     },
     "lookup": {
       "counts": {
-        "capability_gated": 4,
+        "capability_gated": 5,
         "conformance_pending": 0,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 5,
+        "not_started": 3,
         "pilot": 0,
-        "supported": 33
+        "supported": 34
       },
       "functions": [
         {
@@ -1639,9 +1639,9 @@
         },
         {
           "name": "ENTITY",
-          "state": "not_started",
-          "module": null,
-          "reason": "Microsoft 365 linked-data entity function; M6-14/M6-15."
+          "state": "capability_gated",
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+          "reason": "Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
         },
         {
           "name": "EXPAND",
@@ -1652,8 +1652,8 @@
         {
           "name": "FIELDVALUE",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: linked-data."
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+          "reason": "Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
         },
         {
           "name": "FILTER",
@@ -1670,8 +1670,8 @@
         {
           "name": "GETPIVOTDATA",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: pivot."
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+          "reason": "Requires injected host pivot capability; returns #REF! with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
         },
         {
           "name": "GROUPBY",
@@ -1693,15 +1693,15 @@
         },
         {
           "name": "HYPERLINK",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
           "reason": null
         },
         {
           "name": "IMAGE",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: image."
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+          "reason": "Requires injected host image capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values (calc engine has no host image rendering)."
         },
         {
           "name": "INDEX",
@@ -1754,8 +1754,8 @@
         {
           "name": "RTD",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: rtd."
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+          "reason": "Requires injected host rtd capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
         },
         {
           "name": "SORT",
@@ -3036,12 +3036,12 @@
     "text": {
       "counts": {
         "capability_gated": 0,
-        "conformance_pending": 0,
+        "conformance_pending": 3,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 18,
+        "not_started": 5,
         "pilot": 0,
-        "supported": 32
+        "supported": 42
       },
       "functions": [
         {
@@ -3052,9 +3052,9 @@
         },
         {
           "name": "ASC",
-          "state": "not_started",
-          "module": null,
-          "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": "Full-width/half-width ASCII and ideographic-space conversion implemented deterministically; half-width katakana mapping and locale-specific DBCS code pages are documented limitations (PARITY-NOTES.md TEXT-005)."
         },
         {
           "name": "BAHTTEXT",
@@ -3088,9 +3088,9 @@
         },
         {
           "name": "DBCS",
-          "state": "not_started",
-          "module": null,
-          "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": "Full-width/half-width ASCII and ideographic-space conversion implemented deterministically; half-width katakana mapping and locale-specific DBCS code pages are documented limitations (PARITY-NOTES.md TEXT-005)."
         },
         {
           "name": "DETECTLANGUAGE",
@@ -3118,8 +3118,8 @@
         },
         {
           "name": "FINDB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
           "reason": null
         },
         {
@@ -3136,9 +3136,9 @@
         },
         {
           "name": "JIS",
-          "state": "not_started",
-          "module": null,
-          "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": "Full-width/half-width ASCII and ideographic-space conversion implemented deterministically; half-width katakana mapping and locale-specific DBCS code pages are documented limitations (PARITY-NOTES.md TEXT-005)."
         },
         {
           "name": "LEFT",
@@ -3148,8 +3148,8 @@
         },
         {
           "name": "LEFTB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
           "reason": null
         },
         {
@@ -3160,8 +3160,8 @@
         },
         {
           "name": "LENB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
           "reason": null
         },
         {
@@ -3178,8 +3178,8 @@
         },
         {
           "name": "MIDB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
           "reason": null
         },
         {
@@ -3202,21 +3202,21 @@
         },
         {
           "name": "REGEXEXTRACT",
-          "state": "not_started",
-          "module": null,
-          "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
         },
         {
           "name": "REGEXREPLACE",
-          "state": "not_started",
-          "module": null,
-          "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
         },
         {
           "name": "REGEXTEST",
-          "state": "not_started",
-          "module": null,
-          "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
+          "reason": null
         },
         {
           "name": "REPLACE",
@@ -3226,8 +3226,8 @@
         },
         {
           "name": "REPLACEB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
           "reason": null
         },
         {
@@ -3244,8 +3244,8 @@
         },
         {
           "name": "RIGHTB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
           "reason": null
         },
         {
@@ -3256,8 +3256,8 @@
         },
         {
           "name": "SEARCHB",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/text.rs",
           "reason": null
         },
         {
@@ -3348,32 +3348,32 @@
     },
     "web": {
       "counts": {
-        "capability_gated": 2,
-        "conformance_pending": 0,
+        "capability_gated": 1,
+        "conformance_pending": 1,
         "excluded_by_adr": 0,
         "implemented": 0,
-        "not_started": 1,
+        "not_started": 0,
         "pilot": 0,
-        "supported": 0
+        "supported": 1
       },
       "functions": [
         {
           "name": "ENCODEURL",
-          "state": "not_started",
-          "module": null,
+          "state": "supported",
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
           "reason": null
         },
         {
           "name": "FILTERXML",
-          "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: xml."
+          "state": "conformance_pending",
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+          "reason": "Bounded in-house XML parser and XPath subset (absolute/descendant paths, wildcards, index/last and attribute/text equality predicates, attribute selection; no DTD/entities/namespace-aware axes); see PARITY-NOTES.md WEB-* and limits in code."
         },
         {
           "name": "WEBSERVICE",
           "state": "capability_gated",
-          "module": null,
-          "reason": "Requires host capability: network."
+          "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+          "reason": "Requires injected host network capability with URL validation, optional network.allowlist, request/response size caps, and simulated latency/timeout; returns #N/A with diagnostic when absent, #GETTING_DATA while pending, #VALUE! for invalid/denied/timeout responses."
         }
       ]
     }
@@ -3387,14 +3387,14 @@
     },
     {
       "name": "ACCRINT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "ACCRINTM",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -3435,15 +3435,15 @@
     },
     {
       "name": "AMORDEGRC",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
     },
     {
       "name": "AMORLINC",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
     },
     {
       "name": "AND",
@@ -3471,9 +3471,9 @@
     },
     {
       "name": "ASC",
-      "state": "not_started",
-      "module": null,
-      "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": "Full-width/half-width ASCII and ideographic-space conversion implemented deterministically; half-width katakana mapping and locale-specific DBCS code pages are documented limitations (PARITY-NOTES.md TEXT-005)."
     },
     {
       "name": "ASIN",
@@ -3549,26 +3549,26 @@
     },
     {
       "name": "BESSELI",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "BESSELJ",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "BESSELK",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "BESSELY",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -3597,20 +3597,20 @@
     },
     {
       "name": "BIN2DEC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "BIN2HEX",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "BIN2OCT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -3639,32 +3639,32 @@
     },
     {
       "name": "BITAND",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "BITLSHIFT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "BITOR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "BITRSHIFT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "BITXOR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -3819,8 +3819,8 @@
     },
     {
       "name": "COMPLEX",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -3849,8 +3849,8 @@
     },
     {
       "name": "CONVERT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -3915,38 +3915,38 @@
     },
     {
       "name": "COUPDAYBS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "COUPDAYS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "COUPDAYSNC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "COUPNCD",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "COUPNUM",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "COUPPCD",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -3988,55 +3988,55 @@
     {
       "name": "CUBEKPIMEMBER",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: cube."
+      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
     },
     {
       "name": "CUBEMEMBER",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: cube."
+      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
     },
     {
       "name": "CUBEMEMBERPROPERTY",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: cube."
+      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
     },
     {
       "name": "CUBERANKEDMEMBER",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: cube."
+      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
     },
     {
       "name": "CUBESET",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: cube."
+      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
     },
     {
       "name": "CUBESETCOUNT",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: cube."
+      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
     },
     {
       "name": "CUBEVALUE",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: cube."
+      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values."
     },
     {
       "name": "CUMIPMT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "CUMPRINC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -4059,8 +4059,8 @@
     },
     {
       "name": "DAVERAGE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
@@ -4083,50 +4083,50 @@
     },
     {
       "name": "DB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "DBCS",
-      "state": "not_started",
-      "module": null,
-      "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": "Full-width/half-width ASCII and ideographic-space conversion implemented deterministically; half-width katakana mapping and locale-specific DBCS code pages are documented limitations (PARITY-NOTES.md TEXT-005)."
     },
     {
       "name": "DCOUNT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
       "name": "DCOUNTA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
       "name": "DDB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "DEC2BIN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "DEC2HEX",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "DEC2OCT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -4143,8 +4143,8 @@
     },
     {
       "name": "DELTA",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -4161,26 +4161,26 @@
     },
     {
       "name": "DGET",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
       "name": "DISC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "DMAX",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
       "name": "DMIN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
@@ -4191,20 +4191,20 @@
     },
     {
       "name": "DOLLARDE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "DOLLARFR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "DPRODUCT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
@@ -4215,38 +4215,38 @@
     },
     {
       "name": "DSTDEV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
       "name": "DSTDEVP",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
       "name": "DSUM",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
       "name": "DURATION",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "DVAR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
       "name": "DVARP",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/database.rs",
       "reason": null
     },
     {
@@ -4257,21 +4257,21 @@
     },
     {
       "name": "EFFECT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "ENCODEURL",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
       "reason": null
     },
     {
       "name": "ENTITY",
-      "state": "not_started",
-      "module": null,
-      "reason": "Microsoft 365 linked-data entity function; M6-14/M6-15."
+      "state": "capability_gated",
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "reason": "Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
     },
     {
       "name": "EOMONTH",
@@ -4281,26 +4281,26 @@
     },
     {
       "name": "ERF",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "ERF.PRECISE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "ERFC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "ERFC.PRECISE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -4408,8 +4408,8 @@
     {
       "name": "FIELDVALUE",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: linked-data."
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "reason": "Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
     },
     {
       "name": "FILTER",
@@ -4419,9 +4419,9 @@
     },
     {
       "name": "FILTERXML",
-      "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: xml."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "reason": "Bounded in-house XML parser and XPath subset (absolute/descendant paths, wildcards, index/last and attribute/text equality predicates, attribute selection; no DTD/entities/namespace-aware axes); see PARITY-NOTES.md WEB-* and limits in code."
     },
     {
       "name": "FIND",
@@ -4431,8 +4431,8 @@
     },
     {
       "name": "FINDB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
       "reason": null
     },
     {
@@ -4539,14 +4539,14 @@
     },
     {
       "name": "FV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "FVSCHEDULE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -4611,15 +4611,15 @@
     },
     {
       "name": "GESTEP",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "GETPIVOTDATA",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: pivot."
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "reason": "Requires injected host pivot capability; returns #REF! with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
     },
     {
       "name": "GROUPBY",
@@ -4641,20 +4641,20 @@
     },
     {
       "name": "HEX2BIN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "HEX2DEC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "HEX2OCT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -4677,8 +4677,8 @@
     },
     {
       "name": "HYPERLINK",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
       "reason": null
     },
     {
@@ -4719,158 +4719,158 @@
     },
     {
       "name": "IMABS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMAGE",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: image."
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "reason": "Requires injected host image capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values (calc engine has no host image rendering)."
     },
     {
       "name": "IMAGINARY",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMARGUMENT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMCONJUGATE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMCOS",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMCOSH",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMCOT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMCSC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMCSCH",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMDIV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMEXP",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMLN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMLOG10",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMLOG2",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMPOWER",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMPRODUCT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMREAL",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMSEC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMSECH",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMSIN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMSINH",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMSQRT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMSUB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMSUM",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "IMTAN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -4905,20 +4905,20 @@
     },
     {
       "name": "INTRATE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "IPMT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "IRR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5001,8 +5001,8 @@
     },
     {
       "name": "ISPMT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5019,9 +5019,9 @@
     },
     {
       "name": "JIS",
-      "state": "not_started",
-      "module": null,
-      "reason": "DBCS/width conversion deferred; locale data and codepage behavior need a dedicated slice."
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": "Full-width/half-width ASCII and ideographic-space conversion implemented deterministically; half-width katakana mapping and locale-specific DBCS code pages are documented limitations (PARITY-NOTES.md TEXT-005)."
     },
     {
       "name": "KURT",
@@ -5061,8 +5061,8 @@
     },
     {
       "name": "LEFTB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
       "reason": null
     },
     {
@@ -5073,8 +5073,8 @@
     },
     {
       "name": "LENB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
       "reason": null
     },
     {
@@ -5199,8 +5199,8 @@
     },
     {
       "name": "MDURATION",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5217,8 +5217,8 @@
     },
     {
       "name": "MIDB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
       "reason": null
     },
     {
@@ -5253,8 +5253,8 @@
     },
     {
       "name": "MIRR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5349,8 +5349,8 @@
     },
     {
       "name": "NOMINAL",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5415,14 +5415,14 @@
     },
     {
       "name": "NPER",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "NPV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5433,20 +5433,20 @@
     },
     {
       "name": "OCT2BIN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "OCT2DEC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
       "name": "OCT2HEX",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/engineering.rs",
       "reason": null
     },
     {
@@ -5457,27 +5457,27 @@
     },
     {
       "name": "ODDFPRICE",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
     },
     {
       "name": "ODDFYIELD",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
     },
     {
       "name": "ODDLPRICE",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
     },
     {
       "name": "ODDLYIELD",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
     },
     {
       "name": "OFFSET",
@@ -5493,8 +5493,8 @@
     },
     {
       "name": "PDURATION",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5583,8 +5583,8 @@
     },
     {
       "name": "PMT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5607,26 +5607,26 @@
     },
     {
       "name": "PPMT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "PRICE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "PRICEDISC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "PRICEMAT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5649,8 +5649,8 @@
     },
     {
       "name": "PV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5721,14 +5721,14 @@
     },
     {
       "name": "RATE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "RECEIVED",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5739,21 +5739,21 @@
     },
     {
       "name": "REGEXEXTRACT",
-      "state": "not_started",
-      "module": null,
-      "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
     },
     {
       "name": "REGEXREPLACE",
-      "state": "not_started",
-      "module": null,
-      "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
     },
     {
       "name": "REGEXTEST",
-      "state": "not_started",
-      "module": null,
-      "reason": "Regex engine fit ADR pending; deferred to a dedicated text/regex slice (M6-07 note)."
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "reason": null
     },
     {
       "name": "REGISTER.ID",
@@ -5769,8 +5769,8 @@
     },
     {
       "name": "REPLACEB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
       "reason": null
     },
     {
@@ -5787,8 +5787,8 @@
     },
     {
       "name": "RIGHTB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
       "reason": null
     },
     {
@@ -5829,8 +5829,8 @@
     },
     {
       "name": "RRI",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -5842,8 +5842,8 @@
     {
       "name": "RTD",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: rtd."
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "reason": "Requires injected host rtd capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
     },
     {
       "name": "SCAN",
@@ -5859,8 +5859,8 @@
     },
     {
       "name": "SEARCHB",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/text.rs",
       "reason": null
     },
     {
@@ -5937,8 +5937,8 @@
     },
     {
       "name": "SLN",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -6028,8 +6028,8 @@
     {
       "name": "STOCKHISTORY",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: linked-data, network."
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "reason": "Requires injected host linked-data and network capabilities; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values."
     },
     {
       "name": "SUBSTITUTE",
@@ -6099,8 +6099,8 @@
     },
     {
       "name": "SYD",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -6165,20 +6165,20 @@
     },
     {
       "name": "TBILLEQ",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "TBILLPRICE",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "TBILLYIELD",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -6393,9 +6393,9 @@
     },
     {
       "name": "VDB",
-      "state": "not_started",
-      "module": null,
-      "reason": null
+      "state": "conformance_pending",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "reason": "Approximation/deterministic-solver or odd-coupon cash-flow model documented in PARITY-NOTES.md FIN-*; not Excel-oracle validated."
     },
     {
       "name": "VLOOKUP",
@@ -6412,8 +6412,8 @@
     {
       "name": "WEBSERVICE",
       "state": "capability_gated",
-      "module": null,
-      "reason": "Requires host capability: network."
+      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "reason": "Requires injected host network capability with URL validation, optional network.allowlist, request/response size caps, and simulated latency/timeout; returns #N/A with diagnostic when absent, #GETTING_DATA while pending, #VALUE! for invalid/denied/timeout responses."
     },
     {
       "name": "WEEKDAY",
@@ -6465,8 +6465,8 @@
     },
     {
       "name": "XIRR",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -6483,8 +6483,8 @@
     },
     {
       "name": "XNPV",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
@@ -6507,20 +6507,20 @@
     },
     {
       "name": "YIELD",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "YIELDDISC",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {
       "name": "YIELDMAT",
-      "state": "not_started",
-      "module": null,
+      "state": "supported",
+      "module": "crates/teburu-calc/src/builtins/financial.rs",
       "reason": null
     },
     {

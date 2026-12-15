@@ -57,10 +57,22 @@
 
 #[cfg(feature = "array")]
 mod array;
+#[cfg(feature = "cube")]
+mod capability_cube;
+#[cfg(any(feature = "cube", feature = "web"))]
+mod capability_helpers;
+#[cfg(feature = "web")]
+mod capability_web;
+#[cfg(feature = "database")]
+mod database;
 #[cfg(feature = "date")]
 mod date;
 #[cfg(feature = "statistical")]
 mod distributions;
+#[cfg(feature = "engineering")]
+mod engineering;
+#[cfg(feature = "financial")]
+mod financial;
 #[cfg(feature = "lambda")]
 mod lambda;
 #[cfg(feature = "logical")]
@@ -93,7 +105,12 @@ use crate::value::Value;
     feature = "date",
     feature = "lookup",
     feature = "array",
-    feature = "lambda"
+    feature = "lambda",
+    feature = "financial",
+    feature = "engineering",
+    feature = "database",
+    feature = "cube",
+    feature = "web"
 ))]
 pub(crate) use crate::helpers::{
     arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
@@ -116,7 +133,12 @@ pub fn register_all(registry: &mut FunctionRegistry) -> Result<(), RegistryError
         feature = "date",
         feature = "lookup",
         feature = "array",
-        feature = "lambda"
+        feature = "lambda",
+        feature = "financial",
+        feature = "engineering",
+        feature = "database",
+        feature = "cube",
+        feature = "web"
     )))]
     let _ = registry;
     #[cfg(feature = "logical")]
@@ -139,6 +161,16 @@ pub fn register_all(registry: &mut FunctionRegistry) -> Result<(), RegistryError
     lambda::register(registry)?;
     #[cfg(feature = "array")]
     array::register(registry)?;
+    #[cfg(feature = "financial")]
+    financial::register(registry)?;
+    #[cfg(feature = "engineering")]
+    engineering::register(registry)?;
+    #[cfg(feature = "database")]
+    database::register(registry)?;
+    #[cfg(feature = "cube")]
+    capability_cube::register(registry)?;
+    #[cfg(feature = "web")]
+    capability_web::register(registry)?;
     Ok(())
 }
 
@@ -169,6 +201,16 @@ pub fn enabled_families() -> Vec<&'static str> {
     families.push("statistical");
     #[cfg(feature = "format")]
     families.push("format");
+    #[cfg(feature = "financial")]
+    families.push("financial");
+    #[cfg(feature = "engineering")]
+    families.push("engineering");
+    #[cfg(feature = "database")]
+    families.push("database");
+    #[cfg(feature = "cube")]
+    families.push("cube");
+    #[cfg(feature = "web")]
+    families.push("web");
     families
 }
 
@@ -180,7 +222,12 @@ pub fn enabled_families() -> Vec<&'static str> {
     feature = "date",
     feature = "lookup",
     feature = "array",
-    feature = "lambda"
+    feature = "lambda",
+    feature = "financial",
+    feature = "engineering",
+    feature = "database",
+    feature = "cube",
+    feature = "web"
 ))]
 pub(crate) fn meta(
     name: &str,
@@ -199,7 +246,12 @@ pub(crate) fn meta(
     feature = "date",
     feature = "lookup",
     feature = "array",
-    feature = "lambda"
+    feature = "lambda",
+    feature = "financial",
+    feature = "engineering",
+    feature = "database",
+    feature = "cube",
+    feature = "web"
 ))]
 pub(crate) fn register_native(
     registry: &mut FunctionRegistry,
@@ -219,7 +271,12 @@ pub(crate) fn register_native(
     feature = "date",
     feature = "lookup",
     feature = "array",
-    feature = "lambda"
+    feature = "lambda",
+    feature = "financial",
+    feature = "engineering",
+    feature = "database",
+    feature = "cube",
+    feature = "web"
 ))]
 pub(crate) fn reference_aggregation_metadata(
     name: &str,
@@ -240,7 +297,12 @@ pub(crate) fn reference_aggregation_metadata(
     feature = "date",
     feature = "lookup",
     feature = "array",
-    feature = "lambda"
+    feature = "lambda",
+    feature = "financial",
+    feature = "engineering",
+    feature = "database",
+    feature = "cube",
+    feature = "web"
 ))]
 pub(crate) fn volatile_metadata(
     name: &str,

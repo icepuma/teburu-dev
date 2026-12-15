@@ -7,10 +7,17 @@
 //!
 //! `CHAR`/`CODE` use a Windows-1252 table for bytes `0x80..=0x9F` (the Excel
 //! compatibility ANSI code page) and return `#VALUE!` outside `1..=255`.
-//! `UNICHAR`/`UNICODE` operate on Unicode scalar values. `ASC`/`DBCS`/`JIS`,
-//! `BAHTTEXT`, `PHONETIC`, and the `REGEX*` family are intentionally not
-//! implemented in this wave; the function inventory records them as
-//! `not_started` with reasons.
+//! `UNICHAR`/`UNICODE` operate on Unicode scalar values.
+//!
+//! The `REGEX*` functions use the bounded in-house engine in
+//! [`crate::regex`] (see `docs/adr/0023-regex-engine-fit.md`). The legacy
+//! `*B` byte functions use a deterministic width policy: ASCII code points
+//! count as one byte and all other Unicode scalar values count as two bytes,
+//! with byte ranges aligned to whole characters (no invalid UTF-8 slices).
+//! `ASC`/`DBCS`/`JIS` convert full-width/half-width ASCII forms and the
+//! ideographic space only; kana conversion and locale-specific codepages are a
+//! documented `conformance_pending` limitation. `BAHTTEXT`, `PHONETIC`, and
+//! newer preview text functions remain `not_started` with documented reasons.
 
 use teburu_core::value::ExcelError;
 
@@ -18,8 +25,9 @@ use crate::coerce::{
     Locale, coerce_to_number, coerce_to_text, format_number_general, parse_number_text,
     parse_number_text_with_separators,
 };
-use crate::error::FunctionResult;
+use crate::error::{EvalError, FunctionError, FunctionResult};
 use crate::format::format_value_code;
+use crate::regex::{Regex, RegexError};
 use crate::registry::{
     ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry, RegistryError,
 };
@@ -210,6 +218,85 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
         meta("ARRAYTOTEXT", 1, Some(2), cat).with_array_behavior(ArrayBehavior::ArrayAware),
         "ARRAYTOTEXT",
         fn_arraytotext,
+    )?;
+    register_native(
+        registry,
+        meta("REGEXTEST", 2, Some(3), cat)
+            .with_prefix("_xlfn.")
+            .with_array_behavior(ArrayBehavior::Scalar),
+        "REGEXTEST",
+        fn_regextest,
+    )?;
+    register_native(
+        registry,
+        meta("REGEXEXTRACT", 2, Some(4), cat)
+            .with_prefix("_xlfn.")
+            .with_array_behavior(ArrayBehavior::ArrayAware),
+        "REGEXEXTRACT",
+        fn_regexextract,
+    )?;
+    register_native(
+        registry,
+        meta("REGEXREPLACE", 3, Some(5), cat)
+            .with_prefix("_xlfn.")
+            .with_array_behavior(ArrayBehavior::Scalar),
+        "REGEXREPLACE",
+        fn_regexreplace,
+    )?;
+    register_native(
+        registry,
+        meta("FINDB", 2, Some(3), cat).with_array_behavior(ArrayBehavior::Scalar),
+        "FINDB",
+        fn_findb,
+    )?;
+    register_native(
+        registry,
+        meta("SEARCHB", 2, Some(3), cat).with_array_behavior(ArrayBehavior::Scalar),
+        "SEARCHB",
+        fn_searchb,
+    )?;
+    register_native(
+        registry,
+        meta("LEFTB", 1, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "LEFTB",
+        fn_leftb,
+    )?;
+    register_native(
+        registry,
+        meta("RIGHTB", 1, Some(2), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "RIGHTB",
+        fn_rightb,
+    )?;
+    register_native(
+        registry,
+        meta("LENB", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "LENB",
+        fn_lenb,
+    )?;
+    register_native(registry, meta("MIDB", 3, Some(3), cat), "MIDB", fn_midb)?;
+    register_native(
+        registry,
+        meta("REPLACEB", 4, Some(4), cat),
+        "REPLACEB",
+        fn_replaceb,
+    )?;
+    register_native(
+        registry,
+        meta("ASC", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "ASC",
+        fn_asc,
+    )?;
+    register_native(
+        registry,
+        meta("DBCS", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "DBCS",
+        fn_dbcs,
+    )?;
+    register_native(
+        registry,
+        meta("JIS", 1, Some(1), cat).with_array_behavior(ArrayBehavior::ElementwiseLifted),
+        "JIS",
+        fn_dbcs,
     )?;
     Ok(())
 }
@@ -1421,6 +1508,525 @@ fn fn_arraytotext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Functi
         rows.push(cells.join(","));
     }
     Ok(Value::Text(format!("{{{}}}", rows.join(";"))))
+}
+
+// ---------------------------------------------------------------------------
+// Regex functions (bounded in-house engine)
+// ---------------------------------------------------------------------------
+
+fn map_regex_error(error: RegexError) -> FunctionError {
+    match error {
+        RegexError::Syntax(_) => ExcelError::Value.into(),
+        RegexError::InputTooLong { limit, .. } => {
+            FunctionError::Eval(EvalError::ResourceLimitExceeded {
+                resource: "regex_input_length",
+                limit: limit as u64,
+            })
+        }
+        RegexError::PatternTooLong { limit, .. } => {
+            FunctionError::Eval(EvalError::ResourceLimitExceeded {
+                resource: "regex_pattern_length",
+                limit: limit as u64,
+            })
+        }
+        RegexError::PatternTooComplex { limit } => {
+            FunctionError::Eval(EvalError::ResourceLimitExceeded {
+                resource: "regex_pattern_complexity",
+                limit: limit as u64,
+            })
+        }
+        RegexError::LimitExceeded { limit } => {
+            FunctionError::Eval(EvalError::ResourceLimitExceeded {
+                resource: "regex_steps",
+                limit,
+            })
+        }
+    }
+}
+
+fn regex_case_sensitivity(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    index: usize,
+) -> FunctionResult<bool> {
+    if is_missing_slot(args, index) {
+        return Ok(false);
+    }
+    let number = arg_number(ctx, args, index)?;
+    if !number.is_finite() {
+        return Err(ExcelError::Value.into());
+    }
+    let Some(flag) = trunc_i64(number) else {
+        return Err(ExcelError::Value.into());
+    };
+    match flag {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(ExcelError::Value.into()),
+    }
+}
+
+fn regex_fuel(ctx: &mut dyn FunctionContext, text: &str) -> FunctionResult<()> {
+    let steps = (text.chars().count() as u64 / 32).max(1);
+    ctx.consume_fuel(steps)?;
+    Ok(())
+}
+
+fn regex_slice(text: &str, start: usize, end: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    chars
+        .get(start..end)
+        .map(|slice| slice.iter().collect())
+        .unwrap_or_default()
+}
+
+fn fn_regextest(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let text = arg_text(ctx, args, 0)?;
+    let pattern = arg_text(ctx, args, 1)?;
+    let case_insensitive = regex_case_sensitivity(ctx, args, 2)?;
+    let regex = Regex::new(&pattern, case_insensitive).map_err(map_regex_error)?;
+    regex_fuel(ctx, &text)?;
+    let matched = regex.is_match(&text).map_err(map_regex_error)?;
+    Ok(Value::Bool(matched))
+}
+
+fn regex_return_mode(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<i64> {
+    if is_missing_slot(args, 2) {
+        return Ok(0);
+    }
+    let number = arg_number(ctx, args, 2)?;
+    if !number.is_finite() {
+        return Err(ExcelError::Value.into());
+    }
+    let Some(mode) = trunc_i64(number) else {
+        return Err(ExcelError::Value.into());
+    };
+    match mode {
+        0..=2 => Ok(mode),
+        _ => Err(ExcelError::Value.into()),
+    }
+}
+
+fn fn_regexextract(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let text = arg_text(ctx, args, 0)?;
+    let pattern = arg_text(ctx, args, 1)?;
+    let mode = regex_return_mode(ctx, args)?;
+    let case_insensitive = regex_case_sensitivity(ctx, args, 3)?;
+    let regex = Regex::new(&pattern, case_insensitive).map_err(map_regex_error)?;
+    regex_fuel(ctx, &text)?;
+    match mode {
+        0 => match regex.find(&text).map_err(map_regex_error)? {
+            Some(found) => Ok(Value::Text(regex_slice(&text, found.start, found.end))),
+            None => Ok(Value::Error(ExcelError::Na)),
+        },
+        1 => {
+            let matches = regex.find_all(&text).map_err(map_regex_error)?;
+            if matches.is_empty() {
+                return Ok(Value::Error(ExcelError::Na));
+            }
+            let values: Vec<Value> = matches
+                .iter()
+                .map(|found| Value::Text(regex_slice(&text, found.start, found.end)))
+                .collect();
+            let rows = values.len();
+            let array = ctx
+                .make_array(rows, 1, values)
+                .map_err(FunctionError::Eval)?;
+            Ok(Value::Array(array))
+        }
+        2 => {
+            let Some(found) = regex.find(&text).map_err(map_regex_error)? else {
+                return Ok(Value::Error(ExcelError::Na));
+            };
+            let groups = regex.group_count();
+            if groups == 0 {
+                return Ok(Value::Error(ExcelError::Value));
+            }
+            let chars: Vec<char> = text.chars().collect();
+            let mut values = Vec::with_capacity(groups);
+            for index in 1..=groups {
+                values.push(Value::Text(
+                    found.group_text(&chars, index).unwrap_or_default(),
+                ));
+            }
+            let array = ctx
+                .make_array(1, groups, values)
+                .map_err(FunctionError::Eval)?;
+            Ok(Value::Array(array))
+        }
+        _ => Ok(Value::Error(ExcelError::Value)),
+    }
+}
+
+fn fn_regexreplace(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let text = arg_text(ctx, args, 0)?;
+    let pattern = arg_text(ctx, args, 1)?;
+    let replacement = arg_text(ctx, args, 2)?;
+    let occurrence = if is_missing_slot(args, 3) {
+        0i64
+    } else {
+        let number = arg_number(ctx, args, 3)?;
+        if !number.is_finite() {
+            return Err(ExcelError::Value.into());
+        }
+        let Some(value) = trunc_i64(number) else {
+            return Err(ExcelError::Value.into());
+        };
+        if value < 0 {
+            return Err(ExcelError::Value.into());
+        }
+        value
+    };
+    let case_insensitive = regex_case_sensitivity(ctx, args, 4)?;
+    let regex = Regex::new(&pattern, case_insensitive).map_err(map_regex_error)?;
+    regex_fuel(ctx, &text)?;
+    let occurrence_option = if occurrence == 0 {
+        None
+    } else {
+        Some(usize::try_from(occurrence).map_err(|_| ExcelError::Value)?)
+    };
+    let (replaced, _count) = regex
+        .replace(&text, occurrence_option, |found, chars| {
+            Regex::expand_replacement(&replacement, found, chars)
+        })
+        .map_err(map_regex_error)?;
+    Ok(Value::Text(replaced))
+}
+
+// ---------------------------------------------------------------------------
+// Legacy byte-mode text functions (*B)
+// ---------------------------------------------------------------------------
+
+fn char_byte_width(ch: char) -> usize {
+    if (ch as u32) <= 0x7F { 1 } else { 2 }
+}
+
+fn text_byte_len(text: &str) -> usize {
+    text.chars().map(char_byte_width).sum()
+}
+
+fn char_byte_offsets(chars: &[char]) -> Vec<usize> {
+    let mut offsets = Vec::with_capacity(chars.len() + 1);
+    let mut total = 0usize;
+    offsets.push(0);
+    for ch in chars {
+        total = total.saturating_add(char_byte_width(*ch));
+        offsets.push(total);
+    }
+    offsets
+}
+
+fn byte_bound_text(value: &Value, locale: &Locale) -> Value {
+    match value {
+        Value::Error(error) => Value::Error(*error),
+        other => match coerce_to_text(other, locale) {
+            Ok(text) => Value::Text(text),
+            Err(error) => Value::Error(error),
+        },
+    }
+}
+
+fn fn_lenb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match byte_bound_text(value, &locale) {
+        Value::Text(text) => number_value(text_byte_len(&text) as f64),
+        other => other,
+    })
+}
+
+fn byte_count(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    index: usize,
+) -> FunctionResult<usize> {
+    let number = arg_number_or(ctx, args, index, 1.0)?;
+    if !number.is_finite() || number < 0.0 {
+        return Err(ExcelError::Value.into());
+    }
+    if number >= usize::MAX as f64 {
+        Ok(usize::MAX)
+    } else {
+        Ok(number.trunc() as usize)
+    }
+}
+
+fn left_or_right_byte(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    from_left: bool,
+) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let limit = byte_count(ctx, args, 1)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match byte_bound_text(value, &locale) {
+        Value::Text(text) => {
+            let chars: Vec<char> = text.chars().collect();
+            if from_left {
+                let mut bytes = 0usize;
+                let mut result = String::new();
+                for ch in chars {
+                    let width = char_byte_width(ch);
+                    if bytes.saturating_add(width) > limit {
+                        break;
+                    }
+                    bytes += width;
+                    result.push(ch);
+                }
+                Value::Text(result)
+            } else {
+                let mut bytes = 0usize;
+                let mut taken: Vec<char> = Vec::new();
+                for ch in chars.into_iter().rev() {
+                    let width = char_byte_width(ch);
+                    if bytes.saturating_add(width) > limit {
+                        break;
+                    }
+                    bytes += width;
+                    taken.push(ch);
+                }
+                taken.reverse();
+                Value::Text(taken.into_iter().collect())
+            }
+        }
+        other => other,
+    })
+}
+
+fn fn_leftb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    left_or_right_byte(ctx, args, true)
+}
+
+fn fn_rightb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    left_or_right_byte(ctx, args, false)
+}
+
+fn fn_midb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let text = arg_text(ctx, args, 0)?;
+    let start = arg_number(ctx, args, 1)?;
+    let count = arg_number(ctx, args, 2)?;
+    if !start.is_finite() || !count.is_finite() || start < 1.0 || count < 0.0 {
+        return Err(ExcelError::Value.into());
+    }
+    let start_offset = if start >= usize::MAX as f64 {
+        usize::MAX
+    } else {
+        (start.trunc() as usize).saturating_sub(1)
+    };
+    let count_bytes = if count >= usize::MAX as f64 {
+        usize::MAX
+    } else {
+        count.trunc() as usize
+    };
+    let end_offset = start_offset.saturating_add(count_bytes);
+    let mut byte_pos = 0usize;
+    let mut result = String::new();
+    for ch in text.chars() {
+        let width = char_byte_width(ch);
+        let char_start = byte_pos;
+        let char_end = byte_pos.saturating_add(width);
+        if char_start >= start_offset && char_end <= end_offset {
+            result.push(ch);
+        }
+        byte_pos = char_end;
+        if byte_pos > end_offset && char_start >= start_offset {
+            break;
+        }
+    }
+    Ok(Value::Text(result))
+}
+
+fn fn_replaceb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let text = arg_text(ctx, args, 0)?;
+    let start = arg_number(ctx, args, 1)?;
+    let count = arg_number(ctx, args, 2)?;
+    let new_text = arg_text(ctx, args, 3)?;
+    if !start.is_finite() || !count.is_finite() || start < 1.0 || count < 0.0 {
+        return Err(ExcelError::Value.into());
+    }
+    let start_offset = if start >= usize::MAX as f64 {
+        usize::MAX
+    } else {
+        (start.trunc() as usize).saturating_sub(1)
+    };
+    let count_bytes = if count >= usize::MAX as f64 {
+        usize::MAX
+    } else {
+        count.trunc() as usize
+    };
+    let end_offset = start_offset.saturating_add(count_bytes);
+    let chars: Vec<char> = text.chars().collect();
+    let offsets = char_byte_offsets(&chars);
+    let start_char = offsets
+        .iter()
+        .position(|offset| *offset >= start_offset)
+        .unwrap_or(chars.len());
+    let end_char = offsets
+        .iter()
+        .enumerate()
+        .skip(start_char)
+        .find(|(_, offset)| **offset >= end_offset)
+        .map(|(index, _)| index)
+        .unwrap_or(chars.len());
+    let mut result = String::new();
+    if let Some(prefix) = chars.get(..start_char) {
+        result.extend(prefix.iter());
+    }
+    result.push_str(&new_text);
+    if let Some(suffix) = chars.get(end_char..) {
+        result.extend(suffix.iter());
+    }
+    Ok(Value::Text(result))
+}
+
+fn byte_find(
+    find_text: &str,
+    within_text: &str,
+    start_num: f64,
+    case_insensitive: bool,
+    wildcard: bool,
+) -> Result<Value, ExcelError> {
+    if !start_num.is_finite() || start_num < 1.0 {
+        return Err(ExcelError::Value);
+    }
+    let within_chars: Vec<char> = within_text.chars().collect();
+    let offsets = char_byte_offsets(&within_chars);
+    let total_bytes = offsets.last().copied().unwrap_or(0);
+    let start_byte = if start_num >= usize::MAX as f64 {
+        usize::MAX
+    } else {
+        (start_num.trunc() as usize).saturating_sub(1)
+    };
+    if start_byte > total_bytes {
+        return Err(ExcelError::Value);
+    }
+    let start_char = offsets
+        .iter()
+        .position(|offset| *offset >= start_byte)
+        .unwrap_or(within_chars.len());
+    if find_text.is_empty() {
+        return Ok(Value::Number((offsets[start_char] + 1) as f64));
+    }
+    let find_chars: Vec<char> = find_text.chars().collect();
+    if wildcard {
+        let lowered: Vec<char> = within_chars
+            .iter()
+            .map(|ch| ch.to_ascii_lowercase())
+            .collect();
+        for position in start_char..=within_chars.len() {
+            if wildcard_prefix_matches(find_text, &lowered[position..]) {
+                return Ok(Value::Number((offsets[position] + 1) as f64));
+            }
+        }
+        return Err(ExcelError::Value);
+    }
+    if case_insensitive {
+        let lowered_find: Vec<char> = find_chars
+            .iter()
+            .map(|ch| ch.to_lowercase().next().unwrap_or(*ch))
+            .collect();
+        for position in start_char..=within_chars.len() {
+            if position + lowered_find.len() > within_chars.len() {
+                break;
+            }
+            let matched = within_chars[position..position + lowered_find.len()]
+                .iter()
+                .map(|ch| ch.to_lowercase().next().unwrap_or(*ch))
+                .eq(lowered_find.iter().copied());
+            if matched {
+                return Ok(Value::Number((offsets[position] + 1) as f64));
+            }
+        }
+        return Err(ExcelError::Value);
+    }
+    for position in start_char..=within_chars.len() {
+        if position + find_chars.len() > within_chars.len() {
+            break;
+        }
+        if within_chars[position..position + find_chars.len()] == find_chars[..] {
+            return Ok(Value::Number((offsets[position] + 1) as f64));
+        }
+    }
+    Err(ExcelError::Value)
+}
+
+fn fn_findb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let find_text = arg_text(ctx, args, 0)?;
+    let within_text = arg_text(ctx, args, 1)?;
+    let start_num = arg_number_or(ctx, args, 2, 1.0)?;
+    Ok(byte_find(
+        &find_text,
+        &within_text,
+        start_num,
+        false,
+        false,
+    )?)
+}
+
+fn fn_searchb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let find_text = arg_text(ctx, args, 0)?;
+    let within_text = arg_text(ctx, args, 1)?;
+    let start_num = arg_number_or(ctx, args, 2, 1.0)?;
+    Ok(byte_find(&find_text, &within_text, start_num, true, true)?)
+}
+
+// ---------------------------------------------------------------------------
+// ASC / DBCS / JIS (width conversion subset)
+// ---------------------------------------------------------------------------
+
+fn to_halfwidth(text: &str) -> String {
+    text.chars()
+        .map(|ch| {
+            let code = ch as u32;
+            if code == 0x3000 {
+                ' '
+            } else if (0xFF01..=0xFF5E).contains(&code) {
+                char::from_u32(code - 0xFEE0).unwrap_or(ch)
+            } else {
+                ch
+            }
+        })
+        .collect()
+}
+
+fn to_fullwidth(text: &str) -> String {
+    text.chars()
+        .map(|ch| {
+            let code = ch as u32;
+            if ch == ' ' {
+                '\u{3000}'
+            } else if (0x21..=0x7E).contains(&code) {
+                char::from_u32(code + 0xFEE0).unwrap_or(ch)
+            } else {
+                ch
+            }
+        })
+        .collect()
+}
+
+fn width_transform(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    fullwidth: bool,
+) -> FunctionResult<Value> {
+    let value = arg_value(ctx, args, 0)?;
+    let locale = ctx.locale().clone();
+    lift_unary(ctx, value, |value| match byte_bound_text(value, &locale) {
+        Value::Text(text) => Value::Text(if fullwidth {
+            to_fullwidth(&text)
+        } else {
+            to_halfwidth(&text)
+        }),
+        other => other,
+    })
+}
+
+fn fn_asc(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    width_transform(ctx, args, false)
+}
+
+fn fn_dbcs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    width_transform(ctx, args, true)
 }
 
 #[cfg(test)]

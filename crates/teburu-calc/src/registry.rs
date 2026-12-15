@@ -71,6 +71,16 @@ pub enum FunctionCategory {
     Lookup,
     /// Dynamic-array and lambda-helper functions.
     Array,
+    /// Financial functions.
+    Financial,
+    /// Engineering functions.
+    Engineering,
+    /// Database functions.
+    Database,
+    /// Cube/OLAP functions.
+    Cube,
+    /// Web and external capability functions.
+    Web,
     /// Host/custom/VBA user-defined functions.
     UserDefined,
     /// Any other category.
@@ -90,6 +100,11 @@ impl FunctionCategory {
             Self::Date => "date",
             Self::Lookup => "lookup",
             Self::Array => "array",
+            Self::Financial => "financial",
+            Self::Engineering => "engineering",
+            Self::Database => "database",
+            Self::Cube => "cube",
+            Self::Web => "web",
             Self::UserDefined => "user_defined",
             Self::Other => "other",
         }
@@ -529,6 +544,18 @@ pub trait FunctionContext {
     fn resolve_reference_text(&mut self, text: &str) -> Result<Value, EvalError> {
         let _ = text;
         Ok(Value::Error(ExcelError::Ref))
+    }
+
+    /// Records a host-capability unavailability/permission diagnostic for the
+    /// current formula evaluation.
+    ///
+    /// The default implementation is a no-op so custom
+    /// [`FunctionContext`] implementations remain source compatible. The
+    /// built-in evaluator emits a `TB-CALC-CAPABILITY-UNAVAILABLE` diagnostic
+    /// (category `capability`, severity `warning`) for capability-gated
+    /// functions when their host capability is absent or denied.
+    fn record_capability_issue(&mut self, function: &str, capability: &str) {
+        let _ = (function, capability);
     }
 
     /// Returns populated cell coordinates inside `reference` in deterministic
