@@ -397,10 +397,10 @@
           "unit": "formula",
           "samples": 7,
           "iterations_per_sample": 2,
-          "median_ms": 36.1894375,
-          "min_ms": 35.7374165,
-          "p95_ms": 37.0768125,
-          "mean_ms": 36.21835414285714,
+          "median_ms": 31.366625000000003,
+          "min_ms": 30.0169585,
+          "p95_ms": 31.694354,
+          "mean_ms": 31.09031242857143,
           "input_bytes": 0,
           "output_bytes": 0,
           "memory_proxy_bytes": 1714797,
@@ -877,8 +877,8 @@
           "max_p95_ms": 50.868166
         },
         "calc.lookup_criteria": {
-          "max_median_ms": 267.136625,
-          "max_p95_ms": 272.460875
+          "max_median_ms": 238.19975000000002,
+          "max_p95_ms": 240.166124
         },
         "calc.spill": {
           "max_median_ms": 57.304124,

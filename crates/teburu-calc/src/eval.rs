@@ -1060,7 +1060,6 @@ impl<'a> Evaluator<'a> {
                 }
                 Some(CellContent::Value(value)) => {
                     self.fuel.consume(1)?;
-                    self.record_precedent_cell(sheet_id, addr);
                     return Ok(Value::from(value.clone()));
                 }
                 Some(CellContent::Formula(_)) => {}

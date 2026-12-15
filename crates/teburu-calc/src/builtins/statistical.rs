@@ -495,6 +495,37 @@ fn fn_countif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     match raw {
         Value::Error(error) => return Err(error.into()),
         Value::Reference(reference) => {
+            if let Some(area) = reference.single_area() {
+                let rows = area.bounds.row_count() as usize;
+                let cols = area.bounds.col_count() as usize;
+                let cells = (rows as u64).saturating_mul(cols as u64);
+                if cells <= ctx.max_array_cells() && cells <= 100_000 {
+                    let top = area.bounds.top_left();
+                    let sheet_id = area.sheet_id.clone();
+                    for row in 0..rows {
+                        for col in 0..cols {
+                            ctx.consume_fuel(1)?;
+                            let row_offset = u32::try_from(row).unwrap_or(u32::MAX);
+                            let col_offset = u32::try_from(col).unwrap_or(u32::MAX);
+                            let (Some(addr_row), Some(addr_col)) = (
+                                top.row().checked_add(row_offset),
+                                top.col().checked_add(col_offset),
+                            ) else {
+                                return Err(ExcelError::Value.into());
+                            };
+                            let Ok(addr) = teburu_core::address::CellAddr::new(addr_row, addr_col)
+                            else {
+                                return Err(ExcelError::Value.into());
+                            };
+                            let cell = ctx.cell_value(&sheet_id, addr)?;
+                            if criteria.matches(&cell, &locale) {
+                                count = count.saturating_add(1);
+                            }
+                        }
+                    }
+                    return finite_or_num(count as f64);
+                }
+            }
             let matches_blank = criteria.matches(&Value::Empty, &locale);
             let mut total_cells = 0u64;
             for area in reference.areas() {

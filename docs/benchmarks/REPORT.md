@@ -98,7 +98,7 @@ payload bytes where applicable.
 | `formula.ir_intern` | 0.293 ms | 1.89 ms | 2.03 ms | extract/intern reference, name, function, operator keys; 900→302 unique quick (2.98×), 5,400→1,802 full (3.00×) |
 | `calc.dependency_graph` | 0.138 ms | 0.839 ms | 0.893 ms | 300 / 1,800 formula chain |
 | `calc.full_recalc_dag` | 1.19 ms | 6.87 ms | 8.19 ms | 600 / 4,000 independent simple formulas (~1.72 µs/formula full; ~8.0× faster total) |
-| `calc.lookup_criteria` | 0.28 ms | 36.19 ms | 37.08 ms | 300 / 50,000 rows, 5 lookup/criteria formulas (direct 50k measurement) |
+| `calc.lookup_criteria` | 0.28 ms | 31.37 ms | 31.69 ms | 300 / 50,000 rows, 5 lookup/criteria formulas (direct 50k measurement) |
 | `calc.spill` | 0.15 ms | 1.26 ms | 1.29 ms | 8x8 / 32x32 `SEQUENCE` spill |
 | `calc.iterative` | 0.104 ms | 0.1 ms | 0.111 ms | 40 / 120 iteration cap, converged |
 | `calc.dynamic_refs` | 0.469 ms | 0.462 ms | 0.535 ms | `INDIRECT` + `OFFSET` |
@@ -157,7 +157,7 @@ apples-to-apples.
 | 1M-cell memory | sparse ≤32 MiB; dense ≤256 MiB peak | sparse extreme-dimension model proxy 384 B; large sparse 2,049 cells over XFD1048576 = 344 KB proxy; dense 1,400 cells = 185 KB (~132 B/cell); large dense 10,000 cells = 1.69 MB (~169 B/cell structural estimate); lazy `PartStore` metadata for sparse fixture stays < archive+32 KB | **Not directly measured at 1M cells** (no allocator/RSS tracking; structural proxy only). Sparse dimensions remain independent of declared bounds; add external RSS/massif profiling + 1M-cell generated workload. |
 | Bundle codecs | canonical JSON/NDJSON ≥50 MB/s export, ≥30 MB/s import on 10 MB scale | JSON export ~77 MB/s output, import 70 MiB/s; NDJSON ~78 MB/s export, 64 MiB/s import; ZIP export/import ~14 MiB/s; blob codec ~1 GiB/s | **JSON/NDJSON thresholds met on 0.1–0.6 MB artifacts**; ZIP/container and 10 MB scale still to verify/optimize. |
 | Formula eval throughput | dense DAG 100k simple formulas ≤100 ms cold full recalc | 4,000 simple formulas 6.87 ms (~1.72 µs/formula; projected ~172 ms for 100k) | **Improved ~8.0× total (55.05 ms → 6.87 ms), deviation now ~1.7×.** Reused `BindOptions`, indexed prebound IR, scalar-reference fast path, removed redundant trace/evaluated-set work, and switched content IDs to shared `Arc<str>` with pointer-equality short-circuiting to eliminate per-cell ID allocations/comparisons; compiled IR/bytecode or a simple-formula fast path remains for 100k (M6-19/M12-08). |
-| Function hot paths | lookup/criteria 50k rows ≤25 ms typical, no O(n²) scans | 50,000 rows 36.19 ms (~0.72 µs/row) | **Deviation (~1.45×).** Reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS and earlier range fast paths cut 50k rows from 71.90 ms to 36.19 ms; COUNTIF direct scanning, cell-value access cost, and range reuse remain (M6-19/M12-08). |
+| Function hot paths | lookup/criteria 50k rows ≤25 ms typical, no O(n²) scans | 50,000 rows 31.37 ms (~0.63 µs/row) | **Deviation (~1.25×).** Reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF and earlier range fast paths cut 50k rows from 71.90 ms to 31.37 ms; cell-value access cost and range reuse remain (M6-19/M12-08). |
 | VBA parse/call/loop | parse ≤1 MB ≤20 ms; 100k loop statements ≤50 ms; metering ≤2× unmetered | parse 145 MiB/s (1 MB projected ~7 ms); call 0.5 µs; 12k loop 2.87 ms (100k projected ~24 ms); always-on fuel metering exists (no unmetered mode to ratio) | **Parse/loop targets met by projection on tested sizes**; range writes 0.22 ms/write are a hot spot; add unmetered comparison/optimization if metering ratio required. |
 | VBA suspension/resume | ≤5 ms overhead per small interaction, bounded state | 0.0056 ms per resume round-trip | **Met;** replay/journal memory bounds covered by tests/design. |
 | WASM size | calibrated feature-pack baseline in `wasm-sizes.json`; original M0 targets core raw ≤2 MB/gzip ≤800 KB; full+VBA raw ≤8 MB/gzip ≤3 MB | built speed packs (wasm-pack 0.15.0 + wasm-opt `-O3`): `pkg` full raw 8,709,458 B / gzip 3,126,896 B / brotli 2,043,939 B / JS 146,316 B / d.ts 32,601 B; `pkg-core` 3,814,131 / 1,372,466 / 882,611 B; `pkg-functions` 4,850,019 / 1,720,627 / 1,109,804 B; `pkg-runtime` 6,753,566 / 2,344,748 / 1,484,062 B; `bun pm pack` tgz ~3.18 MB | **Deviations justified:** full pack ~8.9% over original 8 MB raw / ~4.2% over 3 MB gzip (hard budget 9.2 MB/3.32 MB); core pack above original 2 MB/800 KB target (hard budget 4.05 MB/1.48 MB). Feature splitting saves 4.90 MB raw vs full; `xtask wasm size --check` enforces 5% + 32 KiB regression + budgets in CI; further trimming remains follow-up. |
@@ -169,10 +169,10 @@ apples-to-apples.
 1. **100k-formula full recalculation and 50k lookup/criteria miss targets**
    (see rows above), though full recalc improved ~8.0× total (55.05 ms → 6.87 ms
    for 4,000 formulas, projected ~172 ms for 100k) and lookup/criteria now has
-   a direct 50,000-row measurement of 36.19 ms (down from 71.90 ms after
-   reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS). Keep `M6-19`/`M12-08` open;
-   priorities: compiled formula IR/simple-formula fast path, COUNTIF direct
-   scanning, faster cell-value access, and range reuse.
+   a direct 50,000-row measurement of 31.37 ms (down from 71.90 ms after
+   reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF). Keep
+   `M6-19`/`M12-08` open; priorities: compiled formula IR/simple-formula fast
+   path, faster cell-value access, and range reuse.
 2. **Graph build throughput** on synthetic fixtures is ~2.5 MiB/s vs ~10 MB/s
    import target. Projection rebuild from scratch is the main cost; incremental
    graph/range indexing work should be measured on 1–5 MB workbooks.
