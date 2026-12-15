@@ -850,6 +850,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "teburu-webservice"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "teburu",
+ "teburu-testkit",
+]
+
+[[package]]
 name = "teburu-wire"
 version = "0.1.0"
 dependencies = [

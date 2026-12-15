@@ -5,9 +5,9 @@ Teburu is a layered Rust workspace with a browser/WASM facade, native CLI, and e
 ## Crate dependency layers
 
 ```text
-                    teburu-cli      teburu-wasm (cdylib/TS)
-                         \              /
-                          v            v
+             teburu-cli   teburu-webservice   teburu-wasm (cdylib/TS)
+                   \             |              /
+                    v            v             v
                          teburu (facade: workbook/bundle/runtime/vba)
         ┌──────────────┬──────────────┼───────────────┬───────────────┐
         v              v              v               v               v
@@ -35,6 +35,7 @@ Teburu is a layered Rust workspace with a browser/WASM facade, native CLI, and e
 - **`teburu-vba`** — read-only CFB/MS-OVBA container/metadata/protection/compression parser, span lexer, parser/AST, symbol index, value/type system, resumable AST interpreter (procedures/classes/errors/limits/sandbox denials), runtime library, events/UserForms/forms, sandboxed in-memory VFS/network/env/clipboard/host-object factories, V2/V3 workbook host object model, coverage inventories/dashboards/CLI, runtime bridge/protocol/host integration.
 - **`teburu`** — facade re-exports and high-level convenience orchestration (workbook import/info/graph/evaluate/edit/emit, lossless bundle export/import/restore/emit, runtime creation/JSON helpers/VBA attach/run/events/snapshots). Contains no business logic; Rust API is the primary native target (no native FFI).
 - **`teburu-cli`** — native `teburu` binary: `validate`/`run`/`explain`/`info`/`emit`/`bundle export|import` with JSON automation and deterministic exit codes.
+- **`teburu-webservice`** — example-only reference HTTP/1.1 JSON wrapper around the `teburu` facade: in-memory sessions, import/validate/inputs/recalc/workflow suspend-resume/export/import/emit endpoints, request limits, AGPL §13 source-offer page. Thin by design (no calculation logic); non-gating for 1.0.
 - **`teburu-wasm` + `packages/teburu-wasm`** — browser TypeScript/WASM facade (`Workbook`, `WorkbookRuntime`, `VbaProject`, `VbaSession`), typed errors/lifecycle, Worker protocol/example, npm package/Bun+TypeScript build scripts, Bun/Playwright browser tests.
 - **`teburu-testkit`** — wild-corpus manifest loader/screener, deferred Excel acceptance pack model, test support; no production dependency leaks into shipped crates.
 - **`xtask`** — repository automation: fixture/wild verification, dependency-boundary checks, function inventory/dashboard/scaffold/check, VBA inventory check binary lives in `teburu-vba`.

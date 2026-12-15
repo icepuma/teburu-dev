@@ -14,6 +14,7 @@ members = [
     "crates/teburu-testkit",
     "crates/teburu-vba",
     "crates/teburu-wasm",
+    "crates/teburu-webservice",
     "crates/teburu-wire",
     "xtask",
 ]

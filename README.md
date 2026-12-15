@@ -19,7 +19,7 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Threat model and abuse cases](docs/THREAT-MODEL.md) — untrusted workbook/bundle/VBA/capability/WASM/webservice threats and mitigations.
 - [Performance budgets and measurement policy](docs/PERFORMANCE.md) — initial targets, measurement plan, and profiling follow-ups.
 - [Deferred Excel/VBA acceptance pack](docs/EXCEL-ACCEPTANCE.md) — unexecuted no-repair, recalculation, fidelity, and VBA checklists for when an Excel environment becomes available.
-- [Workbook bundle schema (bundle-v1)](docs/schema/bundle-v1.md), [property graph schema (graph-v1)](docs/schema/graph-v1.md), [runtime wire schemas (runtime-v1)](docs/schema/runtime-v1.md), and [VBA wire schemas (vba-v1)](docs/schema/vba-v1.md) — normative lossless bundle/graph formats, versioned binding manifests, input/capability request protocols, session exports, validation reports, and error explanations.
+- [Workbook bundle schema (bundle-v1)](docs/schema/bundle-v1.md), [property graph schema (graph-v1)](docs/schema/graph-v1.md), [runtime wire schemas (runtime-v1)](docs/schema/runtime-v1.md), [VBA wire schemas (vba-v1)](docs/schema/vba-v1.md), and [example webservice schema (webservice-v1)](docs/schema/webservice-v1.md) — normative lossless bundle/graph formats, versioned binding manifests, input/capability request protocols, session exports, validation reports, error explanations, and the optional example HTTP wrapper contract.
 - [Runtime/bindings/validation guide](docs/RUNTIME.md) — manifests, typed values, suspend/resume requests, validation/lints, error attribution, error-handling policy, CLI automation.
 - [Lossless fidelity contract and recovery guide](docs/FIDELITY.md) — F0/F1/F2/F3 guarantees, mutation/cached-value modes, fail-closed edit matrix, fidelity report, recovery.
 - [CLI guide](docs/CLI.md) — native `teburu` commands for validate/run/explain/info/emit and lossless bundle export/import with input-request automation.
@@ -29,6 +29,7 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Benchmark report/baselines](docs/benchmarks/REPORT.md), [testkit guide](docs/TESTKIT.md), and [`xtask` automation](docs/XTASK.md) — measured performance baselines, workloads, quick/check commands, reusable test helpers, and workspace automation commands.
 - [Release procedure and rollback guide](docs/RELEASE.md) and [migration/compatibility guide](docs/MIGRATION.md) — versioning, dry-run/publish/provenance/yank rules, schema evolution, and pre-1.0 migration notes.
 - [Native Rust embedding guide](docs/RUST-EMBEDDING.md) — long-lived runtime service, bindings/batch loops, suspend/resume workflows, VBA embedding, validation, bundles, emission, limits.
+- [Example webservice wrapper](crates/teburu-webservice/README.md) — example-only HTTP/1.1 JSON wrapper around the native runtime: run/Docker instructions, request limits, endpoint summary, AGPL §13 source offer.
 - [Browser TypeScript/WASM guide](docs/WASM.md) — JS/TS API classes, typed errors, host callbacks, Worker protocol/example, VBA surface, packaging/build pipeline, sizes/parity/e2e status, and AGPL notice; npm package under `packages/teburu-wasm/`.
 
 ## Current scope snapshot
