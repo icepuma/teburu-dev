@@ -1729,3 +1729,225 @@ fn worksheet_workbook_and_range_print_export_fail_closed_with_precise_codes() {
         );
     }
 }
+
+#[test]
+fn cell_protection_flags_are_independent_and_mixed_ranges_return_null() {
+    let source = r#"Function Main() As String
+    Dim r As Range, a As Range
+    Set r = Sheet1.Range("A1:B2")
+    Set a = Sheet1.Range("A1")
+    Main = CStr(r.Locked) & "|" & CStr(r.FormulaHidden)
+    r.Locked = False
+    a.Locked = True
+    a.FormulaHidden = True
+    Main = Main & "|" & CStr(IsNull(r.Locked)) & "|" & CStr(IsNull(r.FormulaHidden))
+    r.ClearContents
+    Main = Main & "|" & CStr(a.FormulaHidden) & "|" & CStr(Sheet1.Range("B2").Locked)
+    r.Clear
+    Main = Main & "|" & CStr(r.Locked) & "|" & CStr(r.FormulaHidden)
+End Function
+"#;
+    let (value, interpreter) = run_with_workbook(source, "Main", MemoryWorkbook::default());
+    assert_eq!(text(value), "True|False|True|True|True|False|True|False");
+    assert_eq!(
+        effect_kinds(&interpreter)
+            .iter()
+            .filter(|k| k.as_str() == "protection.set")
+            .count(),
+        3
+    );
+    for property in ["Locked", "FormulaHidden"] {
+        let mut i = object_interpreter(&format!(
+            "Sub S()\nSheet1.Range(\"A1\").{property} = True\nEnd Sub\n"
+        ));
+        i.set_workbook_host(Box::new(empty_core_host()));
+        assert_eq!(
+            i.run("S", &[]).unwrap_err().code(),
+            "vba.object.unrepresentable"
+        );
+    }
+}
+
+#[test]
+fn worksheet_comments_are_live_and_can_be_deleted_during_iteration() {
+    let source = r#"Function Main() As String
+    Dim notes As Comments, note As Comment
+    Set notes = Sheet1.Comments
+    Sheet1.Range("B3").AddComment "second", "Alice"
+    Sheet1.Range("A1").AddComment "first", "Bob"
+    Main = notes.Count & "|" & Sheet1.Comments(1).Text & "|" & notes.Item(2).Author
+    For Each note In notes
+        Main = Main & "|" & note.Parent.Address
+        If note.Author = "Alice" Then note.Delete
+    Next note
+    Main = Main & "|" & notes.Count
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "2|first|Alice|$A$1|$B$3|1");
+    assert_eq!(
+        run_obj_err(
+            "Sub Main()\nDim c\nSet c = Sheet1.Comments(1)\nEnd Sub",
+            "Main"
+        )
+        .vba_number(),
+        Some(9)
+    );
+}
+
+#[test]
+fn filters_include_inactive_fields_and_follow_criteria_changes() {
+    let source = r#"Function Main() As String
+    Dim f As Filter, fields As Filters
+    Sheet1.Range("C1").Value = "Score"
+    Sheet1.Range("B1:D4").AutoFilter Field:=2, Criteria1:=">1", Operator:=xlAnd, Criteria2:="<5"
+    Set fields = Sheet1.AutoFilter.Filters
+    Main = fields.Count & "|" & Sheet1.AutoFilter.Filters("score").Criteria1
+    For Each f In fields
+        Main = Main & "|" & f.On
+        If f.On Then Main = Main & ":" & f.Operator & ":" & f.Criteria2
+    Next f
+    Set f = fields.Item(2)
+    Sheet1.Range("B1:D4").AutoFilter Field:=2
+    Main = Main & "|" & f.On
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", sort_workbook());
+    assert_eq!(text(value), "3|>1|False|True:1:<5|False|False");
+    for (expr, number) in [
+        ("Filters(1,2).On", 450),
+        ("Filters.Item(1,2).On", 450),
+        ("Filters(0).On", 9),
+        ("Filters(4).On", 9),
+        ("Filters(1).Criteria2", 1004),
+    ] {
+        let code = format!(
+            "Sub Main()\nSheet1.Range(\"B1:D4\").AutoFilter Field:=2\nx = Sheet1.AutoFilter.{expr}\nEnd Sub"
+        );
+        assert_eq!(run_obj_err(&code, "Main").vba_number(), Some(number));
+    }
+}
+
+#[test]
+fn active_chart_tracks_selection_deletion_and_source_direction() {
+    let source = r#"Function Main() As String
+    Dim co As ChartObject
+    Set co = Sheet1.ChartObjects.Add(0,0,50,50)
+    co.Activate
+    ActiveChart.SetSourceData Source:=Sheet1.Range("B2:D5"), PlotBy:=xlColumns
+    Main = Application.ActiveChart.Name & "|" & ActiveWorkbook.ActiveChart.SeriesCollection
+    ActiveChart.PlotBy = xlRows
+    Main = Main & "|" & co.Chart.SeriesCollection & "|" & co.Chart.PlotBy
+    Sheet1.Range("A1").Select
+    Main = Main & "|" & (Application.ActiveChart Is Nothing)
+    co.Activate
+    co.Delete
+    Main = Main & "|" & (ActiveChart Is Nothing)
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "Chart 1|3|4|1|True|True");
+}
+
+#[test]
+fn chart_source_rejects_bad_ranges_and_preserves_the_previous_binding() {
+    let source = r#"Function Main() As Long
+    Dim co As ChartObject
+    Set co = Sheet1.ChartObjects.Add(0,0,50,50)
+    co.Chart.SetSourceData Sheet1.Range("A1:C2")
+    On Error Resume Next
+    co.Chart.SetSourceData Sheet1.Range("B1:C3"), 99
+    Main = Err.Number
+End Function"#;
+    let (value, engine) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(value, Value::Long(5));
+    let chart = &engine.object_model().host().charts("Sheet1").unwrap()[0];
+    assert_eq!(chart.series_count, 2);
+    assert_eq!(chart.source.as_ref().unwrap().1.to_string(), "A1:C2");
+    for (arg, number) in [("42", 13), ("Sheet1.Range(\"A1:A300\"), xlRows", 1004)] {
+        let code = format!(
+            "Sub S()\nDim co As ChartObject\nSet co = Sheet1.ChartObjects.Add(0,0,50,50)\nco.Chart.SetSourceData {arg}\nEnd Sub"
+        );
+        assert_eq!(run_obj_err(&code, "S").vba_number(), Some(number));
+    }
+}
+
+#[test]
+fn shape_ranges_preserve_selector_order_and_share_live_paint() {
+    let source = r#"Function Main() As String
+    Dim s As Shape, group As ShapeRange
+    Set s = Sheet1.Shapes.AddShape(1, 0, 0, 3, 5)
+    Set s = Sheet1.Shapes.AddShape(1, 0, 0, 3, 5)
+    Set group = Sheet1.Shapes.Range(Array("shape2", 1))
+    Main = group.Count
+    For Each s In group
+        Main = Main & "|" & s.Name
+    Next s
+    Set s = group.Item(1)
+    s.Fill.Solid
+    s.Fill.ForeColor.RGB = RGB(1,2,3)
+    s.Fill.BackColor.RGB = 7
+    s.Fill.Transparency = 0.5
+    s.Line.Visible = msoFalse
+    s.Line.Weight = 3
+    s.Line.ForeColor.RGB = 255
+    Set s = Sheet1.Shapes.Range(2).Item("Shape2")
+    Main = Main & "|" & s.Fill.ForeColor.RGB & "|" & s.Fill.BackColor.RGB & "|" & s.Fill.Transparency
+    Main = Main & "|" & s.Line.ForeColor.RGB & "|" & s.Line.Visible & "|" & s.Line.Weight
+    Main = Main & "|" & Sheet1.Shapes.Range("Shape1").Count
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "2|Shape2|Shape1|197121|7|0.5|255|0|3|1");
+}
+
+#[test]
+fn invalid_paint_and_shape_indices_do_not_mutate_existing_records() {
+    for (stmt, number) in [
+        ("s.Line.Weight = -1", 5),
+        ("s.Fill.Transparency = 1.1", 5),
+        ("s.Line.ForeColor.RGB = -1", 5),
+        ("s.Fill.BackColor.RGB = 16777216", 5),
+        ("Set x = Sheet1.Shapes.Range(Array(1,2))", 9),
+        ("Set x = Sheet1.Shapes.Range(0)", 9),
+        ("Set x = Sheet1.Shapes.Range(1,1)", 450),
+    ] {
+        let source = format!(
+            "Function Main() As String\nSet s = Sheet1.Shapes.AddShape(1,0,0,5,5)\nOn Error Resume Next\n{stmt}\nMain = Err.Number & \"|\" & s.Line.Weight & \"|\" & s.Fill.Transparency & \"|\" & s.Line.ForeColor.RGB & \"|\" & Sheet1.Shapes.Count\nEnd Function"
+        );
+        let (value, _) = run_with_workbook(&source, "Main", MemoryWorkbook::new("Book1"));
+        assert_eq!(text(value), format!("{number}|1|0|0|1"), "{stmt}");
+    }
+}
+
+#[test]
+fn name_edits_are_atomic_and_qualified_by_scope() {
+    let source = r#"Function Main() As String
+    Dim local As Name
+    ThisWorkbook.Names.Add "Rate", "=1"
+    Sheet1.Names.Add "Rate", "=2"
+    Set local = Sheet2.Names.Add("Rate", "=3", False)
+    local.RefersTo = "=4"
+    On Error Resume Next
+    local.RefersTo = ""
+    Main = (Err.Number <> 0) & "|" & local.Visible & "|" & local.WorksheetIndex
+    On Error GoTo 0
+    Main = Main & "|" & ThisWorkbook.Names("Sheet2!Rate").RefersTo & "|" & Sheet1.Names.Count
+    Sheet1.Names("Rate").Delete
+    Main = Main & "|" & ThisWorkbook.Names.Count & "|" & ThisWorkbook.Names("Rate").RefersTo & "|" & local.RefersTo
+End Function"#;
+    let (value, _) = run_with_workbook(
+        source,
+        "Main",
+        MemoryWorkbook::new("Book1").with_sheet("Sheet2"),
+    );
+    assert_eq!(text(value), "True|False|2|=4|1|2|=1|=4");
+}
+
+#[test]
+fn empty_shapes_range_rejects_the_first_index() {
+    assert_eq!(
+        run_obj_err(
+            "Sub Main()\nSet x = Sheet1.Shapes.Range(1)\nEnd Sub",
+            "Main"
+        )
+        .vba_number(),
+        Some(9)
+    );
+}

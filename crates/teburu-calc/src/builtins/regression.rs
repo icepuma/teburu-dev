@@ -17,7 +17,8 @@ use crate::registry::{
 use crate::value::{Array, Value};
 
 use super::stat_helpers::{array_arg, finite_or_num};
-use super::{arg_bool_or, arg_value, is_missing_slot, meta, register_native, value_to_array};
+use super::{meta, register_native};
+use crate::helpers::{arg_bool_or, arg_value, is_missing_slot, value_to_array};
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
     let cat = FunctionCategory::Statistical;

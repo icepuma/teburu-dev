@@ -19,9 +19,10 @@ use crate::registry::{
 };
 use crate::value::{Array, Value};
 
-use super::{
-    arg_bool_or, arg_number, arg_number_or, arg_value, is_missing_slot, meta, number_value,
-    register_native, trunc_i64, value_to_array,
+use super::{meta, register_native};
+use crate::helpers::{
+    arg_bool_or, arg_number, arg_number_or, arg_value, is_missing_slot, number_value, trunc_i64,
+    value_to_array,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {

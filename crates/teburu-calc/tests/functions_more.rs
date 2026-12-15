@@ -622,3 +622,114 @@ fn date_weekday_and_weeknum_handle_1904_and_1900_leap_day() {
     assert_eq!(fixture.eval_number("Sheet1", "=WEEKDAY(60)"), 4.0);
     assert_eq!(fixture.eval_number("Sheet1", "=WEEKNUM(60,1)"), 9.0);
 }
+
+#[test]
+fn binary_lookup_matches_sorted_vectors_in_both_directions() {
+    let fixture = Fixture::new(&["Sheet1"]);
+    for (keys, mode) in [("{1,3,5,7}", 2), ("{7;5;3;1}", -2)] {
+        for key in 0..=8 {
+            for kind in -1..=1 {
+                let expected = fixture
+                    .eval("Sheet1", &format!("=XMATCH({key},{keys},{kind})"))
+                    .value;
+                let formula = format!("=XMATCH({key},{keys},{kind},{mode})");
+                assert_eq!(
+                    fixture.eval("Sheet1", &formula).value,
+                    expected,
+                    "{formula}"
+                );
+            }
+        }
+    }
+    for (formula, expected) in [
+        ("=XLOOKUP(4,{1,3,5},{10,30,50},0,-1,2)", 30.0),
+        ("=XLOOKUP(4,{5;3;1},{50;30;10},0,1,-2)", 50.0),
+        ("=XLOOKUP(9,{1,3,5},{10,30,50},42,0,2)", 42.0),
+        ("=XMATCH(3,{1,3,3,5},0,2)", 2.0),
+        ("=XMATCH(3,{5,3,3,1},0,-2)", 3.0),
+        (r#"=XMATCH("B",{"a","b","c"},0,2)"#, 2.0),
+        (r#"=XMATCH("b*",{"a","ba","bb"},2,-2)"#, 3.0),
+        (r#"=XMATCH(4,{1,"a",4},0,2)"#, 3.0),
+    ] {
+        assert_eq!(
+            fixture.eval_number("Sheet1", formula),
+            expected,
+            "{formula}"
+        );
+    }
+    assert_eq!(
+        fixture.eval_error("Sheet1", "=XLOOKUP(1,{1},{2},0,0,3)"),
+        ExcelError::Value
+    );
+}
+
+#[test]
+fn binary_lookup_probes_only_a_small_part_of_a_range() {
+    use teburu_calc::{Limits, MockEnvironment};
+    let mut fixture = Fixture::new(&["Sheet1"]);
+    for row in 1..=1024 {
+        fixture.set_number("Sheet1", &format!("A{row}"), f64::from(row));
+    }
+    fixture.set_number("Sheet1", "B1024", 42.0);
+    let limits = Limits::default()
+        .with_max_eval_steps(64)
+        .with_max_array_cells(16);
+    let registry = FunctionRegistry::with_builtins();
+    for (formula, expected) in [
+        ("=XMATCH(1024,A1:A1024,0,2)", 1024.0),
+        ("=XLOOKUP(1024,A1:A1024,B1:B1024,1/0,0,2)", 42.0),
+        ("=XLOOKUP(1025,A1:A1024,B1:B1024,99,0,2)", 99.0),
+    ] {
+        let result = fixture
+            .eval_with(
+                "Sheet1",
+                formula,
+                &mut MockEnvironment::default(),
+                &limits,
+                &registry,
+            )
+            .expect("bounded lookup");
+        assert_eq!(result.value, Value::Number(expected), "{formula}");
+    }
+}
+
+#[test]
+fn lookup_returns_the_selected_row_or_column_within_limits() {
+    use teburu_calc::{EvalError, Limits, MockEnvironment};
+    let mut fixture = Fixture::new(&["Sheet1"]);
+    for (addr, value) in [
+        ("A1", 1.0),
+        ("A2", 2.0),
+        ("B1", 3.0),
+        ("B2", 4.0),
+        ("C2", 5.0),
+        ("B3", 6.0),
+    ] {
+        fixture.set_number("Sheet1", addr, value);
+    }
+    let registry = FunctionRegistry::with_builtins();
+    for (formula, rows, cols, last) in [
+        ("=XLOOKUP(2,A1:A2,B1:C2,,0,2)", 1, 2, 5.0),
+        ("=XLOOKUP(3,A1:B1,A2:B3,,0,2)", 2, 1, 6.0),
+    ] {
+        let eval = |limit| {
+            fixture.eval_with(
+                "Sheet1",
+                formula,
+                &mut MockEnvironment::default(),
+                &Limits::default().with_max_array_cells(limit),
+                &registry,
+            )
+        };
+        assert!(matches!(
+            eval(1),
+            Err(EvalError::ArrayLimitExceeded { cells: 2, limit: 1 })
+        ));
+        for limit in [2, 3] {
+            assert_eq!(
+                array(&eval(limit).expect("within limit").value),
+                (rows, cols, vec![Value::Number(4.0), Value::Number(last)])
+            );
+        }
+    }
+}

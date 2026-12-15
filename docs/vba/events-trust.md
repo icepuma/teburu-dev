@@ -21,8 +21,8 @@ Events are dispatched by `teburu_vba::events` and `Interpreter`/`VbaSession::tri
 | Sheet calculate | `WorkbookEvent::SheetCalculate { sheet }` -> `Worksheet_Calculate` | Triggered by object-model `Calculate`/`CalculateFull` and recalc notifications; non-reentrant. |
 | Application | `WorkbookEvent::Application { name }` -> `Application_<name>` | Explicit host trigger. |
 | Custom | `WorkbookEvent::Custom { name }` -> document/form procedures | Explicit host trigger. |
-| Class custom events | `Public Event` in class modules + `RaiseEvent`; module-level `WithEvents` variables sink events | Sinks bind on `Set`; cleared on reassignment/`Nothing`; handlers `<variable>_<event>` run in sink binding order. |
-| `Implements` | `Interface_Member` prefixed-method fallback | Full interface type identity is not implemented (`conformance_pending`). |
+| Class custom events | `Public Event` in class modules + `RaiseEvent`; module variables and individual class fields receive events through `WithEvents` | Sinks bind on `Set`; cleared on reassignment/`Nothing`; handlers `<variable>_<event>` run in sink binding order. |
+| `Implements` | `Interface_Member` prefixed-method fallback | TypeOf checks declared interfaces. Assignment checks remain open (`conformance_pending`). |
 | UserForm / controls | `UserForm_Initialize` on `Load`/first `Show`; `<Control>_Change` after form submission; `UserForm_Click`; `UserForm_Terminate` on `Unload` | See [forms-inputs-messages.md](forms-inputs-messages.md). |
 | Chart events | Fail closed unsupported | Tracked in object-model inventory (`conformance_pending`). |
 
@@ -37,7 +37,7 @@ Events are dispatched by `teburu_vba::events` and `Interpreter`/`VbaSession::tri
 ## Events in object model / security review
 
 - Event dispatch is explicit or non-reentrant; infinite event recursion is bounded by depth/handler limits.
-- Event sinks only resolve module-level `WithEvents` variables and parsed class/document/form modules; no host reflection or arbitrary COM event connection exists.
+- Event sinks resolve module variables and class fields and parsed class/document/form modules; no host reflection or arbitrary COM event connection exists.
 - Event handler diagnostics never expose ambient host data; messages/prompts/forms route through the capability bridge and can be denied.
 - Chart/ActiveX events are unsupported/fail-closed per object-model inventory (ActiveX is `sandbox_blocked_by_adr`).
 

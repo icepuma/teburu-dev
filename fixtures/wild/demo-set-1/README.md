@@ -1,14 +1,19 @@
 # Wild Corpus — Demo Set 1
 
-> Generated from `manifest.json` · 2026-12-14 · 93 files / 2,076,373 bytes across 9 sources
+> Generated from `manifest.json` · 2026-12-15 · 100 files / 2,093,248 bytes across 9 sources
 
 This first dataset contains pinned, hashed OOXML workbooks and VBA/edge-case samples from the projects reviewed in [PRIOR-ART.md](../../../docs/plan/PRIOR-ART.md). It is a robustness/round-trip corpus, **not** a semantic oracle.
 
 ## Safety and usage
 
+On 2026-12-15 we fetched ds1-094 through ds1-100 from the pinned MIT source.
+We checked Git blob hashes, ZIP paths, expanded sizes and XML content.
+We found no personal data, credentials, executable parts, external targets,
+DTDs or entity declarations. These files are local, offline test inputs.
+
 - **Never auto-run macros.** Files in `vba/` may contain VBA projects; parse/preserve only unless explicitly invoked in the sandbox.
 - **Never open adversarial files in desktop Excel.** Files under `*/adversarial/` include malformed packages, encrypted files, XML bombs/XXE probes, and hostile metadata; run with strict limits only.
-- Files are not extracted by the fetch script; containers are inspected only via central-directory metadata. See `manifest.json` for container notes.
+- The fetch script checks the URL, size and SHA-256 before it writes a workbook. It does not extract files or change the manifest.
 - Upstream licenses remain in force. License texts/notices are in `LICENSES/`; every file records its source repo, commit, license, URL, SHA-256, and features.
 - Reproduce downloads with `python3 fixtures/wild/fetch_demo_set_1.py` (commit SHA and URL are pinned).
 
@@ -22,7 +27,7 @@ This first dataset contains pinned, hashed OOXML workbooks and VBA/edge-case sam
 | elixcee | [kent-tokyo/elixcee](https://github.com/kent-tokyo/elixcee) @ `941802e97d34` | MIT | 8 |
 | wolfxl | [SynthGL/wolfxl-oss](https://github.com/SynthGL/wolfxl-oss) @ `cd640cf7817f` | MIT | 9 |
 | umya | [MathNya/umya-spreadsheet](https://github.com/MathNya/umya-spreadsheet) @ `bbf7beb71e80` | MIT | 6 |
-| calamine | [tafia/calamine](https://github.com/tafia/calamine) @ `89850f232f01` | MIT | 16 |
+| calamine | [tafia/calamine](https://github.com/tafia/calamine) @ `89850f232f01` | MIT | 23 |
 | poi | [apache/poi](https://github.com/apache/poi) @ `e56daf410977` | Apache-2.0 | 16 |
 | excelize | [qax-os/excelize](https://github.com/qax-os/excelize) @ `4c1b45a910bc` | BSD-3-Clause | 6 |
 
@@ -35,7 +40,7 @@ This first dataset contains pinned, hashed OOXML workbooks and VBA/edge-case sam
 
 ## Files by category
 
-### demo (63)
+### demo (70)
 
 | ID | Local path | Bytes | Features | SHA-256 (prefix) |
 |---|---|---:|---|---|
@@ -102,6 +107,13 @@ This first dataset contains pinned, hashed OOXML workbooks and VBA/edge-case sam
 | ds1-088 | `excelize/CalcChain.xlsx` | 5838 | calc-chain | `d7123e493f73` |
 | ds1-089 | `excelize/SharedStrings.xlsx` | 7386 | shared-strings | `2d3cfade2917` |
 | ds1-090 | `excelize/MergeCell.xlsx` | 6343 | merged-cells | `db92fcdfbf0a` |
+| ds1-094 | `calamine/bool_cell_values.xlsx` | 2213 | booleans | `54072fcab7c8` |
+| ds1-095 | `calamine/inlineStr_cdata.xlsx` | 1938 | inline-strings, cdata | `e83c8f57b354` |
+| ds1-096 | `calamine/shared_formula_large_index.xlsx` | 1546 | shared-formulas, large-index | `6734239de6e2` |
+| ds1-097 | `calamine/whitespace_trim.xlsx` | 2901 | whitespace, shared-strings | `95a2d8a49f17` |
+| ds1-098 | `calamine/xlsx_v_whitespace.xlsx` | 1935 | whitespace, numbers | `56bdbc5ee128` |
+| ds1-099 | `calamine/renamed_workbook_part.xlsx` | 2524 | opc, relationships | `895dd375ff6d` |
+| ds1-100 | `calamine/table_header_totals_rows.xlsx` | 3818 | tables, totals | `ffc3e2e21e82` |
 
 ### vba (14)
 

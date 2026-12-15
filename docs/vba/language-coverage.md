@@ -8,8 +8,24 @@ The language inventory accounts for **118** entries across `feature`, `type`, `s
 
 ## Supported surface
 
+- `parse_project_modules` and `Program::from_project` use the same project
+  constants. For example, set `mode = 2 : tag = "r:7"` with
+  `VbaProjectBuilder::with_constants`. A module can override `mode` with
+  `#Const mode = 0`. Other modules still see 2. A standalone module has no
+  project arguments. The sandbox defines VBA6 and VBA7 as true and Win32,
+  Win64 and Mac as false.
+- `#If` and `#ElseIf` require `Then`. The interpreter evaluates only eligible
+  branches. The expression limit is 32 nested parentheses or the configured
+  lower limit. The source byte budget also limits cumulative text expansion.
+- `Like` accepts patterns up to 65,536 bytes. For patterns containing `*`,
+  the product of text and pattern byte lengths cannot exceed 16,777,216.
+  Exceeding these bounds raises VBA error 7 at runtime.
+
+- `On Error GoTo -1` clears the active error and the saved Resume location. The configured handler stays enabled. `On Error GoTo 0` disables the handler.
+- `DefInt`, `DefLng` and `DefBool` apply to declared and implicit names, parameters and function results. Type suffixes and explicit types take precedence.
+
 - **Modules and declarations:** standard/class/document/form modules, `VB_*` attributes, `Dim`/`Private`/`Public`/`Global`/`Static`/`Const`, `Type` UDTs, `Enum`, fixed/dynamic/multi-dimensional arrays, `Option Explicit`, `Option Base 0/1`, `Option Compare Binary/Text` (Database follows deterministic Text with caveat), `Option Private Module`, module state persistence, and `#If`/`#Const` basic conditional compilation.
-- **Procedures and OOP:** `Sub`, `Function`, `Property Get/Let/Set` (including parameterized and `Default` properties), `ByRef`/`ByVal`, `Optional` defaults/`IsMissing`, `ParamArray`, recursion, `Static` locals, class fields/methods/`Me`, `Class_Initialize`/`Class_Terminate`, object identity `Is`/`IsNot`, `TypeOf ... Is`, `New`, `With`, module-level `WithEvents` + `RaiseEvent`, `Implements` prefixed-method fallback.
+- **Procedures and OOP:** `Sub`, `Function`, `Property Get/Let/Set` (including parameterized and `Default` properties), `ByRef`/`ByVal`, `Optional` defaults/`IsMissing`, `ParamArray`, recursion, `Static` locals, class fields/methods/`Me`, `Class_Initialize`/`Class_Terminate`, object identity `Is`/`IsNot`, `TypeOf ... Is`, `New`, `With`, lazy `As New`, module and class-field `WithEvents` + `RaiseEvent`, `Implements` prefixed-method fallback.
 - **Statements:** `Let`/`Set`/`Call`, `If`, `Select Case`, `For Next`, `For Each`, `Do Loop`, `While Wend`, `With`, `Exit`, `GoTo`, `GoSub`/`Return`, labels/line numbers, `On Error Resume Next`/`GoTo`/`0`, `Resume` variants, `Stop`, `End`, `Error`, `RaiseEvent`, `Load`/`Unload`/`Hide`/`Show`, VFS-backed `Open`/`Close`/`Print #`/`Write #`/`Input #`/`Line Input #`/`Get`/`Put`/`Seek`/`Kill`/`MkDir`/`RmDir`/`ChDir`/`ChDrive`/`FileCopy`/`Name`/`Reset`.
 - **Operators:** arithmetic `+ - * / \ Mod ^`, concatenation `&`, comparison `= <> < <= > >= Like`, object identity `Is`/`IsNot`, logical/bitwise `Not And Or Xor Eqv Imp`, short-circuit `AndAlso`/`OrElse` extension, `TypeOf ... Is`, `New`.
 - **Types/errors:** `Boolean`, `Byte`, `Integer`, `Long`, `LongLong`, `LongPtr`, `Single`, `Double`, `Currency`, `Decimal` storage/parse/coercion, `Date` (OLE serial epoch 1899-12-30, Gregorian 0100–9999), `String`, `Variant`/`Empty`/`Null`/`Nothing`/`Error(CVErr)`, `Object`, `Collection`, arrays/UDTs with deterministic defaults and catchable error numbers.
@@ -23,13 +39,8 @@ The language inventory accounts for **118** entries across `feature`, `type`, `s
 | `SaveSetting/DeleteSetting registry statements` | `sandbox_blocked_by_adr` | Registry access denied (`vba.sandbox.registry_blocked`). |
 | `SendKeys/AppActivate UI automation statements` | `sandbox_blocked_by_adr` | UI automation denied (`vba.sandbox.ui_automation_blocked`). |
 | `Lock/Unlock file statements` | `conformance_pending` | Parsed as unsupported file statements; typed `vba.capability.file_unavailable`; VFS record locking not modelled. |
-| `Decimal arithmetic` | `conformance_pending` | Base-10 storage/parse/conversion implemented; arithmetic currently promotes through `f64` (ADR-0022). |
-| `Dim As New auto-instantiation` | `conformance_pending` | `As New` type refs parse; automatic instantiation semantics not implemented. |
-| `WithEvents class-field/local variables` | `conformance_pending` | Only module-level `WithEvents` variables are sunk. |
-| `Implements interfaces` | `conformance_pending` | Prefixed-method fallback works; full interface type identity is missing. |
-| `Conditional compilation #If/#Const` | `conformance_pending` | Basic conditionals supported; full expression/definitions matrix partial. |
-| `On Error GoTo -1` | `conformance_pending` | Partial: `On Error GoTo 0`/`Resume Next`/`GoTo label` work; distinct active-handler disable mode is not modelled and fails closed. |
-| `DefInt/DefLng/DefBool type-declaration statements` | `conformance_pending` | Partial: legacy default-type statements are inventoried; explicit `As` type declarations are supported and default-type application remains partial. |
+| `Decimal arithmetic` | `conformance_pending` | Checked base-10 addition, subtraction, multiplication, division and comparisons with Decimal, integer and Currency operands. Mixed floats still use f64. Intermediates above i128 return error 6. |
+| `Implements interfaces` | `conformance_pending` | TypeOf recognizes declared interfaces. Assignment checks and full interface dispatch remain open. |
 
 ## Parser/lexer limits and diagnostics
 

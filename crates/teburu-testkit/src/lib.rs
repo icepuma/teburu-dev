@@ -51,10 +51,10 @@
 //!
 //! let corpus = load_demo_set_1()?;
 //! assert_eq!(corpus.dataset, "demo-set-1");
-//! assert_eq!(corpus.files().len(), 93);
+//! assert_eq!(corpus.files().len(), 100);
 //! assert_eq!(
 //!     corpus.summary.by_category.get(&WildCategory::Demo),
-//!     Some(&63)
+//!     Some(&70)
 //! );
 //! # Ok(())
 //! # }

@@ -475,3 +475,32 @@ fn regex_and_text_functions_are_deterministic_repeatable() {
         assert_eq!(first, second);
     }
 }
+
+#[test]
+fn japanese_width_and_voice_marks() {
+    let f = Fixture::new(&["Sheet1"]);
+    for (full, half) in [
+        ("エクセル", "ｴｸｾﾙ"),
+        ("。「」、・ヲァィゥェォャュョッー", "｡｢｣､･ｦｧｨｩｪｫｬｭｮｯｰ"),
+        (
+            "アイウエオカキクケコサシスセソタチツテトナニヌネノ",
+            "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ",
+        ),
+        (
+            "ハヒフヘホマミムメモヤユヨラリルレロワン゛゜",
+            "ﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝﾞﾟ",
+        ),
+        (
+            "ガギグゲゴザジズゼゾダヂヅデドバビブベボ",
+            "ｶﾞｷﾞｸﾞｹﾞｺﾞｻﾞｼﾞｽﾞｾﾞｿﾞﾀﾞﾁﾞﾂﾞﾃﾞﾄﾞﾊﾞﾋﾞﾌﾞﾍﾞﾎﾞ",
+        ),
+        ("パピプペポヴあ漢🙂", "ﾊﾟﾋﾟﾌﾟﾍﾟﾎﾟｳﾞあ漢🙂"),
+    ] {
+        assert_eq!(text(&f, &format!(r#"=ASC("{full}")"#)), half);
+        for name in ["DBCS", "JIS"] {
+            assert_eq!(text(&f, &format!(r#"={name}("{half}")"#)), full);
+        }
+    }
+    assert_eq!(text(&f, r#"=DBCS("ｱﾞｶﾟ")"#), "ア゛カ゜");
+    assert_eq!(text(&f, r#"=ASC("ガパ")"#), "ｶﾞﾊﾟ");
+}

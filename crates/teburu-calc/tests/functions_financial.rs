@@ -982,3 +982,151 @@ fn odd_coupon_functions_validate_inputs() {
         ExcelError::Num
     );
 }
+
+#[test]
+fn odd_coupons_match_published_examples_and_reject_invalid_dates() {
+    // Microsoft Support examples, within half a unit of the last displayed digit.
+    let f = Fixture::new(&["Sheet1"]);
+    for (formula, expected, tolerance) in [
+        (
+            "=ODDFPRICE(DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0785,0.0625,100,2,1)",
+            113.60,
+            0.005,
+        ),
+        (
+            "=ODDFYIELD(DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0575,84.5,100,2,0)",
+            0.0772,
+            0.00005,
+        ),
+        (
+            "=ODDLPRICE(DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15),0.0375,0.0405,100,2,0)",
+            99.88,
+            0.005,
+        ),
+        (
+            "=ODDLYIELD(DATE(2008,4,20),DATE(2008,6,15),DATE(2007,12,24),0.0375,99.875,100,2,0)",
+            0.04519,
+            0.000005,
+        ),
+    ] {
+        let actual = num(&f, formula);
+        assert!(
+            (actual - expected).abs() <= tolerance,
+            "{formula}: {actual}"
+        );
+    }
+    for formula in [
+        "=ODDFPRICE(44000,45000,44000,44270,0.05,0.03,100,2)",
+        "=ODDFYIELD(44270,45000,44000,44270,0.05,100,100,2)",
+        "=ODDLPRICE(44000,45000,44000,0.05,0.03,100,2)",
+        "=ODDLYIELD(44000,45000,44001,0.05,100,100,2)",
+    ] {
+        assert_eq!(err(&f, formula), ExcelError::Num);
+    }
+}
+
+#[test]
+fn published_depreciation_examples_and_exhausted_salvage() {
+    let f = Fixture::new(&["Sheet1"]);
+    for (formula, expected) in [
+        ("=AMORLINC(2400,39679,39813,300,1,0.15,1)", 360.0),
+        ("=AMORDEGRC(2400,39679,39813,300,1,0.15,1)", 776.0),
+        ("=VDB(2400,300,120,6,18)", 396.31),
+        ("=VDB(2400,300,120,6,18,1.5)", 311.81),
+        ("=VDB(2400,300,10,0,0.875,1.5)", 315.0),
+        ("=AMORLINC(1000,40000,40000,700,2,0.2)", 100.0),
+        ("=AMORLINC(1000,40000,40000,700,3,0.2)", 0.0),
+    ] {
+        let actual = num(&f, formula);
+        assert!((actual - expected).abs() < 0.005, "{formula}: {actual}");
+    }
+}
+
+#[test]
+fn vdb_limits_the_schedule_even_for_one_late_period() {
+    let f = Fixture::new(&["Sheet1"]);
+    assert_eq!(
+        err(&f, "=VDB(1000,0,1E12,999999999999,1E12)"),
+        ExcelError::Num
+    );
+    assert_eq!(num(&f, "=VDB(1000,0,1E12,1E12,1E12)"), 0.0);
+}
+
+#[test]
+fn long_odd_coupon_has_one_payment_and_no_extra_coupon_at_maturity() {
+    let f = Fixture::new(&["Sheet1"]);
+    // 18 months at 6% gives 9 of interest. Settlement follows 6 months of accrual.
+    for basis in [0, 4] {
+        let dates = "DATE(2021,7,1),DATE(2022,7,1),DATE(2021,1,1)";
+        close(
+            num(&f, &format!("=ODDLPRICE({dates},0.06,0,100,2,{basis})")),
+            106.0,
+            1e-10,
+        );
+        close(
+            num(&f, &format!("=ODDLPRICE({dates},0.06,0.09,100,2,{basis})")),
+            97.0,
+            1e-10,
+        );
+        close(
+            num(&f, &format!("=ODDLYIELD({dates},0.06,97,100,2,{basis})")),
+            0.09,
+            1e-10,
+        );
+        // Long first coupon of 9, then two regular coupons of 3, less accrued 3.
+        close(
+            num(
+                &f,
+                &format!(
+                    "=ODDFPRICE(DATE(2021,7,1),DATE(2023,7,1),DATE(2021,1,1),DATE(2022,7,1),0.06,0,100,2,{basis})"
+                ),
+            ),
+            112.0,
+            1e-10,
+        );
+    }
+}
+
+#[test]
+fn french_depreciation_rejects_actual_360_and_invalid_asset_lives() {
+    let f = Fixture::new(&["Sheet1"]);
+    for function in ["AMORLINC", "AMORDEGRC"] {
+        assert_eq!(
+            err(&f, &format!("={function}(2400,39679,39813,300,1,0.15,2)")),
+            ExcelError::Num
+        );
+    }
+    for life in [0.5, 1.5, 2.5, 4.5] {
+        assert_eq!(
+            err(
+                &f,
+                &format!("=AMORDEGRC(2400,39679,39813,300,1,1/{life},1)")
+            ),
+            ExcelError::Num
+        );
+    }
+    for (life, expected) in [(3, 600.0), (4, 450.0), (5, 480.0), (6, 400.0), (8, 375.0)] {
+        assert_eq!(
+            num(&f, &format!("=AMORDEGRC(1200,40000,40000,0,1,1/{life},1)")),
+            expected
+        );
+    }
+}
+
+#[test]
+fn depreciation_charges_each_period_including_periods_before_the_interval() {
+    let fixture = Fixture::new(&["Sheet1"]);
+    let registry = FunctionRegistry::with_builtins();
+    let limits = Limits::default().with_max_eval_steps(64);
+    let mut env = MockEnvironment::default();
+    for formula in [
+        "=VDB(1000000,0,1000,998,999)",
+        "=AMORDEGRC(1000000,40000,40100,0,999,0.001,0)",
+    ] {
+        let result = fixture.eval_with("Sheet1", formula, &mut env, &limits, &registry);
+        assert!(
+            matches!(result, Err(teburu_calc::EvalError::FuelExhausted { .. })),
+            "{formula}: {result:?}"
+        );
+    }
+}

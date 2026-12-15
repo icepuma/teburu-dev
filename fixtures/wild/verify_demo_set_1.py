@@ -19,6 +19,21 @@ SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 CATEGORIES = {"demo", "vba", "adversarial", "raw"}
 
 
+def fixture_path(root: Path, entry: dict) -> Path:
+    """Reject paths outside the source directory before reading or writing."""
+    local = Path(entry.get("local_path", ""))
+    path = root / local
+    if (
+        len(local.parts) < 2
+        or local.is_absolute()
+        or local.parts[0] != entry.get("source")
+        or ".." in local.parts
+        or path.resolve() != path
+    ):
+        raise ValueError(f"unsafe fixture path: {local}")
+    return path
+
+
 def main() -> int:
     errors: list[str] = []
 
@@ -56,25 +71,30 @@ def main() -> int:
         check(fid not in seen_ids, f"duplicate id {fid}")
         seen_ids.add(fid)
         local = entry.get("local_path", "")
-        lp = Path(local)
-        check(
-            bool(local) and not lp.is_absolute() and ".." not in lp.parts,
-            f"{fid}: unsafe local_path {local!r}",
-        )
+        try:
+            path = fixture_path(ROOT, entry)
+        except (ValueError, OSError, RuntimeError) as error:
+            errors.append(f"{fid}: {error}")
+            continue
         check(local not in seen_paths, f"{fid}: duplicate local_path {local}")
         seen_paths.add(local)
         sid = entry.get("source")
-        check(sid in sources, f"{fid}: unknown source {sid}")
+        if sid not in sources:
+            errors.append(f"{fid}: unknown source {sid}")
+            continue
+        for field in ("commit", "license"):
+            check(entry.get(field) == sources[sid].get(field), f"{fid}: {field} mismatch")
         category = entry.get("category")
         check(category in CATEGORIES, f"{fid}: unknown category {category}")
         sha = entry.get("sha256", "")
         check(bool(SHA_RE.match(sha)), f"{fid}: invalid sha256")
-        path = ROOT / local
         if not path.is_file():
             errors.append(f"{fid}: missing file {local}")
             continue
+        if path.stat().st_size != entry.get("bytes"):
+            errors.append(f"{fid}: byte size mismatch")
+            continue
         data = path.read_bytes()
-        check(len(data) == entry.get("bytes"), f"{fid}: byte size mismatch")
         check(hashlib.sha256(data).hexdigest() == sha, f"{fid}: sha256 mismatch")
         check(bool(entry.get("url")), f"{fid}: missing source url")
         check(bool(entry.get("features")), f"{fid}: missing features")
@@ -89,7 +109,7 @@ def main() -> int:
     check(summary.get("by_category") == by_category, "summary.by_category mismatch")
 
     # Detect stray files that are not in the manifest (LICENSES, manifest, README are allowed).
-    allowed = {f["local_path"] for f in files}
+    allowed = seen_paths
     for path in ROOT.rglob("*"):
         if not path.is_file():
             continue

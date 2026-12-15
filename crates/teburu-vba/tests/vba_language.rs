@@ -2578,3 +2578,273 @@ fn end_stop_and_exit_function_control_flow() {
     assert_eq!(run(source, "Stops", &[]), Value::Empty);
     assert_eq!(run(source, "Exits", &[]), Value::Long(5));
 }
+
+#[test]
+fn conditional_compilation_checks_precedence_comments_and_bounds() {
+    for expression in [
+        "True",
+        "True Or True Xor False",
+        "Not (True Or True Xor True)",
+        "Not 2 = 3",
+        "LABEL = \"O'Brien\"",
+        "Not False And VBA7",
+    ] {
+        let source = format!(
+            "#Const LABEL = \"O'Brien\" ' note\n#If {expression} Then ' test\nFunction F() As Long\nF = 42\nEnd Function\n#Else\ninvalid code\n#End If\n"
+        );
+        assert_eq!(run(&source, "F", &[]), Value::Long(42), "{expression}");
+    }
+    for expression in ["1/0", "1.2.3", "1 @", "\"unterminated"] {
+        assert!(parse_module(&format!("#If {expression} Then\n#End If\n")).is_err());
+    }
+    let branches = "#If False Then\ninvalid\n#ElseIf True Then\nFunction F() As Long\nF = 7\nEnd Function\n#ElseIf 1/0 Then\ninvalid\n#Else\ninvalid\n#End If\n";
+    assert_eq!(run(branches, "F", &[]), Value::Long(7));
+    assert!(parse_module("#If False Then\n#Else\n#Else\n#End If\n").is_err());
+    assert!(
+        parse_module(&format!(
+            "#If {}1{} Then\n#End If\n",
+            "(".repeat(2000),
+            ")".repeat(2000)
+        ))
+        .is_err()
+    );
+    assert!(parse_module(&format!("#If {}True Then\n#End If\n", "Not ".repeat(2000))).is_ok());
+}
+
+#[test]
+fn negative_on_error_targets_never_disable_the_handler_silently() {
+    for target in ["-0", "-2", "-label", "-1.5", "-1 + 2"] {
+        assert!(parse_module(&format!("Sub S()\nOn Error GoTo {target}\nEnd Sub\n")).is_err());
+    }
+}
+
+#[test]
+fn default_type_statements_apply_to_declarations_parameters_and_results() {
+    let source = r#"DefInt A-C, I
+DefLng X-Z
+DefBool F
+Dim count
+Function Increment(ByVal x)
+    Increment = x + 1
+End Function
+Function Main() As String
+    Dim a, flag, b As String, c&, zebra
+    Main = TypeName(a) & "|" & TypeName(flag) & "|" & TypeName(b) & "|" & TypeName(c) & "|" & TypeName(zebra) & "|" & TypeName(count) & "|" & TypeName(Increment(3))
+End Function
+"#;
+    assert_eq!(
+        run(source, "Main", &[]),
+        Value::String("Integer|Boolean|String|Long|Long|Integer|Integer".into())
+    );
+    for invalid in [
+        "DefInt Z-A",
+        "DefInt A-Z\nDefLng I",
+        "DefBool AB",
+        "DefInt 3",
+        "DefInt A,",
+    ] {
+        assert!(parse_module(invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn implicit_variables_use_module_defaults_and_respect_suffixes() {
+    let source = r#"DefInt A-C
+DefLng X-Z
+DefBool F
+Function Main() As String
+    Main = TypeName(a) & "|" & TypeName(x) & "|" & TypeName(flag)
+    b = 2.5
+    c& = 40000
+    flag = 1
+    Main = Main & "|" & b & "|" & TypeName(c&) & "|" & flag & "|" & TypeName(other)
+End Function
+"#;
+    assert_eq!(
+        run(source, "Main", &[]),
+        Value::String("Integer|Long|Boolean|2|Long|True|Empty".into())
+    );
+    assert_eq!(
+        run_err("DefInt A\nSub Main()\na = 32768\nEnd Sub", "Main", &[]).vba_number(),
+        Some(6)
+    );
+    assert!(matches!(
+        run_err(
+            "Option Explicit\nDefLng X\nSub Main()\nx = 42\nEnd Sub",
+            "Main",
+            &[]
+        ),
+        RuntimeError::UndefinedName { .. }
+    ));
+}
+
+#[test]
+fn reset_active_exception_allows_another_handler_and_discards_resume_location() {
+    let source = r#"Function Main() As String
+    On Error GoTo First
+    Err.Raise 5
+    Exit Function
+First:
+    Main = CStr(Err.Number)
+    On Error GoTo -1
+    Main = Main & "|" & Err.Number
+    On Error GoTo Second
+    Err.Raise 13
+    Exit Function
+Second:
+    Main = Main & "|" & Err.Number
+End Function"#;
+    assert_eq!(run(source, "Main", &[]), Value::String("5|0|13".into()));
+    assert_eq!(
+        run_err(
+            &source.replace("On Error GoTo -1", "Err.Clear"),
+            "Main",
+            &[]
+        )
+        .vba_number(),
+        Some(13)
+    );
+    let stale = "Sub S()\nOn Error Resume Next\nErr.Raise 5\nOn Error GoTo -1\nOn Error GoTo 0\nResume Next\nEnd Sub";
+    assert_eq!(run_err(stale, "S", &[]).vba_number(), Some(20));
+}
+
+#[test]
+fn conditional_constants_share_vba_operators_and_limit_text_expansion() {
+    assert_eq!(
+        run(
+            "Function F() As String\nF = \"12\" + \"34\"\nEnd Function\n",
+            "F",
+            &[]
+        ),
+        Value::String("1234".into())
+    );
+    for expr in [
+        r"17 \ 3 Mod 2 = 1",
+        "2 ^ 3 = 8",
+        "-2 ^ 2 = -4",
+        "(&H12 And 3) = 2",
+        "Not (1 And 2)",
+        "True Eqv True",
+        "False Imp False",
+        r#""a" & "b" = "ab""#,
+        r#""12" + "34" = "1234""#,
+    ] {
+        let source = format!(
+            "#If {expr} Then\nFunction F() As Long\nF = 42\nEnd Function\n#Else\ninvalid code\n#End If\n"
+        );
+        assert_eq!(run(&source, "F", &[]), Value::Long(42), "{expr}");
+    }
+    for expr in [r#""abc" * 3"#, "1 Mod 0", "1 +", "(2", "1)", "Shell(1)"] {
+        assert!(
+            parse_module(&format!("#If {expr} Then\n#End If\n")).is_err(),
+            "{expr}"
+        );
+    }
+    let source = format!("#Const s = \"abc\"\n{}", "#Const s = s + s\n".repeat(12));
+    let limits = ParserLimits {
+        max_source_bytes: 512,
+        ..ParserLimits::default()
+    };
+    let error = parse_module_with_limits(&source, &limits).unwrap_err();
+    assert!(error.message.contains("byte budget"), "{error:?}");
+}
+
+#[test]
+fn project_conditions_select_the_same_branches_for_analysis_and_execution() {
+    let build = |defs: &str| {
+        let bytes = VbaProjectBuilder::new()
+            .with_constants(defs)
+            .with_module(FixtureModule::standard(
+                "One",
+                r#"#Const mode = 0
+#If mode Then
+invalid
+#Else
+Function LocalValue() As Long
+LocalValue = 2
+End Function
+#End If"#,
+            ))
+            .with_module(FixtureModule::standard(
+                "Two",
+                r##"#If MODE = 2 And tag Like "r:#" And #1/1/2020# < #1/2/2020# And Empty = 0 Then
+Function Main() As Long
+Main = LocalValue() + 40
+End Function
+#Else
+invalid
+#End If"##,
+            ))
+            .build()
+            .unwrap();
+        VbaProject::parse(&bytes).unwrap()
+    };
+    let limits = ParserLimits::default();
+    let project = build(r#"mode = 2 : tag = "r:7""#);
+    let parsed = parse_project_modules(&project, &limits);
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    assert_eq!(parsed.modules.len(), 2);
+    let program = Program::from_project(&project, &limits).unwrap();
+    assert_eq!(
+        Interpreter::new(program).run("Main", &[]).unwrap(),
+        Value::Long(42)
+    );
+    for bad in ["missing", "mode=1/0", "mode=2 : tag=Shell(1)"] {
+        let project = build(bad);
+        assert!(Program::from_project(&project, &limits).is_err());
+        assert!(
+            !parse_project_modules(&project, &limits)
+                .diagnostics
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn like_matches_classes_and_rejects_excessive_work() {
+    assert_eq!(
+        run(
+            "Function Main() As Boolean\nMain = String(9000, \"a\") Like String(9000, \"?\")\nEnd Function",
+            "Main",
+            &[]
+        ),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        run(
+            r#"Function Main() As Boolean
+Main = "a22xyz" Like "a*#[x-z]?z" And "" Like "**" And Not ("abc" Like "*[!a-c]*")
+End Function"#,
+            "Main",
+            &[]
+        ),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        run_err(
+            "Sub Main()\nx = String(9000, \"a\") Like \"*\" & String(9000, \"?\")\nEnd Sub",
+            "Main",
+            &[]
+        )
+        .vba_number(),
+        Some(7)
+    );
+}
+
+#[test]
+fn conditional_directives_preserve_offsets_and_require_complete_statements() {
+    for source in [
+        "#If True\n#End If",
+        "#If True Then\n#Else extra\n#End If",
+        "#If True Then\n#End If junk",
+        "#Const 2bad = 1",
+    ] {
+        assert!(parse_module(source).is_err(), "{source}");
+    }
+    let source = "#If False Then\n未使用\n#End If\nSub Bad(\nEnd Sub";
+    let error = parse_module(source).unwrap_err();
+    assert!(
+        error.span.start >= source.find("Bad").unwrap() + 3,
+        "{error:?}"
+    );
+}

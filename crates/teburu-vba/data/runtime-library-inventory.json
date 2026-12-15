@@ -165,7 +165,9 @@
       "volatility": "deterministic"
     },
     {
-      "adr": ["ADR-0022"],
+      "adr": [
+        "ADR-0022"
+      ],
       "capability": "",
       "category": "object_helper",
       "host_dependency": "none",
@@ -880,7 +882,10 @@
       "volatility": "deterministic"
     },
     {
-      "adr": ["ADR-0014", "ADR-0022"],
+      "adr": [
+        "ADR-0014",
+        "ADR-0022"
+      ],
       "capability": "",
       "category": "legacy_platform",
       "host_dependency": "none",
@@ -1644,7 +1649,10 @@
       "volatility": "deterministic"
     },
     {
-      "adr": ["ADR-0014", "ADR-0022"],
+      "adr": [
+        "ADR-0014",
+        "ADR-0022"
+      ],
       "capability": "",
       "category": "legacy_platform",
       "host_dependency": "none",
@@ -2408,7 +2416,9 @@
       "volatility": "deterministic"
     },
     {
-      "adr": ["ADR-0022"],
+      "adr": [
+        "ADR-0022"
+      ],
       "capability": "",
       "category": "legacy_platform",
       "host_dependency": "none",
@@ -2576,7 +2586,9 @@
       "volatility": "deterministic"
     },
     {
-      "adr": ["ADR-0022"],
+      "adr": [
+        "ADR-0022"
+      ],
       "capability": "",
       "category": "legacy_platform",
       "host_dependency": "none",
@@ -2865,7 +2877,9 @@
       "volatility": "deterministic"
     },
     {
-      "adr": ["ADR-0022"],
+      "adr": [
+        "ADR-0022"
+      ],
       "capability": "",
       "category": "error_handling",
       "host_dependency": "none",

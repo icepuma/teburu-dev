@@ -183,15 +183,15 @@ fn demo_set_1_loads_and_verifies_all_pinned_files_and_licenses() {
     let corpus = WildCorpus::load(&root).expect("load demo-set-1 manifest");
     assert_eq!(corpus.schema, WILD_MANIFEST_SCHEMA);
     assert_eq!(corpus.dataset, "demo-set-1");
-    assert_eq!(corpus.files().len(), 93);
-    assert_eq!(corpus.summary.file_count, 93);
-    assert_eq!(corpus.summary.total_bytes, 2_076_373);
+    assert_eq!(corpus.files().len(), 100);
+    assert_eq!(corpus.summary.file_count, 100);
+    assert_eq!(corpus.summary.total_bytes, 2_093_248);
     assert_eq!(corpus.sources.len(), 9);
     assert_eq!(corpus.excluded_sources.len(), 4);
 
     assert_eq!(
         corpus.summary.by_category.get(&WildCategory::Demo),
-        Some(&63)
+        Some(&70)
     );
     assert_eq!(
         corpus.summary.by_category.get(&WildCategory::Vba),
@@ -202,23 +202,23 @@ fn demo_set_1_loads_and_verifies_all_pinned_files_and_licenses() {
         Some(&15)
     );
     assert_eq!(corpus.summary.by_category.get(&WildCategory::Raw), Some(&1));
-    assert_eq!(corpus.summary.by_category.values().sum::<usize>(), 93);
+    assert_eq!(corpus.summary.by_category.values().sum::<usize>(), 100);
 
     let report = corpus.verify().expect("verify demo-set-1 bytes and hashes");
     assert_eq!(report.dataset, "demo-set-1");
-    assert_eq!(report.file_count, 93);
-    assert_eq!(report.total_bytes, 2_076_373);
+    assert_eq!(report.file_count, 100);
+    assert_eq!(report.total_bytes, 2_093_248);
     assert_eq!(report.source_count, 9);
     assert_eq!(report.license_file_count, 12);
     assert_eq!(report.by_source, corpus.summary.by_source);
     assert_eq!(report.by_category, corpus.summary.by_category);
-    assert_eq!(report.category_count(WildCategory::Demo), 63);
+    assert_eq!(report.category_count(WildCategory::Demo), 70);
     assert_eq!(report.category_count(WildCategory::Vba), 14);
     assert_eq!(report.category_count(WildCategory::Adversarial), 15);
     assert_eq!(report.category_count(WildCategory::Raw), 1);
-    assert_eq!(report.verified_files.len(), 93);
+    assert_eq!(report.verified_files.len(), 100);
     assert_eq!(report.verified_files[0], "ds1-001");
-    assert_eq!(report.verified_files[92], "ds1-093");
+    assert_eq!(report.verified_files[99], "ds1-100");
 
     let mut seen_ids = std::collections::BTreeSet::new();
     for file in corpus.files() {
@@ -249,7 +249,7 @@ fn demo_set_1_loads_and_verifies_all_pinned_files_and_licenses() {
 
     let loaded = load_demo_set_1().expect("load_demo_set_1 helper");
     assert_eq!(loaded.root(), root);
-    assert_eq!(loaded.files().len(), 93);
+    assert_eq!(loaded.files().len(), 100);
     let helper_report = loaded.verify().expect("helper corpus verifies");
     assert_eq!(helper_report, report);
     assert_eq!(loaded.manifest(), corpus.manifest());

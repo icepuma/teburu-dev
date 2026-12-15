@@ -7,7 +7,7 @@
 //!
 //! - **F0 pass-through:** [`OoxmlPackage::emit_original`] / [`OoxmlPackage::emit`]
 //!   return the original archive bytes exactly for an untouched package,
-//!   including encrypted or digitally signed archives.
+//!   including digitally signed packages. Encrypted entries fail during import.
 //! - **F1 package emission:** dirty packages are emitted as valid OPC ZIPs in
 //!   part order, raw-copying untouched entries from the original archive when
 //!   possible and preserving raw payloads and ZIP metadata as far as the `zip`

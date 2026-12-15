@@ -71,8 +71,8 @@ request allowlists enforced and no ambient I/O.
 
 ## Wild corpus infrastructure and verification (M1-19)
 
-- Dataset: `fixtures/wild/demo-set-1/` — 93 files, 2,076,373 bytes, 9 sources,
-  63 demo / 14 vba / 15 adversarial / 1 raw, manifest schema
+- Dataset: `fixtures/wild/demo-set-1/` — 100 files, 2,093,248 bytes, 9 sources,
+  70 demo / 14 vba / 15 adversarial / 1 raw, manifest schema
   `teburu.wild-corpus.v1`, pinned commits/URLs/SHA-256/bytes/features/
   inspection metadata, `LICENSES/`, `README.md`, deterministic fetch script
   `fixtures/wild/fetch_demo_set_1.py`, offline verifier
@@ -98,9 +98,9 @@ request allowlists enforced and no ambient I/O.
      is permanently `false`.
 - Compact committed seeds vs generated fixtures: compact synthetic fixtures
   are generated at test time by `teburu-ooxml::fixtures`/`teburu-testkit`
-  (`workloads`/`ooxml` builders); the wild corpus is committed (2.07 MB) with
+  (`workloads`/`ooxml` builders); the wild corpus is committed (2.09 MB) with
   hashes pinned and a reproducible fetch script; external/on-demand fetch is
-  represented by `WildFetchPolicy::External` and `WildRedistributionPolicy`
+  represented by `WildFetchPolicy::OnDemand` and `WildRedistributionPolicy`
   metadata for future non-redistributable files. CI requires no network fetch.
 - How-to: `docs/WILD-CORPUS-HOWTO.md`; governance: ADR-0010.
 

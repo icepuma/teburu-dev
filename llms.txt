@@ -6,6 +6,13 @@ Teburu 1.0.0 is prepared and dry-run verified. Real desktop Excel/VBA acceptance
 
 ## Start here
 
+- [First workbook](README.md#quick-start) uses a local fixture and checks byte identity after ZIP bundle export and import.
+- [Change and test map](docs/README.md#change-and-test-map) maps defects to packages, test files and expected results.
+- [CLI example](docs/CLI.md#calculate-a-quote-and-trace-an-error) calculates a quote and traces a separate cell error. Exit 1 is expected for this example.
+- [Troubleshooting](docs/README.md#troubleshooting) covers CLI failures, saved files, lookups and pending requests.
+- [Public fixture policy](docs/WILD-CORPUS-HOWTO.md) and [fixture list](fixtures/wild/demo-set-1/README.md) record source and integrity checks.
+- Use Python 3.11 or later for `xtask ci`. CI uses 3.12.
+
 - [Documentation index](docs/README.md): full index grouped by tutorials, how-to guides, reference, explanation, validation, and project process
 - [Root README](README.md): overview, status, quick start, and key links
 - [Agent guide](AGENTS.md): repository map, commands, hard rules, style, and documentation rules for coding agents
@@ -36,6 +43,7 @@ Teburu 1.0.0 is prepared and dry-run verified. Real desktop Excel/VBA acceptance
 - [Architecture and delivery plan](docs/plan/README.md), [delivery checklist](docs/plan/CHECKLIST.md), [ADRs](docs/adr/README.md)
 - [Product brief](docs/PRODUCT.md), [FAQ](docs/FAQ.md), [prior art](docs/plan/PRIOR-ART.md), [governance](docs/GOVERNANCE.md)
 - [Conformance](docs/CONFORMANCE.md), [stress campaign](docs/STRESS.md), [performance](docs/PERFORMANCE.md), [benchmark report](docs/benchmarks/REPORT.md)
+- [Conformance tests and open cases](docs/CONFORMANCE.md#tests-for-open-cases) includes a jq query for the pending worksheet and VBA entries, grouped test commands and the limits of each check.
 - [Unverified parity](docs/UNVERIFIED-PARITY.md), [deferred Excel/VBA acceptance](docs/EXCEL-ACCEPTANCE.md), [threat model](docs/THREAT-MODEL.md)
 - [Release procedure](docs/RELEASE.md), [1.0 release notes](docs/RELEASE-NOTES-1.0.md), [readiness audit](docs/READINESS.md), [roadmap](docs/ROADMAP.md), [maintenance](docs/MAINTENANCE.md)
 

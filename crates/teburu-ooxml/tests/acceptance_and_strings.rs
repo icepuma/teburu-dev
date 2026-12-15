@@ -130,7 +130,8 @@ fn shared_strings_plain_rich_phonetic_fixture_import_and_raw_package_preservatio
         sheet.cell(addr("A2")).and_then(|c| c.value()),
         Some(&CellValue::text("Bold italic"))
     );
-    // Phonetic runs are ignored for resolved text but preserved raw in XML.
+    assert_eq!(sheet.data().phonetic(addr("A3")), Some("トウキョウ"));
+    // The base text and raw XML stay intact.
     assert_eq!(
         sheet.cell(addr("A3")).and_then(|c| c.value()),
         Some(&CellValue::text("東京"))

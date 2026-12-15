@@ -2043,8 +2043,9 @@ fn render_shared_strings(
                 };
                 out.push_str("<si>");
                 out.push_str(&format!(
-                    "<t{preserve}>{}</t><rPh sb=\"0\" eb=\"1\"><t>{}</t></rPh>",
+                    "<t{preserve}>{}</t><rPh sb=\"0\" eb=\"{}\"><t>{}</t></rPh>",
                     xml_escape_text(text),
+                    text.encode_utf16().count(),
                     xml_escape_text(phonetic)
                 ));
                 out.push_str("</si>");

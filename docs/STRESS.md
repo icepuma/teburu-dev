@@ -29,8 +29,8 @@ The campaign exercises the full M12-06 surface:
   emitted validator, re-import/evaluation, and JSON/NDJSON/ZIP bundle
   round-trip of the edited document with canonical re-export.
 - **Curated wild corpus (`demo-set-1`)** — manifest provenance/license/hash
-  verification for 93 files (2,076,373 bytes, 9 sources), then every package
-  fixture (92 packages) through own validator, import or typed fail-closed
+  verification for 100 files (2,093,248 bytes, 9 sources), then every package
+  fixture (99 packages) through own validator, import or typed fail-closed
   rejection, deterministic graph rebuild, evaluation, runtime
   construction/recalculation, read-only VBA parsing when present, and full
   JSON/NDJSON/ZIP bundle round-trip plus direct F0 emit, own validator, and
@@ -62,21 +62,31 @@ Run date: 2026-12-15.
 
 Wild stress summary (`wild stress:` output):
 
-- packages: 92 (plus 1 raw `vbaProject.bin` fixture = 93 manifest files)
-- imported: 79; typed import failures (fail-closed): 13
-- evaluation: 78 ok; 1 typed failure
-- runtime: 78 ok; 1 typed failure
+- packages: 99 (plus 1 raw `vbaProject.bin` fixture = 100 manifest files)
+- imported: 83; typed import failures (fail-closed): 16
+- evaluation: 82 ok; 1 typed failure
+- runtime: 82 ok; 1 typed failure
 - VBA parts: 12; parsed read-only: 10; typed parse failures: 2
 - raw `vbaProject.bin`: 1 parsed read-only / 0 typed failure
-- bundle round-trips: all 79 imported wild packages passed JSON/NDJSON/ZIP
+- bundle round-trips: all 83 imported wild packages passed JSON/NDJSON/ZIP
   export→import→blob verification→emit→canonical re-export
-- direct F0 emit + validator + re-import: all 79 imported wild packages passed
+- direct F0 emit + validator + re-import: all 83 imported wild packages passed
+
+The seven new [Calamine cases](../fixtures/wild/demo-set-1/README.md#demo-70) have
+[explicit import checks](../crates/teburu-ooxml/tests/import.rs).
+Four files import and retain the original bytes. Three stop with specific errors.
+
+| Fixture | Reason for rejection |
+|---|---|
+| ds1-094 | Uppercase `FALSE` is outside the accepted Boolean values (`0`, `1`, `false`, `true`). |
+| ds1-096 | Shared formula index `10000000000` exceeds the unsigned 32-bit range. |
+| ds1-100 | The table has a header or totals count outside the supported range of 0 to 1. |
 
 ## Findings and dispositions
 
 - **No open P0/P1 findings.** No product defects were found in the executed
   generated stress suites or the curated wild-corpus matrix.
-- Malformed/adversarial wild fixtures (13 typed import failures), malformed
+- Rejected workbooks (16 typed import failures), malformed
   wild VBA projects (2 typed parse failures), and the one fixture with typed
   evaluation/runtime failures failed closed with typed errors; no panics or
   silent fallbacks occurred.

@@ -754,3 +754,45 @@ fn runtime_validate_with_and_summary_counts_and_error_analysis_json_roundtrip() 
         Some(3)
     );
 }
+
+#[test]
+fn phonetic_reads_the_stored_guides_from_the_microsoft_examples() {
+    use teburu::teburu_calc::{FunctionRegistry, Limits, MockEnvironment, Value, evaluate_formula};
+    use teburu::teburu_ooxml::{
+        NamespaceFlavor, OoxmlWorkbookKind, fixtures::WorkbookFixtureBuilder,
+    };
+
+    let mut builder =
+        WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional);
+    for (addr, base, reading) in [
+        ("C4", "東京都", "トウキョウト"),
+        ("B7", "大阪府", "オオサカフ"),
+    ] {
+        let id = builder.add_phonetic_shared_string(base, reading);
+        builder
+            .sheet_mut(0)
+            .unwrap()
+            .set_shared_string(addr, id)
+            .unwrap();
+    }
+    let file = ImportedWorkbook::from_bytes(&builder.build().unwrap()).unwrap();
+    let workbook = file.workbook();
+    let registry = FunctionRegistry::with_builtins();
+    for (expr, expected) in [
+        ("=PHONETIC(C4)", "トウキョウト"),
+        ("=PHONETIC(B7)", "オオサカフ"),
+        ("=PHONETIC(C4:D8)", "トウキョウト"),
+        ("=C4", "東京都"),
+    ] {
+        let evaluation = evaluate_formula(
+            workbook,
+            &registry,
+            &mut MockEnvironment::default(),
+            &Limits::default(),
+            workbook.sheet_at(0).unwrap().id(),
+            expr,
+        )
+        .unwrap();
+        assert_eq!(evaluation.value, Value::Text(expected.into()), "{expr}");
+    }
+}

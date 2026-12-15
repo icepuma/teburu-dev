@@ -25,9 +25,8 @@ use crate::registry::{
 };
 use crate::value::{Array, Value};
 
-use super::{
-    arg_raw, arg_value, is_missing_slot, meta, register_native, trunc_i64, value_to_array,
-};
+use super::{meta, register_native};
+use crate::helpers::{arg_raw, arg_value, is_missing_slot, trunc_i64, value_to_array};
 
 fn cat() -> FunctionCategory {
     FunctionCategory::Database

@@ -404,3 +404,67 @@ fn forecast_ets_point_budget_is_typed_resource_limit() {
         })
     ));
 }
+
+#[test]
+fn ets_first_gap_and_thirty_percent_boundary_match_complete_series() {
+    let f = Fixture::new(&["Sheet1"]);
+    for (values, times, full) in [
+        ("{2,6,8,10}", "{1,3,4,5}", "{2,4,6,8,10}"),
+        (
+            "{2,4,12,14,16,18,20}",
+            "{1,2,6,7,8,9,10}",
+            "{2,4,6,8,10,12,14,16,18,20}",
+        ),
+    ] {
+        let n = full.split(',').count();
+        let timelines = (1..=n).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+        let input = format!("{values},{times}");
+        let complete = format!("{full},{{{timelines}}}");
+        for template in [
+            "FORECAST.ETS(11,?,0)",
+            "FORECAST.ETS.CONFINT(11,?,0.95,0)",
+            "FORECAST.ETS.STAT(?,8,0)",
+            "FORECAST.ETS.SEASONALITY(?)",
+        ] {
+            let eval =
+                |args: &str| f.eval_number("Sheet1", &format!("={}", template.replace('?', args)));
+            assert_close(eval(&input), eval(&complete));
+        }
+    }
+    assert_eq!(
+        f.eval_error(
+            "Sheet1",
+            "=FORECAST.ETS(11,{2,4,14,16,18,20},{1,2,7,8,9,10},0)"
+        ),
+        ExcelError::Num
+    );
+}
+
+#[test]
+fn ets_bounds_expanded_timeline_and_charges_season_search() {
+    let f = Fixture::new(&["Sheet1"]);
+    let registry = FunctionRegistry::with_builtins();
+    let eval = |formula: &str, steps| {
+        f.eval_with(
+            "Sheet1",
+            formula,
+            &mut MockEnvironment::default(),
+            &Limits::default().with_max_eval_steps(steps),
+            &registry,
+        )
+    };
+    assert!(matches!(
+        eval("=FORECAST.ETS.STAT({1,2,3,4},{1,2,3,10000000000},8)", 1000),
+        Err(EvalError::ResourceLimitExceeded {
+            resource: "ets_points",
+            ..
+        })
+    ));
+    assert!(matches!(
+        eval(
+            "=FORECAST.ETS.SEASONALITY(MOD(SEQUENCE(100),4),SEQUENCE(100))",
+            1500
+        ),
+        Err(EvalError::FuelExhausted { .. })
+    ));
+}

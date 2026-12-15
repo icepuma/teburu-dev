@@ -3,6 +3,17 @@
 > **Status:** Research note · 2026-12-14 · **build-vs-adopt resolved: build from scratch**  
 > **Purpose:** Learn from existing spreadsheet engines, lossless OOXML editors, VBA runtimes, and runtime-binding libraries. Findings are **reference material, benchmark baselines, and fixture sources only**: teburu is a confirmed complete from-scratch rewrite (no wrapping, vendoring, or copying prior-art engine/runtime code). Scope remains AGPL-3.0-or-later, native Rust + TS/WASM, all V1–V3 VBA layers + sandboxed capabilities, input API, lossless export/import, no DB access, “wicked fast”.
 
+## Compatibility checks for users
+
+These checks compare documented capabilities. They do not measure other engines or establish equivalent results.
+
+| Task | Reference | What you can check in Teburu |
+|---|---|---|
+| Read and write XLSX | [IronCalc](https://github.com/ironcalc/IronCalc) | Run the [ZIP bundle example](../../README.md#quick-start). It checks byte identity after an unedited round trip. [Edit tests](../../crates/teburu-ooxml/tests/matrix_conformance.rs) check preservation after a change. |
+| Read binary Excel files | [Calamine readers](https://docs.rs/calamine/latest/calamine/) | Teburu only imports [OOXML workbooks](../FAQ.md#what-formats-are-supported). XLS and XLSB remain outside the current scope. |
+| Search sorted data | [Microsoft XMATCH](https://support.microsoft.com/en-gb/excel/functions/xmatch-function) and [XLOOKUP](https://support.microsoft.com/en-us/excel/functions/xlookup-function) | Run the [binary lookup tests](../../crates/teburu-calc/tests/functions_more.rs). Check CALC-012 in the [parity register](../UNVERIFIED-PARITY.md) for limitations. |
+| Resume a calculation after a host request | [Teburu workflow example](../../crates/teburu/examples/workflow_inputs.rs) | Run `cargo run --locked -p teburu --example workflow_inputs`. Check that the state changes from `input_required` to `completed` and that the result is 30. |
+
 ## Executive summary
 
 1. **Formula engines already exist in Rust/WASM under AGPL-compatible licenses.** Formualizer (Apache-2.0; README also says MIT/Apache-2.0) and IronCalc (MIT/Apache-2.0) both claim 400–500 Excel functions, dynamic arrays/LAMBDA, Rust + WASM, and incremental/xlsx support. OpenCalc (Apache-2.0, alpha) goes further with lossless `.xlsx` round-trips, 494 functions, preservation reports, and deterministic guarantees.
@@ -87,7 +98,7 @@
 | Lossless OOXML package/emission (M3/M8) | Build in-house (raw-copy OPC + lossless XML patcher). Adopt high-level ideas: OpenCalc compatibility report/preflight rejection, WolfXL fidelity harness, Elixcee `validate` repair-risk checks. | No copying; use our own validators + synthetic/wild data. |
 | Export/import format (M2/M7) | Build in-house canonical JSON/NDJSON + content-addressed blobs; evaluate Flat-OPC-style single-file XML/zip container as an additional encoding. | Lossless graph + raw package parts + fast round-trip; no DB/storage code. |
 | Runtime/input/error API (M9) | Build in-house; borrow SheetPort-style typed I/O/determinism ideas and linter categories at the concept level. | Core teburu differentiator. |
-| Test data | Use MIT/Apache/BSD-licensed workbooks from prior-art projects as wild-corpus fixtures. | `fixtures/wild/demo-set-1/` (93 files, 2.07 MB, 9 sources, pinned commits, SHA-256, licenses/notices, fetch script). Fixtures are robustness/round-trip data only, never semantic oracles; wild macros never auto-run. |
+| Test data | Use MIT/Apache/BSD-licensed workbooks from prior-art projects as wild-corpus fixtures. | `fixtures/wild/demo-set-1/` (100 files, 2.09 MB, 9 sources, pinned commits, SHA-256, licenses/notices, fetch script). Fixtures are robustness/round-trip data only, never semantic oracles; wild macros never auto-run. |
 | Benchmarks/validation | Compare against Formualizer/IronCalc/calamine/Elixcee public claims and OpenCalc/WolfXL/Elixcee validation ideas. | Keeps “wicked fast” and lossless claims honest and measurable; never copy expected outputs from another engine as Excel truth. |
 
 > Licenses of prior-art projects/fixtures are recorded in `fixtures/wild/demo-set-1/LICENSES/` and the dataset manifest. No prior-art engine code enters teburu; fixture data remains under upstream licenses.

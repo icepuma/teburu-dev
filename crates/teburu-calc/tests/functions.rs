@@ -778,6 +778,17 @@ fn xlookup_handles_exact_not_found_defaults_approximate_wildcard_and_reverse_sea
 #[test]
 fn vlookup_hlookup_and_lookup_handle_exact_approximate_and_array_forms() {
     let mut fixture = Fixture::new(&["Sheet1"]);
+    assert_eq!(
+        fixture.eval_number(
+            "Sheet1",
+            r#"=VLOOKUP("b*",{"a",1;"Beta",2;"bb",3},2,FALSE)"#
+        ),
+        2.0
+    );
+    assert_eq!(
+        fixture.eval_number("Sheet1", r#"=HLOOKUP("~?",{"a","?";1,2},2,FALSE)"#),
+        2.0
+    );
     let rows = [
         (10.0, "ten", 100.0),
         (20.0, "twenty", 200.0),

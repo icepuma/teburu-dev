@@ -42,6 +42,22 @@ pub struct EventLimits {
     pub max_handlers: usize,
 }
 
+impl EventLimits {
+    pub(crate) fn check_handlers(&self, count: usize) -> Result<(), RuntimeError> {
+        if count > self.max_handlers {
+            return Err(RuntimeError::Unsupported {
+                code: "vba.events.handler_limit",
+                feature: "event dispatch".to_string(),
+                detail: format!(
+                    "event has {} handlers, exceeding limit {}",
+                    count, self.max_handlers
+                ),
+            });
+        }
+        Ok(())
+    }
+}
+
 impl Default for EventLimits {
     fn default() -> Self {
         Self {
@@ -303,17 +319,7 @@ fn invoke_handlers(
     report: &mut EventDispatchReport,
     cancel_index: Option<usize>,
 ) -> Result<(), RuntimeError> {
-    if targets.len() > limits.max_handlers {
-        return Err(RuntimeError::Unsupported {
-            code: "vba.events.handler_limit",
-            feature: "event dispatch".to_string(),
-            detail: format!(
-                "event has {} handlers, exceeding limit {}",
-                targets.len(),
-                limits.max_handlers
-            ),
-        });
-    }
+    limits.check_handlers(targets.len())?;
     for (_, proc_index, label) in targets {
         let args = base_args.to_vec();
         let results = interpreter.invoke_event_handler(*proc_index, &args)?;

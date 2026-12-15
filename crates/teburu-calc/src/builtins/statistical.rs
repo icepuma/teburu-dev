@@ -28,10 +28,8 @@ use super::stat_helpers::{
     NumberMode, array_arg, array_numbers, collect_numbers, finite_or_num, for_each_number,
     paired_arrays, paired_numbers,
 };
-use super::{
-    arg_number, arg_number_or, is_missing_slot, meta, reference_aggregation_metadata,
-    register_native, trunc_i64,
-};
+use super::{meta, reference_aggregation_metadata, register_native};
+use crate::helpers::{arg_number, arg_number_or, is_missing_slot, trunc_i64};
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
     let cat = FunctionCategory::Statistical;

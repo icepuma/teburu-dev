@@ -1,31 +1,52 @@
 # Teburu documentation
 
-This page is the index for all Teburu documentation. Start with the [root README](../README.md) for the project overview and quick start, then pick the section that matches what you need.
-
-Documentation is grouped by purpose:
-
-- **Tutorials and quickstarts** help you get a working result for the first time.
-- **How-to guides** answer "how do I do X?" for specific tasks.
-- **Reference** states contracts, formats, APIs, and limits.
-- **Explanation and design** covers architecture, decisions, and trade-offs.
-- **Validation and release status** records what has been tested and what remains unverified.
-- **Project and contribution** covers process, governance, and maintenance.
-
 ## Start here
 
-| If you are... | Start with |
-|---|---|
-| New to the project | [Root README](../README.md), [Product brief](PRODUCT.md), [FAQ](FAQ.md) |
-| Embedding Teburu in Rust | [Native Rust embedding guide](../crates/teburu/RUST-EMBEDDING.md), [Runtime guide](RUNTIME.md) |
-| Building a browser app | [WASM guide](WASM.md), [WASM package README](../packages/teburu-wasm/README.md) |
-| Using the CLI | [CLI guide](CLI.md) |
-| Working on formulas or functions | [Functions README](functions/README.md), [Authoring guide](functions/AUTHORING.md), [Parity notes](functions/PARITY-NOTES.md) |
-| Working on VBA | [VBA guide](VBA.md), [VBA reference](vba/) |
-| Contributing code | [CONTRIBUTING.md](../CONTRIBUTING.md), [AGENTS.md](../AGENTS.md), [Architecture](ARCHITECTURE.md) |
+**First run.** Follow the [workbook example](../README.md#quick-start). It uses a local file.
+You can check the result without Excel or a registry account.
+
+| Goal | Read first | Check your result |
+|---|---|---|
+| Run a model from a script | [Calculate a quote and trace an error](CLI.md#calculate-a-quote-and-trace-an-error) | Check the exit code and the JSON report. Exit 3 means the workflow needs a response. |
+| Build a Rust service | [Native service example](../crates/teburu/examples/native_service.rs) | Compare outputs before and after a batch of inputs. See [runtime sessions](RUNTIME.md). |
+| Use a browser Worker | [Browser guide](WASM.md) | Run `bun run test:e2e` in [the package](../packages/teburu-wasm/README.md). |
+| Save or restore a workbook | [Fidelity levels](FIDELITY.md) | Compare bytes for an unchanged file. For an edit, check the emission report and reopen the output. |
+| Check feature support | [Functions](functions/dashboard.md), [VBA](VBA.md), [formats](FAQ.md) | Read [unverified cases](UNVERIFIED-PARITY.md) before relying on Excel compatibility. |
+| Fix a defect | [Change and test map](#change-and-test-map) | Use [contributor checks](../CONTRIBUTING.md). Agents must also read [AGENTS.md](../AGENTS.md). |
+
+## Troubleshooting
+
+| Symptom | First check | Next action |
+|---|---|---|
+| The CLI exits with 2 | Read `error.kind` and `error.message` on standard error. | Check [arguments](CLI.md), [schemas](schema/README.md) and [limits](RESOURCE-LIMITS.md). |
+| An input changes but the saved file does not | Runtime inputs are temporary. | Check the [emission and checkpoint steps](../crates/teburu/RUST-EMBEDDING.md#9-emission-and-session-checkpoints) and [edit restrictions](FIDELITY.md). |
+| A cell shows an Excel error | Use `teburu explain` with the same model inputs. | Check the [error codes](ERROR-CODES.md) and [function notes](functions/PARITY-NOTES.md). |
+| A binary lookup gives an unexpected result | Check the [order of the keys](PERFORMANCE.md#sorted-lookup-measurements). | Use mode `2` for ascending keys or `-2` for descending keys. Use `1` for unsorted data. |
+| A workflow stops for input | Check the pending request ID and type. | Supply the requested [input or capability result](RUNTIME.md) before resuming. |
+
+## Change and test map
+
+Run commands from the repository root. Replace the two placeholders in
+`cargo test --locked --all-features -p PACKAGE --test TEST` with one row below.
+For example, run `cargo test --locked --all-features -p teburu-calc --test functions_more binary_lookup` to check binary search.
+
+| Problem | Package | Test | What to check |
+|---|---|---|---|
+| A file fails to load | `teburu-ooxml` | [import](../crates/teburu-ooxml/tests/import.rs) | Reduce the case to a worksheet or package. Check the typed error. |
+| An edit changes other XML | `teburu-ooxml` | [matrix_conformance](../crates/teburu-ooxml/tests/matrix_conformance.rs) | Compare untouched parts and reopen the file. |
+| A formula parses incorrectly | `teburu-formula` | [parser_ast](../crates/teburu-formula/tests/parser_ast.rs) | Check tokens, precedence and source spans. |
+| A lookup gives the wrong position | `teburu-calc` | [functions_more](../crates/teburu-calc/tests/functions_more.rs) | Test arrays and cell ranges with the same keys. |
+| A result is stale after an edit | `teburu-calc` | [incremental](../crates/teburu-calc/tests/incremental.rs) | Compare incremental and full calculation. |
+| An input affects the wrong output | `teburu-runtime` | [incremental_bindings](../crates/teburu-runtime/tests/incremental_bindings.rs) | Check the binding target and reset behavior. |
+| A macro stops or resumes incorrectly | `teburu-vba` | [vba_resume](../crates/teburu-vba/tests/vba_resume.rs) | Use synthetic VBA and a mock host. Never run downloaded macros. |
+| A bundle loses data | `teburu` | [bundle_lossless](../crates/teburu/tests/bundle_lossless.rs) | Check blobs, hashes and restored bytes in all three formats. |
+
+Use [synthetic fixtures](TESTKIT.md) for expected results. Use [public workbooks](WILD-CORPUS-HOWTO.md)
+for import, rejection and preservation tests. Run `cargo run --locked -p xtask -- ci` for workspace changes.
 
 ## Tutorials and quickstarts
 
-- [Root README quick start](../README.md#quick-start) — build/test commands for the workspace and WASM package.
+- [Root README quick start](../README.md#quick-start) — inspect, export, restore and compare a sample workbook.
 - [Native Rust embedding guide](../crates/teburu/RUST-EMBEDDING.md) — import, bind, recalc, emit, bundles, VBA, and limits.
 - [Browser TypeScript/WASM guide](WASM.md) — install, initialize, use `Workbook`/`WorkbookRuntime`/VBA, and run in a Worker.
 - [CLI guide](CLI.md) — `validate`, `run`, `explain`, `info`, `emit`, and bundle commands.
@@ -77,7 +98,7 @@ Documentation is grouped by purpose:
 
 ## Validation, performance, and release status
 
-- [Conformance report](CONFORMANCE.md) — synthetic conformance campaign and coverage totals.
+- [Conformance report](CONFORMANCE.md) and [tests for open cases](CONFORMANCE.md#tests-for-open-cases) — results, test commands and remaining Excel checks.
 - [Stress campaign](STRESS.md) — generated large/feature-rich workbooks and wild-corpus results.
 - [Unverified parity register](UNVERIFIED-PARITY.md) — implemented behavior awaiting real Excel/VBA checks.
 - [Deferred Excel/VBA acceptance pack](EXCEL-ACCEPTANCE.md) and [VBA acceptance pack](vba/excel-acceptance-vba.md).

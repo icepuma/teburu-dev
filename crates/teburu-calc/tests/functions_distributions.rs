@@ -1320,3 +1320,43 @@ fn prob_and_binom_dist_range() {
         ExcelError::Num
     );
 }
+
+#[test]
+fn supplemental_distributions_extremes_bounds_and_errors() {
+    let f = Fixture::new(&["Sheet1"]);
+    for (formula, expected) in [
+        (
+            "=LOGISTIC.DIST(1E308,-1E308,1E308,TRUE)",
+            0.8807970779778823,
+        ),
+        (
+            "=LOGISTIC.DIST(-1E308,1E308,1E308,TRUE)",
+            0.11920292202211755,
+        ),
+        ("=LOGISTIC.DIST(0,0,1E308,FALSE)*1E308", 0.25),
+        (
+            "=LAPLACE.DIST(-1E308,1E308,1E308,TRUE)",
+            0.06766764161830635,
+        ),
+        ("=LAPLACE.DIST(0,0,1E308,FALSE)*1E308", 0.5),
+        ("=UNIFORM.DIST(0,-1E308,1E308,TRUE)", 0.5),
+        ("=UNIFORM.DIST(0,-1E308,1E308,FALSE)*1E308", 0.5),
+        ("=UNIFORM.DIST(3,3,7,TRUE)", 0.0),
+        ("=UNIFORM.DIST(7,3,7,TRUE)", 1.0),
+        ("=UNIFORM.DIST(7,3,7,FALSE)", 0.25),
+    ] {
+        assert_close(f.eval_number("Sheet1", formula), expected);
+    }
+    for name in ["LOGISTIC", "LAPLACE", "UNIFORM"] {
+        for (args, error) in [
+            ("1/0,0,1,TRUE", ExcelError::Div0),
+            ("0,0,-1,FALSE", ExcelError::Num),
+            (r#""x",0,1,TRUE"#, ExcelError::Value),
+        ] {
+            assert_eq!(
+                f.eval_error("Sheet1", &format!("={name}.DIST({args})")),
+                error
+            );
+        }
+    }
+}

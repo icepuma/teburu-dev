@@ -605,6 +605,25 @@ fn imports_boolean_and_error_cells_and_rejects_unknown_errors() {
     let error = invalid_worksheet_error(unknown);
     assert!(error.to_string().contains("#BOGUS!"));
 
+    for (raw, expected) in [
+        ("0", false),
+        ("1", true),
+        (" false ", false),
+        ("true", true),
+    ] {
+        let workbook = import_sheet(&format!(
+            r#"<sheetData><row r="1"><c r="A1" t="b"><v>{raw}</v></c></row></sheetData>"#
+        ))
+        .expect("XML boolean");
+        let value = workbook
+            .sheet_at(0)
+            .unwrap()
+            .cell(a1("A1"))
+            .unwrap()
+            .value();
+        assert_eq!(value, Some(&CellValue::boolean(expected)));
+    }
+
     let bad_bool =
         import_sheet(r#"<sheetData><row r="1"><c r="A1" t="b"><v>2</v></c></row></sheetData>"#);
     invalid_worksheet_error(bad_bool);
@@ -2476,4 +2495,99 @@ fn wild_corpus_import_is_parse_only_typed_and_f0_for_successes() {
         imported > 50,
         "expected most wild fixtures to import: {imported}"
     );
+}
+
+#[test]
+fn calamine_import_outcomes_preserve_valid_files_and_reject_invalid_fields() {
+    let limits = Limits::default();
+    for file in [
+        "bool_cell_values",
+        "inlineStr_cdata",
+        "shared_formula_large_index",
+        "whitespace_trim",
+        "xlsx_v_whitespace",
+        "renamed_workbook_part",
+        "table_header_totals_rows",
+    ] {
+        let bytes = read_wild(&format!("calamine/{file}.xlsx")).expect("committed fixture");
+        let package = read_package(&bytes, &limits).expect("valid ZIP package");
+        let result = import_document(&package, &limits);
+        match file {
+            "bool_cell_values" => assert!(
+                matches!(result,Err(OoxmlError::InvalidWorksheet{detail,..}) if detail.contains("invalid boolean cell value") && detail.contains("FALSE"))
+            ),
+            "shared_formula_large_index" => assert!(
+                matches!(result,Err(OoxmlError::InvalidWorksheet{detail,..}) if detail.contains("invalid shared formula index"))
+            ),
+            "table_header_totals_rows" => assert!(matches!(
+                result,
+                Err(OoxmlError::Workbook {
+                    error: WorkbookError::InvalidTable { .. }
+                })
+            )),
+            _ => assert!(
+                result
+                    .unwrap_or_else(|error| panic!("{file}: {error}"))
+                    .is_f0_eligible()
+            ),
+        }
+    }
+}
+
+#[test]
+fn imports_hidden_rows_and_preserves_guides_separately_from_text() {
+    let shared = r#"<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>東京</t><rPh sb="0" eb="1"><t>トウ</t></rPh><rPh sb="1" eb="2"><t>キョウ</t></rPh></si><si><t>plain</t></si></sst>"#;
+    let xml = r#"<sheetData><row r="1" hidden="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2" hidden="false"><c r="A2" t="inlineStr"><is><t>漢</t><rPh sb="0" eb="1"><t>カン</t></rPh></is></c></row><row r="9" hidden="true"/></sheetData>"#;
+    let workbook = import_workbook(
+        &read_shared_strings_package(shared, xml),
+        &Limits::default(),
+    )
+    .unwrap();
+    let data = workbook.sheet_at(0).unwrap().data();
+    assert_eq!(cell_text(&workbook, "Sheet1", "A1"), "東京");
+    assert_eq!(data.phonetic(a1("A1")), Some("トウキョウ"));
+    assert_eq!(data.phonetic(a1("B1")), None);
+    assert_eq!(data.phonetic(a1("A2")), Some("カン"));
+    assert!(data.is_row_hidden(1));
+    assert!(!data.is_row_hidden(2));
+    assert!(data.is_row_hidden(9));
+    assert_eq!(data.bounds().unwrap().max_row(), 2);
+    assert!(import_sheet(r#"<sheetData><row hidden="maybe"/></sheetData>"#).is_err());
+}
+
+#[test]
+fn phonetic_runs_replace_only_their_utf16_spans() {
+    let shared = r#"<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><r><t>😀東</t></r><r><t>＆京!</t></r><rPh sb="2" eb="3"><t>トウ</t></rPh><rPh sb="4" eb="5"><t>キョウ</t></rPh></si></sst>"#;
+    let xml = r#"<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>A&amp;大阪!</t><rPh sb="2" eb="4"><t>オオサカ</t></rPh></is></c></row></sheetData>"#;
+    let workbook = import_workbook(
+        &read_shared_strings_package(shared, xml),
+        &Limits::default(),
+    )
+    .unwrap();
+    let data = workbook.sheet_at(0).unwrap().data();
+    assert_eq!(data.phonetic(a1("A1")), Some("😀トウ＆キョウ!"));
+    assert_eq!(data.phonetic(a1("B1")), Some("A&オオサカ!"));
+    assert_eq!(cell_text(&workbook, "Sheet1", "A1"), "😀東＆京!");
+}
+
+#[test]
+fn phonetic_runs_reject_overlaps_and_invalid_utf16_boundaries() {
+    for attrs in [
+        r#"sb="0" eb="1""#,
+        r#"sb="1" eb="2""#,
+        r#"sb="2" eb="2""#,
+        r#"sb="2" eb="4""#,
+        r#"sb="2""#,
+        r#"sb="x" eb="2""#,
+    ] {
+        let xml = format!(
+            r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>😀東</t><rPh {attrs}><t>bad</t></rPh></is></c></row></sheetData>"#
+        );
+        assert!(
+            matches!(import_sheet(&xml), Err(OoxmlError::Xml { .. })),
+            "{attrs}"
+        );
+    }
+    let xml = r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>東京</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><rPh sb="1" eb="2"><t>キョウ</t></rPh></is></c></row></sheetData>"#;
+    assert!(matches!(import_sheet(xml), Err(OoxmlError::Xml { .. })));
 }

@@ -14,9 +14,9 @@ use crate::registry::{
 };
 use crate::value::Value;
 
-use super::{
-    arg_raw, arg_text, arg_value, is_missing_slot, lift_unary, meta, reference_populated_values,
-    register_native, volatile_metadata,
+use super::{meta, register_native, volatile_metadata};
+use crate::helpers::{
+    arg_raw, arg_text, arg_value, is_missing_slot, lift_unary, reference_populated_values,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
@@ -594,6 +594,16 @@ fn cell_scalar_value(
 fn fn_cell(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let info = arg_text(ctx, args, 0)?.to_ascii_lowercase();
     let target = cell_top_left(ctx, args)?;
+    let property = || {
+        let key = format!("CELL.{}", info.to_ascii_uppercase());
+        target
+            .as_ref()
+            .and_then(|(id, addr)| {
+                let sheet = ctx.workbook().sheet(id)?;
+                ctx.capability(&format!("{key}.{}!{}", sheet.name().as_str(), addr.to_a1()))
+            })
+            .or_else(|| ctx.capability(&key))
+    };
     match info.as_str() {
         "address" => match target {
             Some((_, addr)) => Ok(Value::Text(
@@ -625,23 +635,29 @@ fn fn_cell(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResul
             }
             None => Err(ExcelError::Value.into()),
         },
-        "filename" => {
-            let filename = ctx
-                .capability("workbook.filename")
-                .or_else(|| ctx.capability("CELL.FILENAME"))
-                .unwrap_or_default();
-            Ok(Value::Text(filename))
+        "filename" => Ok(Value::Text(
+            property()
+                .or_else(|| ctx.capability("workbook.filename"))
+                .unwrap_or_default(),
+        )),
+        "format" => Ok(Value::Text(property().unwrap_or_else(|| "G".into()))),
+        "prefix" => Ok(Value::Text(property().unwrap_or_default())),
+        "color" | "parentheses" | "protect" | "width" => {
+            let default = match info.as_str() {
+                "protect" => 1,
+                "width" => 8,
+                _ => 0,
+            };
+            let number = property()
+                .map(|raw| raw.parse::<u32>())
+                .transpose()
+                .map_err(|_| ExcelError::Value)?
+                .unwrap_or(default);
+            if info != "width" && number > 1 {
+                return Err(ExcelError::Value.into());
+            }
+            Ok(Value::Number(f64::from(number)))
         }
-        "format" => {
-            let format = ctx
-                .capability("CELL.FORMAT")
-                .unwrap_or_else(|| "G".to_owned());
-            Ok(Value::Text(format))
-        }
-        "color" | "parentheses" => Ok(Value::Number(0.0)),
-        "prefix" => Ok(Value::Text(String::new())),
-        "protect" => Ok(Value::Number(1.0)),
-        "width" => Ok(Value::Number(8.0)),
         _ => Err(ExcelError::Value.into()),
     }
 }
@@ -654,25 +670,29 @@ fn info_capability(ctx: &dyn FunctionContext, key: &str) -> Option<String> {
 
 fn fn_info(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let info_type = arg_text(ctx, args, 0)?.to_ascii_lowercase();
-    let text_default = match info_type.as_str() {
-        "directory" => Some(""),
-        "numfile" => Some("1"),
-        "origin" => Some("$A$1"),
-        "osversion" => Some("Windows (32-bit) NT 10.00"),
-        "recalc" => Some("Automatic"),
-        "release" => Some("16.0"),
-        "system" => Some("pcdos"),
-        "memavail" | "memused" | "totmem" => Some("0"),
-        _ => None,
+    let default = match info_type.as_str() {
+        "memavail" | "memused" | "totmem" => return Err(ExcelError::Na.into()),
+        "numfile" => {
+            let count = match info_capability(ctx, &info_type) {
+                Some(raw) => raw.parse::<u32>().map_err(|_| ExcelError::Value)?,
+                None => ctx
+                    .workbook()
+                    .sheets()
+                    .iter()
+                    .filter(|sheet| sheet.kind() == teburu_core::SheetKind::Worksheet)
+                    .count() as u32,
+            };
+            return Ok(Value::Number(f64::from(count)));
+        }
+        "directory" => "",
+        "origin" => "$A$1",
+        "osversion" => "Windows (32-bit) NT 10.00",
+        "recalc" => "Automatic",
+        "release" => "16.0",
+        "system" => "pcdos",
+        _ => return Err(ExcelError::Value.into()),
     };
-    let Some(default) = text_default else {
-        return Err(ExcelError::Value.into());
-    };
-    if let Some(override_value) = info_capability(ctx, &info_type) {
-        return Ok(Value::Text(override_value));
-    }
-    if matches!(info_type.as_str(), "memavail" | "memused" | "totmem") {
-        return Ok(Value::Number(0.0));
-    }
-    Ok(Value::Text(default.to_owned()))
+    Ok(Value::Text(
+        info_capability(ctx, &info_type).unwrap_or_else(|| default.into()),
+    ))
 }

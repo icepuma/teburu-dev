@@ -289,3 +289,21 @@ fn workbook_evaluator_evaluate_cell_sees_spill_anchor_children_and_options() {
             .any(|d| d.code == DIAG_SPILL_LIMIT)
     );
 }
+
+#[test]
+fn trim_reference_includes_spill_children_and_preserves_blank_edges() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_formula("Sheet1", "B2", "=SEQUENCE(3,2)");
+    f.set_formula("Sheet1", "G1", "=ROWS(A1.:.E9)");
+    f.set_formula("Sheet1", "G2", "=COLUMNS(A1.:.E9)");
+    f.set_formula("Sheet1", "G3", "=SUM(A1.:.E9)");
+    let result = eval(&f);
+    let sheet = f.sheet_id("Sheet1");
+    for (address, expected) in [("G1", 3.0), ("G2", 2.0), ("G3", 21.0)] {
+        assert_eq!(
+            result.cell_value(&sheet, addr(address)),
+            Some(&Value::Number(expected)),
+            "{address}"
+        );
+    }
+}

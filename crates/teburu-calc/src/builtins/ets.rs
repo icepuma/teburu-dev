@@ -39,7 +39,8 @@ use crate::special;
 use crate::value::Value;
 
 use super::stat_helpers::array_arg;
-use super::{arg_number, arg_value, is_missing_slot, meta, register_native, trunc_i64};
+use super::{meta, register_native};
+use crate::helpers::{arg_number, arg_value, is_missing_slot, trunc_i64};
 
 /// Maximum accepted historical observations per ETS call.
 pub(crate) const MAX_ETS_POINTS: usize = 10_000;
@@ -154,7 +155,7 @@ fn parse_aggregation(
     Ok(code)
 }
 
-fn aggregate_duplicates(code: i64, values: &[f64]) -> Result<f64, ExcelError> {
+fn aggregate_duplicates(code: i64, values: &mut [f64]) -> Result<f64, ExcelError> {
     if values.is_empty() {
         return Err(ExcelError::Num);
     }
@@ -163,7 +164,7 @@ fn aggregate_duplicates(code: i64, values: &[f64]) -> Result<f64, ExcelError> {
         2 | 3 => values.len() as f64,
         4 => values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
         5 => {
-            let mut sorted = values.to_vec();
+            let sorted = values;
             sorted.sort_by(f64::total_cmp);
             let middle = sorted.len() / 2;
             if sorted.len().is_multiple_of(2) {
@@ -211,131 +212,73 @@ fn parse_series(
             limit: MAX_ETS_POINTS as u64,
         }));
     }
-    let mut pairs: Vec<(f64, f64)> = Vec::new();
-    for index in 0..values_array.len() {
-        ctx.consume_fuel(1)?;
-        let value = values_array
-            .values()
-            .get(index)
-            .cloned()
-            .unwrap_or(Value::Empty);
-        let time = timeline_array
-            .values()
-            .get(index)
-            .cloned()
-            .unwrap_or(Value::Empty);
-        if let Value::Error(error) = value {
-            return Err(error.into());
-        }
-        if let Value::Error(error) = time {
-            return Err(error.into());
-        }
-        if let (Value::Number(y), Value::Number(x)) = (value, time) {
-            if !x.is_finite() || !y.is_finite() {
-                return Err(ExcelError::Num.into());
+    let mut pairs = Vec::with_capacity(values_array.len());
+    ctx.consume_fuel(values_array.len() as u64)?;
+    for (value, time) in values_array.values().iter().zip(timeline_array.values()) {
+        match (value, time) {
+            (Value::Error(error), _) | (_, Value::Error(error)) => return Err((*error).into()),
+            (Value::Number(y), Value::Number(x)) if x.is_finite() && y.is_finite() => {
+                pairs.push((*x, *y));
             }
-            pairs.push((x, y));
+            (Value::Number(_), Value::Number(_)) => return Err(ExcelError::Num.into()),
+            _ => {}
         }
-    }
-    if pairs.len() < 2 {
-        return Err(ExcelError::Num.into());
     }
     pairs.sort_by(|left, right| left.0.total_cmp(&right.0));
-    let mut grouped: Vec<(f64, f64)> = Vec::new();
-    let mut index = 0usize;
-    while index < pairs.len() {
-        let x = pairs[index].0;
-        let mut values = Vec::new();
-        while index < pairs.len() && pairs[index].0 == x {
-            values.push(pairs[index].1);
-            index += 1;
-        }
-        let aggregated = aggregate_duplicates(aggregation, &values)?;
-        grouped.push((x, aggregated));
+    let mut grouped = Vec::with_capacity(pairs.len());
+    let mut duplicates = Vec::new();
+    for group in pairs.chunk_by(|a, b| a.0 == b.0) {
+        duplicates.clear();
+        duplicates.extend(group.iter().map(|&(_, y)| y));
+        grouped.push((
+            group[0].0,
+            aggregate_duplicates(aggregation, &mut duplicates)?,
+        ));
     }
     if grouped.len() < 2 {
         return Err(ExcelError::Num.into());
     }
-    let mut step = grouped[1].0 - grouped[0].0;
+    // With at most 30% missing samples, at least one adjacent pair has the base step.
+    let step = grouped
+        .windows(2)
+        .map(|w| w[1].0 - w[0].0)
+        .fold(f64::INFINITY, f64::min);
     if !step.is_finite() || step <= 0.0 {
         return Err(ExcelError::Num.into());
     }
-    // Use the median gap as the canonical step when the first gap is tiny
-    // relative to later gaps (avoids precision noise on date serials).
-    let mut gaps: Vec<f64> = grouped
-        .windows(2)
-        .map(|window| window[1].0 - window[0].0)
-        .collect();
-    gaps.sort_by(f64::total_cmp);
-    if let Some(median) = gaps.get(gaps.len() / 2)
-        && *median > 0.0
-        && *median >= step
-    {
-        step = *median;
-    }
-    let mut missing_slots = 0usize;
-    let mut span_slots: i64 = 1;
-    for gap in &gaps {
-        let ratio = gap / step;
-        let rounded = ratio.round();
-        if rounded < 1.0 || (ratio - rounded).abs() > 1e-6 * ratio.abs().max(1.0) {
+    let mut values = Vec::with_capacity(grouped.len());
+    values.push(grouped[0].1);
+    for window in grouped.windows(2) {
+        let (x0, y0) = window[0];
+        let (x1, y1) = window[1];
+        let gap = (x1 - x0) / step;
+        let slots = gap.round();
+        if !gap.is_finite() || slots < 1.0 || (gap - slots).abs() > 1e-6 * gap {
             return Err(ExcelError::Num.into());
         }
-        let slots = rounded as i64;
-        span_slots = span_slots.saturating_add(slots);
-        missing_slots = missing_slots.saturating_add((slots - 1).max(0) as usize);
-        if span_slots as usize > MAX_ETS_POINTS {
-            return Err(FunctionError::Eval(EvalError::ResourceLimitExceeded {
+        if slots > (MAX_ETS_POINTS - values.len()) as f64 {
+            return Err(EvalError::ResourceLimitExceeded {
                 resource: "ets_points",
                 limit: MAX_ETS_POINTS as u64,
-            }));
+            }
+            .into());
         }
+        let slots = slots as usize;
+        ctx.consume_fuel((slots - 1) as u64)?;
+        for offset in 1..slots {
+            let weight = offset as f64 / slots as f64;
+            values.push(if completion == 0 {
+                0.0
+            } else {
+                y0 * (1.0 - weight) + y1 * weight
+            });
+        }
+        values.push(y1);
     }
-    let grid_len = usize::try_from(span_slots).map_err(|_| ExcelError::Num)?;
-    if grid_len == 0 || grid_len > MAX_ETS_POINTS {
-        return Err(FunctionError::Eval(EvalError::ResourceLimitExceeded {
-            resource: "ets_points",
-            limit: MAX_ETS_POINTS as u64,
-        }));
-    }
-    if missing_slots.saturating_mul(10) > grid_len.saturating_mul(3) {
+    if (values.len() - grouped.len()) * 10 > values.len() * 3 {
         return Err(ExcelError::Num.into());
     }
-    let first_x = grouped[0].0;
     let last_x = grouped[grouped.len() - 1].0;
-    let mut grid: Vec<Option<f64>> = vec![None; grid_len];
-    for (x, y) in &grouped {
-        let slot = ((x - first_x) / step).round();
-        let slot = usize::try_from(slot as i64).map_err(|_| ExcelError::Num)?;
-        if slot >= grid_len {
-            return Err(ExcelError::Num.into());
-        }
-        grid[slot] = Some(*y);
-    }
-    let mut values = Vec::with_capacity(grid_len);
-    for index in 0..grid_len {
-        if let Some(value) = grid[index] {
-            values.push(value);
-        } else if completion == 0 {
-            values.push(0.0);
-        } else {
-            let previous = (0..index)
-                .rev()
-                .find_map(|slot| grid[slot].map(|y| (slot, y)));
-            let next = ((index + 1)..grid_len).find_map(|slot| grid[slot].map(|y| (slot, y)));
-            let value = match (previous, next) {
-                (Some((prev_index, prev_value)), Some((next_index, next_value))) => {
-                    let span = (next_index - prev_index) as f64;
-                    let offset = (index - prev_index) as f64;
-                    prev_value + (next_value - prev_value) * offset / span
-                }
-                (Some((_, prev_value)), None) => prev_value,
-                (None, Some((_, next_value))) => next_value,
-                (None, None) => 0.0,
-            };
-            values.push(value);
-        }
-    }
     Ok(SeriesData {
         values,
         step,
@@ -371,23 +314,22 @@ fn detrended_residuals(values: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-fn detect_seasonality(values: &[f64]) -> usize {
+fn detect_seasonality(ctx: &mut dyn FunctionContext, values: &[f64]) -> FunctionResult<usize> {
     let n = values.len();
     if n < 4 {
-        return 0;
+        return Ok(0);
     }
     let residuals = detrended_residuals(values);
     let energy: f64 = residuals.iter().map(|value| value * value).sum();
     if !energy.is_finite() || energy <= 1e-12 {
-        return 0;
+        return Ok(0);
     }
     let max_period = (n / 2).min(MAX_AUTO_SEASONALITY);
-    if max_period < 2 {
-        return 0;
-    }
+
     let mut best_period = 0usize;
     let mut best_score = 0.0f64;
     for period in 2..=max_period {
+        ctx.consume_fuel((n - period) as u64)?;
         let mut covariance = 0.0;
         let mut norm = 0.0;
         for index in 0..(n - period) {
@@ -403,7 +345,7 @@ fn detect_seasonality(values: &[f64]) -> usize {
             best_period = period;
         }
     }
-    best_period
+    Ok(best_period)
 }
 
 #[derive(Clone)]
@@ -504,7 +446,7 @@ fn fit_ets(
     let season_len = if requested_seasonality == 0 {
         0
     } else if requested_seasonality == 1 {
-        detect_seasonality(values)
+        detect_seasonality(ctx, values)?
     } else {
         let requested = usize::try_from(requested_seasonality).map_err(|_| ExcelError::Num)?;
         if requested < 2 {
@@ -679,7 +621,7 @@ fn fn_forecast_ets_seasonality(
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
     let series = parse_series(ctx, args, 0, 1, 2, 3)?;
-    let detected = detect_seasonality(&series.values);
+    let detected = detect_seasonality(ctx, &series.values)?;
     Ok(Value::Number(detected as f64))
 }
 

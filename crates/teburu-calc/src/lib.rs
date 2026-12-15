@@ -113,15 +113,14 @@
 //!
 //! Deferred/document gaps and unverified Excel-parity assumptions:
 //! `CELL`/`INFO` style/environment fields are approximated from injected
-//! capabilities/defaults; OOXML row visibility/filter metadata is not imported
-//! into `Workbook` so `SUBTOTAL`/`AGGREGATE` visibility must be injected;
+//! capabilities/defaults; OOXML imports hidden flags. Hosts supply
+//! filtered rows for `SUBTOTAL` and `AGGREGATE`.
 //! preview/approximate `GROUPBY`/`PIVOTBY`/`TRIMRANGE`/`FORECAST.ETS*`/
 //! `FORMATNUMBER`/`PHONETIC` corners are `conformance_pending`; R1C1 reference
 //! text in `INDIRECT` (`a1=FALSE` returns `#REF!`; parser R1C1 support is out of
 //! scope); full locale/culture/currency/date grammar and East-Asian codepages;
 //! exact Unicode/collation parity (for example `UNIQUE` text equality and
-//! sorting are case-insensitive/deterministic approximations); `XMATCH` binary
-//! search modes are evaluated as deterministic linear scans; iterative
+//! sorting are case-insensitive/deterministic approximations); iterative
 //! calculation uses deterministic Gauss-Seidel sweeps in node order (no real
 //! Excel oracle); and overlapping spill precedence is decided by deterministic
 //! calculation order. Excel error values remain values while engine diagnostics

@@ -94,12 +94,7 @@ mod statistical;
 #[cfg(feature = "text")]
 mod text;
 
-use crate::error::FunctionResult;
-use crate::registry::{
-    ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionMetadata,
-    FunctionRegistry, RegistryError, Volatility,
-};
-use crate::value::Value;
+use crate::registry::{FunctionRegistry, RegistryError};
 
 #[cfg(any(
     feature = "logical",
@@ -114,12 +109,12 @@ use crate::value::Value;
     feature = "engineering",
     feature = "database",
     feature = "cube",
-    feature = "format",
     feature = "web"
 ))]
-pub(crate) use crate::helpers::{
-    arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
-    lift_unary, number_value, reference_populated_values, trunc_i64, value_to_array,
+use crate::{
+    error::FunctionResult,
+    registry::{CallArg, FunctionCategory, FunctionContext, FunctionMetadata},
+    value::Value,
 };
 
 /// Registers all built-in function families compiled into this build into
@@ -189,41 +184,37 @@ pub fn register_all(registry: &mut FunctionRegistry) -> Result<(), RegistryError
 /// deterministic and lists the enabled family modules plus `format` when the
 /// format feature is active.
 #[must_use]
-#[expect(
-    clippy::vec_init_then_push,
-    reason = "feature-gated pushes keep the family list explicit"
-)]
 pub fn enabled_families() -> Vec<&'static str> {
-    let mut families = Vec::new();
-    #[cfg(feature = "logical")]
-    families.push("logical");
-    #[cfg(feature = "math")]
-    families.push("math");
-    #[cfg(feature = "text")]
-    families.push("text");
-    #[cfg(feature = "date")]
-    families.push("date");
-    #[cfg(feature = "lookup")]
-    families.push("lookup");
-    #[cfg(feature = "array")]
-    families.push("array");
-    #[cfg(feature = "lambda")]
-    families.push("lambda");
-    #[cfg(feature = "statistical")]
-    families.push("statistical");
-    #[cfg(feature = "format")]
-    families.push("format");
-    #[cfg(feature = "financial")]
-    families.push("financial");
-    #[cfg(feature = "engineering")]
-    families.push("engineering");
-    #[cfg(feature = "database")]
-    families.push("database");
-    #[cfg(feature = "cube")]
-    families.push("cube");
-    #[cfg(feature = "web")]
-    families.push("web");
-    families
+    vec![
+        #[cfg(feature = "logical")]
+        "logical",
+        #[cfg(feature = "math")]
+        "math",
+        #[cfg(feature = "text")]
+        "text",
+        #[cfg(feature = "date")]
+        "date",
+        #[cfg(feature = "lookup")]
+        "lookup",
+        #[cfg(feature = "array")]
+        "array",
+        #[cfg(feature = "lambda")]
+        "lambda",
+        #[cfg(feature = "statistical")]
+        "statistical",
+        #[cfg(feature = "format")]
+        "format",
+        #[cfg(feature = "financial")]
+        "financial",
+        #[cfg(feature = "engineering")]
+        "engineering",
+        #[cfg(feature = "database")]
+        "database",
+        #[cfg(feature = "cube")]
+        "cube",
+        #[cfg(feature = "web")]
+        "web",
+    ]
 }
 
 #[cfg(any(
@@ -239,7 +230,6 @@ pub fn enabled_families() -> Vec<&'static str> {
     feature = "engineering",
     feature = "database",
     feature = "cube",
-    feature = "format",
     feature = "web"
 ))]
 pub(crate) fn meta(
@@ -264,7 +254,6 @@ pub(crate) fn meta(
     feature = "engineering",
     feature = "database",
     feature = "cube",
-    feature = "format",
     feature = "web"
 ))]
 pub(crate) fn register_native(
@@ -277,55 +266,29 @@ pub(crate) fn register_native(
 }
 
 /// Returns metadata for `SUM`-like reference-aware aggregations.
-#[cfg(any(
-    feature = "logical",
-    feature = "math",
-    feature = "statistical",
-    feature = "text",
-    feature = "date",
-    feature = "lookup",
-    feature = "array",
-    feature = "lambda",
-    feature = "financial",
-    feature = "engineering",
-    feature = "database",
-    feature = "cube",
-    feature = "format",
-    feature = "web"
-))]
+#[cfg(any(feature = "math", feature = "statistical"))]
 pub(crate) fn reference_aggregation_metadata(
     name: &str,
     min_args: usize,
     category: FunctionCategory,
 ) -> FunctionMetadata {
+    use crate::registry::{ArgMode, ArrayBehavior};
+
     meta(name, min_args, None, category)
         .with_arg_mode(ArgMode::Reference)
         .with_array_behavior(ArrayBehavior::ArrayAware)
 }
 
 /// Marker helper for volatile date/time functions.
-#[cfg(any(
-    feature = "logical",
-    feature = "math",
-    feature = "statistical",
-    feature = "text",
-    feature = "date",
-    feature = "lookup",
-    feature = "array",
-    feature = "lambda",
-    feature = "financial",
-    feature = "engineering",
-    feature = "database",
-    feature = "cube",
-    feature = "format",
-    feature = "web"
-))]
+#[cfg(any(feature = "logical", feature = "math", feature = "date"))]
 pub(crate) fn volatile_metadata(
     name: &str,
     min_args: usize,
     max_args: Option<usize>,
     category: FunctionCategory,
 ) -> FunctionMetadata {
+    use crate::registry::{ArgMode, Volatility};
+
     meta(name, min_args, max_args, category)
         .with_arg_mode(ArgMode::Value)
         .with_volatility(Volatility::Volatile)

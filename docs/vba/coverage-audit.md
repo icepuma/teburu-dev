@@ -40,10 +40,10 @@ cargo test -p teburu-vba --test vba_coverage --test vba_object_model_v3
 
 | Inventory | Total | `supported` | `input_or_capability_request` | `sandbox_blocked_by_adr` | `conformance_pending` | `not_started` |
 |---|---:|---:|---:|---:|---:|---:|
-| Language | 118 | 104 | 3 | 3 | 8 | **0** |
+| Language | 118 | 109 | 3 | 3 | 3 | **0** |
 | Runtime library | 169 | 130 | 26 | 12 | 1 | **0** |
-| Object model | 410 | 304 | 17 | 16 | 73 | **0** |
-| **Total** | **697** | **538** | **46** | **31** | **82** | **0** |
+| Object model | 410 | 313 | 17 | 16 | 64 | **0** |
+| **Total** | **697** | **552** | **46** | **31** | **68** | **0** |
 
 There are no silent stubs or unexplained `not_started` placeholders. Every entry has non-empty
 notes; `conformance_pending` rows carry explicit reasons (`parity_unverified`, `partial`,
@@ -56,12 +56,9 @@ the host capability; sandbox-blocked entries cite ADR-0007 and describe the type
   capability `print`) with explicit note: printing/rendering is host UI/emission work; the headless
   sandbox fails closed with typed `vba.object.print_unsupported`. Host print capability remains a
   follow-up (documented in [object-model-matrix.md](object-model-matrix.md)).
-- `On Error GoTo -1` (language): `not_started` → `conformance_pending` (`partial`); `On Error GoTo 0`,
-  `Resume Next`, and `GoTo label` are implemented; active-handler disable mode is not modelled and
-  fails closed.
-- `DefInt/DefLng/DefBool type-declaration statements` (language): `not_started` →
-  `conformance_pending` (`partial`); explicit `As` type declarations are supported and legacy
-  default-type application remains documented partial behavior.
+- The language tests cover project constants, active error reset and module type defaults for implicit names.
+- The memory host tests cover worksheet notes, filter fields, chart activation, shape selection, solid paint and scoped names.
+  File persistence and chart rendering remain open.
 - Added precise member diagnostics and tests:
   - `Application.Quit` → `vba.sandbox.quit_blocked`;
   - `Application.SendKeys`/`AppActivate`/`OnKey` and `Application.CommandBars`/`FileDialog` →

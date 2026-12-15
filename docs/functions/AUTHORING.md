@@ -194,7 +194,7 @@ private format parsers in a function.
   `MockEnvironment::with_hidden_row(s)`/`with_filtered_row(s)`; nested
   `SUBTOTAL`/`AGGREGATE` suppression uses
   `FunctionContext::cell_formula_mentions` (literal-skipping deterministic
-  scanner). OOXML row visibility is not imported into `Workbook` yet
+  scanner). OOXML imports hidden flags. Supply filtered rows separately
   (`MATH-002`).
 
 ## Feature families

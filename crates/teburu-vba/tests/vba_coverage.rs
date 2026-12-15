@@ -577,6 +577,7 @@ fn object_model_marks_os_com_activex_ui_members_sandbox_blocked() {
         "ListObject.ListColumns",
         "Window.FreezePanes",
         "Shapes.AddShape",
+        "Shapes.Range",
         "Chart.ChartTitle",
     ] {
         assert_eq!(entry(name).status, CoverageStatus::Supported, "{name}");
@@ -811,8 +812,8 @@ fn embedded_inventories_audit_zero_not_started_and_deterministic_samples() {
     assert_eq!(audit.summary.language.not_started, 0);
     assert_eq!(audit.summary.runtime.not_started, 0);
     assert_eq!(audit.summary.object_model.not_started, 0);
-    assert_eq!(audit.summary.language.conformance_pending, 8);
-    assert_eq!(audit.summary.object_model.conformance_pending, 73);
+    assert_eq!(audit.summary.language.conformance_pending, 3);
+    assert_eq!(audit.summary.object_model.conformance_pending, 64);
     assert!(audit.sandbox_blocked_audited >= 30);
     assert!(audit.capability_audited >= 40);
     assert_eq!(audit.sample.len(), 20);
@@ -850,10 +851,11 @@ fn outline_has_typed_note(doc: &teburu_vba::coverage::InventoryDocument) -> bool
 }
 
 #[test]
-fn language_partial_entries_are_documented_without_not_started_placeholders() {
+fn language_entries_are_documented_without_not_started_placeholders() {
     let doc = language_inventory().expect("language inventory");
     for name in [
         "On Error GoTo -1",
+        "Conditional compilation #If/#Const",
         "DefInt/DefLng/DefBool type-declaration statements",
     ] {
         let entry = doc
@@ -861,7 +863,7 @@ fn language_partial_entries_are_documented_without_not_started_placeholders() {
             .iter()
             .find(|entry| entry.name == name)
             .unwrap_or_else(|| panic!("missing {name}"));
-        assert_eq!(entry.status, CoverageStatus::ConformancePending, "{name}");
+        assert_eq!(entry.status, CoverageStatus::Supported, "{name}");
         assert!(!entry.notes.is_empty(), "{name}");
     }
     assert!(

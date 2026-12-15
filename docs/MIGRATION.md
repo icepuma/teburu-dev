@@ -16,6 +16,23 @@ Teburu 1.0.0 freezes the public Rust API, the `@teburu/wasm` TypeScript API, and
 
 ## Pre-1.0 changes and migration notes
 
+For Rust callers that use an earlier snapshot, update exhaustive matches for
+`TokenKind::TrimRange`, `OnErrorAction::GoToMinusOne`, `CollectionKind::Comments`,
+`CollectionKind::Filters` and `HostObject::Filter`. In manual `Module` literals,
+supply `default_types: Default::default()` for a module without type directives.
+Use `ChartInfo::new(name)` to initialize the new source and plot direction fields.
+
+Update matches for `HostObject::ShapeRange` and `HostObject::ShapePaint`.
+Supply the `scope` field for `HostObject::Name`. Use `None` for workbook
+names and `Some(sheet_name)` for local names. Use `ShapeInfo::new` to
+initialize solid line and fill data. A custom host can implement `shape` for
+single-record reads and `delete_name_full` for scoped deletion. The default
+rejects local deletion. Keep a name intact if its new definition fails.
+
+Custom `WorkbookHost` implementations can opt into note enumeration, cell
+protection flags and atomic replacement. The default methods return errors.
+Validate the full batch before writing any cell in `apply_replacements`.
+
 - **MSRV raised to 1.89** (from earlier 1.88 draft) because `zip 9.9.0` requires it; toolchain pin is Rust 1.100.1 with an MSRV 1.89 CI check.
 - **Dependency policy:** plumbing helpers use latest basic crates (`serde`, `serde_json`, `base64`, `sha2`, `zip`, `quick-xml`, `cfb`, `codepage`, `encoding_rs`, `wasm-bindgen`, `js-sys`/`serde-wasm-bindgen`); hand-rolled JSON/SHA/Base64 helpers were replaced by the owning crates. No DB/storage adapters exist.
 - **OOXML emission determinism:** rewritten ZIP entries always use Unix creator system/0644 attributes/timestamp from preserved metadata so emitted bytes/hashes are cross-platform deterministic (`teburu-ooxml`); untouched entries remain raw-copied.

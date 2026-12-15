@@ -471,3 +471,21 @@ fn ai_functions_number_results_remain_finite() {
     let mut env = MockEnvironment::default().with_capability("ai", "num:42");
     assert_eq!(number("=DETECTLANGUAGE(\"Hello\")", &mut env), 42.0);
 }
+
+#[test]
+fn phonetic_uses_imported_guide_until_the_text_is_replaced() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_text("Sheet1", "B2", "東京");
+    let id = f.sheet_id("Sheet1");
+    let addr = teburu_core::CellAddr::parse_a1("B2").unwrap();
+    assert!(
+        f.workbook
+            .sheet_mut(&id)
+            .unwrap()
+            .data_mut()
+            .set_phonetic(addr, "トウキョウ".into())
+    );
+    assert_eq!(f.eval_text("Sheet1", "=PHONETIC(B2:C5)"), "トウキョウ");
+    f.set_text("Sheet1", "B2", "大阪");
+    assert_eq!(f.eval_text("Sheet1", "=PHONETIC(B2)"), "大阪");
+}

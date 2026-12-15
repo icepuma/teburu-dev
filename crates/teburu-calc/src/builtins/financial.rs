@@ -20,15 +20,15 @@
 //! * All rates are per-period rates unless the function documents an annual
 //!   rate. Cash-flow timing follows Excel: `NPV` discounts the first supplied
 //!   value one period, `IRR`/`XIRR`/`MIRR` treat the first value as time zero.
-//! * Solvers (`RATE`, `IRR`, `XIRR`, `YIELD`, `ODDFYIELD`, `ODDLYIELD`) are
-//!   deterministic Newton/bisection hybrids with bracket bounds and fixed
+//! * Iterative solvers use deterministic Newton or bisection steps with fixed
 //!   iteration limits; non-convergence or non-finite values return `#NUM!`.
 //! * All arguments are coerced through the shared coercion helpers and read
 //!   locale/date-system from [`FunctionContext`]; no host state is touched.
 //!   Invalid domains return Excel error values (`#NUM!`, `#VALUE!`,
 //!   `#DIV/0!`), never panics or `NaN`/infinity outputs.
 //! * Odd first/last coupon pricing (`ODDFPRICE`/`ODDFYIELD`/`ODDLPRICE`/
-//!   `ODDLYIELD`) uses a cash-flow dated-discount approximation documented as
+//!   `ODDLYIELD`) splits accrual at coupon boundaries. Odd last yield uses
+//!   simple interest. Basis and month-end conventions remain
 //!   `conformance_pending` in `docs/functions/PARITY-NOTES.md` (`FIN-*`).
 
 use teburu_core::date::{CivilDate, DateSystem, days_in_month};
@@ -42,9 +42,9 @@ use crate::registry::{
 };
 use crate::value::{Array, Value};
 
-use super::{
-    arg_bool_or, arg_number, arg_number_or, arg_raw, is_missing_slot, meta, number_value,
-    register_native, trunc_i64,
+use super::{meta, register_native};
+use crate::helpers::{
+    arg_bool_or, arg_number, arg_number_or, arg_raw, is_missing_slot, number_value, trunc_i64,
 };
 
 fn cat() -> FunctionCategory {
@@ -1500,71 +1500,70 @@ fn fn_ddb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult
 }
 
 fn fn_vdb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
-        let cost = required_number(ctx, args, 0)?;
-        let salvage = required_number(ctx, args, 1)?;
-        let life = required_number(ctx, args, 2)?;
-        let start = required_number(ctx, args, 3)?;
-        let end = required_number(ctx, args, 4)?;
-        let factor = if is_missing_slot(args, 5) {
-            2.0
-        } else {
-            required_number(ctx, args, 5)?
+    let cost = required_number(ctx, args, 0)?;
+    let salvage = required_number(ctx, args, 1)?;
+    let life = required_number(ctx, args, 2)?;
+    let start = required_number(ctx, args, 3)?;
+    let end = required_number(ctx, args, 4)?;
+    let factor = if is_missing_slot(args, 5) {
+        2.0
+    } else {
+        required_number(ctx, args, 5)?
+    };
+    let no_switch = arg_bool_or(ctx, args, 6, false)?;
+    if cost < 0.0
+        || salvage < 0.0
+        || life <= 0.0
+        || factor <= 0.0
+        || start < 0.0
+        || end < start
+        || end > life
+        || salvage > cost
+    {
+        return Err(ExcelError::Num.into());
+    }
+    // The schedule starts at period one even for a short late interval.
+    if start != end && end > 1_000_000.0 {
+        return Err(ExcelError::Num.into());
+    }
+    if start == end {
+        return Ok(number_value(0.0));
+    }
+    let last = end.ceil().max(1.0) as i64;
+    let mut book = cost;
+    let mut total = 0.0;
+    let rate = factor / life;
+    for period in 1..=last {
+        if book <= salvage {
+            break;
+        }
+        ctx.consume_fuel(1)?;
+        let period_start = (period - 1) as f64;
+        let period_end = period as f64;
+        let ddb_dep = {
+            let declining = book * rate;
+            let remaining = (book - salvage).max(0.0);
+            declining.min(remaining)
         };
-        let no_switch = arg_bool_or(ctx, args, 6, false).map_err(function_error_to_excel)?;
-        if cost < 0.0
-            || salvage < 0.0
-            || life <= 0.0
-            || factor <= 0.0
-            || start < 0.0
-            || end < start
-            || end > life
-            || salvage > cost
-        {
-            return Err(ExcelError::Num);
-        }
-        if end - start > 1_000_000.0 {
-            return Err(ExcelError::Num);
-        }
-        if start == end {
-            return Ok(0.0);
-        }
-        let last = end.ceil().max(1.0) as i64;
-        let mut book = cost;
-        let mut total = 0.0;
-        let rate = factor / life;
-        for period in 1..=last {
-            if book <= salvage {
-                break;
+        let dep = if no_switch {
+            ddb_dep
+        } else {
+            let remaining_life = (life - period_start).max(1.0);
+            let straight = (book - salvage).max(0.0) / remaining_life;
+            ddb_dep.max(straight)
+        };
+        let overlap_start = start.max(period_start);
+        let overlap_end = end.min(period_end);
+        if overlap_end > overlap_start {
+            let fraction = (overlap_end - overlap_start).min(1.0);
+            total += dep * fraction;
+            if !total.is_finite() {
+                return Err(ExcelError::Num.into());
             }
-            let period_start = (period - 1) as f64;
-            let period_end = period as f64;
-            let ddb_dep = {
-                let declining = book * rate;
-                let remaining = (book - salvage).max(0.0);
-                declining.min(remaining)
-            };
-            let dep = if no_switch {
-                ddb_dep
-            } else {
-                let remaining_life = (life - period_start).max(1.0);
-                let straight = (book - salvage).max(0.0) / remaining_life;
-                ddb_dep.max(straight)
-            };
-            let overlap_start = start.max(period_start);
-            let overlap_end = end.min(period_end);
-            if overlap_end > overlap_start {
-                let fraction = (overlap_end - overlap_start).min(1.0);
-                total += dep * fraction;
-                if !total.is_finite() {
-                    return Err(ExcelError::Num);
-                }
-            }
-            book -= dep;
         }
-        finite_number(total)
-    })();
-    Ok(excel_from(result, number_value))
+        book -= dep;
+    }
+    Ok(number_value(total))
 }
 
 fn dep_serial_dates(
@@ -1580,8 +1579,9 @@ fn dep_serial_dates(
         return Err(ExcelError::Num);
     }
     let basis = parse_basis(ctx, args, 6)?;
-    let _ = parsed_purchase;
-    let _ = parsed_first;
+    if basis == 2 {
+        return Err(ExcelError::Num);
+    }
     let purchase = purchased.floor();
     let first = first_period.floor();
     Ok((system, purchase, first, basis))
@@ -1603,84 +1603,65 @@ fn fn_amorlinc(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionR
         }
         let initial_fraction = yearfrac_basis(system, purchased, first_period, basis)?;
         let depreciable = cost - salvage;
-        let first_dep = (cost * rate * initial_fraction).min(depreciable);
+        let annual = finite_number(cost * rate)?;
+        let first_dep = (annual * initial_fraction).min(depreciable);
         if period_int == 0 {
             return finite_number(first_dep);
         }
-        let annual = cost * rate;
-        let mut remaining = (depreciable - first_dep).max(0.0);
-        let mut dep = 0.0;
-        for _ in 1..=period_int {
-            dep = annual.min(remaining);
-            remaining -= dep;
-            if remaining <= 0.0 {
-                break;
-            }
-        }
+        let remaining = depreciable - first_dep - (period_int - 1) as f64 * annual;
+        let dep = remaining.max(0.0).min(annual);
         finite_number(dep)
     })();
     Ok(excel_from(result, number_value))
 }
 
 fn fn_amordegrc(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
-        let cost = required_number(ctx, args, 0)?;
-        let (system, purchased, first_period, basis) = dep_serial_dates(ctx, args)?;
-        let salvage = required_number(ctx, args, 3)?;
-        let period = required_number(ctx, args, 4)?;
-        let rate = required_number(ctx, args, 5)?;
-        if cost < 0.0 || salvage < 0.0 || salvage > cost || rate < 0.0 || period < 0.0 {
-            return Err(ExcelError::Num);
+    let cost = required_number(ctx, args, 0)?;
+    let (system, purchased, first_period, basis) = dep_serial_dates(ctx, args)?;
+    let salvage = required_number(ctx, args, 3)?;
+    let period = required_number(ctx, args, 4)?;
+    let rate = required_number(ctx, args, 5)?;
+    if cost < 0.0 || salvage < 0.0 || salvage > cost || rate < 0.0 || period < 0.0 {
+        return Err(ExcelError::Num.into());
+    }
+    let period_int = period.trunc() as i64;
+    let life = if rate > 0.0 { 1.0 / rate } else { 0.0 };
+    if (life < 3.0 && life.fract() != 0.0) || (life > 4.0 && life < 5.0) {
+        return Err(ExcelError::Num.into());
+    }
+    let coefficient = if life < 3.0 {
+        1.0
+    } else if life < 5.0 {
+        1.5
+    } else if life <= 6.0 {
+        2.0
+    } else {
+        2.5
+    };
+    let adjusted_rate = rate * coefficient;
+    let initial_fraction = yearfrac_basis(system, purchased, first_period, basis)?;
+    let depreciable = cost - salvage;
+    if period_int > 10_000_000 {
+        return Err(ExcelError::Num.into());
+    }
+    let mut dep = (finite_number(cost * adjusted_rate)? * initial_fraction)
+        .round()
+        .min(depreciable);
+    let mut accumulated = dep;
+    for _ in 0..period_int {
+        if accumulated >= depreciable {
+            return Ok(number_value(0.0));
         }
-        let period_int = period.trunc() as i64;
-        let life = if rate > 0.0 { 1.0 / rate } else { 0.0 };
-        let coefficient = if life < 3.0 {
-            1.0
-        } else if life < 5.0 {
-            1.5
-        } else if life <= 6.0 {
-            2.0
-        } else {
-            2.5
-        };
-        let adjusted_rate = rate * coefficient;
-        let initial_fraction = yearfrac_basis(system, purchased, first_period, basis)?;
-        let depreciable = cost - salvage;
-        if period_int == 0 {
-            return finite_number(
-                (cost * adjusted_rate * initial_fraction)
-                    .round()
-                    .min(depreciable),
-            );
-        }
-        if period_int > 10_000_000 {
-            return Err(ExcelError::Num);
-        }
-        let mut accumulated = (cost * adjusted_rate * initial_fraction)
+        ctx.consume_fuel(1)?;
+        dep = ((cost - accumulated) * adjusted_rate)
             .round()
-            .min(depreciable);
-        let mut dep = accumulated;
-        for current in 1..=period_int {
-            if current == 1 {
-                // period 1 reports the first full period on the remaining base.
-                let remaining = (cost - accumulated - salvage).max(0.0);
-                dep = ((cost - accumulated) * adjusted_rate)
-                    .round()
-                    .min(remaining);
-            } else {
-                let remaining = (cost - accumulated - salvage).max(0.0);
-                dep = ((cost - accumulated) * adjusted_rate)
-                    .round()
-                    .min(remaining);
-            }
-            accumulated += dep;
-            if accumulated >= depreciable && current < period_int {
-                dep = 0.0;
-            }
+            .min(depreciable - accumulated);
+        if dep == 0.0 {
+            return Ok(number_value(0.0));
         }
-        finite_number(dep)
-    })();
-    Ok(excel_from(result, number_value))
+        accumulated += dep;
+    }
+    Ok(number_value(dep))
 }
 
 // ---------------------------------------------------------------------------
@@ -2435,383 +2416,136 @@ fn fn_dollarfr(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionR
 }
 
 // ---------------------------------------------------------------------------
-// Odd first/last coupon securities (cash-flow dated discount approximation)
-// ---------------------------------------------------------------------------
-
-struct CashFlow {
-    serial: f64,
-    amount: f64,
+// Odd coupon securities. Split the stub at regular coupon boundaries once,
+// before solving for the yield. Each boundary uses the same month anchor.
+#[derive(Clone, Copy)]
+enum Stub {
+    First,
+    Last,
+}
+#[derive(Clone, Copy)]
+enum Quote {
+    Price,
+    Yield,
 }
 
-fn cashflow_price(
-    system: DateSystem,
-    settlement: f64,
-    flows: &[CashFlow],
-    yld: f64,
-    frequency: i64,
-    basis: i64,
+fn odd_quote(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    stub: Stub,
+    quote: Quote,
 ) -> Result<f64, ExcelError> {
-    if yld < 0.0 || flows.is_empty() {
-        return Err(ExcelError::Num);
-    }
-    let per_yield = yld / frequency as f64;
-    let factor = 1.0 + per_yield;
-    if factor <= 0.0 {
-        return Err(ExcelError::Num);
-    }
-    let settlement_day = serial_floor(system, settlement)?;
-    let mut total = 0.0;
-    for flow in flows {
-        let flow_day = serial_floor(system, flow.serial)?;
-        if flow_day <= settlement_day {
-            return Err(ExcelError::Num);
-        }
-        let periods = yearfrac_basis(system, settlement, flow.serial, basis)? * frequency as f64;
-        let discount = factor.powf(-periods);
-        if !discount.is_finite() {
-            return Err(ExcelError::Num);
-        }
-        total += flow.amount * discount;
-        if !total.is_finite() {
-            return Err(ExcelError::Num);
-        }
-    }
-    finite_number(total)
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "signature mirrors the underlying API/protocol shape"
-)]
-fn odd_last_price(
-    system: DateSystem,
-    settlement: f64,
-    maturity: f64,
-    last_interest: f64,
-    rate: f64,
-    yld: f64,
-    redemption: f64,
-    frequency: i64,
-    basis: i64,
-) -> Result<f64, ExcelError> {
-    if rate < 0.0 || yld < 0.0 || redemption <= 0.0 {
-        return Err(ExcelError::Num);
-    }
-    let settlement_day = serial_floor(system, settlement)?;
-    let maturity_day = serial_floor(system, maturity)?;
-    let last_day = serial_floor(system, last_interest)?;
-    if settlement_day >= maturity_day || last_day >= maturity_day {
+    let system = ctx.date_system();
+    let settlement = serial_floor(system, required_number(ctx, args, 0)?)?;
+    let maturity = serial_floor(system, required_number(ctx, args, 1)?)?;
+    let start = serial_floor(system, required_number(ctx, args, 2)?)?;
+    let (end, index) = match stub {
+        Stub::First => (serial_floor(system, required_number(ctx, args, 3)?)?, 4),
+        Stub::Last => (maturity, 3),
+    };
+    let rate = required_number(ctx, args, index)?;
+    let input = required_number(ctx, args, index + 1)?;
+    let redemption = required_number(ctx, args, index + 2)?;
+    let frequency = parse_frequency(ctx, args, index + 3)?;
+    let basis = parse_basis(ctx, args, index + 4)?;
+    if start >= settlement
+        || settlement >= end
+        || rate < 0.0
+        || redemption <= 0.0
+        || matches!(quote, Quote::Price) && input < 0.0
+        || matches!(quote, Quote::Yield) && input <= 0.0
+    {
         return Err(ExcelError::Num);
     }
     let months = 12 / frequency;
-    let eom = is_last_day_of_month(system, maturity_day)?;
-    let mut dates = vec![maturity_day];
-    let mut cursor = maturity_day;
+    let (anchor, step) = match stub {
+        Stub::First => (end, -months),
+        Stub::Last => (start, months),
+    };
+    let eom = is_last_day_of_month(system, anchor)?;
+    let boundary = |offset| add_months_clamped(system, anchor, offset, eom);
+    let mut full = 0.0;
+    let mut accrued = 0.0;
+    let mut remaining = 0.0;
+    let mut prev = anchor;
+    let mut offset = step;
     loop {
-        let previous = add_months_clamped(system, cursor, -months, eom)?;
-        if previous <= last_day {
+        let next = boundary(offset)?;
+        let (left, right) = (prev.min(next), prev.max(next));
+        let days = match stub {
+            Stub::First => coupon_days_in_period(basis, frequency, system, left, right),
+            Stub::Last => day_count_days(system, left, right, basis)? as f64,
+        };
+        let a = left.max(start);
+        let b = right.min(end);
+        let split = settlement.clamp(a, b);
+        let fraction = |from, to| day_count_days(system, from, to, basis).map(|d| d as f64 / days);
+        full += fraction(a, b)?;
+        accrued += fraction(a, split)?;
+        remaining += fraction(split, b)?;
+        if next <= start || next >= end {
             break;
         }
-        dates.push(previous);
-        cursor = previous;
-        if dates.len() > 1_000_000 {
-            return Err(ExcelError::Num);
-        }
+        prev = next;
+        offset += step;
     }
-    dates.reverse();
-    let mut flows = Vec::new();
-    let coupon = 100.0 * rate / frequency as f64;
-    let final_accrual = yearfrac_basis(system, last_interest, maturity, basis)? * 100.0 * rate;
-    for date in &dates {
-        let mut amount = coupon;
-        if *date == maturity_day {
-            amount = redemption + final_accrual;
-        }
-        if *date > settlement_day {
-            flows.push(CashFlow {
-                serial: *date as f64,
-                amount,
-            });
-        }
-    }
-    let price = cashflow_price(system, settlement, &flows, yld, frequency, basis)?;
-    // Subtract aggregated accrued coupon from strip date to settlement.
-    let strip = last_day.max(settlement_day);
-    let accrued = 100.0 * rate * yearfrac_basis(system, last_interest, strip as f64, basis)?;
-    finite_number(price - accrued)
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "signature mirrors the underlying API/protocol shape"
-)]
-fn odd_first_flows(
-    system: DateSystem,
-    issue: f64,
-    first_coupon: f64,
-    maturity: f64,
-    rate: f64,
-    redemption: f64,
-    frequency: i64,
-    basis: i64,
-) -> Result<Vec<CashFlow>, ExcelError> {
-    let issue_day = serial_floor(system, issue)?;
-    let first_day = serial_floor(system, first_coupon)?;
-    let maturity_day = serial_floor(system, maturity)?;
-    if issue_day >= first_day || first_day > maturity_day {
-        return Err(ExcelError::Num);
-    }
-    let months = 12 / frequency;
-    let eom = is_last_day_of_month(system, maturity_day)?;
-    let mut coupon_dates = vec![first_day];
-    let mut cursor = first_day;
-    while cursor < maturity_day {
-        let next = add_months_clamped(system, cursor, months, eom)?;
-        if next <= cursor {
-            return Err(ExcelError::Num);
-        }
-        coupon_dates.push(next);
-        cursor = next;
-        if coupon_dates.len() > 1_000_000 {
-            return Err(ExcelError::Num);
-        }
-    }
-    if coupon_dates.last() != Some(&maturity_day) {
-        return Err(ExcelError::Num);
-    }
-    let first_coupon_amount = 100.0 * rate * yearfrac_basis(system, issue, first_coupon, basis)?;
-    let regular_coupon = 100.0 * rate / frequency as f64;
-    let mut flows = Vec::new();
-    for (index, date) in coupon_dates.iter().enumerate() {
-        let mut amount = if index == 0 {
-            first_coupon_amount
-        } else {
-            regular_coupon
-        };
-        if *date == maturity_day {
-            amount += redemption;
-        }
-        flows.push(CashFlow {
-            serial: *date as f64,
-            amount,
+    let f = frequency as f64;
+    let coupon = 100.0 * rate / f;
+    let interest = coupon * accrued;
+    if matches!(stub, Stub::Last) {
+        let payment = redemption + coupon * full;
+        return finite_number(match quote {
+            Quote::Price => payment / (1.0 + input / f * remaining) - interest,
+            Quote::Yield => (payment / (input + interest) - 1.0) * f / remaining,
         });
     }
-    Ok(flows)
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "signature mirrors the underlying API/protocol shape"
-)]
-fn odd_first_price(
-    system: DateSystem,
-    settlement: f64,
-    issue: f64,
-    first_coupon: f64,
-    maturity: f64,
-    rate: f64,
-    yld: f64,
-    redemption: f64,
-    frequency: i64,
-    basis: i64,
-) -> Result<f64, ExcelError> {
-    if rate < 0.0 || yld < 0.0 || redemption <= 0.0 {
+    let (y, m, _) = day_to_civil(system, end)?;
+    let (my, mm, _) = day_to_civil(system, maturity)?;
+    let span = i64::from(my - y) * 12 + i64::from(mm) - i64::from(m);
+    if span <= 0 || span % months != 0 || boundary(span)? != maturity {
         return Err(ExcelError::Num);
     }
-    let settlement_day = serial_floor(system, settlement)?;
-    let flows = odd_first_flows(
-        system,
-        issue,
-        first_coupon,
-        maturity,
-        rate,
-        redemption,
-        frequency,
-        basis,
-    )?;
-    let price = cashflow_price(system, settlement, &flows, yld, frequency, basis)?;
-    let accrued = 100.0 * rate * yearfrac_basis(system, issue, settlement_day as f64, basis)?;
-    finite_number(price - accrued)
-}
-
-fn fn_oddlprice(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
-        let system = ctx.date_system();
-        let settlement = required_number(ctx, args, 0)?;
-        let maturity = required_number(ctx, args, 1)?;
-        let last_interest = required_number(ctx, args, 2)?;
-        let rate = required_number(ctx, args, 3)?;
-        let yld = required_number(ctx, args, 4)?;
-        let redemption = required_number(ctx, args, 5)?;
-        let frequency = parse_frequency(ctx, args, 6)?;
-        let basis = parse_basis(ctx, args, 7)?;
-        odd_last_price(
-            system,
-            settlement,
-            maturity,
-            last_interest,
-            rate,
-            yld,
-            redemption,
-            frequency,
-            basis,
-        )
-    })();
-    Ok(excel_from(result, number_value))
-}
-
-fn fn_oddlyield(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
-        let system = ctx.date_system();
-        let settlement = required_number(ctx, args, 0)?;
-        let maturity = required_number(ctx, args, 1)?;
-        let last_interest = required_number(ctx, args, 2)?;
-        let rate = required_number(ctx, args, 3)?;
-        let price = required_number(ctx, args, 4)?;
-        let redemption = required_number(ctx, args, 5)?;
-        let frequency = parse_frequency(ctx, args, 6)?;
-        let basis = parse_basis(ctx, args, 7)?;
-        if price <= 0.0 {
-            return Err(ExcelError::Num);
-        }
-        let eval = |yld: f64| -> f64 {
-            odd_last_price(
-                system,
-                settlement,
-                maturity,
-                last_interest,
-                rate,
-                yld,
-                redemption,
-                frequency,
-                basis,
-            )
-            .unwrap_or(f64::NAN)
-                - price
-        };
-        let mut upper = 10.0;
-        let mut brackets = Vec::new();
-        let points = [
-            0.0, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 50.0, 100.0,
-        ];
-        for window in points.windows(2) {
-            let f_low = eval(window[0]);
-            let f_high = eval(window[1]);
-            if f_low.is_finite() && f_high.is_finite() && f_low.signum() != f_high.signum() {
-                brackets.push((window[0], window[1]));
-            }
-        }
-        while brackets.is_empty() && upper < 1e6 {
-            let low = upper;
-            upper *= 4.0;
-            let f_low = eval(low);
-            let f_high = eval(upper);
-            if f_low.is_finite() && f_high.is_finite() && f_low.signum() != f_high.signum() {
-                brackets.push((low, upper));
-            }
-        }
-        for (low, high) in brackets {
-            if let Some(solution) = bisect_bracket(&mut { eval }, low, high, 1e-12) {
-                let check = eval(solution);
-                if check.is_finite() && check.abs() <= 1e-6 {
-                    return finite_number(solution);
-                }
-            }
-        }
-        Err(ExcelError::Num)
-    })();
-    Ok(excel_from(result, number_value))
+    let n = (span / months) as f64;
+    let price = |yld: f64| {
+        let q = yld / f;
+        let log = q.ln_1p();
+        let exponent = -n * log;
+        let annuity = if q == 0.0 { n } else { -exponent.exp_m1() / q };
+        (coupon * (full + annuity) + redemption * exponent.exp()) * (-remaining * log).exp()
+            - interest
+    };
+    match quote {
+        Quote::Price => finite_number(price(input)),
+        Quote::Yield => bisect_bracket(|y| price(y) - input, 0.0, 1e6, 1e-12)
+            .filter(|&y| (price(y) - input).abs() <= 1e-6)
+            .ok_or(ExcelError::Num),
+    }
 }
 
 fn fn_oddfprice(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
-        let system = ctx.date_system();
-        let settlement = required_number(ctx, args, 0)?;
-        let maturity = required_number(ctx, args, 1)?;
-        let issue = required_number(ctx, args, 2)?;
-        let first_coupon = required_number(ctx, args, 3)?;
-        let rate = required_number(ctx, args, 4)?;
-        let yld = required_number(ctx, args, 5)?;
-        let redemption = required_number(ctx, args, 6)?;
-        let frequency = parse_frequency(ctx, args, 7)?;
-        let basis = parse_basis(ctx, args, 8)?;
-        odd_first_price(
-            system,
-            settlement,
-            issue,
-            first_coupon,
-            maturity,
-            rate,
-            yld,
-            redemption,
-            frequency,
-            basis,
-        )
-    })();
-    Ok(excel_from(result, number_value))
+    Ok(excel_from(
+        odd_quote(ctx, args, Stub::First, Quote::Price),
+        number_value,
+    ))
 }
 
 fn fn_oddfyield(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
-        let system = ctx.date_system();
-        let settlement = required_number(ctx, args, 0)?;
-        let maturity = required_number(ctx, args, 1)?;
-        let issue = required_number(ctx, args, 2)?;
-        let first_coupon = required_number(ctx, args, 3)?;
-        let rate = required_number(ctx, args, 4)?;
-        let price = required_number(ctx, args, 5)?;
-        let redemption = required_number(ctx, args, 6)?;
-        let frequency = parse_frequency(ctx, args, 7)?;
-        let basis = parse_basis(ctx, args, 8)?;
-        if price <= 0.0 {
-            return Err(ExcelError::Num);
-        }
-        let eval = |yld: f64| -> f64 {
-            odd_first_price(
-                system,
-                settlement,
-                issue,
-                first_coupon,
-                maturity,
-                rate,
-                yld,
-                redemption,
-                frequency,
-                basis,
-            )
-            .unwrap_or(f64::NAN)
-                - price
-        };
-        let points = [
-            0.0, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 50.0, 100.0,
-        ];
-        let mut brackets = Vec::new();
-        for window in points.windows(2) {
-            let f_low = eval(window[0]);
-            let f_high = eval(window[1]);
-            if f_low.is_finite() && f_high.is_finite() && f_low.signum() != f_high.signum() {
-                brackets.push((window[0], window[1]));
-            }
-        }
-        let mut upper = 100.0;
-        while brackets.is_empty() && upper < 1e6 {
-            let low = upper;
-            upper *= 4.0;
-            let f_low = eval(low);
-            let f_high = eval(upper);
-            if f_low.is_finite() && f_high.is_finite() && f_low.signum() != f_high.signum() {
-                brackets.push((low, upper));
-            }
-        }
-        for (low, high) in brackets {
-            if let Some(solution) = bisect_bracket(&mut { eval }, low, high, 1e-12) {
-                let check = eval(solution);
-                if check.is_finite() && check.abs() <= 1e-6 {
-                    return finite_number(solution);
-                }
-            }
-        }
-        Err(ExcelError::Num)
-    })();
-    Ok(excel_from(result, number_value))
+    Ok(excel_from(
+        odd_quote(ctx, args, Stub::First, Quote::Yield),
+        number_value,
+    ))
+}
+
+fn fn_oddlprice(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    Ok(excel_from(
+        odd_quote(ctx, args, Stub::Last, Quote::Price),
+        number_value,
+    ))
+}
+
+fn fn_oddlyield(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    Ok(excel_from(
+        odd_quote(ctx, args, Stub::Last, Quote::Yield),
+        number_value,
+    ))
 }

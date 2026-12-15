@@ -6,9 +6,8 @@
 //! yields `#REF!`. `OFFSET` shifts/resizes a single-area reference (non-reference
 //! arguments yield `#VALUE!`; out-of-grid or non-positive sizes yield `#REF!`).
 //! Both record resolved dynamic references for dependency tracking and bounded
-//! tracing. `XMATCH` supports exact, wildcard, next-smaller, next-larger,
-//! reverse, and ascending/descending search modes; binary-search modes are
-//! approximated with deterministic linear scans (documented unverified parity).
+//! tracing. XMATCH and XLOOKUP use binary search on sorted vectors.
+//! Wildcards and incomparable probes require a directional scan.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -17,7 +16,6 @@ use teburu_core::address::{CellAddr, CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use teburu_core::value::ExcelError;
 
 use crate::error::FunctionResult;
-use crate::helpers::value_into_array;
 use crate::operators::compare_text;
 use crate::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
@@ -25,11 +23,12 @@ use crate::registry::{
 };
 use crate::value::{Array, Reference, Value};
 
-use super::{
-    arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot, meta,
-    register_native, trunc_i64, value_to_array,
-};
+use super::{meta, register_native};
 use crate::criteria::wildcard_match;
+use crate::helpers::{
+    arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
+    trunc_i64, value_into_array, value_to_array,
+};
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
     let cat = FunctionCategory::Lookup;
@@ -85,7 +84,9 @@ pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryEr
     )?;
     register_native(
         registry,
-        meta("XMATCH", 2, Some(4), cat).with_array_behavior(ArrayBehavior::ArrayAware),
+        meta("XMATCH", 2, Some(4), cat)
+            .with_arg_mode(ArgMode::Reference)
+            .with_array_behavior(ArrayBehavior::ArrayAware),
         "XMATCH",
         fn_xmatch,
     )?;
@@ -173,7 +174,7 @@ fn array_from_value(ctx: &mut dyn FunctionContext, value: &Value) -> FunctionRes
 }
 
 fn fn_index(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let raw_array = super::arg_raw(ctx, args, 0)?;
+    let raw_array = arg_raw(ctx, args, 0)?;
     if let Value::Error(error) = raw_array {
         return Err(error.into());
     }
@@ -298,16 +299,6 @@ fn compare_lookup(left: &Value, right: &Value) -> Option<Ordering> {
     }
 }
 
-fn vector_from_array(array: &Array) -> Result<(Vec<Value>, bool), ExcelError> {
-    if array.rows() == 1 {
-        return Ok((array.values().to_vec(), true));
-    }
-    if array.cols() == 1 {
-        return Ok((array.values().to_vec(), false));
-    }
-    Err(ExcelError::Na)
-}
-
 fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let lookup_value = arg_value(ctx, args, 0)?;
     if let Value::Error(error) = lookup_value {
@@ -427,69 +418,91 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
     }
 }
 
-struct XlookupSearchOptions {
+struct SearchOptions {
     match_mode: i64,
     search_mode: i64,
-    wildcard: bool,
-    exact_only: bool,
+}
+
+fn search_options(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    slot: usize,
+) -> FunctionResult<SearchOptions> {
+    let match_mode = trunc_i64(arg_number_or(ctx, args, slot, 0.0)?).ok_or(ExcelError::Value)?;
+    let search_mode =
+        trunc_i64(arg_number_or(ctx, args, slot + 1, 1.0)?).ok_or(ExcelError::Value)?;
+    if !matches!(match_mode, -1..=2) || !matches!(search_mode, -2 | -1 | 1 | 2) {
+        return Err(ExcelError::Value.into());
+    }
+    Ok(SearchOptions {
+        match_mode,
+        search_mode,
+    })
 }
 
 fn xlookup_find_index(
     ctx: &mut dyn FunctionContext,
     lookup_value: &Value,
     len: usize,
-    options: &XlookupSearchOptions,
+    options: &SearchOptions,
     mut candidate_at: impl FnMut(&mut dyn FunctionContext, usize) -> FunctionResult<Value>,
 ) -> FunctionResult<Option<usize>> {
-    let mut found: Option<usize> = None;
-    let mut best_smaller: Option<(usize, Value)> = None;
-    let mut best_larger: Option<(usize, Value)> = None;
-    let forward = options.search_mode == 1;
-    for step in 0..len {
-        let index = if forward { step } else { len - 1 - step };
-        ctx.consume_fuel(1)?;
-        let candidate = candidate_at(ctx, index)?;
-        if lookup_equal(lookup_value, &candidate, options.wildcard)? {
-            found = Some(index);
-            break;
+    // Traverse descending input from the end so binary search always sees ascending keys.
+    let position = |step| {
+        if options.search_mode > 0 {
+            step
+        } else {
+            len - 1 - step
         }
-        if !options.exact_only
-            && let Some(ordering) = compare_lookup(&candidate, lookup_value)
-        {
-            match ordering {
-                Ordering::Less => {
-                    if best_smaller
-                        .as_ref()
-                        .and_then(|(_, current)| compare_lookup(&candidate, current))
-                        == Some(Ordering::Greater)
-                        || best_smaller.is_none()
-                    {
-                        best_smaller = Some((index, candidate));
-                    }
+    };
+    let wildcard = options.match_mode == 2;
+    if options.search_mode.abs() == 2 && !wildcard {
+        let (mut low, mut high) = (0, len);
+        let mut exact = None;
+        while low < high {
+            let mid = low + (high - low) / 2;
+            ctx.consume_fuel(1)?;
+            let candidate = candidate_at(ctx, position(mid))?;
+            match compare_lookup(&candidate, lookup_value) {
+                Some(Ordering::Less) => low = mid + 1,
+                Some(Ordering::Equal) => {
+                    exact = Some(position(mid));
+                    high = mid;
                 }
-                Ordering::Greater => {
-                    if best_larger
-                        .as_ref()
-                        .and_then(|(_, current)| compare_lookup(&candidate, current))
-                        == Some(Ordering::Less)
-                        || best_larger.is_none()
-                    {
-                        best_larger = Some((index, candidate));
-                    }
-                }
-                Ordering::Equal => {}
+                Some(Ordering::Greater) => high = mid,
+                // Mixed types have no common ordering. Restart in the requested direction.
+                None => break,
             }
         }
+        if low == high {
+            return Ok(exact.or_else(|| match options.match_mode {
+                -1 => low.checked_sub(1).map(position),
+                1 if low < len => Some(position(low)),
+                _ => None,
+            }));
+        }
     }
-    Ok(if let Some(index) = found {
-        Some(index)
-    } else if options.match_mode == -1 {
-        best_smaller.map(|(index, _)| index)
-    } else if options.match_mode == 1 {
-        best_larger.map(|(index, _)| index)
-    } else {
-        None
-    })
+
+    let wanted = options.match_mode.cmp(&0);
+    let mut best: Option<(usize, Value)> = None;
+    for step in 0..len {
+        let index = position(step);
+        ctx.consume_fuel(1)?;
+        let candidate = candidate_at(ctx, index)?;
+        if lookup_equal(lookup_value, &candidate, wildcard)? {
+            return Ok(Some(index));
+        }
+        if !wildcard
+            && wanted != Ordering::Equal
+            && compare_lookup(&candidate, lookup_value) == Some(wanted)
+            && best
+                .as_ref()
+                .is_none_or(|(_, current)| compare_lookup(current, &candidate) == Some(wanted))
+        {
+            best = Some((index, candidate));
+        }
+    }
+    Ok(best.map(|(index, _)| index))
 }
 
 fn xlookup_reference_value(
@@ -511,87 +524,77 @@ fn xlookup_reference_value(
     Ok(ctx.cell_value(&area.sheet_id, addr)?)
 }
 
-fn xlookup_reference_fast_path(
+fn search_area(
     ctx: &mut dyn FunctionContext,
     lookup_value: &Value,
-    lookup_area: &crate::value::Area,
-    return_area: &crate::value::Area,
-    options: &XlookupSearchOptions,
-) -> FunctionResult<Option<Value>> {
-    let rows = lookup_area.bounds.row_count() as usize;
-    let cols = lookup_area.bounds.col_count() as usize;
+    area: &crate::value::Area,
+    options: &SearchOptions,
+) -> FunctionResult<Option<usize>> {
+    let rows = area.bounds.row_count();
+    let cols = area.bounds.col_count();
     if rows != 1 && cols != 1 {
-        return Ok(None);
+        return Err(ExcelError::Value.into());
     }
-    let horizontal = rows == 1;
-    let len = rows.saturating_mul(cols);
-    let lookup_sheet = lookup_area.sheet_id.clone();
-    let top = lookup_area.bounds.top_left();
-    let index = xlookup_find_index(ctx, lookup_value, len, options, |ctx, index| {
-        let (row_offset, col_offset) = if horizontal {
-            (0, u32::try_from(index).unwrap_or(u32::MAX))
-        } else {
-            (u32::try_from(index).unwrap_or(u32::MAX), 0)
-        };
-        let Some(row) = top.row().checked_add(row_offset) else {
-            return Ok(Value::Error(ExcelError::Ref));
-        };
-        let Some(col) = top.col().checked_add(col_offset) else {
-            return Ok(Value::Error(ExcelError::Ref));
-        };
-        let Ok(addr) = CellAddr::new(row, col) else {
-            return Ok(Value::Error(ExcelError::Ref));
-        };
-        Ok(ctx.cell_value(&lookup_sheet, addr)?)
-    })?;
-    let Some(index) = index else {
-        return Ok(None);
-    };
+    xlookup_find_index(
+        ctx,
+        lookup_value,
+        rows.max(cols) as usize,
+        options,
+        |ctx, index| {
+            let offset = u32::try_from(index).map_err(|_| ExcelError::Ref)?;
+            let (row, col) = if rows == 1 { (0, offset) } else { (offset, 0) };
+            xlookup_reference_value(ctx, area, row, col)
+        },
+    )
+}
+
+fn xlookup_reference_result(
+    ctx: &mut dyn FunctionContext,
+    return_area: &crate::value::Area,
+    horizontal: bool,
+    len: usize,
+    index: usize,
+) -> FunctionResult<Value> {
     let ret_rows = return_area.bounds.row_count() as usize;
     let ret_cols = return_area.bounds.col_count() as usize;
     let index_u32 = u32::try_from(index).unwrap_or(u32::MAX);
     if ret_rows == 1 && ret_cols == 1 {
-        return Ok(Some(xlookup_reference_value(ctx, return_area, 0, 0)?));
+        return xlookup_reference_value(ctx, return_area, 0, 0);
     }
-    if horizontal {
-        if ret_cols != len {
-            return Ok(Some(Value::Error(ExcelError::Value)));
-        }
-        if ret_rows == 1 {
-            let value = xlookup_reference_value(ctx, return_area, 0, index_u32)?;
-            return Ok(Some(value));
-        }
-        let mut column = Vec::with_capacity(ret_rows);
-        for row in 0..ret_rows {
-            column.push(xlookup_reference_value(
-                ctx,
-                return_area,
-                u32::try_from(row).unwrap_or(u32::MAX),
-                index_u32,
-            )?);
-        }
-        let array = ctx.make_array(ret_rows, 1, column)?;
-        Ok(Some(Value::Array(array)))
+    let (keys, count) = if horizontal {
+        (ret_cols, ret_rows)
     } else {
-        if ret_rows != len {
-            return Ok(Some(Value::Error(ExcelError::Value)));
-        }
-        if ret_cols == 1 {
-            let value = xlookup_reference_value(ctx, return_area, index_u32, 0)?;
-            return Ok(Some(value));
-        }
-        let mut row_values = Vec::with_capacity(ret_cols);
-        for col in 0..ret_cols {
-            row_values.push(xlookup_reference_value(
-                ctx,
-                return_area,
-                index_u32,
-                u32::try_from(col).unwrap_or(u32::MAX),
-            )?);
-        }
-        let array = ctx.make_array(1, ret_cols, row_values)?;
-        Ok(Some(Value::Array(array)))
+        (ret_rows, ret_cols)
+    };
+    if keys != len {
+        return Err(ExcelError::Value.into());
     }
+    let read = |ctx: &mut dyn FunctionContext, offset| {
+        let (row, col) = if horizontal {
+            (offset, index_u32)
+        } else {
+            (index_u32, offset)
+        };
+        xlookup_reference_value(ctx, return_area, row, col)
+    };
+    if count == 1 {
+        return read(ctx, 0);
+    }
+    let cells = count as u64;
+    let limit = ctx.max_array_cells();
+    if cells > limit {
+        return Err(crate::EvalError::ArrayLimitExceeded { cells, limit }.into());
+    }
+    ctx.consume_fuel(cells)?;
+    let mut values = Vec::with_capacity(count);
+    for offset in 0..count {
+        values.push(read(
+            ctx,
+            u32::try_from(offset).map_err(|_| ExcelError::Ref)?,
+        )?);
+    }
+    let (rows, cols) = if horizontal { (count, 1) } else { (1, count) };
+    Ok(Value::Array(ctx.make_array(rows, cols, values)?))
 }
 
 fn fn_xlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -599,17 +602,7 @@ fn fn_xlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     if let Value::Error(error) = lookup_value {
         return Err(error.into());
     }
-    let match_mode = trunc_i64(arg_number_or(ctx, args, 4, 0.0)?).ok_or(ExcelError::Value)?;
-    let search_mode = trunc_i64(arg_number_or(ctx, args, 5, 1.0)?).ok_or(ExcelError::Value)?;
-    if !matches!(match_mode, -1..=2) || !matches!(search_mode, 1 | -1) {
-        return Err(ExcelError::Value.into());
-    }
-    let options = XlookupSearchOptions {
-        match_mode,
-        search_mode,
-        wildcard: match_mode == 2,
-        exact_only: match_mode == 0 || match_mode == 2,
-    };
+    let options = search_options(ctx, args, 4)?;
     let lookup_raw = arg_raw(ctx, args, 1)?;
     let return_raw = arg_raw(ctx, args, 2)?;
     if let (Value::Reference(lookup_reference), Value::Reference(return_reference)) =
@@ -620,14 +613,18 @@ fn fn_xlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
         )
         && (lookup_area.bounds.row_count() == 1 || lookup_area.bounds.col_count() == 1)
     {
-        let rows = lookup_area.bounds.row_count() as usize;
-        let cols = lookup_area.bounds.col_count() as usize;
-        ctx.consume_fuel(u64::try_from(rows.saturating_mul(cols)).unwrap_or(u64::MAX))?;
-        if let Some(value) =
-            xlookup_reference_fast_path(ctx, &lookup_value, lookup_area, return_area, &options)?
-        {
-            return Ok(value);
-        }
+        let Some(index) = search_area(ctx, &lookup_value, lookup_area, &options)? else {
+            return xlookup_not_found(ctx, args);
+        };
+        let rows = lookup_area.bounds.row_count();
+        let cols = lookup_area.bounds.col_count();
+        return xlookup_reference_result(
+            ctx,
+            return_area,
+            rows == 1,
+            rows.max(cols) as usize,
+            index,
+        );
     }
     let lookup_array = value_into_array(ctx, lookup_raw)?;
     let horizontal = if lookup_array.rows() == 1 {
@@ -708,156 +705,110 @@ fn xlookup_not_found(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Fun
     }
 }
 
-fn approx_lookup_row(first_column: &[Value], lookup: &Value) -> Option<usize> {
-    let mut best = None;
-    for (index, candidate) in first_column.iter().enumerate() {
-        if let Some(Ordering::Equal | Ordering::Less) = compare_lookup(candidate, lookup) {
-            best = Some(index);
-        }
-    }
-    best
-}
-
 fn fn_vlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let lookup_value = arg_value(ctx, args, 0)?;
-    if let Value::Error(error) = lookup_value {
-        return Err(error.into());
-    }
-    let table_value = arg_value(ctx, args, 1)?;
-    let table = array_from_value(ctx, &table_value)?;
-    let col_number = arg_number(ctx, args, 2)?;
-    let Some(col_index) = trunc_i64(col_number) else {
-        return Err(ExcelError::Value.into());
-    };
-    if col_index < 1 {
-        return Err(ExcelError::Value.into());
-    }
-    let col_index = col_index as usize - 1;
-    if col_index >= table.cols() {
-        return Err(ExcelError::Ref.into());
-    }
-    let range_lookup = arg_bool_or(ctx, args, 3, true)?;
-    let first_column: Vec<Value> = (0..table.rows())
-        .filter_map(|row| table.get(row, 0).cloned())
-        .collect();
-    let row = if range_lookup {
-        approx_lookup_row(&first_column, &lookup_value)
-    } else {
-        let mut found = None;
-        for (index, candidate) in first_column.iter().enumerate() {
-            ctx.consume_fuel(1)?;
-            if lookup_equal(&lookup_value, candidate, false)? {
-                found = Some(index);
-                break;
-            }
-        }
-        found
-    };
-    let Some(row) = row else {
-        return Err(ExcelError::Na.into());
-    };
-    Ok(table
-        .get(row, col_index)
-        .cloned()
-        .unwrap_or(Value::Error(ExcelError::Ref)))
+    table_lookup(ctx, args, false)
 }
 
 fn fn_hlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let lookup_value = arg_value(ctx, args, 0)?;
-    if let Value::Error(error) = lookup_value {
-        return Err(error.into());
-    }
-    let table_value = arg_value(ctx, args, 1)?;
-    let table = array_from_value(ctx, &table_value)?;
-    let row_number = arg_number(ctx, args, 2)?;
-    let Some(row_index) = trunc_i64(row_number) else {
-        return Err(ExcelError::Value.into());
-    };
-    if row_index < 1 {
-        return Err(ExcelError::Value.into());
-    }
-    let row_index = row_index as usize - 1;
-    if row_index >= table.rows() {
-        return Err(ExcelError::Ref.into());
-    }
-    let range_lookup = arg_bool_or(ctx, args, 3, true)?;
-    let first_row = table.row(0).map(<[Value]>::to_vec).unwrap_or_default();
-    let col = if range_lookup {
-        approx_lookup_row(&first_row, &lookup_value)
-    } else {
-        let mut found = None;
-        for (index, candidate) in first_row.iter().enumerate() {
-            ctx.consume_fuel(1)?;
-            if lookup_equal(&lookup_value, candidate, false)? {
-                found = Some(index);
-                break;
-            }
-        }
-        found
-    };
-    let Some(col) = col else {
-        return Err(ExcelError::Na.into());
-    };
-    Ok(table
-        .get(row_index, col)
-        .cloned()
-        .unwrap_or(Value::Error(ExcelError::Ref)))
+    table_lookup(ctx, args, true)
 }
 
-fn approx_lookup_index(values: &[Value], lookup: &Value) -> Option<usize> {
+fn table_lookup(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    horizontal: bool,
+) -> FunctionResult<Value> {
+    let lookup = arg_value(ctx, args, 0)?;
+    if let Value::Error(error) = lookup {
+        return Err(error.into());
+    }
+    let raw = arg_value(ctx, args, 1)?;
+    let table = value_into_array(ctx, raw)?;
+    let number = trunc_i64(arg_number(ctx, args, 2)?)
+        .filter(|n| *n >= 1)
+        .ok_or(ExcelError::Value)?;
+    let offset = usize::try_from(number - 1).map_err(|_| ExcelError::Ref)?;
+    if offset
+        >= if horizontal {
+            table.rows()
+        } else {
+            table.cols()
+        }
+    {
+        return Err(ExcelError::Ref.into());
+    }
+    let approximate = arg_bool_or(ctx, args, 3, true)?;
+    table_result(ctx, &lookup, &table, horizontal, offset, approximate)
+}
+
+fn table_result(
+    ctx: &mut dyn FunctionContext,
+    lookup: &Value,
+    table: &Array,
+    horizontal: bool,
+    offset: usize,
+    approximate: bool,
+) -> FunctionResult<Value> {
+    let (keys, stride) = if horizontal {
+        (table.row(0).unwrap_or_default(), 1)
+    } else {
+        (table.values(), table.cols())
+    };
+    let index = lookup_index(ctx, keys.iter().step_by(stride), lookup, approximate)?;
+    let (row, col) = if horizontal {
+        (offset, index)
+    } else {
+        (index, offset)
+    };
+    table.get(row, col).cloned().ok_or(ExcelError::Ref.into())
+}
+
+fn lookup_index<'a>(
+    ctx: &mut dyn FunctionContext,
+    keys: impl Iterator<Item = &'a Value>,
+    lookup: &Value,
+    approximate: bool,
+) -> FunctionResult<usize> {
     let mut best = None;
-    for (index, candidate) in values.iter().enumerate() {
-        if let Some(Ordering::Equal | Ordering::Less) = compare_lookup(candidate, lookup) {
-            best = Some(index);
+    for (index, candidate) in keys.enumerate() {
+        ctx.consume_fuel(1)?;
+        if approximate {
+            if matches!(
+                compare_lookup(candidate, lookup),
+                Some(Ordering::Equal | Ordering::Less)
+            ) {
+                best = Some(index);
+            }
+        } else if lookup_equal(lookup, candidate, true)? {
+            return Ok(index);
         }
     }
-    best
+    best.ok_or(ExcelError::Na.into())
 }
 
 fn fn_lookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let lookup_value = arg_value(ctx, args, 0)?;
-    if let Value::Error(error) = lookup_value {
+    let lookup = arg_value(ctx, args, 0)?;
+    if let Value::Error(error) = lookup {
         return Err(error.into());
     }
-    if args.len() == 2 || is_missing_slot(args, 2) {
-        let array_value = arg_value(ctx, args, 1)?;
-        let array = array_from_value(ctx, &array_value)?;
-        if array.cols() > array.rows() {
-            let first_row: Vec<Value> = array.row(0).map(<[Value]>::to_vec).unwrap_or_default();
-            let Some(col) = approx_lookup_index(&first_row, &lookup_value) else {
-                return Err(ExcelError::Na.into());
-            };
-            Ok(array
-                .get(array.rows() - 1, col)
-                .cloned()
-                .unwrap_or(Value::Error(ExcelError::Na)))
-        } else {
-            let first_column: Vec<Value> = (0..array.rows())
-                .filter_map(|row| array.get(row, 0).cloned())
-                .collect();
-            let Some(row) = approx_lookup_index(&first_column, &lookup_value) else {
-                return Err(ExcelError::Na.into());
-            };
-            Ok(array
-                .get(row, array.cols() - 1)
-                .cloned()
-                .unwrap_or(Value::Error(ExcelError::Na)))
-        }
-    } else {
-        let lookup_value_array = arg_value(ctx, args, 1)?;
-        let lookup_array = array_from_value(ctx, &lookup_value_array)?;
-        let result_value_array = arg_value(ctx, args, 2)?;
-        let result_array = array_from_value(ctx, &result_value_array)?;
-        let (lookup_values, _) = vector_from_array(&lookup_array)?;
-        let (result_values, _) = vector_from_array(&result_array)?;
-        let Some(index) = approx_lookup_index(&lookup_values, &lookup_value) else {
-            return Err(ExcelError::Na.into());
-        };
-        match result_values.get(index) {
-            Some(value) => Ok(value.clone()),
-            None => Err(ExcelError::Na.into()),
-        }
+    let raw = arg_value(ctx, args, 1)?;
+    let keys = value_into_array(ctx, raw)?;
+    if is_missing_slot(args, 2) {
+        let horizontal = keys.cols() > keys.rows();
+        let size = keys.rows().min(keys.cols());
+        return table_result(ctx, &lookup, &keys, horizontal, size - 1, true);
     }
+    let raw = arg_value(ctx, args, 2)?;
+    let results = value_into_array(ctx, raw)?;
+    if keys.rows().min(keys.cols()) != 1 || results.rows().min(results.cols()) != 1 {
+        return Err(ExcelError::Na.into());
+    }
+    let index = lookup_index(ctx, keys.values().iter(), &lookup, true)?;
+    results
+        .values()
+        .get(index)
+        .cloned()
+        .ok_or(ExcelError::Na.into())
 }
 
 fn fn_xmatch(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -865,76 +816,22 @@ fn fn_xmatch(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     if let Value::Error(error) = lookup_value {
         return Err(error.into());
     }
-    let lookup_raw = arg_value(ctx, args, 1)?;
-    let lookup_array = array_from_value(ctx, &lookup_raw)?;
-    if lookup_array.rows() > 1 && lookup_array.cols() > 1 {
-        return Err(ExcelError::Value.into());
-    }
-    let (lookup_values, _) = vector_from_array(&lookup_array)?;
-    let match_mode = trunc_i64(arg_number_or(ctx, args, 2, 0.0)?).ok_or(ExcelError::Value)?;
-    let search_mode = trunc_i64(arg_number_or(ctx, args, 3, 1.0)?).ok_or(ExcelError::Value)?;
-    if !matches!(match_mode, -1..=2) || !matches!(search_mode, -2 | -1 | 1 | 2) {
-        return Err(ExcelError::Value.into());
-    }
-    let wildcard = match_mode == 2;
-    let exact_only = match_mode == 0 || match_mode == 2;
-    let reverse = search_mode == -1 || search_mode == -2;
-    let mut found: Option<usize> = None;
-    let mut best_smaller: Option<(usize, Value)> = None;
-    let mut best_larger: Option<(usize, Value)> = None;
-    let indices: Vec<usize> = if reverse {
-        (0..lookup_values.len()).rev().collect()
+    let raw = arg_raw(ctx, args, 1)?;
+    let options = search_options(ctx, args, 2)?;
+    let index = if let Value::Reference(reference) = &raw {
+        let area = reference.single_area().ok_or(ExcelError::Value)?;
+        search_area(ctx, &lookup_value, area, &options)?
     } else {
-        (0..lookup_values.len()).collect()
-    };
-    for index in indices {
-        ctx.consume_fuel(1)?;
-        let candidate = &lookup_values[index];
-        if lookup_equal(&lookup_value, candidate, wildcard)? {
-            found = Some(index);
-            break;
+        let array = value_into_array(ctx, raw)?;
+        if array.rows() != 1 && array.cols() != 1 {
+            return Err(ExcelError::Value.into());
         }
-        if !exact_only && let Some(ordering) = compare_lookup(candidate, &lookup_value) {
-            match ordering {
-                Ordering::Less => {
-                    if best_smaller
-                        .as_ref()
-                        .and_then(|(_, current)| compare_lookup(candidate, current))
-                        == Some(Ordering::Greater)
-                        || best_smaller.is_none()
-                    {
-                        best_smaller = Some((index, candidate.clone()));
-                    }
-                }
-                Ordering::Greater => {
-                    if best_larger
-                        .as_ref()
-                        .and_then(|(_, current)| compare_lookup(candidate, current))
-                        == Some(Ordering::Less)
-                        || best_larger.is_none()
-                    {
-                        best_larger = Some((index, candidate.clone()));
-                    }
-                }
-                Ordering::Equal => {}
-            }
-        }
+        let values = array.values();
+        xlookup_find_index(ctx, &lookup_value, values.len(), &options, |_, i| {
+            Ok(values[i].clone())
+        })?
     }
-    let index = if let Some(index) = found {
-        index
-    } else if match_mode == -1 {
-        match best_smaller {
-            Some((index, _)) => index,
-            None => return Err(ExcelError::Na.into()),
-        }
-    } else if match_mode == 1 {
-        match best_larger {
-            Some((index, _)) => index,
-            None => return Err(ExcelError::Na.into()),
-        }
-    } else {
-        return Err(ExcelError::Na.into());
-    };
+    .ok_or(ExcelError::Na)?;
     Ok(Value::Number((index + 1) as f64))
 }
 

@@ -597,3 +597,126 @@ fn worksheet_calculate_triggers_calculate_events_once_with_reentrancy_guard() {
         1
     );
 }
+
+#[test]
+fn class_event_bindings_are_per_instance_and_disconnect_independently() {
+    let module = |name: &str, kind, source: &str| ParsedModule {
+        name: name.into(),
+        kind,
+        module: parse_module(source).unwrap(),
+    };
+    let program = Program::from_parsed(vec![
+        module(
+            "Counter",
+            ModuleKind::Class,
+            "Public Event Tick()\nPublic Sub Fire()\nRaiseEvent Tick\nEnd Sub\n",
+        ),
+        module(
+            "Listener",
+            ModuleKind::Class,
+            r#"Public WithEvents Source As Counter
+Public Hits As Long
+Private Sub Source_Tick()
+    Hits = Hits + 1
+End Sub
+"#,
+        ),
+        module(
+            "MainModule",
+            ModuleKind::Standard,
+            r#"Function Main() As String
+    Dim a As New Listener, b As New Listener, c As New Counter
+    Set a.Source = c
+    Set b.Source = c
+    c.Fire
+    Set a.Source = Nothing
+    c.Fire
+    Main = CStr(a.Hits) & "|" & CStr(b.Hits)
+End Function
+"#,
+        ),
+    ]);
+    let mut limited = Interpreter::new(program.clone());
+    limited.set_event_limits(teburu_vba::EventLimits {
+        max_handlers: 1,
+        ..Default::default()
+    });
+    let err = limited
+        .run("Main", &[])
+        .expect_err("two handlers exceed the limit");
+    assert_eq!(err.code(), "vba.events.handler_limit");
+    assert_eq!(limited.current_event_depth(), 0);
+
+    let mut interpreter = Interpreter::new(program);
+    assert_eq!(
+        interpreter.run("Main", &[]).unwrap(),
+        Value::String("1|2".into())
+    );
+    assert!(
+        parse_module("Dim WithEvents c As Counter")
+            .unwrap()
+            .variables()
+            .next()
+            .unwrap()
+            .is_with_events
+    );
+    for invalid in [
+        "Public WithEvents c As New Counter",
+        "Private WithEvents c() As Counter",
+        "Dim WithEvents c As Counter()",
+        "Sub Main()\nDim WithEvents c As Counter\nEnd Sub",
+        "Dim a As New Integer",
+        "Dim items() As New Collection",
+    ] {
+        assert!(parse_module(invalid).is_err());
+    }
+}
+
+#[test]
+fn auto_new_is_lazy_reuses_the_instance_and_recreates_after_nothing() {
+    let module = |name: &str, kind, source: &str| ParsedModule {
+        name: name.into(),
+        kind,
+        module: parse_module(source).unwrap(),
+    };
+    let program = Program::from_parsed(vec![
+        module(
+            "IFoo",
+            ModuleKind::Class,
+            "Public Function Read() As Long\nEnd Function\n",
+        ),
+        module(
+            "Foo",
+            ModuleKind::Class,
+            r#"Implements IFoo
+Public Items As New Collection
+Private Sub Class_Initialize()
+    created = created + 1
+End Sub
+Public Function IFoo_Read() As Long
+    IFoo_Read = created
+End Function
+"#,
+        ),
+        module(
+            "MainModule",
+            ModuleKind::Standard,
+            r#"Public created As Long
+Private globalFoo As New Foo
+Function Main() As String
+    Dim localFoo As New Foo
+    Main = CStr(created)
+    localFoo.Items.Add "a"
+    Main = Main & "|" & CStr(localFoo.Items.Count) & "|" & CStr(localFoo.Read) & "|" & CStr(TypeOf localFoo Is IFoo)
+    Set localFoo = Nothing
+    Main = Main & "|" & CStr(localFoo.Read) & "|" & CStr(localFoo.Items.Count) & "|" & CStr(globalFoo.Read)
+End Function
+"#,
+        ),
+    ]);
+    let mut interpreter = Interpreter::new(program);
+    assert_eq!(
+        interpreter.run("Main", &[]).unwrap(),
+        Value::String("0|1|1|True|2|0|3".into())
+    );
+}

@@ -1,6 +1,6 @@
-# Invoking VBA macros from Rust (and future TypeScript/WASM notes)
+# Invoking VBA macros from Rust
 
-Macros are **never auto-run**. The host explicitly parses the read-only project, verifies protection if needed, constructs an interpreter/session with injected host services, and invokes a procedure/UDF or explicit event. Hosts using the workbook/runtime facade should prefer the integrated `teburu::Runtime` surface in [§6](#6-runtimefacade-integration-teburu-runtime); the lower-level `teburu_vba` API in §1–§5 remains available for custom hosts and tests.
+Macros are **never auto-run**. The host explicitly parses the read-only project, verifies protection if needed, constructs an interpreter/session with injected host services, and invokes a procedure/UDF or explicit event. Hosts using the workbook/runtime facade should prefer the integrated `teburu::Runtime` surface in [§6](#6-runtimefacade-integration-tebururuntime); the lower-level `teburu_vba` API in §1–§5 remains available for custom hosts and tests.
 
 > **Wire schemas:** versioned `teburu.vba.*.v1` codecs live in `teburu_wire::vba` and are specified in [docs/schema/vba-v1.md](../schema/vba-v1.md).
 

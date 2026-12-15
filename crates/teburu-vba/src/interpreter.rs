@@ -18,13 +18,12 @@
 //!
 //! # Documented limitations of this slice
 //!
-//! - Host/application object model (V2/V3) is not implemented; placeholder
-//!   host objects return typed `vba.runtime.unsupported_object_member`
-//!   diagnostics.
-//! - `WithEvents`/`Implements`/custom event sinking and `RaiseEvent` are parsed
-//!   and indexed but event dispatch is not implemented.
-//! - `Declare`, `Shell`, `CreateObject`/`GetObject`, registry helpers, and UI
-//!   automation are statically diagnosed and denied at run time.
+//! - The workbook object model requires an explicit host. Unsupported
+//!   members and unrepresentable mutations return typed diagnostics.
+//! - Module variables and class fields can receive custom events. Declared
+//!   interfaces support TypeOf checks and prefixed method lookup.
+//! - Native calls, shell execution and arbitrary COM activation are denied.
+//!   CreateObject can use explicitly permitted sandbox factories.
 //! - File statements/functions, `Environ` without a host map, `MsgBox`/
 //!   `InputBox` without a host response return typed capability diagnostics;
 //!   no ambient I/O, clock, RNG, or locale is read.
@@ -351,11 +350,13 @@ pub(crate) struct CompiledModule {
     pub name_lower: String,
     pub kind: ModuleKind,
     pub options: ModuleOptions,
+    default_types: BTreeMap<char, VbaType>,
     pub globals: Vec<GlobalDef>,
     pub constants: BTreeMap<String, (Value, Visibility)>,
     pub enum_members: BTreeMap<String, i64>,
     pub udts: BTreeMap<String, Rc<UdtDef>>,
     pub methods: BTreeMap<String, MethodGroup>,
+    interfaces: Vec<String>,
 }
 
 impl CompiledModule {
@@ -365,6 +366,21 @@ impl CompiledModule {
             name_lower: parsed.name.to_ascii_lowercase(),
             kind: parsed.kind,
             options: parsed.module.options,
+            default_types: parsed
+                .module
+                .default_types
+                .iter()
+                .filter_map(|(&letter, ty)| Some((letter, VbaType::from_name(ty, None)?)))
+                .collect(),
+            interfaces: parsed
+                .module
+                .declarations
+                .iter()
+                .filter_map(|decl| match decl {
+                    ModuleDecl::Implements { name, .. } => Some(name.to_ascii_lowercase()),
+                    _ => None,
+                })
+                .collect(),
             globals: Vec::new(),
             constants: BTreeMap::new(),
             enum_members: BTreeMap::new(),
@@ -431,6 +447,7 @@ impl MethodGroup {
 )]
 #[derive(Debug, Clone)]
 pub(crate) struct GlobalDef {
+    auto_new: Option<String>,
     pub name: String,
     pub name_lower: String,
     pub ty: VbaType,
@@ -479,6 +496,7 @@ pub(crate) struct ParamDef {
 )]
 #[derive(Debug, Clone)]
 pub(crate) struct LocalDef {
+    auto_new: Option<String>,
     pub name: String,
     pub name_lower: String,
     pub ty: VbaType,
@@ -734,19 +752,9 @@ impl Program {
     ///
     /// Returns the first [`ParseError`] encountered across modules.
     pub fn from_project(project: &VbaProject, limits: &ParserLimits) -> Result<Self, ParseError> {
-        let mut parsed = Vec::new();
-        for metadata in project.modules() {
-            let module = crate::parser::parse_module_named_structured(
-                &metadata.source,
-                Some(&metadata.name),
-                limits,
-            )?;
-            parsed.push(ParsedModule {
-                name: metadata.name.clone(),
-                kind: metadata.kind,
-                module,
-            });
-        }
+        let parsed = crate::symbols::project_module_results(project, limits, true)
+            .map(|(_, result)| result)
+            .collect::<Result<_, _>>()?;
         Ok(Self::from_parsed(parsed))
     }
 
@@ -1023,6 +1031,7 @@ impl Program {
                             None
                         };
                         globals.push(GlobalDef {
+                            auto_new: auto_new_class(spec),
                             name: spec.name.clone(),
                             name_lower: spec.name.to_ascii_lowercase(),
                             ty,
@@ -1277,6 +1286,13 @@ fn resolve_type_ref_simple(type_ref: &TypeRef) -> VbaType {
         return ty;
     }
     VbaType::from_name(&type_ref.name, None).unwrap_or(VbaType::Variant)
+}
+
+fn auto_new_class(spec: &VariableSpec) -> Option<String> {
+    spec.type_name
+        .as_ref()
+        .filter(|ty| ty.is_new)
+        .map(|ty| ty.name.clone())
 }
 
 fn resolve_variable_type(
@@ -1580,6 +1596,7 @@ fn compile_procedure(
     let return_lower = proc.name.to_ascii_lowercase();
     if !local_names.contains(&return_lower) {
         locals.push(LocalDef {
+            auto_new: None,
             name: proc.name.clone(),
             name_lower: return_lower.clone(),
             ty: return_type.clone(),
@@ -1795,6 +1812,7 @@ fn collect_proc_locals(
                         None
                     };
                     locals.push(LocalDef {
+                        auto_new: auto_new_class(spec),
                         name: spec.name.clone(),
                         name_lower: lower,
                         ty,
@@ -2714,6 +2732,7 @@ pub struct Interpreter {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct EventSink {
     pub(crate) owner_module: usize,
+    owner_instance: Option<usize>,
     pub(crate) variable_lower: String,
     pub(crate) object_id: usize,
 }
@@ -2972,6 +2991,15 @@ impl Interpreter {
         proc_index: usize,
         args: &[Value],
     ) -> Result<Vec<Value>, RuntimeError> {
+        self.invoke_bound_event(proc_index, args, None)
+    }
+
+    fn invoke_bound_event(
+        &mut self,
+        proc_index: usize,
+        args: &[Value],
+        owner: Option<usize>,
+    ) -> Result<Vec<Value>, RuntimeError> {
         let cells: Vec<Rc<RefCell<Value>>> = args
             .iter()
             .map(|value| Rc::new(RefCell::new(value.clone())))
@@ -2988,7 +3016,7 @@ impl Interpreter {
                 span: Span::new(0, 0, 1, 1, 1, 1),
             })
             .collect();
-        self.invoke_procedure(proc_index, &prepared, None)?;
+        self.invoke_procedure(proc_index, &prepared, owner.map(ObjectRef::Class))?;
         Ok(cells.iter().map(|cell| cell.borrow().clone()).collect())
     }
 
@@ -3640,7 +3668,7 @@ impl Interpreter {
                     None => Value::Integer(1),
                 };
                 let variable_lower = variable.to_ascii_lowercase();
-                let cell = self.resolve_variable_cell_for_write(frame, variable, true)?;
+                let cell = self.resolve_variable_cell(frame, variable, None, true)?;
                 let ty = frame
                     .local_types
                     .get(&variable_lower)
@@ -3681,7 +3709,7 @@ impl Interpreter {
                 let variable = variable.clone();
                 let end = end.clone();
                 let step = step.clone();
-                let cell = self.resolve_variable_cell_for_read(frame, &variable, true)?;
+                let cell = self.resolve_variable_cell(frame, &variable, None, true)?;
                 let current = cell.borrow().clone();
                 let step_zero = step.to_f64().is_ok_and(|v| v == 0.0);
                 let gt =
@@ -3708,7 +3736,7 @@ impl Interpreter {
                 };
                 let variable = variable.clone();
                 let step = step.clone();
-                let cell = self.resolve_variable_cell_for_write(frame, &variable, false)?;
+                let cell = self.resolve_variable_cell(frame, &variable, None, false)?;
                 let current = cell.borrow().clone();
                 let next =
                     current.binary(&crate::ast::BinaryOp::Add, &step, self.compare_mode(frame))?;
@@ -3751,7 +3779,7 @@ impl Interpreter {
                 }
                 let variable = variable.clone();
                 let item = items[*index].clone();
-                let cell = self.resolve_variable_cell_for_write(frame, &variable, true)?;
+                let cell = self.resolve_variable_cell(frame, &variable, None, true)?;
                 let ty = frame
                     .local_types
                     .get(&variable)
@@ -3803,12 +3831,18 @@ impl Interpreter {
                 Ok(OpOutcome::Next)
             }
             Op::OnError { action, .. } => {
-                frame.error_mode = match action {
-                    OnErrorAction::ResumeNext => ErrorMode::ResumeNext,
-                    OnErrorAction::GoToZero => ErrorMode::None,
-                    OnErrorAction::GoTo(target) => ErrorMode::GoTo(target.clone()),
-                };
-                frame.in_handler = false;
+                match action {
+                    OnErrorAction::ResumeNext => frame.error_mode = ErrorMode::ResumeNext,
+                    OnErrorAction::GoToZero => frame.error_mode = ErrorMode::None,
+                    OnErrorAction::GoTo(target) => {
+                        frame.error_mode = ErrorMode::GoTo(target.clone());
+                    }
+                    OnErrorAction::GoToMinusOne => {
+                        frame.in_handler = false;
+                        frame.last_error_pc = None;
+                        self.err = ErrState::default();
+                    }
+                }
                 Ok(OpOutcome::Next)
             }
             Op::Resume { kind, span } => {
@@ -3946,15 +3980,12 @@ impl Interpreter {
                 ),
             });
         }
-        self.event_depth += 1;
-        let mut result = Ok(());
-        let sinks: Vec<EventSink> = self
+        let mut targets = Vec::new();
+        for sink in self
             .event_sinks
             .iter()
             .filter(|sink| sink.object_id == object_id)
-            .cloned()
-            .collect();
-        for sink in sinks {
+        {
             let handler = format!("{}_{}", sink.variable_lower, lower);
             let proc_index = self
                 .program
@@ -3969,19 +4000,22 @@ impl Interpreter {
                         .copied()
                 });
             if let Some(proc_index) = proc_index {
-                let invoked = self.invoke_event_handler(proc_index, &values);
-                if let Err(error) = invoked {
-                    result = Err(error);
-                    break;
-                }
+                self.event_limits.check_handlers(targets.len() + 1)?;
+                targets.push((proc_index, sink.owner_instance));
             }
         }
+        self.event_depth += 1;
+        let result = targets.into_iter().try_for_each(|(proc_index, owner)| {
+            self.invoke_bound_event(proc_index, &values, owner)
+                .map(|_| ())
+        });
         self.event_depth = self.event_depth.saturating_sub(1);
         result
     }
 
     fn update_event_sink_for_variable(
         &mut self,
+        owner_instance: Option<usize>,
         module_idx: usize,
         variable_lower: &str,
         value: &Value,
@@ -3996,11 +4030,14 @@ impl Interpreter {
             return;
         }
         self.event_sinks.retain(|sink| {
-            !(sink.owner_module == module_idx && sink.variable_lower == variable_lower)
+            !(sink.owner_module == module_idx
+                && sink.owner_instance == owner_instance
+                && sink.variable_lower == variable_lower)
         });
         if let Value::Object(Some(ObjectRef::Class(object_id))) = value {
             self.event_sinks.push(EventSink {
                 owner_module: module_idx,
+                owner_instance,
                 variable_lower: variable_lower.to_string(),
                 object_id: *object_id,
             });
@@ -4082,40 +4119,11 @@ impl Interpreter {
         VbaType::Variant
     }
 
-    fn resolve_variable_cell_for_read(
-        &mut self,
-        frame: &mut Frame,
-        name_lower: &str,
-        create_if_implicit: bool,
-    ) -> Result<Rc<RefCell<Value>>, RuntimeError> {
-        if let Some(cell) = self.find_variable_cell(frame, name_lower) {
-            return Ok(cell);
-        }
-        if frame.const_names.contains(name_lower) {
-            return Err(RuntimeError::vba(
-                error_number::INVALID_CALL,
-                format!("cannot use constant '{name_lower}' as a variable"),
-            ));
-        }
-        if create_if_implicit && !self.program.modules[frame.module_idx].options.explicit {
-            let cell = Rc::new(RefCell::new(Value::Empty));
-            frame
-                .locals
-                .insert(name_lower.to_string(), Rc::clone(&cell));
-            frame
-                .local_types
-                .insert(name_lower.to_string(), VbaType::Variant);
-            return Ok(cell);
-        }
-        Err(RuntimeError::UndefinedName {
-            name: name_lower.to_string(),
-        })
-    }
-
-    fn resolve_variable_cell_for_write(
-        &mut self,
+    fn resolve_variable_cell(
+        &self,
         frame: &mut Frame,
         name: &str,
+        suffix: Option<char>,
         create_if_implicit: bool,
     ) -> Result<Rc<RefCell<Value>>, RuntimeError> {
         let lower = name.to_ascii_lowercase();
@@ -4128,15 +4136,18 @@ impl Interpreter {
         if let Some(cell) = self.find_variable_cell(frame, &lower) {
             return Ok(cell);
         }
-        if create_if_implicit && !self.program.modules[frame.module_idx].options.explicit {
-            let cell = Rc::new(RefCell::new(Value::Empty));
-            frame.locals.insert(lower.clone(), Rc::clone(&cell));
-            frame.local_types.insert(lower, VbaType::Variant);
-            return Ok(cell);
+        let module = &self.program.modules[frame.module_idx];
+        if !create_if_implicit || module.options.explicit {
+            return Err(RuntimeError::UndefinedName { name: name.into() });
         }
-        Err(RuntimeError::UndefinedName {
-            name: name.to_string(),
-        })
+        let ty = suffix
+            .and_then(VbaType::from_suffix)
+            .or_else(|| module.default_types.get(&lower.chars().next()?).cloned())
+            .unwrap_or(VbaType::Variant);
+        let cell = Rc::new(RefCell::new(ty.default_value()));
+        frame.locals.insert(lower.clone(), Rc::clone(&cell));
+        frame.local_types.insert(lower, ty);
+        Ok(cell)
     }
 
     fn is_constant_name(&self, frame: &Frame, lower: &str) -> bool {
@@ -4174,25 +4185,60 @@ impl Interpreter {
         self.program.module_index(name)
     }
 
+    // Instantiate on read, never on a Set target. Setting Nothing re-arms the declaration.
+    fn read_binding(
+        &mut self,
+        frame: &Frame,
+        cell: &Rc<RefCell<Value>>,
+        lower: &str,
+        owner: Option<usize>,
+    ) -> Result<Value, RuntimeError> {
+        let current = cell.borrow().clone();
+        if !matches!(current, Value::Object(None)) {
+            return Ok(current);
+        }
+        let class = if owner.is_none() && frame.locals.contains_key(lower) {
+            frame
+                .code
+                .locals
+                .iter()
+                .find(|var| var.name_lower == lower)
+                .and_then(|var| var.auto_new.clone())
+        } else {
+            let module = owner
+                .or_else(|| {
+                    self.module_state.iter().position(|state| {
+                        state.vars.get(lower).is_some_and(|c| Rc::ptr_eq(c, cell))
+                    })
+                })
+                .unwrap_or(frame.module_idx);
+            self.program.modules[module]
+                .globals
+                .iter()
+                .find(|var| var.name_lower == lower)
+                .and_then(|var| var.auto_new.clone())
+        };
+        let Some(class) = class else {
+            return Ok(current);
+        };
+        let instance = self.eval_new(frame, &class)?;
+        *cell.borrow_mut() = instance.clone();
+        Ok(instance)
+    }
+
     fn resolve_name_value(
         &mut self,
         frame: &mut Frame,
         name: &str,
+        suffix: Option<char>,
         span: Span,
     ) -> Result<Value, RuntimeError> {
         let lower = name.to_ascii_lowercase();
         if let Some(cell) = self.find_variable_cell(frame, &lower) {
-            return Ok(cell.borrow().clone());
+            return self.read_binding(frame, &cell, &lower, None);
         }
         if let Some(value) = frame.consts.get(&lower) {
             return Ok(value.clone());
-        }
-        // Field via Me/this object (if local did not shadow).
-        if let Some(ObjectRef::Class(id)) = &frame.this_obj
-            && let Some(ObjectSlot::Class(instance)) = self.objects.get(*id)
-            && let Some(cell) = instance.fields.get(&lower)
-        {
-            return Ok(cell.borrow().clone());
         }
         if let Some((value, _)) = self.program.modules[frame.module_idx].constants.get(&lower) {
             return Ok(value.clone());
@@ -4286,7 +4332,7 @@ impl Interpreter {
                 name: name.to_string(),
             });
         }
-        let cell = self.resolve_variable_cell_for_read(frame, &lower, true)?;
+        let cell = self.resolve_variable_cell(frame, &lower, suffix, true)?;
         Ok(cell.borrow().clone())
     }
 
@@ -4298,6 +4344,7 @@ impl Interpreter {
         let object = match lower {
             "application" => HostObject::Application,
             "activeworkbook" | "thisworkbook" => HostObject::Workbook,
+            "activechart" => return Some(self.model.active_chart()),
             "activesheet" => {
                 let sheet = self.model.active_sheet_name();
                 HostObject::Worksheet { name: sheet }
@@ -4433,7 +4480,7 @@ impl Interpreter {
                     let _ = cell;
                     // Bare variable expression statement: evaluate for side
                     // effects and discard.
-                    let _ = self.resolve_name_value(frame, name, span)?;
+                    let _ = self.resolve_name_value(frame, name, *suffix, span)?;
                     return Ok(());
                 }
                 if self
@@ -4476,7 +4523,6 @@ impl Interpreter {
                 if self.program.modules[frame.module_idx].options.explicit {
                     return Err(RuntimeError::UndefinedName { name: name.clone() });
                 }
-                let _ = suffix;
                 Ok(())
             }
             ExprKind::Member { object, name, bang } => {
@@ -4524,7 +4570,9 @@ impl Interpreter {
                     Literal::Null => Value::Null,
                     Literal::Nothing => Value::Object(None),
                 },
-                ExprKind::Name { name, .. } => self.resolve_name_value(frame, name, expr.span)?,
+                ExprKind::Name { name, suffix } => {
+                    self.resolve_name_value(frame, name, *suffix, expr.span)?
+                }
                 ExprKind::Me => match &frame.this_obj {
                     Some(object) => Value::Object(Some(object.clone())),
                     None => {
@@ -4629,6 +4677,10 @@ impl Interpreter {
                             match self.objects.get(*id) {
                                 Some(ObjectSlot::Class(instance)) => {
                                     instance.class_name.eq_ignore_ascii_case(class_name)
+                                        || self.program.modules[instance.module_idx]
+                                            .interfaces
+                                            .iter()
+                                            .any(|name| name == class_name)
                                 }
                                 _ => false,
                             }
@@ -4679,7 +4731,7 @@ impl Interpreter {
                 .get(module_idx)
                 .and_then(|state| state.vars.get(&lower))
             {
-                return Ok(cell.borrow().clone());
+                return self.read_binding(frame, &Rc::clone(cell), &lower, Some(module_idx));
             }
         }
         if let Some((value, visibility)) = module.constants.get(&lower) {
@@ -4898,7 +4950,12 @@ impl Interpreter {
                 };
                 if bang {
                     if let Some((cell, _, _)) = &field_info {
-                        return Ok(cell.borrow().clone());
+                        return self.read_binding(
+                            frame,
+                            cell,
+                            &name.to_ascii_lowercase(),
+                            Some(module_idx),
+                        );
                     }
                     if let Some(default_get) = self.default_property_getter(module_idx) {
                         let prepared = vec![PreparedArg {
@@ -4921,7 +4978,12 @@ impl Interpreter {
                             format!("field '{name}' is private"),
                         ));
                     }
-                    return Ok(cell.borrow().clone());
+                    return self.read_binding(
+                        frame,
+                        &cell,
+                        &name.to_ascii_lowercase(),
+                        Some(module_idx),
+                    );
                 }
                 let lower = name.to_ascii_lowercase();
                 let group = self.class_method_group_with_implements(module_idx, &lower);
@@ -4976,15 +5038,11 @@ impl Interpreter {
         if let Some(group) = self.program.modules[module_idx].methods.get(lower) {
             return Some(group.clone());
         }
-        for decl in &self.program.parsed[module_idx].module.declarations {
-            if let ModuleDecl::Implements { name, .. } = decl {
-                let key = format!("{}_{}", name.to_ascii_lowercase(), lower);
-                if let Some(group) = self.program.modules[module_idx].methods.get(&key) {
-                    return Some(group.clone());
-                }
-            }
-        }
-        None
+        let module = &self.program.modules[module_idx];
+        module
+            .interfaces
+            .iter()
+            .find_map(|name| module.methods.get(&format!("{name}_{lower}")).cloned())
     }
 
     fn default_property_getter(&self, module_idx: usize) -> Option<usize> {
@@ -5194,7 +5252,12 @@ impl Interpreter {
                 lvalue = self.try_lvalue(frame, expr)?;
             }
             if let Some(lvalue) = lvalue {
-                let value = lvalue.get()?;
+                let value = match (&lvalue, &expr.kind) {
+                    (LValue::Cell { cell, .. }, ExprKind::Name { name, .. }) => {
+                        self.read_binding(frame, cell, &name.to_ascii_lowercase(), None)?
+                    }
+                    _ => lvalue.get()?,
+                };
                 prepared.push(PreparedArg {
                     name: arg.name.clone(),
                     value: Some(value),
@@ -5302,7 +5365,7 @@ impl Interpreter {
             }
         }
         if let Some(cell) = self.find_variable_cell(frame, &lower) {
-            let value = cell.borrow().clone();
+            let value = self.read_binding(frame, &cell, &lower, None)?;
             return self.apply_value_call(frame, &value, args, span);
         }
         if frame.const_names.contains(&lower) {
@@ -6389,7 +6452,8 @@ impl Interpreter {
         let range_mutation: Option<(String, teburu_core::RangeRef)> = match (&object, name) {
             (crate::object_model::HostObject::Range(range), Some(method))
                 if method.eq_ignore_ascii_case("clearcontents")
-                    || method.eq_ignore_ascii_case("clear") =>
+                    || method.eq_ignore_ascii_case("clear")
+                    || method.eq_ignore_ascii_case("replace") =>
             {
                 Some((range.sheet.clone(), range.primary()))
             }
@@ -6496,7 +6560,9 @@ impl Interpreter {
             *slot = object;
         }
         let mapped = result.map_err(crate::object_model::ObjectError::into_runtime)?;
-        if let Some((sheet, range)) = range_mutation {
+        if let Some((sheet, range)) = range_mutation
+            && !matches!(mapped, Value::Bool(false))
+        {
             self.notify_sheet_change(&sheet, range);
         }
         if let Some(sheet) = calc_sheet {
@@ -6798,7 +6864,7 @@ impl Interpreter {
                                     format!("field '{name}' is private"),
                                 ));
                             }
-                            Some(cell.borrow().clone())
+                            Some(self.read_binding(frame, &cell, &lower, Some(module_idx))?)
                         } else {
                             None
                         }
@@ -7100,16 +7166,20 @@ impl Interpreter {
         set: bool,
     ) -> Result<(), RuntimeError> {
         match &target.kind {
-            ExprKind::Name { name, .. } => {
+            ExprKind::Name { name, suffix } => {
                 let lower = name.to_ascii_lowercase();
-                let cell = self.resolve_variable_cell_for_write(frame, name, true)?;
+                let cell = self.resolve_variable_cell(frame, name, *suffix, true)?;
                 let ty = self.variable_type(frame, &lower);
                 let old = cell.borrow().clone();
                 let stored = self.convert_assignment_value(value, &ty, set)?;
                 self.check_string_value(&stored)?;
                 *cell.borrow_mut() = stored.clone();
-                if set {
-                    self.update_event_sink_for_variable(frame.module_idx, &lower, &stored);
+                if set && !frame.locals.contains_key(&lower) {
+                    let owner = match frame.this_obj {
+                        Some(ObjectRef::Class(id)) => Some(id),
+                        _ => None,
+                    };
+                    self.update_event_sink_for_variable(owner, frame.module_idx, &lower, &stored);
                 }
                 if set
                     && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
@@ -7138,16 +7208,8 @@ impl Interpreter {
                         }
                     }
                 }
-                if let Some(lvalue) = self.try_lvalue(frame, target)? {
-                    // Simple field/UDT field assignment.
-                    if set {
-                        if !value.is_object() {
-                            return Err(RuntimeError::vba(
-                                error_number::OBJECT_REQUIRED,
-                                "Set requires an object value",
-                            ));
-                        }
-                    } else if value.is_object() {
+                if !set && let Some(lvalue) = self.try_lvalue(frame, target)? {
+                    if value.is_object() {
                         return Err(RuntimeError::vba(
                             error_number::OBJECT_UNSUPPORTED,
                             "object assignment requires Set",
@@ -7257,7 +7319,7 @@ impl Interpreter {
         let stored = self.convert_assignment_value(value, &ty, set)?;
         *cell.borrow_mut() = stored.clone();
         if set {
-            self.update_event_sink_for_variable(module_idx, &lower, &stored);
+            self.update_event_sink_for_variable(None, module_idx, &lower, &stored);
         }
         Ok(())
     }
@@ -7437,6 +7499,14 @@ impl Interpreter {
                     let stored = self.convert_assignment_value(value, &ty, set)?;
                     self.check_string_value(&stored)?;
                     *cell.borrow_mut() = stored.clone();
+                    if set {
+                        self.update_event_sink_for_variable(
+                            Some(object_id),
+                            module_idx,
+                            &lower,
+                            &stored,
+                        );
+                    }
                     if set
                         && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
                         && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
@@ -7863,7 +7933,7 @@ impl Interpreter {
     ) -> Result<(), RuntimeError> {
         for decl in decls {
             let lower = decl.name.to_ascii_lowercase();
-            let cell = self.resolve_variable_cell_for_write(frame, &decl.name, true)?;
+            let cell = self.resolve_variable_cell(frame, &decl.name, None, true)?;
             let mut new_bounds = Vec::with_capacity(decl.bounds.len());
             for bound in &decl.bounds {
                 let lower_bound = match &bound.lower {
@@ -7964,7 +8034,7 @@ impl Interpreter {
                 ));
             };
             let lower = name.to_ascii_lowercase();
-            let cell = self.resolve_variable_cell_for_write(frame, name, true)?;
+            let cell = self.resolve_variable_cell(frame, name, None, true)?;
             let is_fixed = frame.fixed_arrays.contains(&lower)
                 || self.is_fixed_global(frame.module_idx, &lower);
             let current = cell.borrow().clone();
@@ -8053,6 +8123,8 @@ impl Interpreter {
         }
         if let Some(ObjectSlot::Class(instance)) = self.objects.get_mut(*id) {
             instance.terminated = true;
+            self.event_sinks
+                .retain(|sink| sink.owner_instance != Some(*id) && sink.object_id != *id);
         }
         let group = self.program.modules[module_idx]
             .methods

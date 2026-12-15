@@ -19,11 +19,11 @@
 
 | Status | Count |
 |---|---:|
-| `supported` | 104 |
+| `supported` | 109 |
 | `input_or_capability_request` | 3 |
 | `sandbox_blocked_by_adr` | 3 |
 | `not_started` | 0 |
-| `conformance_pending` | 8 |
+| `conformance_pending` | 3 |
 | **total** | **118** |
 
 ## Family / category counts
@@ -33,18 +33,18 @@
 | `arrays` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
 | `classes` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
 | `constants` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
-| `declarations` | 1 | 0 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/language-coverage.md) |
-| `errors` | 2 | 1 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/language-coverage.md) |
-| `events` | 3 | 2 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/language-coverage.md) |
+| `declarations` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
+| `errors` | 2 | 2 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
+| `events` | 3 | 3 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
 | `math` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
 | `modules` | 2 | 2 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
 | `operators` | 28 | 28 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
 | `options` | 8 | 8 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
-| `preprocessor` | 1 | 0 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/language-coverage.md) |
+| `preprocessor` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
 | `procedures` | 5 | 4 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/language-coverage.md) |
 | `runtime` | 3 | 3 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
 | `security` | 2 | 2 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
-| `statements` | 34 | 26 | 3 | 3 | 0 | 2 | [detail](../../../docs/vba/language-coverage.md) |
+| `statements` | 34 | 27 | 3 | 3 | 0 | 1 | [detail](../../../docs/vba/language-coverage.md) |
 | `syntax` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/language-coverage.md) |
 | `types` | 24 | 23 | 0 | 0 | 0 | 1 | [detail](../../../docs/vba/language-coverage.md) |
 
@@ -80,7 +80,7 @@ Entries: 1 · [family detail notes](../../../docs/vba/language-coverage.md) · [
 
 | Entry | Kind | Status | Reason | Volatility / Host | Capability | ADR | Representation / Round-trip | Notes | Links |
 |---|---|---|---|---|---|---|---|---|---|
-| Dim As New auto-instantiation | feature | `conformance_pending` | partial | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | As New type references parse; automatic instantiation semantics remain follow-up (ADR-0022). | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
+| Dim As New auto-instantiation | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | First read creates a class or Collection instance for a local, module variable or class field. Set to Nothing permits creation on the next read. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/dim-statement) |
 
 ### Family `errors`
 
@@ -89,7 +89,7 @@ Entries: 2 · [family detail notes](../../../docs/vba/language-coverage.md) · [
 | Entry | Kind | Status | Reason | Volatility / Host | Capability | ADR | Representation / Round-trip | Notes | Links |
 |---|---|---|---|---|---|---|---|---|---|
 | Error handling On Error Resume Next/GoTo/0, Resume, Err, CVErr | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Resume Next/Retry/Label/0, Err properties/methods, catchable error numbers, handler reentrancy. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
-| On Error GoTo -1 | feature | `conformance_pending` | partial | deterministic | - | - | - | On Error GoTo 0/Resume Next/GoTo label work; active-handler disable mode (GoTo -1) is not modelled and fails closed. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
+| On Error GoTo -1 | feature | `supported` | - | deterministic | - | - | - | Clear the active error and Resume location. Keep the configured handler enabled. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 
 ### Family `events`
 
@@ -97,8 +97,8 @@ Entries: 3 · [family detail notes](../../../docs/vba/language-coverage.md) · [
 
 | Entry | Kind | Status | Reason | Volatility / Host | Capability | ADR | Representation / Round-trip | Notes | Links |
 |---|---|---|---|---|---|---|---|---|---|
-| WithEvents module-level event sinks | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Module-level WithEvents variables bind to class instances on Set; class-field/local WithEvents remain conformance_pending. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
-| WithEvents class-field/local variables | feature | `conformance_pending` | partial | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Only module-level WithEvents variables are sunk; class-field/local sinks are documented follow-ups (UNVERIFIED-PARITY VBA-010). | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
+| WithEvents module-level event sinks | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Module variables bind to class instances on Set. Reassignment removes the prior binding. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
+| WithEvents class-field/local variables | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Each class instance has separate event bindings. Local, array and As New declarations with WithEvents are invalid. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/dim-statement) |
 | RaiseEvent custom events | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Class Public Event + RaiseEvent with sink ordering and depth limits. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 
 ### Family `math`
@@ -174,7 +174,7 @@ Entries: 1 · [family detail notes](../../../docs/vba/language-coverage.md) · [
 
 | Entry | Kind | Status | Reason | Volatility / Host | Capability | ADR | Representation / Round-trip | Notes | Links |
 |---|---|---|---|---|---|---|---|---|---|
-| Conditional compilation #If/#Const | feature | `conformance_pending` | partial | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Basic #If/#Const parsing exists; full expression/definitions matrix remains partial. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
+| Conditional compilation #If/#Const | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Project constants and module overrides select branches in analysis and execution. Bounded VBA expressions include dates, Like, arithmetic, bitwise operations and comparisons. Platform constants use the sandbox profile. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/efd3d84d-0d78-4456-882e-8422cf2938a5) |
 
 ### Family `procedures`
 
@@ -185,7 +185,7 @@ Entries: 5 · [family detail notes](../../../docs/vba/language-coverage.md) · [
 | Procedures Sub/Function/Property Get/Let/Set | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Including parameterized/default properties, visibility, recursion, ByRef/ByVal copy-out. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Optional parameters and IsMissing | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Defaults, omission, IsMissing, and required-argument diagnostics tested. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | ParamArray variadic parameters | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Typed Variant array binding and copy semantics tested. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
-| Implements interfaces | feature | `conformance_pending` | partial | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Prefixed-method fallback is supported; full interface type identity is not implemented (UNVERIFIED-PARITY VBA-010). | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
+| Implements interfaces | feature | `conformance_pending` | partial | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | TypeOf recognizes declared interfaces. Prefixed methods resolve by name. Interface assignment checks and full dispatch remain open. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Default member resolution and parameterized properties | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Default properties and indexed/default member dispatch across classes and host objects. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 
 ### Family `runtime`
@@ -244,7 +244,7 @@ Entries: 34 · [family detail notes](../../../docs/vba/language-coverage.md) · 
 | SaveSetting/DeleteSetting registry statements | statement | `sandbox_blocked_by_adr` | os_sandbox | deterministic | - | ADR-0007 | - | Blocked statically and at runtime with a typed sandbox diagnostic. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | SendKeys/AppActivate UI automation statements | statement | `sandbox_blocked_by_adr` | ui_automation | deterministic | - | ADR-0007 | - | Blocked statically and at runtime with a typed sandbox diagnostic. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Lock/Unlock file statements | statement | `conformance_pending` | bridge_unsupported | deterministic | vfs | ADR-0014 | - | Parser preserves as unsupported statement and returns typed vba.capability.file_unavailable; record locking is not modelled by VFS. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
-| DefInt/DefLng/DefBool type-declaration statements | statement | `conformance_pending` | partial | deterministic | - | - | - | Legacy default-type statements are inventoried; explicit As type declarations are supported and default-type application remains partial. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
+| DefInt/DefLng/DefBool type-declaration statements | statement | `supported` | - | deterministic | - | - | - | Module defaults apply to declarations, implicit variables, parameters and function results. Explicit types and suffixes take precedence. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Label and numeric line-number statements | statement | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Labels/line numbers for GoTo/GoSub/Resume. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Declare (Win32/DLL external calls) | statement | `sandbox_blocked_by_adr` | os_sandbox | deterministic | - | ADR-0007 | - | Declare statements parse with metadata and are denied statically and at runtime with vba.sandbox.declare_blocked (no native FFI/DLL calls). | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 
@@ -265,7 +265,7 @@ Entries: 24 · [family detail notes](../../../docs/vba/language-coverage.md) · 
 | User-defined types (Type) | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Field records with copy semantics, UDT arrays/fields, ByRef copy-out. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Enum declarations | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Module enum member constants resolved at compile time. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Variant Empty/Null/Error/Bool/numeric/string/date/Currency/Decimal | feature | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Three-valued logic, Null propagation, CVErr data semantics, conversions. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
-| Decimal arithmetic | feature | `conformance_pending` | partial | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Decimal storage/parse/conversion is base-10; arithmetic currently promotes through f64 (ADR-0022). | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
+| Decimal arithmetic | feature | `conformance_pending` | partial | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | Checked base-10 +, -, *, / and comparisons for Decimal with Decimal, integers and Currency. Mixed floats, wide intermediates and rounding corners remain pending. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Boolean | type | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | -1 True / 0 False semantics with numeric coercion. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Byte | type | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | 8-bit unsigned integer 0..255 with checked overflow. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |
 | Integer | type | `supported` | - | deterministic | - | ADR-0007, ADR-0018, ADR-0022 | - | 16-bit signed integer with overflow error 6. | [json](language-inventory.json) [detail](../../../docs/vba/language-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications) |

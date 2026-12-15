@@ -405,8 +405,8 @@ fn run_wild_stress_part(part: usize, parts: usize) {
     let report = corpus
         .verify()
         .expect("verify demo-set-1 provenance/hashes/licenses");
-    assert_eq!(report.file_count, 93);
-    assert_eq!(report.total_bytes, 2_076_373);
+    assert_eq!(report.file_count, 100);
+    assert_eq!(report.total_bytes, 2_093_248);
     let limits = Limits::default();
     let mut handled_files = 0usize;
     let mut package_files = 0usize;

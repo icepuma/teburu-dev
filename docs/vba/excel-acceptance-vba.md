@@ -15,7 +15,7 @@ When an Excel/VBA environment becomes available (Windows Excel desktop/COM in an
 
 Compare `Err.Number`, `CVErr`, rounding/conversions, date serials, string/byte behavior, and return values against desktop VBA for representative synthetic macros:
 
-- Integers/conversions: `Byte`/`Integer`/`Long`/`LongLong`/`LongPtr` overflow error 6, banker's rounding, `CLng`/`CInt` edges, `Currency`/`Decimal` (note Decimal arithmetic uses f64 in Teburu), `Bool`/`Null`/`Empty`/`Error` propagation, `CVar`/`CStr`/`CInt` type formatting.
+- Integers/conversions: `Byte`/`Integer`/`Long`/`LongLong`/`LongPtr` overflow error 6, banker's rounding, `CLng`/`CInt` edges, `Currency`/`Decimal` (check mixed floats, large products, ties and division at scale 28), `Bool`/`Null`/`Empty`/`Error` propagation, `CVar`/`CStr`/`CInt` type formatting.
 - Operators/precedence: `^`, unary signs, `\`/`Mod` sign rules, `&`, comparisons/type ordering, `Like` wildcards/character classes, `Option Compare Binary`/`Text`/`Database`, `AndAlso`/`OrElse` extension vs eager `And`/`Or`.
 - Arrays/UDTs/procedures: `Option Base`, `LBound`/`UBound`, `ReDim Preserve` trailing dimension, error 9, UDT copy/ByRef copy-out, `Optional`/`IsMissing`/`ParamArray`, recursion/`Static` locals, `Property Get/Let/Set` and default/parameterized properties, `With`, `GoTo`/`GoSub`/`Return`, `On Error`/`Resume` variants.
 - Strings/bytes: UTF-16 vs scalar value boundaries (Teburu uses Unicode scalar values for character functions), `LenB`/`LeftB`/`RightB`/`MidB`/`InStrB`/`AscB`/`ChrB` under injected UTF-8 (`65001`) and legacy code pages (e.g. Windows-1252), `StrConv` `vbUnicode`/`vbFromUnicode`/case modes/unsupported flags, split multi-byte boundaries (Teburu lossy U+FFFD vs ANSI behavior).
@@ -27,11 +27,18 @@ Compare `Err.Number`, `CVErr`, rounding/conversions, date serials, string/byte b
 
 ## 3. Events, forms, and object model
 
+Run the [object model cases](../../crates/teburu-vba/tests/vba_object_model.rs)
+on a disposable workbook. For Range.Find, specify all options to avoid saved
+settings. Record the first match, the wrap point and the result for a missing
+value. For Range.Address, use A1 with C3 as the relative origin. Expect
+`R[-2]C[-2]`. Record the initial application and workbook window states before
+each test and restore the original settings after the test.
+
 1. Events: explicit `Workbook_Open`, `BeforeClose`/`BeforeSave` Cancel, `SheetChange`/`Worksheet_Change` ordering, `Worksheet_Calculate`, `Application_<name>`, `EnableEvents=False`, nested/recursive limits, module-level `WithEvents` custom events/`RaiseEvent`, `Implements` fallback, form `Initialize`/`Click`/`Terminate`/`Control_Change`. Compare handler ordering and cancel behavior; confirm chart/ActiveX events fail closed.
 2. Forms/inputs: synthetic designer projects — host renders form spec; compare defaults, validation, changed-field change events, cancel values; confirm binary VB6 designer streams rejected. Compare `InputBox`/`MsgBox` suspend/resume and pre-filled parity.
 3. Object model V2: `Application`, `Workbook(s)`, `Worksheet(s)`, `Range`/`Cells`/`Areas`, `Names` (incl. scoped/hidden), `ListObjects`/`ListColumns`/`ListRows`, `WorksheetFunction`, `Evaluate`, `Application.Run`, `Range.Value/Formula/Address/Offset/Resize/End/CurrentRegion/Clear`.
 4. Object model V3 wave A: `Interior`/`Font`/`Borders`/`NumberFormat`, validation rules + Delete, conditional formatting (cell value/expression + Interior/Font/NumberFormat/Modify/Delete), comments/notes (`AddComment`/`Comment`/`ClearComments`), sheet/workbook protection + password/unprotect, built-in document properties, worksheet tab color/RTL/visibility. Compare values, validation constraints, property defaults, and error numbers. For Core/Document host metadata persistence confirm fail-closed behavior instead of silent drops (persistence/emission remains a host-layer follow-up).
-5. Object model V3 wave B: table add/rename/resize/delete + headers/totals; scoped/hidden names; `Range.Sort` multi-key/order/header/match-case ordering; `Range.AutoFilter` criteria/operator/fields, `Worksheet.AutoFilterMode`, `ShowAllData`; windows/panes/zoom/freeze/split/scroll; shape/chart metadata properties and add/delete/title/text; unsupported members (`AdvancedFilter`, `Find`, `Replace`, `SpecialCells`, R1C1, CF color-scale/data-bar/icon-set, shape/chart export) produce typed fail-closed diagnostics. Compare against Excel where behavior is representable; record gaps for OOXML persistence/round-trip (see representability matrix in `object-model-matrix.md`).
+5. Object model V3 wave B: table add/rename/resize/delete + headers/totals; scoped/hidden names; `Range.Sort` multi-key/order/header/match-case ordering; `Range.AutoFilter` criteria/operator/fields, `Worksheet.AutoFilterMode`, `ShowAllData`; windows/panes/zoom/freeze/split/scroll; shape/chart metadata properties and add/delete/title/text; unsupported members (`AdvancedFilter`, format-based `Find`, `Replace`, `SpecialCells`, `FormulaR1C1`, CF color-scale/data-bar/icon-set, shape/chart export) produce typed fail-closed diagnostics. Compare against Excel where behavior is representable; record gaps for OOXML persistence/round-trip (see representability matrix in `object-model-matrix.md`).
 
 ## 4. Sandbox and failure behavior
 

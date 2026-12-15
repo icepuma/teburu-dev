@@ -8,6 +8,7 @@
 //! and `#Const`). Unsupported constructs produce typed diagnostics with source
 //! spans. All recursion is bounded by [`ParserLimits`].
 
+use crate::value::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -210,7 +211,7 @@ pub fn parse_module(source: &str) -> Result<Module, ParseError> {
 ///
 /// Returns the first [`ParseError`] encountered in source order.
 pub fn parse_module_with_limits(source: &str, limits: &ParserLimits) -> Result<Module, ParseError> {
-    parse_module_with_options(source, limits, false)
+    parse_module_with_options(source, limits, false, None)
 }
 
 /// Parses a module with structured VFS file statements (`Open`, `Print #`, ...)
@@ -220,13 +221,14 @@ pub fn parse_module_with_limits(source: &str, limits: &ParserLimits) -> Result<M
 ///
 /// Returns the first [`ParseError`] encountered in source order.
 pub fn parse_module_structured(source: &str, limits: &ParserLimits) -> Result<Module, ParseError> {
-    parse_module_with_options(source, limits, true)
+    parse_module_with_options(source, limits, true, None)
 }
 
-fn parse_module_with_options(
+pub(crate) fn parse_module_with_options(
     source: &str,
     limits: &ParserLimits,
     structured_files: bool,
+    project: Option<&BTreeMap<String, Value>>,
 ) -> Result<Module, ParseError> {
     limits.validate()?;
     let eof_span = Span::new(
@@ -248,7 +250,7 @@ fn parse_module_with_options(
             Span::new(0, 0, 1, 1, 1, 1),
         ));
     }
-    let processed = preprocess_conditional_compilation(source, limits)?;
+    let processed = preprocess_conditional_compilation(source, limits, project)?;
     let lexer_limits = LexerLimits {
         max_source_bytes: limits.max_source_bytes,
         max_tokens: limits.max_tokens,
@@ -276,6 +278,7 @@ fn parse_module_with_options(
         depth: 0,
         eof_span,
         structured_files,
+        default_types: BTreeMap::new(),
     };
     parser.parse_module_inner()
 }
@@ -320,44 +323,69 @@ pub fn parse_module_named(
 // Conditional compilation preprocessor
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, PartialEq)]
-enum CondValue {
-    Bool(bool),
-    Number(f64),
-    Text(String),
+fn default_conditions(limits: &ParserLimits) -> Conditions<'_> {
+    let mut constants = BTreeMap::new();
+    constants.insert("vba7".to_string(), Value::Bool(true));
+    constants.insert("vba6".to_string(), Value::Bool(true));
+    constants.insert("win32".to_string(), Value::Bool(false));
+    constants.insert("win64".to_string(), Value::Bool(false));
+    constants.insert("mac".to_string(), Value::Bool(false));
+
+    Conditions {
+        project: None,
+        constants,
+        limits,
+        text_left: limits.max_source_bytes,
+    }
 }
 
-impl CondValue {
-    fn truthy(&self) -> bool {
-        match self {
-            Self::Bool(value) => *value,
-            Self::Number(value) => *value != 0.0,
-            Self::Text(value) => !value.is_empty(),
+pub(crate) fn project_constants(
+    text: Option<&str>,
+    limits: &ParserLimits,
+) -> Result<BTreeMap<String, Value>, ParseError> {
+    let mut conditions = default_conditions(limits);
+    if let Some(text) = text.filter(|text| !text.trim().is_empty()) {
+        let span = Span::new(0, 0, 1, 1, 1, 1);
+        if text.len() > limits.max_source_bytes {
+            return Err(ParseError::new(
+                ParseErrorKind::Lex(LexErrorKind::SourceTooLong),
+                "Project constants exceed source limit",
+                span,
+            ));
+        }
+        // Colons inside string literals and time literals belong to the value.
+        let mut delimiter = None;
+        for definition in text.split(|c| {
+            match delimiter {
+                Some(end) if c == end => delimiter = None,
+                None if matches!(c, '"' | '#') => delimiter = Some(c),
+                None if c == ':' => return true,
+                _ => {}
+            }
+            false
+        }) {
+            parse_cond_const(definition, &mut conditions, span)?;
         }
     }
-
-    fn as_f64(&self) -> Option<f64> {
-        match self {
-            Self::Bool(value) => Some(if *value { -1.0 } else { 0.0 }),
-            Self::Number(value) => Some(*value),
-            Self::Text(_) => None,
-        }
-    }
+    Ok(conditions.constants)
 }
 
 fn preprocess_conditional_compilation(
     source: &str,
     limits: &ParserLimits,
+    project: Option<&BTreeMap<String, Value>>,
 ) -> Result<String, ParseError> {
     let mut output = String::with_capacity(source.len());
     let mut stack: Vec<CondBranch> = Vec::new();
-    let mut constants: BTreeMap<String, CondValue> = BTreeMap::new();
-    constants.insert("vba7".to_string(), CondValue::Bool(true));
-    constants.insert("vba6".to_string(), CondValue::Bool(true));
-    constants.insert("win32".to_string(), CondValue::Bool(false));
-    constants.insert("win64".to_string(), CondValue::Bool(false));
-    constants.insert("mac".to_string(), CondValue::Bool(false));
-
+    let mut conditions = match project {
+        Some(_) => Conditions {
+            constants: BTreeMap::new(),
+            project,
+            limits,
+            text_left: limits.max_source_bytes,
+        },
+        None => default_conditions(limits),
+    };
     let mut line_number = 0u32;
     let mut offset = 0usize;
     for raw_line in source.split_inclusive('\n') {
@@ -391,84 +419,92 @@ fn preprocess_conditional_compilation(
                 if word_len == 0 {
                     None
                 } else {
-                    Some((&rest[..word_len], rest[word_len..].trim_start()))
+                    let suffix = rest[word_len..].trim_start();
+                    // Apostrophes inside quoted constants are part of the text.
+                    let mut quoted = false;
+                    let comment = suffix.find(|c| {
+                        if c == '"' {
+                            quoted = !quoted;
+                        }
+                        c == '\'' && !quoted
+                    });
+                    Some((
+                        &rest[..word_len],
+                        suffix[..comment.unwrap_or(suffix.len())].trim_end(),
+                    ))
                 }
             });
         let active = stack.last().is_none_or(|branch| branch.active);
         if let Some((word, rest)) = directive {
             if word.eq_ignore_ascii_case("if") {
                 let parent_active = active;
-                let condition_text = strip_trailing_then(rest);
-                let condition = if parent_active {
-                    eval_cond_expr(condition_text, &constants, span)?
-                } else {
-                    CondValue::Bool(false)
-                };
-                let cond_true = condition.truthy();
+                if stack.len() >= limits.max_nesting_depth {
+                    return Err(ParseError::new(
+                        ParseErrorKind::NestingTooDeep,
+                        "Too many nested #If directives",
+                        span,
+                    ));
+                }
+                let condition_text = condition_before_then(rest, span)?;
+                let cond_true = parent_active && conditions.test(condition_text, span)?;
                 stack.push(CondBranch {
                     parent_active,
                     branch_taken: cond_true,
-                    active: parent_active && cond_true,
+                    seen_else: false,
+                    active: cond_true,
                 });
                 append_spaces(&mut output, line_body, newline);
                 continue;
             }
-            if word.eq_ignore_ascii_case("elseif") {
+            let is_else = word.eq_ignore_ascii_case("else");
+            if is_else || word.eq_ignore_ascii_case("elseif") {
                 let Some(branch) = stack.last_mut() else {
                     return Err(ParseError::new(
                         ParseErrorKind::InvalidStatement,
-                        "#ElseIf without matching #If",
+                        format!("#{word} without matching #If"),
                         span,
                     ));
                 };
-                let parent_active = branch.parent_active;
-                let already_taken = branch.branch_taken;
-                let condition = if parent_active && !already_taken {
-                    eval_cond_expr(strip_trailing_then(rest), &constants, span)?
-                } else {
-                    CondValue::Bool(false)
-                };
-                let cond_true = condition.truthy();
-                branch.active = parent_active && !already_taken && cond_true;
-                branch.branch_taken = already_taken || cond_true;
-                append_spaces(&mut output, line_body, newline);
-                continue;
-            }
-            if word.eq_ignore_ascii_case("else") {
-                let Some(branch) = stack.last_mut() else {
+                if branch.seen_else {
                     return Err(ParseError::new(
                         ParseErrorKind::InvalidStatement,
-                        "#Else without matching #If",
+                        "Unexpected branch after #Else",
                         span,
                     ));
-                };
-                let parent_active = branch.parent_active;
-                let already_taken = branch.branch_taken;
-                branch.active = parent_active && !already_taken;
-                branch.branch_taken = true;
-                append_spaces(&mut output, line_body, newline);
-                continue;
-            }
-            if word.eq_ignore_ascii_case("end") {
-                let is_if = rest
-                    .split_whitespace()
-                    .next()
-                    .is_some_and(|word| word.eq_ignore_ascii_case("if"));
-                if is_if {
-                    if stack.pop().is_none() {
-                        return Err(ParseError::new(
-                            ParseErrorKind::InvalidStatement,
-                            "#End If without matching #If",
-                            span,
-                        ));
-                    }
-                    append_spaces(&mut output, line_body, newline);
-                    continue;
                 }
+                let condition = if is_else {
+                    if !rest.is_empty() {
+                        return Err(invalid_condition(span));
+                    }
+                    None
+                } else {
+                    Some(condition_before_then(rest, span)?)
+                };
+                branch.seen_else = is_else;
+                branch.active = branch.parent_active
+                    && !branch.branch_taken
+                    && match condition {
+                        Some(expr) => conditions.test(expr, span)?,
+                        None => true,
+                    };
+                branch.branch_taken |= branch.active;
+                append_spaces(&mut output, line_body, newline);
+                continue;
+            }
+            if word.eq_ignore_ascii_case("end") && rest.eq_ignore_ascii_case("if") {
+                if stack.pop().is_none() {
+                    return Err(ParseError::new(
+                        ParseErrorKind::InvalidStatement,
+                        "#End If without matching #If",
+                        span,
+                    ));
+                }
+                append_spaces(&mut output, line_body, newline);
+                continue;
             }
             if word.eq_ignore_ascii_case("const") {
                 if active {
-                    parse_cond_const(rest, &mut constants, span)?;
+                    parse_cond_const(rest, &mut conditions, span)?;
                 }
                 append_spaces(&mut output, line_body, newline);
                 continue;
@@ -495,8 +531,7 @@ fn preprocess_conditional_compilation(
             eof_line_span(source, line_number.max(1)),
         ));
     }
-    debug_assert!(output.len() <= source.len().max(source.len() + 16));
-    let _ = limits;
+    debug_assert_eq!(output.len(), source.len());
     Ok(output)
 }
 
@@ -505,42 +540,28 @@ fn eof_line_span(source: &str, line: u32) -> Span {
 }
 
 fn append_spaces(output: &mut String, line_body: &str, newline: &str) {
-    for ch in line_body.chars() {
-        if ch == '\t' {
-            output.push('\t');
-        } else {
-            output.push(' ');
-        }
-    }
+    // Tokens after inactive Unicode source must retain their original byte offsets.
+    output.extend(std::iter::repeat_n(' ', line_body.len()));
     output.push_str(newline);
 }
 
-fn strip_trailing_then(rest: &str) -> &str {
-    let trimmed = rest.trim_end();
-    if trimmed.len() >= 4
-        && trimmed
-            .get(trimmed.len() - 4..)
-            .is_some_and(|tail| tail.eq_ignore_ascii_case("then"))
-        && trimmed[..trimmed.len() - 4]
-            .chars()
-            .next_back()
-            .is_some_and(char::is_whitespace)
-    {
-        trimmed[..trimmed.len() - 4].trim()
-    } else {
-        trimmed
-    }
+fn condition_before_then(rest: &str, span: Span) -> Result<&str, ParseError> {
+    rest.rsplit_once(char::is_whitespace)
+        .filter(|(expr, keyword)| !expr.trim().is_empty() && keyword.eq_ignore_ascii_case("then"))
+        .map(|(expr, _)| expr.trim())
+        .ok_or_else(|| invalid_condition(span))
 }
 
 struct CondBranch {
     parent_active: bool,
     branch_taken: bool,
+    seen_else: bool,
     active: bool,
 }
 
 fn parse_cond_const(
     rest: &str,
-    constants: &mut BTreeMap<String, CondValue>,
+    conditions: &mut Conditions<'_>,
     span: Span,
 ) -> Result<(), ParseError> {
     let Some((name, value)) = rest.split_once('=') else {
@@ -551,355 +572,228 @@ fn parse_cond_const(
         ));
     };
     let name = name.trim();
-    if name.is_empty() || !name.chars().all(|ch| ch.is_alphanumeric() || ch == '_') {
+    if !name.starts_with(char::is_alphabetic)
+        || name.len() > 1024
+        || !name.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
+    {
         return Err(ParseError::new(
             ParseErrorKind::InvalidStatement,
             "invalid #Const name",
             span,
         ));
     }
-    let value = eval_cond_expr(value.trim(), constants, span)?;
-    constants.insert(name.to_ascii_lowercase(), value);
+    let value = conditions.eval(value.trim(), span)?;
+    conditions
+        .constants
+        .insert(name.to_ascii_lowercase(), value);
     Ok(())
 }
 
-#[derive(Debug, Clone, PartialEq)]
-enum CondToken {
-    LParen,
-    RParen,
-    Not,
-    And,
-    Or,
-    Xor,
-    Eq,
-    Ne,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    Plus,
-    Minus,
-    Star,
-    Slash,
-    Ident(String),
-    Number(f64),
-    Text(String),
+struct Conditions<'a> {
+    project: Option<&'a BTreeMap<String, Value>>,
+    constants: BTreeMap<String, Value>,
+    limits: &'a ParserLimits,
+    text_left: usize,
 }
 
-fn tokenize_cond(text: &str) -> Vec<CondToken> {
-    let mut tokens = Vec::new();
-    let chars: Vec<char> = text.chars().collect();
-    let mut index = 0usize;
-    while index < chars.len() {
-        let ch = chars[index];
-        if ch.is_whitespace() {
-            index += 1;
-        } else if ch == '(' {
-            tokens.push(CondToken::LParen);
-            index += 1;
-        } else if ch == ')' {
-            tokens.push(CondToken::RParen);
-            index += 1;
-        } else if ch == '=' {
-            tokens.push(CondToken::Eq);
-            index += 1;
-        } else if ch == '<' {
-            if chars.get(index + 1) == Some(&'>') {
-                tokens.push(CondToken::Ne);
-                index += 2;
-            } else if chars.get(index + 1) == Some(&'=') {
-                tokens.push(CondToken::Le);
-                index += 2;
-            } else {
-                tokens.push(CondToken::Lt);
-                index += 1;
+enum CondOp {
+    Open,
+    Prefix(UnaryOp),
+    Binary(BinaryOp, u8),
+}
+
+impl CondOp {
+    fn precedence(&self) -> u8 {
+        match self {
+            Self::Open => 0,
+            Self::Prefix(UnaryOp::Not) => 6,
+            Self::Prefix(_) => 13,
+            Self::Binary(_, priority) => *priority,
+        }
+    }
+
+    fn binary(token: &TokenKind) -> Option<Self> {
+        use BinaryOp as B;
+        use TokenKind as T;
+        let (op, priority) = match token {
+            T::Keyword(Keyword::Imp) => (B::Imp, 1),
+            T::Keyword(Keyword::Eqv) => (B::Eqv, 2),
+            T::Keyword(Keyword::Xor) => (B::Xor, 3),
+            T::Keyword(Keyword::Or) => (B::Or, 4),
+            T::Keyword(Keyword::And) => (B::And, 5),
+            T::Keyword(Keyword::Like) => (B::Like, 7),
+            T::Eq => (B::Eq, 7),
+            T::Ne => (B::Ne, 7),
+            T::Lt => (B::Lt, 7),
+            T::Le => (B::Le, 7),
+            T::Gt => (B::Gt, 7),
+            T::Ge => (B::Ge, 7),
+            T::Ampersand => (B::Concat, 8),
+            T::Plus => (B::Add, 9),
+            T::Minus => (B::Sub, 9),
+            T::Keyword(Keyword::Mod) => (B::Mod, 10),
+            T::Backslash => (B::IntDiv, 11),
+            T::Star => (B::Mul, 12),
+            T::Slash => (B::Div, 12),
+            T::Caret => (B::Pow, 14),
+            _ => return None,
+        };
+        Some(Self::Binary(op, priority))
+    }
+}
+
+fn invalid_condition(span: Span) -> ParseError {
+    ParseError::new(
+        ParseErrorKind::InvalidExpression,
+        "Invalid conditional compilation expression",
+        span,
+    )
+}
+
+impl Conditions<'_> {
+    fn test(&mut self, text: &str, span: Span) -> Result<bool, ParseError> {
+        self.eval(text, span)?
+            .to_bool()
+            .map_err(|_| invalid_condition(span))
+    }
+
+    // Charge both references and computed strings. A short sequence of
+    // #Const declarations can otherwise double the allocation at each step.
+    fn charge(&mut self, value: &Value, span: Span) -> Result<(), ParseError> {
+        if let Value::String(s) = value {
+            self.text_left = self.text_left.checked_sub(s.len()).ok_or_else(|| {
+                ParseError::new(
+                    ParseErrorKind::Lex(LexErrorKind::LiteralTooLong),
+                    "Conditional text exceeds source byte budget",
+                    span,
+                )
+            })?;
+        }
+        Ok(())
+    }
+
+    fn apply(&mut self, op: CondOp, values: &mut Vec<Value>, span: Span) -> Result<(), ParseError> {
+        let invalid = || invalid_condition(span);
+        let right = values.pop().ok_or_else(invalid)?;
+        let result = match op {
+            CondOp::Open => return Err(invalid()),
+            CondOp::Prefix(op) => right.unary(op),
+            CondOp::Binary(op, _) => {
+                values
+                    .pop()
+                    .ok_or_else(invalid)?
+                    .binary(&op, &right, OptionCompare::Binary)
             }
-        } else if ch == '>' {
-            if chars.get(index + 1) == Some(&'=') {
-                tokens.push(CondToken::Ge);
-                index += 2;
-            } else {
-                tokens.push(CondToken::Gt);
-                index += 1;
-            }
-        } else if ch == '+' {
-            tokens.push(CondToken::Plus);
-            index += 1;
-        } else if ch == '-' {
-            tokens.push(CondToken::Minus);
-            index += 1;
-        } else if ch == '*' {
-            tokens.push(CondToken::Star);
-            index += 1;
-        } else if ch == '/' {
-            tokens.push(CondToken::Slash);
-            index += 1;
-        } else if ch == '"' {
-            index += 1;
-            let mut value = String::new();
-            while index < chars.len() {
-                if chars[index] == '"' {
-                    if chars.get(index + 1) == Some(&'"') {
-                        value.push('"');
-                        index += 2;
-                    } else {
-                        index += 1;
+        }
+        .map_err(|_| invalid())?;
+        self.charge(&result, span)?;
+        values.push(result);
+        Ok(())
+    }
+
+    // Use explicit stacks for long prefix and exponent chains. Only literal
+    // values and constants can enter this evaluator. No host calls are possible.
+    fn eval(&mut self, text: &str, span: Span) -> Result<Value, ParseError> {
+        // A leading '=' keeps the lexer from reading a number as a line label.
+        let lexed = Lexer::with_limits(
+            &format!("={text}"),
+            LexerLimits {
+                max_source_bytes: self.limits.max_source_bytes,
+                max_tokens: self.limits.max_tokens.saturating_add(1),
+                max_identifier_bytes: 1024,
+                max_literal_bytes: 64 * 1024,
+            },
+        )
+        .tokenize();
+        if let Some(error) = lexed.errors.into_iter().next() {
+            return Err(ParseError::new(
+                ParseErrorKind::Lex(error.kind),
+                error.message,
+                span,
+            ));
+        }
+        let invalid = || invalid_condition(span);
+        let mut values = Vec::new();
+        let mut ops = Vec::new();
+        let mut depth = 0;
+        let mut operand = true;
+        for token in lexed.tokens.into_iter().skip(1) {
+            if operand {
+                let value = match token.kind {
+                    TokenKind::LParen => {
+                        depth += 1;
+                        if depth > self.limits.max_nesting_depth.min(32) {
+                            return Err(ParseError::new(
+                                ParseErrorKind::NestingTooDeep,
+                                "Too many nested conditional parentheses",
+                                span,
+                            ));
+                        }
+                        ops.push(CondOp::Open);
+                        continue;
+                    }
+                    TokenKind::Keyword(Keyword::Not) | TokenKind::Plus | TokenKind::Minus => {
+                        ops.push(CondOp::Prefix(match token.kind {
+                            TokenKind::Plus => UnaryOp::Plus,
+                            TokenKind::Minus => UnaryOp::Minus,
+                            _ => UnaryOp::Not,
+                        }));
+                        continue;
+                    }
+                    TokenKind::Number(n) => {
+                        crate::interpreter::number_literal_to_value(&n).map_err(|_| invalid())?
+                    }
+                    TokenKind::StringLiteral(s) => Value::String(s),
+                    TokenKind::Keyword(Keyword::True) => Value::Bool(true),
+                    TokenKind::Keyword(Keyword::False) => Value::Bool(false),
+                    TokenKind::Keyword(Keyword::Empty) => Value::Empty,
+                    TokenKind::Keyword(Keyword::Null) => Value::Null,
+                    TokenKind::Keyword(Keyword::Nothing) => Value::Object(None),
+                    TokenKind::DateLiteral(text) => {
+                        Value::Date(crate::datetime::parse_date_text(&text).ok_or_else(invalid)?)
+                    }
+                    TokenKind::Identifier => {
+                        let key = token.text.to_ascii_lowercase();
+                        self.constants
+                            .get(&key)
+                            .or_else(|| self.project?.get(&key))
+                            .cloned()
+                            .unwrap_or(Value::Empty)
+                    }
+                    _ => return Err(invalid()),
+                };
+                self.charge(&value, span)?;
+                values.push(value);
+                operand = false;
+            } else if token.kind == TokenKind::RParen {
+                loop {
+                    let op = ops.pop().ok_or_else(invalid)?;
+                    if matches!(op, CondOp::Open) {
                         break;
                     }
-                } else {
-                    value.push(chars[index]);
-                    index += 1;
+                    self.apply(op, &mut values, span)?;
                 }
-            }
-            tokens.push(CondToken::Text(value));
-        } else if ch.is_ascii_digit() {
-            let start = index;
-            while index < chars.len() && (chars[index].is_ascii_digit() || chars[index] == '.') {
-                index += 1;
-            }
-            let raw: String = chars[start..index].iter().collect();
-            tokens.push(CondToken::Number(raw.parse::<f64>().unwrap_or(0.0)));
-        } else if ch.is_alphabetic() || ch == '_' {
-            let start = index;
-            while index < chars.len() && (chars[index].is_alphanumeric() || chars[index] == '_') {
-                index += 1;
-            }
-            let ident: String = chars[start..index].iter().collect();
-            let lower = ident.to_ascii_lowercase();
-            tokens.push(match lower.as_str() {
-                "not" => CondToken::Not,
-                "and" => CondToken::And,
-                "or" => CondToken::Or,
-                "xor" => CondToken::Xor,
-                _ => CondToken::Ident(ident),
-            });
-        } else {
-            index += 1;
-        }
-    }
-    tokens
-}
-
-fn eval_cond_expr(
-    text: &str,
-    constants: &BTreeMap<String, CondValue>,
-    span: Span,
-) -> Result<CondValue, ParseError> {
-    let tokens = tokenize_cond(text);
-    if tokens.is_empty() {
-        return Err(ParseError::new(
-            ParseErrorKind::InvalidStatement,
-            "empty conditional compilation expression",
-            span,
-        ));
-    }
-    let mut pos = 0usize;
-    let value = cond_or(&tokens, &mut pos, constants, span)?;
-    if pos != tokens.len() {
-        return Err(ParseError::new(
-            ParseErrorKind::InvalidStatement,
-            "trailing tokens in conditional compilation expression",
-            span,
-        ));
-    }
-    Ok(value)
-}
-
-fn cond_or(
-    tokens: &[CondToken],
-    pos: &mut usize,
-    constants: &BTreeMap<String, CondValue>,
-    span: Span,
-) -> Result<CondValue, ParseError> {
-    let mut left = cond_xor(tokens, pos, constants, span)?;
-    while tokens.get(*pos) == Some(&CondToken::Or) {
-        *pos += 1;
-        let right = cond_xor(tokens, pos, constants, span)?;
-        left = CondValue::Bool(left.truthy() || right.truthy());
-    }
-    Ok(left)
-}
-
-fn cond_xor(
-    tokens: &[CondToken],
-    pos: &mut usize,
-    constants: &BTreeMap<String, CondValue>,
-    span: Span,
-) -> Result<CondValue, ParseError> {
-    let mut left = cond_and(tokens, pos, constants, span)?;
-    while tokens.get(*pos) == Some(&CondToken::Xor) {
-        *pos += 1;
-        let right = cond_and(tokens, pos, constants, span)?;
-        left = CondValue::Bool(left.truthy() ^ right.truthy());
-    }
-    Ok(left)
-}
-
-fn cond_and(
-    tokens: &[CondToken],
-    pos: &mut usize,
-    constants: &BTreeMap<String, CondValue>,
-    span: Span,
-) -> Result<CondValue, ParseError> {
-    let mut left = cond_cmp(tokens, pos, constants, span)?;
-    while tokens.get(*pos) == Some(&CondToken::And) {
-        *pos += 1;
-        let right = cond_cmp(tokens, pos, constants, span)?;
-        left = CondValue::Bool(left.truthy() && right.truthy());
-    }
-    Ok(left)
-}
-
-fn cond_cmp(
-    tokens: &[CondToken],
-    pos: &mut usize,
-    constants: &BTreeMap<String, CondValue>,
-    span: Span,
-) -> Result<CondValue, ParseError> {
-    let left = cond_add(tokens, pos, constants, span)?;
-    let op = match tokens.get(*pos) {
-        Some(
-            token @ (CondToken::Eq
-            | CondToken::Ne
-            | CondToken::Lt
-            | CondToken::Le
-            | CondToken::Gt
-            | CondToken::Ge),
-        ) => token.clone(),
-        _ => return Ok(left),
-    };
-    *pos += 1;
-    let right = cond_add(tokens, pos, constants, span)?;
-    let ordering = if let (CondValue::Text(a), CondValue::Text(b)) = (&left, &right) {
-        a.cmp(b)
-    } else {
-        let a = left.as_f64().unwrap_or(0.0);
-        let b = right.as_f64().unwrap_or(0.0);
-        a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
-    };
-    let result = match op {
-        CondToken::Eq => ordering == std::cmp::Ordering::Equal,
-        CondToken::Ne => ordering != std::cmp::Ordering::Equal,
-        CondToken::Lt => ordering == std::cmp::Ordering::Less,
-        CondToken::Le => ordering != std::cmp::Ordering::Greater,
-        CondToken::Gt => ordering == std::cmp::Ordering::Greater,
-        CondToken::Ge => ordering != std::cmp::Ordering::Less,
-        _ => false,
-    };
-    Ok(CondValue::Bool(result))
-}
-
-fn cond_add(
-    tokens: &[CondToken],
-    pos: &mut usize,
-    constants: &BTreeMap<String, CondValue>,
-    span: Span,
-) -> Result<CondValue, ParseError> {
-    let mut left = cond_mul(tokens, pos, constants, span)?;
-    loop {
-        let op = match tokens.get(*pos) {
-            Some(CondToken::Plus) => '+',
-            Some(CondToken::Minus) => '-',
-            _ => break,
-        };
-        *pos += 1;
-        let right = cond_mul(tokens, pos, constants, span)?;
-        match (&left, &right) {
-            (CondValue::Text(a), CondValue::Text(b)) if op == '+' => {
-                left = CondValue::Text(format!("{a}{b}"));
-            }
-            _ => {
-                let a = left.as_f64().unwrap_or(0.0);
-                let b = right.as_f64().unwrap_or(0.0);
-                left = CondValue::Number(if op == '+' { a + b } else { a - b });
+                depth -= 1;
+            } else {
+                let next = CondOp::binary(&token.kind).ok_or_else(invalid)?;
+                let right_assoc = matches!(next, CondOp::Binary(BinaryOp::Pow, _));
+                while ops.last().is_some_and(|op| {
+                    op.precedence() > next.precedence()
+                        || (!right_assoc && op.precedence() == next.precedence())
+                }) {
+                    self.apply(ops.pop().ok_or_else(invalid)?, &mut values, span)?;
+                }
+                ops.push(next);
+                operand = true;
             }
         }
-    }
-    Ok(left)
-}
-
-fn cond_mul(
-    tokens: &[CondToken],
-    pos: &mut usize,
-    constants: &BTreeMap<String, CondValue>,
-    span: Span,
-) -> Result<CondValue, ParseError> {
-    let mut left = cond_unary(tokens, pos, constants, span)?;
-    loop {
-        let op = match tokens.get(*pos) {
-            Some(CondToken::Star) => '*',
-            Some(CondToken::Slash) => '/',
-            _ => break,
-        };
-        *pos += 1;
-        let right = cond_unary(tokens, pos, constants, span)?;
-        let a = left.as_f64().unwrap_or(0.0);
-        let b = right.as_f64().unwrap_or(0.0);
-        left = CondValue::Number(if op == '*' {
-            a * b
-        } else if b == 0.0 {
-            0.0
-        } else {
-            a / b
-        });
-    }
-    Ok(left)
-}
-
-fn cond_unary(
-    tokens: &[CondToken],
-    pos: &mut usize,
-    constants: &BTreeMap<String, CondValue>,
-    span: Span,
-) -> Result<CondValue, ParseError> {
-    match tokens.get(*pos) {
-        Some(CondToken::Not) => {
-            *pos += 1;
-            let value = cond_unary(tokens, pos, constants, span)?;
-            Ok(CondValue::Bool(!value.truthy()))
+        if operand || depth != 0 {
+            return Err(invalid());
         }
-        Some(CondToken::Minus) => {
-            *pos += 1;
-            let value = cond_unary(tokens, pos, constants, span)?;
-            Ok(CondValue::Number(-value.as_f64().unwrap_or(0.0)))
+        for op in ops.into_iter().rev() {
+            self.apply(op, &mut values, span)?;
         }
-        Some(CondToken::Plus) => {
-            *pos += 1;
-            cond_unary(tokens, pos, constants, span)
-        }
-        Some(CondToken::LParen) => {
-            *pos += 1;
-            let value = cond_or(tokens, pos, constants, span)?;
-            if tokens.get(*pos) != Some(&CondToken::RParen) {
-                return Err(ParseError::new(
-                    ParseErrorKind::InvalidExpression,
-                    "missing ')' in conditional compilation expression",
-                    span,
-                ));
-            }
-            *pos += 1;
-            Ok(value)
-        }
-        Some(CondToken::Number(value)) => {
-            *pos += 1;
-            Ok(CondValue::Number(*value))
-        }
-        Some(CondToken::Text(value)) => {
-            *pos += 1;
-            Ok(CondValue::Text(value.clone()))
-        }
-        Some(CondToken::Ident(name)) => {
-            *pos += 1;
-            Ok(constants
-                .get(&name.to_ascii_lowercase())
-                .cloned()
-                .unwrap_or(CondValue::Bool(false)))
-        }
-        _ => Err(ParseError::new(
-            ParseErrorKind::InvalidExpression,
-            "invalid conditional compilation expression",
-            span,
-        )),
+        values.pop().ok_or_else(invalid)
     }
 }
 
@@ -915,14 +809,87 @@ struct Parser {
     depth: usize,
     eof_span: Span,
     structured_files: bool,
+    default_types: BTreeMap<char, &'static str>,
+}
+
+fn default_type_statement(word: &str) -> Option<&'static str> {
+    match word.to_ascii_lowercase().as_str() {
+        "defint" => Some("Integer"),
+        "deflng" => Some("Long"),
+        "defbool" => Some("Boolean"),
+        "defstr" => Some("String"),
+        "defbyte" => Some("Byte"),
+        "defcur" => Some("Currency"),
+        "defdbl" => Some("Double"),
+        "defsng" => Some("Single"),
+        "defdate" => Some("Date"),
+        "defobj" => Some("Object"),
+        "defvar" => Some("Variant"),
+        _ => None,
+    }
 }
 
 impl Parser {
+    fn parse_default_types(&mut self, ty: &'static str) -> Result<(), ParseError> {
+        let span = self.advance().span;
+        let invalid = || {
+            ParseError::new(
+                ParseErrorKind::InvalidDeclaration,
+                "Expected disjoint DefType letter ranges A-Z",
+                span,
+            )
+        };
+        let letter = |parser: &mut Self| {
+            let (name, suffix, _) = parser.parse_identifier_token("DefType letter")?;
+            if name.len() != 1 || suffix.is_some() {
+                return Err(invalid());
+            }
+            name.chars()
+                .next()
+                .filter(char::is_ascii_alphabetic)
+                .map(|c| c.to_ascii_lowercase())
+                .ok_or_else(invalid)
+        };
+        loop {
+            let first = letter(self)?;
+            let last = if self.consume_kind(&TokenKind::Minus) {
+                letter(self)?
+            } else {
+                first
+            };
+            if last < first || self.default_types.range(first..=last).next().is_some() {
+                return Err(invalid());
+            }
+            self.default_types.extend((first..=last).map(|c| (c, ty)));
+            if !self.consume_kind(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect_line_end()
+    }
+
+    fn default_type(&self, name: &str, suffix: Option<char>, span: Span) -> Option<TypeRef> {
+        if suffix.is_some() {
+            return None;
+        }
+        let &ty = self
+            .default_types
+            .get(&name.chars().next()?.to_ascii_lowercase())?;
+        Some(TypeRef {
+            name: ty.into(),
+            suffix: None,
+            is_new: false,
+            is_array: false,
+            span,
+        })
+    }
+
     fn parse_module_inner(&mut self) -> Result<Module, ParseError> {
         let mut module = Module {
             name: None,
             attributes: Vec::new(),
             options: ModuleOptions::default(),
+            default_types: BTreeMap::new(),
             declarations: Vec::new(),
         };
         loop {
@@ -930,6 +897,19 @@ impl Parser {
             let Some(token) = self.peek() else {
                 break;
             };
+            if token.kind == TokenKind::Identifier
+                && let Some(ty) = default_type_statement(&token.text)
+            {
+                if module.procedures().next().is_some() {
+                    return Err(ParseError::new(
+                        ParseErrorKind::InvalidDeclaration,
+                        "DefType must precede procedures",
+                        token.span,
+                    ));
+                }
+                self.parse_default_types(ty)?;
+                continue;
+            }
             match &token.kind {
                 TokenKind::Keyword(Keyword::Attribute) => {
                     let attribute = self.parse_attribute()?;
@@ -960,6 +940,7 @@ impl Parser {
             }
             self.skip_separators();
         }
+        module.default_types = std::mem::take(&mut self.default_types);
         Ok(module)
     }
 
@@ -1412,6 +1393,7 @@ impl Parser {
                     Ok(ModuleDecl::Enum(decl))
                 } else {
                     self.pos += 1;
+                    is_with_events |= self.consume_keyword(Keyword::WithEvents);
                     let var =
                         self.parse_var_decl_rest(start, visibility, is_with_events, is_static)?;
                     Ok(ModuleDecl::Variable(var))
@@ -1446,6 +1428,20 @@ impl Parser {
         let decls = self.parse_variable_specs()?;
         let span = merge(start, self.prev_span());
         self.expect_line_end()?;
+        if is_with_events
+            && decls.iter().any(|d| {
+                d.is_array
+                    || d.type_name
+                        .as_ref()
+                        .is_some_and(|ty| ty.is_new || ty.is_array)
+            })
+        {
+            return Err(ParseError::new(
+                ParseErrorKind::InvalidDeclaration,
+                "WithEvents cannot be combined with arrays or As New",
+                span,
+            ));
+        }
         Ok(VarDecl {
             visibility,
             is_with_events,
@@ -1497,9 +1493,24 @@ impl Parser {
         let type_name = if self.consume_keyword(Keyword::As) {
             Some(self.parse_type_ref()?)
         } else {
-            None
+            self.default_type(&name, suffix, start)
         };
         let span = merge(start, self.prev_span());
+        if let Some(ty) = &type_name
+            && ty.is_new
+            && (is_array
+                || ty.is_array
+                || !matches!(
+                    crate::value::VbaType::from_name(&ty.name, ty.suffix),
+                    Some(crate::value::VbaType::UserDefined(_))
+                ))
+        {
+            return Err(ParseError::new(
+                ParseErrorKind::InvalidDeclaration,
+                "As New requires a single concrete object type",
+                span,
+            ));
+        }
         Ok(VariableSpec {
             name,
             suffix,
@@ -1854,14 +1865,17 @@ impl Parser {
             }
             Some(type_ref)
         } else {
-            None
+            if param_array {
+                None
+            } else {
+                self.default_type(&name, suffix, name_span)
+            }
         };
         let default = if self.consume_kind(&TokenKind::Eq) {
             Some(self.parse_expr()?)
         } else {
             None
         };
-        let _ = name_span;
         let span = merge(start, self.prev_span());
         Ok(Parameter {
             pass_mode,
@@ -1902,7 +1916,11 @@ impl Parser {
         let return_type = if self.consume_keyword(Keyword::As) {
             Some(self.parse_type_ref()?)
         } else {
-            None
+            if matches!(kind, ProcedureKind::Function | ProcedureKind::PropertyGet) {
+                self.default_type(&name, suffix, start)
+            } else {
+                None
+            }
         };
         if self.check_at(&TokenKind::Newline) || self.check_at(&TokenKind::Colon) {
             self.pos += 1;
@@ -2095,9 +2113,16 @@ impl Parser {
                             self.pos += 1;
                             OnErrorAction::GoToZero
                         } else if matches!(token.kind, TokenKind::Minus) {
-                            self.pos += 1;
-                            let _ = self.advance();
-                            OnErrorAction::GoToZero
+                            if !matches!(self.peek_at(1).map(|t| &t.kind),Some(TokenKind::Number(n)) if n.raw == "1")
+                            {
+                                return Err(ParseError::new(
+                                    ParseErrorKind::InvalidStatement,
+                                    "Only -1 can reset an active error",
+                                    token.span,
+                                ));
+                            }
+                            self.pos += 2;
+                            OnErrorAction::GoToMinusOne
                         } else {
                             OnErrorAction::GoTo(self.parse_jump_target()?)
                         }
@@ -2115,6 +2140,13 @@ impl Parser {
                         self.current_span(),
                     ));
                 };
+                if !self.at_statement_end() {
+                    return Err(ParseError::new(
+                        ParseErrorKind::InvalidStatement,
+                        "unexpected tokens after On Error",
+                        self.current_span(),
+                    ));
+                }
                 Ok(Some(Stmt {
                     kind: StmtKind::OnError(action),
                     span: merge(start, self.prev_span()),

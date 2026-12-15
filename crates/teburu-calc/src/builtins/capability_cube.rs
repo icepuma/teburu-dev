@@ -16,7 +16,8 @@ use crate::registry::{
 use crate::value::Value;
 
 use super::capability_helpers::{CapabilityLookup, argument_key_from_values, lookup_capability};
-use super::{arg_value, meta, register_native};
+use super::{meta, register_native};
+use crate::helpers::arg_value;
 
 fn cat() -> FunctionCategory {
     FunctionCategory::Cube

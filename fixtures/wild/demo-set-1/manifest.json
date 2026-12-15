@@ -2207,11 +2207,192 @@
       "inspection": {
         "magic": "cfb"
       }
+    },
+    {
+      "id": "ds1-094",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/bool_cell_values.xlsx",
+      "repo_path": "tests/bool_cell_values.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/bool_cell_values.xlsx",
+      "bytes": 2213,
+      "sha256": "54072fcab7c85ebf4411c616585a6c3d66768c3f8fde6c5c0311e28cca9f38ce",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "booleans"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 7,
+        "zip_uncompressed_bytes": 2988,
+        "suspicious_names": [],
+        "has_vba_project": false,
+        "notes": "Fetched 2026-12-15. Git blob verified. Reviewed ZIP sizes, paths and XML. No personal data, secrets, external targets, executable parts or DTDs found."
+      },
+      "redistribution": "redistributable",
+      "fetch_policy": "committed"
+    },
+    {
+      "id": "ds1-095",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/inlineStr_cdata.xlsx",
+      "repo_path": "tests/inlineStr_cdata.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/inlineStr_cdata.xlsx",
+      "bytes": 1938,
+      "sha256": "e83c8f57b354e05c65d2cb0518716a2b1be3733826e5088b6c952e818cecc67b",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "inline-strings",
+        "cdata"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 6,
+        "zip_uncompressed_bytes": 2402,
+        "suspicious_names": [],
+        "has_vba_project": false,
+        "notes": "Fetched 2026-12-15. Git blob verified. Reviewed ZIP sizes, paths and XML. No personal data, secrets, external targets, executable parts or DTDs found."
+      },
+      "redistribution": "redistributable",
+      "fetch_policy": "committed"
+    },
+    {
+      "id": "ds1-096",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/shared_formula_large_index.xlsx",
+      "repo_path": "tests/shared_formula_large_index.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/shared_formula_large_index.xlsx",
+      "bytes": 1546,
+      "sha256": "6734239de6e2e48f21573dfbfcbcb045e2dde8e7db1f0d151a7bf1d698f91e91",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "shared-formulas",
+        "large-index"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 5,
+        "zip_uncompressed_bytes": 1819,
+        "suspicious_names": [],
+        "has_vba_project": false,
+        "notes": "Fetched 2026-12-15. Git blob verified. Reviewed ZIP sizes, paths and XML. No personal data, secrets, external targets, executable parts or DTDs found."
+      },
+      "redistribution": "redistributable",
+      "fetch_policy": "committed"
+    },
+    {
+      "id": "ds1-097",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/whitespace_trim.xlsx",
+      "repo_path": "tests/whitespace_trim.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/whitespace_trim.xlsx",
+      "bytes": 2901,
+      "sha256": "95a2d8a49f17923986ff1a5b4ebd4f0e233a6aafddb0086b01e874ed6171fef5",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "whitespace",
+        "shared-strings"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 8,
+        "zip_uncompressed_bytes": 4650,
+        "suspicious_names": [],
+        "has_vba_project": false,
+        "notes": "Fetched 2026-12-15. Git blob verified. Reviewed ZIP sizes, paths and XML. No personal data, secrets, external targets, executable parts or DTDs found."
+      },
+      "redistribution": "redistributable",
+      "fetch_policy": "committed"
+    },
+    {
+      "id": "ds1-098",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/xlsx_v_whitespace.xlsx",
+      "repo_path": "tests/xlsx_v_whitespace.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/xlsx_v_whitespace.xlsx",
+      "bytes": 1935,
+      "sha256": "56bdbc5ee128f731424883e78553597d2ce578e5f21920a4c1a8cbbdbf02f0a4",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "whitespace",
+        "numbers"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 6,
+        "zip_uncompressed_bytes": 2350,
+        "suspicious_names": [],
+        "has_vba_project": false,
+        "notes": "Fetched 2026-12-15. Git blob verified. Reviewed ZIP sizes, paths and XML. No personal data, secrets, external targets, executable parts or DTDs found."
+      },
+      "redistribution": "redistributable",
+      "fetch_policy": "committed"
+    },
+    {
+      "id": "ds1-099",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/renamed_workbook_part.xlsx",
+      "repo_path": "tests/renamed_workbook_part.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/renamed_workbook_part.xlsx",
+      "bytes": 2524,
+      "sha256": "895dd375ff6dc7dc9c2887b67910f067c80eac55214accf3bfd7af21c25f5efc",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "opc",
+        "relationships"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 9,
+        "zip_uncompressed_bytes": 4157,
+        "suspicious_names": [],
+        "has_vba_project": false,
+        "notes": "Fetched 2026-12-15. Git blob verified. Reviewed ZIP sizes, paths and XML. No personal data, secrets, external targets, executable parts or DTDs found."
+      },
+      "redistribution": "redistributable",
+      "fetch_policy": "committed"
+    },
+    {
+      "id": "ds1-100",
+      "source": "calamine",
+      "category": "demo",
+      "local_path": "calamine/table_header_totals_rows.xlsx",
+      "repo_path": "tests/table_header_totals_rows.xlsx",
+      "url": "https://raw.githubusercontent.com/tafia/calamine/89850f232f0128fb886dc82201f9bb2c7c53dfbf/tests/table_header_totals_rows.xlsx",
+      "bytes": 3818,
+      "sha256": "ffc3e2e21e82656414cac851f6d2f38b1c78f85b73811512496cc0626ce3747c",
+      "license": "MIT",
+      "commit": "89850f232f0128fb886dc82201f9bb2c7c53dfbf",
+      "features": [
+        "tables",
+        "totals"
+      ],
+      "inspection": {
+        "container": "zip",
+        "zip_entries": 13,
+        "zip_uncompressed_bytes": 5548,
+        "suspicious_names": [],
+        "has_vba_project": false,
+        "notes": "Fetched 2026-12-15. Git blob verified. Reviewed ZIP sizes, paths and XML. No personal data, secrets, external targets, executable parts or DTDs found."
+      },
+      "redistribution": "redistributable",
+      "fetch_policy": "committed"
     }
   ],
   "summary": {
-    "file_count": 93,
-    "total_bytes": 2076373,
+    "file_count": 100,
+    "total_bytes": 2093248,
     "by_source": {
       "formualizer": 6,
       "ironcalc": 9,
@@ -2219,13 +2400,13 @@
       "elixcee": 8,
       "wolfxl": 9,
       "umya": 6,
-      "calamine": 16,
+      "calamine": 23,
       "poi": 16,
       "excelize": 6
     },
     "by_category": {
       "adversarial": 15,
-      "demo": 63,
+      "demo": 70,
       "raw": 1,
       "vba": 14
     }

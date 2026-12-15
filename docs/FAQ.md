@@ -6,7 +6,11 @@ Teburu targets OOXML workbooks and Excel formula/VBA behavior from documentation
 
 ### What formats are supported?
 
-OOXML `.xlsx`, `.xlsm`, `.xltx`, `.xltm` in transitional and strict namespaces. `.xlsb`, `.xls`, ODS, CSV, and encrypted/IRM-encrypted workbooks are out of scope; encrypted/signed/guarded workbooks pass through byte-identically (F0) but edits fail closed. See the format matrix in `docs/plan/README.md` and [FIDELITY.md](FIDELITY.md).
+Teburu reads transitional and strict OOXML workbooks and templates (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`).
+It does not read `.xlsb`, `.xls`, ODS or CSV. For example, [Calamine](https://docs.rs/calamine/latest/calamine/) has an XLSB reader. Teburu has no equivalent reader.
+
+The importer rejects encrypted ZIP entries and OLE containers. Byte preservation applies only after a successful import.
+A signature or rights restriction on an imported package can block edits. See the [format matrix](plan/README.md) and [fidelity rules](FIDELITY.md).
 
 ### Does Teburu use a database or storage layer?
 

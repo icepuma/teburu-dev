@@ -22,7 +22,8 @@ use crate::value::Value;
 use super::stat_helpers::{
     array_arg, array_numbers, finite_or_num, required_bool, required_integer, required_number,
 };
-use super::{is_missing_slot, meta, register_native};
+use super::{meta, register_native};
+use crate::helpers::is_missing_slot;
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
     let cat = FunctionCategory::Statistical;
@@ -1593,31 +1594,12 @@ fn fn_weibull_dist(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Funct
     finite_or_num(value)
 }
 
-fn fn_logistic_dist(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let x = required_number(ctx, args, 0)?;
-    let mean = required_number(ctx, args, 1)?;
-    let sd = required_number(ctx, args, 2)?;
-    let cumulative = required_bool(ctx, args, 3)?;
-    if !positive_finite(sd) {
-        return Err(ExcelError::Num.into());
-    }
-    let z = (x - mean) / sd;
-    let value = if cumulative {
-        if z >= 0.0 {
-            1.0 / (1.0 + (-z).exp())
-        } else {
-            let e = z.exp();
-            e / (1.0 + e)
-        }
-    } else {
-        let e = if z >= 0.0 { (-z).exp() } else { z.exp() };
-        // e = exp(-|z|); pdf = e / (sd * (1+e)^2)
-        e / (sd * (1.0 + e) * (1.0 + e))
-    };
-    finite_or_num(value)
-}
-
-fn fn_laplace_dist(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+// Subtract first to preserve nearby values. For opposite extremes the
+// difference can overflow even when the standardized distance is small.
+fn location_scale(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+) -> FunctionResult<(f64, f64, bool)> {
     let x = required_number(ctx, args, 0)?;
     let mean = required_number(ctx, args, 1)?;
     let scale = required_number(ctx, args, 2)?;
@@ -1626,16 +1608,35 @@ fn fn_laplace_dist(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Funct
         return Err(ExcelError::Num.into());
     }
     let delta = x - mean;
-    let value = if cumulative {
-        if delta < 0.0 {
-            0.5 * (delta / scale).exp()
-        } else {
-            1.0 - 0.5 * (-delta / scale).exp()
-        }
+    let z = if delta.is_finite() {
+        delta / scale
     } else {
-        (-delta.abs() / scale).exp() / (2.0 * scale)
+        x / scale - mean / scale
+    };
+    Ok((z, scale, cumulative))
+}
+
+fn fn_logistic_dist(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let (z, scale, cumulative) = location_scale(ctx, args)?;
+    let e = (-z.abs()).exp();
+    let value = if cumulative {
+        (if z >= 0.0 { 1.0 } else { e }) / (1.0 + e)
+    } else {
+        e / (1.0 + e).powi(2) / scale
     };
     finite_or_num(value)
+}
+
+fn fn_laplace_dist(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let (z, scale, cumulative) = location_scale(ctx, args)?;
+    let tail = 0.5 * (-z.abs()).exp();
+    finite_or_num(if !cumulative {
+        tail / scale
+    } else if z < 0.0 {
+        tail
+    } else {
+        1.0 - tail
+    })
 }
 
 fn fn_uniform_dist(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -1646,11 +1647,16 @@ fn fn_uniform_dist(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Funct
     if maximum <= minimum || x < minimum || x > maximum {
         return Err(ExcelError::Num.into());
     }
-    let span = maximum - minimum;
-    let value = if cumulative {
-        (x - minimum) / span
+    let factor = if (maximum - minimum).is_finite() {
+        1.0
     } else {
-        1.0 / span
+        0.5
+    };
+    let span = maximum * factor - minimum * factor;
+    let value = if cumulative {
+        (x * factor - minimum * factor) / span
+    } else {
+        factor / span
     };
     finite_or_num(value)
 }

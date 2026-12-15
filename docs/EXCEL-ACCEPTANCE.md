@@ -9,7 +9,7 @@ When an Excel environment becomes available (Windows desktop Excel/COM, Excel fo
 - **Synthetic OOXML builders/tests**: `teburu_ooxml::fixtures` (`WorkbookFixtureBuilder`, `ZipPackageBuilder`, adversarial helpers) and `crates/teburu-ooxml/tests/{fixture_builders,adversarial_fixtures,matrix_conformance}.rs` generate transitional and strict packages, `.xlsx/.xlsm/.xltx/.xltm`, shared/rich strings, shared/array/data-table/dynamic formulas, tables/names/external links, hidden/chart/macro sheets, comments, drawings/charts skeletons, pivots, data validation/conditional formatting, connections/query tables, customXml, unknown `extLst`, odd ZIP metadata, and ZIP64.
 - **Adversarial fixtures**: `teburu_ooxml::fixtures::adversarial` + `adversarial_fixtures.rs` cover ZIP bombs, path traversal, duplicate/case-conflicting entries, DTD/XXE/billion-laughs, malformed XML, corrupt relationships, encrypted/signed markers, unsupported compression — these fail closed and are not intended for Excel.
 - **Machine-readable pack**: `crates/teburu-testkit/testdata/excel_acceptance_pack.json` (`teburu.excel-acceptance-pack.v1`, status `unexecuted`, `excel_validated: false`) is parsed/validated by `teburu_testkit::acceptance`; it rejects any attempt to mark itself executed/validated without evidence.
-- **Curated wild corpus**: `fixtures/wild/demo-set-1/` (93 files, 2.07 MB, pinned hashes, manifest and licenses). Macros are **never** auto-run; parse-only and lossless round-trip checks are expected. Wild files are robustness/round-trip inputs, never semantic truth.
+- **Curated wild corpus**: `fixtures/wild/demo-set-1/` (100 files, 2.09 MB, pinned hashes, manifest and licenses). Macros are **never** auto-run; parse-only and lossless round-trip checks are expected. Wild files are robustness/round-trip inputs, never semantic truth.
 - **Edited-output fixtures**: emit one edited simple cell, one new cell/row, one formula edit, one calc-metadata/calcChain invalidation case, and one macro-enabled package edit per supported category; preserve the originals and generated outputs with hashes.
 
 ## 2. Open-without-repair and lossless fidelity checklist (M3/M8)
@@ -25,6 +25,10 @@ For each applicable synthetic fixture and selected wild fixtures (plain, strict 
 7. For F0/pristine documents: verify the emitted archive is byte-identical to the original (this is already checked by Teburu tests; Excel opening is an additional confirmation).
 
 ## 3. Calculation and runtime parity checklist (M5/M9)
+
+Use the [open cases](CONFORMANCE.md#tests-for-open-cases) to select formulas,
+published examples and comparison criteria. Record results for each function
+separately. A price and its inverse can agree even if both use the wrong model.
 
 1. Load golden formula workbooks covering coercion/type ordering, blank vs empty string, wildcards/criteria, 1900/1904 dates and serial 60, precision/rounding, array broadcasting, spills/`#SPILL!`/`A1#`, dynamic `INDIRECT`/`OFFSET`, LET/LAMBDA/higher-order functions, iterative circular references, and volatile-clock/RNG mocks.
 2. Compare Excel-calculated results cell-by-cell with Teburu golden results; log every difference/ambiguity in `UNVERIFIED-PARITY.md` with the fixture and Excel version.

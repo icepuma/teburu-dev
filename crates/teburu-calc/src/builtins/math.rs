@@ -12,12 +12,12 @@ use crate::registry::{
 };
 use crate::value::{Array, Value};
 
-use super::{
-    arg_number, arg_number_or, arg_raw, arg_value, is_missing_slot, lift_unary, meta, number_value,
-    reference_aggregation_metadata, reference_populated_values, register_native, trunc_i64,
-    value_to_array, volatile_metadata,
-};
+use super::{meta, reference_aggregation_metadata, register_native, volatile_metadata};
 use crate::criteria::criteria_arg;
+use crate::helpers::{
+    arg_number, arg_number_or, arg_raw, arg_value, is_missing_slot, lift_unary, number_value,
+    reference_populated_values, trunc_i64, value_to_array,
+};
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
     let cat = FunctionCategory::Math;
@@ -2435,18 +2435,17 @@ fn aggregate_target_excluded(
     addr: CellAddr,
     options: AggregateCollectOptions,
 ) -> bool {
-    let sheet_name = ctx
-        .workbook()
-        .sheet(sheet_id)
-        .map(|sheet| sheet.name().as_str().to_owned())
-        .unwrap_or_default();
-    let hidden = ctx.row_hidden(&sheet_name, addr.row());
-    let filtered = ctx.row_filtered(&sheet_name, addr.row());
-    if options.ignore_filtered && filtered {
-        return true;
-    }
-    if options.ignore_hidden && (hidden || filtered) {
-        return true;
+    if (options.ignore_hidden || options.ignore_filtered)
+        && let Some(sheet) = ctx.workbook().sheet(sheet_id)
+    {
+        let name = sheet.name().as_str();
+        let row = addr.row();
+        if ctx.row_filtered(name, row)
+            || (options.ignore_hidden
+                && (sheet.data().is_row_hidden(row) || ctx.row_hidden(name, row)))
+        {
+            return true;
+        }
     }
     if options.suppress_subtotal && ctx.cell_formula_mentions(sheet_id, addr, &["SUBTOTAL"]) {
         return true;

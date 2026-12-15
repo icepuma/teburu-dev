@@ -500,7 +500,12 @@ fn info_defaults_and_capability_overrides() {
         "Automatic"
     );
     assert_eq!(fixture.eval_text("Sheet1", "=INFO(\"system\")"), "pcdos");
-    assert_eq!(fixture.eval_number("Sheet1", "=INFO(\"memavail\")"), 0.0);
+    for key in ["memavail", "memused", "totmem"] {
+        assert_eq!(
+            fixture.eval_error("Sheet1", &format!(r#"=INFO("{key}")"#)),
+            ExcelError::Na
+        );
+    }
     assert_eq!(
         fixture.eval_error("Sheet1", "=INFO(\"unknown\")"),
         ExcelError::Value
@@ -621,4 +626,40 @@ fn type_error_type_n_and_na_completeness() {
     assert_eq!(fixture.eval_error("Sheet1", "=NA()"), ExcelError::Na);
     assert_eq!(fixture.eval_number("Sheet1", "=N(\"x\")"), 0.0);
     assert_eq!(fixture.eval_error("Sheet1", "=N(#REF!)"), ExcelError::Ref);
+}
+
+#[test]
+fn workbook_counts_and_cell_properties_use_typed_overrides() {
+    let f = Fixture::new(&["Sheet1", "Sheet2"]);
+    assert_eq!(f.eval_number("Sheet1", r#"=INFO("numfile")"#), 2.0);
+    let mut env = MockEnvironment::default()
+        .with_capability("INFO.NUMFILE", "7")
+        .with_capability("CELL.WIDTH", "12")
+        .with_capability("CELL.WIDTH.Sheet2!A1", "18")
+        .with_capability("CELL.PROTECT.Sheet2!B2", "0")
+        .with_capability("CELL.COLOR", "2")
+        .with_capability("CELL.PREFIX.Sheet1!B2", "'");
+    let registry = FunctionRegistry::with_builtins();
+    for (formula, expected) in [
+        (r#"=INFO("NUMFILE")"#, Value::Number(7.0)),
+        (r#"=CELL("width",A1)"#, Value::Number(12.0)),
+        (r#"=CELL("width",Sheet2!A1)"#, Value::Number(18.0)),
+        (r#"=CELL("protect",Sheet2!B2)"#, Value::Number(0.0)),
+        (r#"=CELL("prefix",B2)"#, Value::Text("'".into())),
+        (r#"=CELL("color",A1)"#, Value::Error(ExcelError::Value)),
+    ] {
+        assert_eq!(
+            f.eval_with(
+                "Sheet1",
+                formula,
+                &mut env,
+                &teburu_calc::Limits::default(),
+                &registry
+            )
+            .unwrap()
+            .value,
+            expected,
+            "{formula}"
+        );
+    }
 }

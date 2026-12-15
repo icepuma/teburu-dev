@@ -440,3 +440,30 @@ fn statistical_tolerance_policy_is_met_for_known_values() {
         );
     }
 }
+
+#[test]
+fn width_conversions_coerce_references_and_preserve_array_shape() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_text("Sheet1", "B1", "ｴｸｾﾙ");
+    f.set_number("Sheet1", "B2", 12.5);
+    f.set_bool("Sheet1", "C1", true);
+    for name in ["DBCS", "JIS"] {
+        let value = eval_with_locale(&f, Locale::new(',', Some('.')), &format!("={name}(B1:C2)"));
+        let Value::Array(array) = value else {
+            panic!("expected array for {name}, got {value:?}")
+        };
+        assert_eq!(
+            array.values(),
+            &["エクセル", "ＴＲＵＥ", "１２，５", ""].map(|s| Value::Text(s.into()))
+        );
+        assert_eq!(
+            f.eval_error("Sheet1", &format!("={name}(1/0)")),
+            ExcelError::Div0
+        );
+    }
+    assert_eq!(
+        text_with_locale(&f, Locale::new(',', Some('.')), "=ASC(B2)"),
+        "12,5"
+    );
+    assert_eq!(f.eval_text("Sheet1", "=ASC(C2)"), "");
+}

@@ -10,9 +10,6 @@
 use teburu_core::value::ExcelError;
 
 use crate::coerce::{Locale, parse_number_text};
-use crate::error::FunctionResult;
-use crate::helpers::arg_value;
-use crate::registry::{CallArg, FunctionContext};
 use crate::value::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,9 +227,39 @@ fn compare_text_ordering(op: CriteriaOp, left: &str, right: &str) -> bool {
 /// Case-insensitive wildcard match with `*`, `?`, and `~` escapes.
 #[must_use]
 pub fn wildcard_match(pattern: &str, text: &str) -> bool {
-    let pattern: Vec<char> = pattern.to_lowercase().chars().collect();
-    let text: Vec<char> = text.to_lowercase().chars().collect();
-    wildcard_match_chars(&pattern, &text)
+    WildcardPattern::new(pattern, false).matches(text)
+}
+
+/// A reusable Excel wildcard pattern for repeated cell searches.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WildcardPattern {
+    chars: Vec<char>,
+    case_sensitive: bool,
+}
+
+impl WildcardPattern {
+    /// Compiles a pattern with `*`, `?`, and `~` escapes.
+    #[must_use]
+    pub fn new(pattern: &str, case_sensitive: bool) -> Self {
+        Self {
+            chars: search_chars(pattern, case_sensitive),
+            case_sensitive,
+        }
+    }
+
+    /// Matches the entire cell against this pattern.
+    #[must_use]
+    pub fn matches(&self, text: &str) -> bool {
+        wildcard_match_chars(&self.chars, &search_chars(text, self.case_sensitive))
+    }
+}
+
+fn search_chars(text: &str, case_sensitive: bool) -> Vec<char> {
+    if case_sensitive {
+        text.chars().collect()
+    } else {
+        text.to_lowercase().chars().collect()
+    }
 }
 
 fn wildcard_match_chars(pattern: &[char], text: &[char]) -> bool {
@@ -277,12 +304,13 @@ fn wildcard_match_chars(pattern: &[char], text: &[char]) -> bool {
 
 /// Evaluates the criteria argument at `arguments[criteria_index]` and
 /// constructs a [`Criteria`].
+#[cfg(any(feature = "math", feature = "statistical"))]
 pub(crate) fn criteria_arg(
-    ctx: &mut dyn FunctionContext,
-    arguments: &[CallArg<'_>],
+    ctx: &mut dyn crate::registry::FunctionContext,
+    arguments: &[crate::registry::CallArg<'_>],
     criteria_index: usize,
-) -> FunctionResult<Criteria> {
-    let value = arg_value(ctx, arguments, criteria_index)?;
+) -> crate::error::FunctionResult<Criteria> {
+    let value = crate::helpers::arg_value(ctx, arguments, criteria_index)?;
     let locale = ctx.locale().clone();
     let value = match value {
         Value::Reference(reference) => {

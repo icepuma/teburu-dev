@@ -3,6 +3,7 @@
 //! strings, and formula forms (normal, shared, array, data table, dynamic).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use quick_xml::events::{BytesStart, Event};
 use teburu_core::date::{CivilDate, CivilTime};
@@ -48,6 +49,7 @@ enum ParsedPayload {
 struct ParsedCell {
     addr: CellAddr,
     payload: ParsedPayload,
+    guide: Option<Arc<str>>,
     style_index: Option<u32>,
     metadata_cm: Option<u32>,
     metadata_vm: Option<u32>,
@@ -98,6 +100,7 @@ pub(crate) fn parse_worksheet(
     limits: &Limits,
     remaining_cells: u64,
 ) -> OoxmlResult<SheetData> {
+    let mut data = SheetData::new();
     let mut root_checked = false;
     let mut sheet_data_depth: Option<u32> = None;
     let mut current_row: Option<u32> = None;
@@ -137,6 +140,14 @@ pub(crate) fn parse_worksheet(
             };
             if local == "row" && depth == sd_depth + 1 {
                 let row = parse_row_number(part, element, position, last_row)?;
+                if let Some(raw) = attribute_local_value(part, element, "hidden", position)? {
+                    let hidden = parse_xsd_bool(raw.trim()).ok_or_else(|| {
+                        invalid_worksheet(part, format!("Invalid hidden flag at row {row}"))
+                    })?;
+                    let index = teburu_core::RowRef::new(row)
+                        .map_err(|_| invalid_worksheet(part, "Invalid hidden row"))?;
+                    data.set_row_hidden(index, hidden);
+                }
                 last_row = row;
                 previous_col = 0;
                 if is_empty {
@@ -218,7 +229,7 @@ pub(crate) fn parse_worksheet(
                     }
                     _ => {
                         if cell.inline_depth.is_some() && !is_empty {
-                            cell.inline_rich.on_start(local, depth);
+                            cell.inline_rich.on_start(part, element, depth, position)?;
                         }
                     }
                 }
@@ -281,7 +292,6 @@ pub(crate) fn parse_worksheet(
         return Err(invalid_worksheet(part, "missing <worksheet> root element"));
     }
 
-    let mut data = SheetData::new();
     for mut parsed in parsed_cells {
         if let ParsedPayload::Formula {
             kind: FormulaKind::Shared { index, .. },
@@ -320,6 +330,15 @@ pub(crate) fn parse_worksheet(
             });
         }
         let _ = data.insert(parsed.addr, cell);
+        if let Some(guide) = parsed.guide
+            && !data.set_phonetic(parsed.addr, guide)
+        {
+            return Err(invalid_cell(
+                part,
+                parsed.addr,
+                "Phonetic guide without a text value",
+            ));
+        }
     }
     Ok(data)
 }
@@ -580,7 +599,15 @@ fn finish_cell(
             record_shared_group(shared_groups, addr, &formula_raw, formula_range, index);
         }
         let cached = if value_present {
-            decode_value(cell_type, &value_text, addr, part, shared, date_system)?
+            decode_value(
+                cell_type,
+                &value_text,
+                addr,
+                part,
+                shared,
+                date_system,
+                &mut None,
+            )?
         } else {
             None
         };
@@ -589,6 +616,7 @@ fn finish_cell(
         }
         cells.push(ParsedCell {
             addr,
+            guide: None,
             payload: ParsedPayload::Formula {
                 raw_text: formula_raw,
                 kind: formula_kind,
@@ -601,6 +629,7 @@ fn finish_cell(
         return Ok(());
     }
 
+    let mut guide = inline_rich.take_phonetic();
     let payload = if inline_present || (cell_type == CellType::InlineStr && value_present) {
         let text = if inline_present {
             inline_rich.take_text()
@@ -609,7 +638,15 @@ fn finish_cell(
         };
         ParsedPayload::Value(CellValue::text(text))
     } else if value_present {
-        match decode_value(cell_type, &value_text, addr, part, shared, date_system)? {
+        match decode_value(
+            cell_type,
+            &value_text,
+            addr,
+            part,
+            shared,
+            date_system,
+            &mut guide,
+        )? {
             Some(value) => ParsedPayload::Value(value),
             None => ParsedPayload::Value(CellValue::Empty),
         }
@@ -630,6 +667,7 @@ fn finish_cell(
     cells.push(ParsedCell {
         addr,
         payload,
+        guide,
         style_index,
         metadata_cm,
         metadata_vm,
@@ -644,6 +682,7 @@ fn decode_value(
     part: &str,
     shared: &SharedStrings,
     date_system: DateSystem,
+    guide: &mut Option<Arc<str>>,
 ) -> OoxmlResult<Option<CellValue>> {
     match cell_type {
         CellType::Number => {
@@ -675,6 +714,7 @@ fn decode_value(
                     format!("invalid shared-string index {trimmed:?}"),
                 )
             })?;
+            *guide = shared.guides.get(&index).cloned();
             match shared.get(index) {
                 Some(value) => Ok(Some(CellValue::text(value))),
                 None => Err(OoxmlError::SharedStringOutOfRange {
@@ -687,17 +727,13 @@ fn decode_value(
         CellType::Str | CellType::InlineStr => Ok(Some(CellValue::text(text))),
         CellType::Bool => {
             let trimmed = text.trim();
-            let value = match trimmed {
-                "1" => true,
-                "0" => false,
-                other => {
-                    return Err(invalid_cell(
-                        part,
-                        addr,
-                        format!("invalid boolean cell value {other:?}"),
-                    ));
-                }
-            };
+            let value = parse_xsd_bool(trimmed).ok_or_else(|| {
+                invalid_cell(
+                    part,
+                    addr,
+                    format!("invalid boolean cell value {trimmed:?}"),
+                )
+            })?;
             Ok(Some(CellValue::boolean(value)))
         }
         CellType::Error => {

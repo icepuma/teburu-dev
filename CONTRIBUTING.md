@@ -1,6 +1,6 @@
 # Contributing to Teburu
 
-Thanks for your interest in Teburu. Start with the [documentation index](docs/README.md), then read the [architecture overview](docs/ARCHITECTURE.md), the [architecture and delivery plan](docs/plan/README.md), the [delivery checklist](docs/plan/CHECKLIST.md), and the [accepted ADRs](docs/adr/README.md) before proposing significant changes. Coding agents should also read [AGENTS.md](AGENTS.md).
+Start with the [first workbook](README.md#quick-start) and [change and test map](docs/README.md#change-and-test-map). Read the [architecture overview](docs/ARCHITECTURE.md), the [architecture and delivery plan](docs/plan/README.md), the [delivery checklist](docs/plan/CHECKLIST.md), and the [accepted ADRs](docs/adr/README.md) before proposing significant changes. Coding agents should also read [AGENTS.md](AGENTS.md).
 
 - Repository: <https://github.com/icepuma/teburu-dev>
 - License: **AGPL-3.0-or-later** (see `LICENSE`)
@@ -12,6 +12,7 @@ Teburu is a Rust workspace (Rust 2024 edition, resolver 3).
 
 - **Pinned toolchain:** Rust **1.100.1** with `rustfmt`, `clippy`, and the `wasm32-unknown-unknown` target, defined in `rust-toolchain.toml` (installed automatically by `rustup` when you run Cargo inside the repository).
 - **MSRV:** Rust **1.89** (`rust-version` in `Cargo.toml`), tested separately in CI. Do not use language or library features newer than the MSRV in shipped crates. (Raised from 1.88 because latest `zip 9.9.0` requires Rust 1.89 — see ADR-0015.)
+- **Python 3.11 or later** is required for release checks. Run `python3 -c "import tomllib"` to check the interpreter on your path. CI uses Python 3.12.
 - **Additional tools:** [`cargo-nextest`](https://nexte.st/) for tests (doctests still run through `cargo test --doc`), **Bun 1.4.5** for the TypeScript/WASM package tooling/tests/bundling (`packages/teburu-wasm`, `bun.lock`), and optionally `cargo-deny`, `cargo-llvm-cov`, and `cargo-hack` for the CI checks.
 - **Update cadence:** Dependabot checks Cargo and GitHub Actions weekly, and pin SHAs in workflows are refreshed to the latest release tags. The Rust toolchain pin is reviewed when a new stable release lands; MSRV bumps are deliberate and recorded in the changelog. `cargo-vet` is not adopted for now; `cargo-deny` is the required supply-chain gate.
 

@@ -15,10 +15,10 @@ use crate::registry::{
 };
 use crate::value::Value;
 
-use super::{
+use super::{meta, register_native, volatile_metadata};
+use crate::helpers::{
     arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
-    lift_unary, meta, number_value, reference_populated_values, register_native, trunc_i64,
-    volatile_metadata,
+    lift_unary, number_value, reference_populated_values, trunc_i64,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
@@ -437,7 +437,7 @@ fn weekday_sunday_zero(system: DateSystem, day: i64) -> Result<u8, ExcelError> {
 
 fn fn_weekday(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let serial = arg_number(ctx, args, 0)?;
-    let return_type_number = if super::is_missing_slot(args, 1) {
+    let return_type_number = if is_missing_slot(args, 1) {
         1.0
     } else {
         arg_number(ctx, args, 1)?
@@ -540,7 +540,7 @@ fn weeknum_value(
 
 fn fn_weeknum(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let serial = arg_number(ctx, args, 0)?;
-    let return_type_number = if super::is_missing_slot(args, 1) {
+    let return_type_number = if is_missing_slot(args, 1) {
         1.0
     } else {
         arg_number(ctx, args, 1)?

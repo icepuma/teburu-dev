@@ -10,7 +10,8 @@ use crate::registry::{
 };
 use crate::value::{Array, Value};
 
-use super::{arg_number, arg_value, meta, register_native, trunc_i64, value_to_array};
+use super::{meta, register_native};
+use crate::helpers::{arg_number, arg_value, trunc_i64, value_to_array};
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
     let cat = FunctionCategory::Array;

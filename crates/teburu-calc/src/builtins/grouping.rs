@@ -7,7 +7,8 @@
 //! * `TRIMRANGE(range, [trim_rows], [trim_cols])` scans from the edges for
 //!   non-blank cells (`Value::Empty`/`Missing` are blank; empty text `""` is a
 //!   value) and returns a trimmed [`Reference`] for reference input or a
-//!   bounded array/scalar for value input. All-blank input yields `#CALC!`;
+//!   bounded array/scalar for value input. With at least one trim mode enabled,
+//!   all-blank input yields `#CALC!`. With both modes off the range is unchanged.
 //!   `trim_rows`/`trim_cols` accept `0..=3` (bit 1 leading, bit 2 trailing).
 //! * `GROUPBY(row_fields, values, function, [field_headers], [total_depth],
 //!   [sort_order], [filter_array], [field_relationship])` groups rows by
@@ -15,16 +16,17 @@
 //!   eta-reduced built-in name (bare `SUM`/`AVERAGE`/`COUNT`/`COUNTA`/`MAX`/
 //!   `MIN`/`MEDIAN`/`PRODUCT`/`PERCENTOF`, or text spelling) or a `LAMBDA`.
 //!   `field_headers` 0/1/2/3, `filter_array` length checks, scalar
-//!   `sort_order`, and grand-total rows (`total_depth`) are supported.
+//!   `sort_order`, hierarchical subtotals and grand totals are supported.
 //! * `PIVOTBY(row_fields, col_fields, values, function, [field_headers],
 //!   [row_total_depth], [row_sort_order], [col_total_depth], [col_sort_order],
 //!   [filter_array], [relative_to])` builds a deterministic row-group by
 //!   column-group aggregation matrix. Missing `col_fields` creates a single
 //!   column group; `relative_to` 0..=4 selects the `PERCENTOF` denominator
-//!   basis (column total, row total, grand total; parent modes use the same
-//!   flat-set totals because subtotal hierarchies are not materialized).
+//!   basis for percentages and two-argument lambdas (column, row or grand total).
+//!   Parent modes restrict the denominator to siblings in the same hierarchy.
+//!   The parent is available even when subtotal rows are hidden.
 //!
-//! Ambiguous preview semantics (subtotal hierarchies, multi-row column header
+//! Ambiguous preview semantics (subtotal captions, multi-row column header
 //! layouts, vector aggregators/lambdas, header auto-detection corners) are
 //! documented as `conformance_pending` in `PARITY-NOTES.md` (`NEW-002`,
 //! `NEW-003`). Inputs are bounded by runtime array limits and fuel; output
@@ -45,9 +47,8 @@ use crate::registry::{
 };
 use crate::value::{Array, Reference, Value};
 
-use super::{
-    arg_number, arg_raw, is_missing_slot, meta, register_native, trunc_i64, value_to_array,
-};
+use super::{meta, register_native};
+use crate::helpers::{arg_number, arg_raw, is_missing_slot, trunc_i64, value_to_array};
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
     let cat = FunctionCategory::Lookup;
@@ -132,6 +133,10 @@ fn fn_trimrange(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
             let Some(area) = reference.single_area() else {
                 return Ok(Value::Error(ExcelError::Value));
             };
+            if trim_rows == 0 && trim_cols == 0 {
+                ctx.record_dynamic_reference("TRIMRANGE", &reference);
+                return Ok(Value::Reference(reference));
+            }
             let sheet_id = area.sheet_id.clone();
             let sheet_name = area.sheet_name.clone();
             let bounds = area.bounds;
@@ -188,25 +193,23 @@ fn fn_trimrange(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
             ctx.record_dynamic_reference("TRIMRANGE", &result);
             Ok(Value::Reference(result))
         }
-        Value::Array(array) => trim_array_value(ctx, &array, trim_rows, trim_cols),
+        Value::Array(array) => trim_array_value(ctx, array, trim_rows, trim_cols),
         Value::Empty | Value::Missing => Ok(Value::Error(ExcelError::Calc)),
         Value::Lambda(_) => Ok(Value::Error(ExcelError::Value)),
-        other => {
-            if matches!(other, Value::Empty | Value::Missing) {
-                Ok(Value::Error(ExcelError::Calc))
-            } else {
-                Ok(other)
-            }
-        }
+        other => Ok(other),
     }
 }
 
 fn trim_array_value(
     ctx: &mut dyn FunctionContext,
-    array: &Array,
+    array: Array,
     trim_rows: i64,
     trim_cols: i64,
 ) -> FunctionResult<Value> {
+    if trim_rows == 0 && trim_cols == 0 {
+        return Ok(Value::Array(array));
+    }
+    ctx.consume_fuel(array.values().len() as u64)?;
     let rows = array.rows();
     let cols = array.cols();
     let mut min_row = usize::MAX;
@@ -234,14 +237,13 @@ fn trim_array_value(
     let (first_col, last_col) = trimmed_axis(0, cols - 1, min_col, max_col, trim_cols);
     let out_rows = last_row - first_row + 1;
     let out_cols = last_col - first_col + 1;
-    let mut values = Vec::with_capacity(out_rows.saturating_mul(out_cols));
+    if out_rows == rows && out_cols == cols {
+        return Ok(Value::Array(array));
+    }
+    let mut values = Vec::with_capacity(out_rows * out_cols);
     for row in first_row..=last_row {
-        for col in first_col..=last_col {
-            let Some(value) = array.get(row, col) else {
-                return Err(ExcelError::Value.into());
-            };
-            values.push(value.clone());
-        }
+        let start = row * cols + first_col;
+        values.extend_from_slice(&array.values()[start..start + out_cols]);
     }
     let result = ctx.make_array(out_rows, out_cols, values)?;
     Ok(Value::Array(result))
@@ -566,62 +568,112 @@ fn builtin_aggregate(
     }
 }
 
-fn aggregate_values(
-    ctx: &mut dyn FunctionContext,
-    aggregator: &Aggregator,
-    values: &[Value],
-    totals: Option<&[Value]>,
-    denominator: Option<f64>,
-) -> FunctionResult<Value> {
-    for _ in 0..values.len() {
-        ctx.consume_fuel(1)?;
+struct Aggregation<'a> {
+    values: &'a Array,
+    function: Aggregator,
+}
+
+struct Basis<'a> {
+    rows: &'a [usize],
+    sums: Vec<Result<f64, ExcelError>>,
+}
+
+impl Aggregation<'_> {
+    // A percentage needs each sum once. A two-argument lambda needs the original rows.
+    fn basis<'a>(&self, rows: &'a [usize]) -> Basis<'a> {
+        let sums = if matches!(self.function, Aggregator::Builtin(BuiltinAgg::PercentOf)) {
+            (0..self.values.cols())
+                .map(|col| {
+                    let mut sum = 0.0_f64;
+                    for &row in rows {
+                        match self.values.get(row, col) {
+                            Some(Value::Number(n)) => sum += n,
+                            Some(Value::Error(e)) => return Err(*e),
+                            _ => {}
+                        }
+                    }
+                    sum.is_finite().then_some(sum).ok_or(ExcelError::Num)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Basis { rows, sums }
     }
-    match aggregator {
-        Aggregator::Builtin(op) => {
-            Ok(builtin_aggregate(*op, values, denominator).unwrap_or_else(Value::Error))
-        }
-        Aggregator::Lambda(lambda) => {
-            let count = values.len().max(1);
-            let mut column = if values.is_empty() {
-                vec![Value::Empty]
-            } else {
-                values.to_vec()
+
+    fn append(
+        &self,
+        ctx: &mut dyn FunctionContext,
+        output: &mut Vec<Value>,
+        rows: &[usize],
+        basis: &Basis<'_>,
+    ) -> FunctionResult<()> {
+        for col in 0..self.values.cols() {
+            let select = |indices: &[usize]| {
+                indices
+                    .iter()
+                    .map(|&row| self.values.get(row, col).cloned().ok_or(ExcelError::Value))
+                    .collect::<Result<Vec<_>, _>>()
             };
-            if values.is_empty() {
-                column.truncate(1);
-            }
-            let group_array = ctx.make_array(count, 1, column)?;
-            let mut call_args = vec![Value::Array(group_array)];
-            let arity = match lambda {
-                Value::Lambda(closure) => closure.arity(),
-                _ => 1,
+            ctx.consume_fuel(rows.len().max(1) as u64)?;
+            let result = match &self.function {
+                Aggregator::Builtin(op) => {
+                    let selected = select(rows)?;
+                    basis
+                        .sums
+                        .get(col)
+                        .copied()
+                        .transpose()
+                        .and_then(|sum| builtin_aggregate(*op, &selected, sum))
+                        .unwrap_or_else(Value::Error)
+                }
+                Aggregator::Lambda(lambda) => {
+                    let needs_basis = matches!(lambda, Value::Lambda(f) if f.arity() >= 2);
+                    if needs_basis {
+                        ctx.consume_fuel(basis.rows.len() as u64)?;
+                    }
+                    let column = |indices: &[usize]| -> FunctionResult<Value> {
+                        let mut cells = select(indices)?;
+                        if cells.is_empty() {
+                            cells.push(Value::Empty);
+                        }
+                        Ok(Value::Array(ctx.make_array(cells.len(), 1, cells)?))
+                    };
+                    let mut args = vec![column(rows)?];
+                    if needs_basis {
+                        args.push(column(basis.rows)?);
+                    }
+                    match ctx.call_lambda(lambda, args)? {
+                        Value::Array(_) => Value::Error(ExcelError::Value),
+                        other => other,
+                    }
+                }
             };
-            if arity >= 2 {
-                let total_values: Vec<Value> = totals.unwrap_or(values).to_vec();
-                let total_count = total_values.len().max(1);
-                let total_column = if total_values.is_empty() {
-                    vec![Value::Empty]
-                } else {
-                    total_values
-                };
-                let total_array = ctx.make_array(total_count, 1, total_column)?;
-                call_args.push(Value::Array(total_array));
-            }
-            let result = ctx.call_lambda(lambda, call_args)?;
-            match result {
-                Value::Array(_) => Ok(Value::Error(ExcelError::Value)),
-                other => Ok(other),
-            }
+            output.push(result);
         }
+        Ok(())
     }
 }
 
-fn output_array(
-    ctx: &dyn FunctionContext,
-    rows: usize,
-    cols: usize,
-    values: Vec<Value>,
-) -> FunctionResult<Value> {
+fn row_label(fields: &Array, row: Option<usize>) -> FunctionResult<Vec<Value>> {
+    let Some(row) = row else {
+        let mut label = vec![Value::Empty; fields.cols()];
+        if let Some(first) = label.first_mut() {
+            *first = Value::Text("Total".to_owned());
+        }
+        return Ok(label);
+    };
+    (0..fields.cols())
+        .map(|col| {
+            fields
+                .get(row, col)
+                .cloned()
+                .ok_or_else(|| ExcelError::Value.into())
+        })
+        .collect()
+}
+
+fn check_output_size(ctx: &dyn FunctionContext, rows: usize, cols: usize) -> FunctionResult<()> {
     let cells = u64::try_from(rows)
         .ok()
         .and_then(|rows| {
@@ -637,8 +689,7 @@ fn output_array(
             limit,
         }));
     }
-    let array = ctx.make_array(rows, cols, values)?;
-    Ok(Value::Array(array))
+    Ok(())
 }
 
 fn filter_rows(
@@ -729,53 +780,168 @@ fn parse_total_depth(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
     index: usize,
+    fields: usize,
 ) -> FunctionResult<i64> {
+    let max = fields.max(1) as i64;
     if is_missing_slot(args, index) {
-        return Ok(1);
+        return Ok(max);
     }
     let raw = arg_raw(ctx, args, index)?;
     if matches!(raw, Value::Empty | Value::Missing) {
-        return Ok(1);
+        return Ok(max);
     }
-    if let Value::Error(error) = raw {
-        return Err(error.into());
-    }
-    let locale = ctx.locale().clone();
-    let number = crate::coerce::coerce_to_number(&raw, &locale)?;
-    trunc_i64(number).ok_or_else(|| ExcelError::Value.into())
+    let code = crate::coerce::coerce_to_number(&raw, ctx.locale())?;
+    trunc_i64(code)
+        .filter(|n| (-max..=max).contains(n))
+        .ok_or_else(|| ExcelError::Value.into())
 }
 
-fn compare_value_rows(left: &[Value], right: &[Value]) -> Ordering {
-    for (left_value, right_value) in left.iter().zip(right.iter()) {
-        let left_part = group_key_part(left_value).unwrap_or(GroupKeyPart::Blank);
-        let right_part = group_key_part(right_value).unwrap_or(GroupKeyPart::Blank);
-        let ordering = left_part.cmp(&right_part);
-        if ordering != Ordering::Equal {
-            return ordering;
-        }
-    }
-    Ordering::Equal
+struct AxisGroup {
+    // Leaf groups may only exchange positions inside one parent.
+    parent: usize,
+    subtotal: bool,
+    rows: Vec<usize>,
+    // Number of fields retained in the label. A shorter label marks a subtotal.
+    level: usize,
 }
 
-fn sort_rows_by_column(rows: &mut [Vec<Value>], column: Option<(usize, bool)>) {
-    let Some((column, descending)) = column else {
-        rows.sort_by(|left, right| compare_value_rows(left, right));
-        return;
-    };
-    rows.sort_by(|left, right| {
-        let left_part = left.get(column).map_or(GroupKeyPart::Blank, |value| {
-            group_key_part(value).unwrap_or(GroupKeyPart::Blank)
-        });
-        let right_part = right.get(column).map_or(GroupKeyPart::Blank, |value| {
-            group_key_part(value).unwrap_or(GroupKeyPart::Blank)
-        });
-        let ordering = left_part.cmp(&right_part);
-        if descending {
-            ordering.reverse()
-        } else {
-            ordering
+impl AxisGroup {
+    fn label(&self, fields: &Array) -> FunctionResult<Vec<Value>> {
+        let mut label = row_label(fields, Some(self.rows[0]))?;
+        if self.level < fields.cols() {
+            label[self.level] = Value::Text("Total".into());
+            label[self.level + 1..].fill(Value::Empty);
         }
-    });
+        Ok(label)
+    }
+}
+
+fn axis_groups(
+    ctx: &mut dyn FunctionContext,
+    groups: BTreeMap<Vec<GroupKeyPart>, Vec<usize>>,
+    fields: usize,
+    depth: i64,
+    order: Option<(usize, bool)>,
+    table: bool,
+) -> FunctionResult<Vec<AxisGroup>> {
+    let levels = depth.unsigned_abs().saturating_sub(1) as usize;
+    let mut leaves: Vec<_> = groups.into_iter().collect();
+    if let Some((col, descending)) = order.filter(|&(col, _)| col < fields) {
+        leaves.sort_by(|(a, _), (b, _)| {
+            let parents = if table {
+                Ordering::Equal
+            } else {
+                a[..col].cmp(&b[..col])
+            };
+            parents.then_with(|| {
+                if descending {
+                    b[col].cmp(&a[col])
+                } else {
+                    a[col].cmp(&b[col])
+                }
+            })
+        });
+    }
+    // Visit each parent before its children. Reverse both traversals for trailing totals.
+    if depth > 1 {
+        leaves.reverse();
+    }
+    let mut output: Vec<AxisGroup> = Vec::with_capacity(leaves.len());
+    let mut active: Vec<usize> = Vec::with_capacity(levels);
+    let mut previous = Vec::new();
+    let mut parent = 0;
+    for (key, rows) in leaves {
+        if !table && fields > 1 && key[..fields - 1] != previous[..previous.len().saturating_sub(1)]
+        {
+            parent += 1;
+        }
+        if levels != 0 {
+            ctx.consume_fuel((levels * rows.len()) as u64)?;
+            let common = key
+                .iter()
+                .zip(&previous)
+                .take(levels)
+                .take_while(|(a, b)| a == b)
+                .count();
+            active.truncate(common);
+            for level in common + 1..=levels {
+                let ancestor = active.last().map_or(0, |i| i + 1);
+                active.push(output.len());
+                output.push(AxisGroup {
+                    parent: ancestor,
+                    subtotal: true,
+                    rows: Vec::new(),
+                    level,
+                });
+            }
+            for &index in &active {
+                output[index].rows.extend_from_slice(&rows);
+            }
+        }
+        previous = key;
+        output.push(AxisGroup {
+            parent,
+            subtotal: false,
+            rows,
+            level: fields,
+        });
+    }
+    if depth > 1 {
+        output.reverse();
+    }
+    // Lambdas see the original source order, independent of display sorting.
+    for group in &mut output {
+        if group.level < fields {
+            group.rows.sort_unstable();
+        }
+    }
+    Ok(output)
+}
+
+fn siblings(a: &AxisGroup, b: &AxisGroup) -> bool {
+    !a.subtotal && !b.subtotal && a.parent == b.parent
+}
+
+fn sort_key(value: &Value) -> GroupKeyPart {
+    group_key_part(value).unwrap_or(GroupKeyPart::Blank)
+}
+
+impl Aggregation<'_> {
+    // PIVOTBY sorts an axis by the requested measure across the opposite axis,
+    // even if the corresponding total is hidden.
+    fn sort_axis(
+        &self,
+        ctx: &mut dyn FunctionContext,
+        groups: &mut [AxisGroup],
+        fields: usize,
+        order: Option<(usize, bool)>,
+        grand: &Basis<'_>,
+    ) -> FunctionResult<()> {
+        let Some((col, descending)) = order.filter(|&(col, _)| col >= fields) else {
+            return Ok(());
+        };
+        let measure = col - fields;
+        if measure >= self.values.cols() {
+            return Err(ExcelError::Value.into());
+        }
+        let mut keys = vec![GroupKeyPart::Blank; self.values.rows()];
+        let mut row = Vec::new();
+        for family in groups
+            .chunk_by_mut(siblings)
+            .filter(|family| family.len() > 1)
+        {
+            for group in family.iter() {
+                row.clear();
+                self.append(ctx, &mut row, &group.rows, grand)?;
+                keys[group.rows[0]] = sort_key(&row[measure]);
+            }
+            family.sort_by(|a, b| {
+                let cmp = keys[a.rows[0]].cmp(&keys[b.rows[0]]);
+                if descending { cmp.reverse() } else { cmp }
+            });
+        }
+        Ok(())
+    }
 }
 
 fn header_row_values(
@@ -814,7 +980,7 @@ fn fn_groupby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     if values.rows() <= data_start {
         return Ok(Value::Error(ExcelError::Calc));
     }
-    let total_depth = parse_total_depth(ctx, args, 4)?;
+    let mut table = false;
     let sort_order = parse_sort_order(ctx, args, 5)?;
     let filter = filter_rows(ctx, args, 6, values.rows(), data_start)?;
     if !is_missing_slot(args, 7) {
@@ -827,6 +993,7 @@ fn fn_groupby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
         let Some(code) = trunc_i64(number) else {
             return Err(ExcelError::Value.into());
         };
+        table = code == 1;
         if !matches!(code, 0 | 1) {
             return Err(ExcelError::Value.into());
         }
@@ -844,91 +1011,47 @@ fn fn_groupby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     if group_map.is_empty() {
         return Ok(Value::Error(ExcelError::Calc));
     }
-    let mut groups: Vec<(Vec<GroupKeyPart>, Vec<usize>)> = group_map.into_iter().collect();
-    groups.sort_by(|left, right| left.0.cmp(&right.0));
-
-    let all_indices: Vec<usize> = (data_start..row_fields.rows())
-        .filter(|row| filter.get(*row).copied().unwrap_or(false))
+    let total_depth = parse_total_depth(ctx, args, 4, if table { 1 } else { row_cols })?;
+    let groups = axis_groups(ctx, group_map, row_cols, total_depth, sort_order, table)?;
+    let out_cols = row_cols + value_cols;
+    let out_rows = groups.len() + usize::from(show_header) + usize::from(total_depth != 0);
+    check_output_size(ctx, out_rows, out_cols)?;
+    if sort_order.is_some_and(|(column, _)| column >= out_cols) {
+        return Err(ExcelError::Value.into());
+    }
+    let all_indices: Vec<_> = (data_start..values.rows())
+        .filter(|&row| filter[row])
         .collect();
-
-    let mut aggregated_rows: Vec<Vec<Value>> = Vec::new();
-    for (key, rows) in &groups {
-        let mut output_row = Vec::with_capacity(row_cols + value_cols);
-        for col in 0..row_cols {
-            let Some(representative) = row_fields.get(rows[0], col) else {
-                return Err(ExcelError::Value.into());
-            };
-            output_row.push(representative.clone());
-        }
-        let mut all_values_for_group: Vec<Value> = Vec::new();
-        for value_col in 0..value_cols {
-            let mut selected = Vec::with_capacity(rows.len());
-            for row in rows {
-                let Some(value) = values.get(*row, value_col) else {
-                    return Err(ExcelError::Value.into());
-                };
-                selected.push(value.clone());
-            }
-            all_values_for_group.extend(selected.clone());
-            let denominator = if matches!(aggregator, Aggregator::Builtin(BuiltinAgg::PercentOf)) {
-                let mut total = 0.0;
-                for row in &all_indices {
-                    if let Some(Value::Number(number)) = values.get(*row, value_col) {
-                        total += *number;
-                    }
-                }
-                Some(total)
-            } else {
-                None
-            };
-            let result = aggregate_values(ctx, &aggregator, &selected, None, denominator)?;
-            output_row.push(result);
-        }
-        let _ = key;
-        aggregated_rows.push(output_row);
+    let agg = Aggregation {
+        values: &values,
+        function: aggregator,
+    };
+    let grand = agg.basis(&all_indices);
+    let mut aggregated_rows = Vec::with_capacity(groups.len());
+    for group in &groups {
+        let mut output = group.label(&row_fields)?;
+        agg.append(ctx, &mut output, &group.rows, &grand)?;
+        aggregated_rows.push(output);
     }
-
-    if let Some((column, _descending)) = sort_order {
-        let total_columns = row_cols + value_cols;
-        if column >= total_columns {
-            return Err(ExcelError::Value.into());
+    if let Some((column, descending)) = sort_order.filter(|&(col, _)| col >= row_cols) {
+        let mut start = 0;
+        for family in groups.chunk_by(siblings) {
+            let end = start + family.len();
+            aggregated_rows[start..end].sort_by(|a, b| {
+                let cmp = sort_key(&a[column]).cmp(&sort_key(&b[column]));
+                if descending { cmp.reverse() } else { cmp }
+            });
+            start = end;
         }
-        sort_rows_by_column(&mut aggregated_rows, Some((column, _descending)));
     }
-
-    let mut total_row = Vec::with_capacity(row_cols + value_cols);
-    for col in 0..row_cols {
-        total_row.push(if col == 0 {
-            Value::Text("Total".to_owned())
+    if total_depth != 0 {
+        let mut total = row_label(&row_fields, None)?;
+        agg.append(ctx, &mut total, &all_indices, &grand)?;
+        if total_depth < 0 {
+            aggregated_rows.insert(0, total);
         } else {
-            Value::Empty
-        });
-    }
-    for value_col in 0..value_cols {
-        let mut selected = Vec::with_capacity(all_indices.len());
-        for row in &all_indices {
-            if let Some(value) = values.get(*row, value_col) {
-                selected.push(value.clone());
-            }
+            aggregated_rows.push(total);
         }
-        let denominator = if matches!(aggregator, Aggregator::Builtin(BuiltinAgg::PercentOf)) {
-            let mut total = 0.0;
-            for value in &selected {
-                if let Value::Number(number) = value {
-                    total += *number;
-                }
-            }
-            Some(total)
-        } else {
-            None
-        };
-        total_row.push(aggregate_values(
-            ctx,
-            &aggregator,
-            &selected,
-            None,
-            denominator,
-        )?);
     }
 
     let mut header: Vec<Value> = Vec::new();
@@ -945,33 +1068,8 @@ fn fn_groupby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
         ));
     }
 
-    let mut output_rows: Vec<Vec<Value>> = Vec::new();
-    if show_header {
-        output_rows.push(header);
-    }
-    match total_depth {
-        0 => {
-            output_rows.extend(aggregated_rows);
-        }
-        1.. => {
-            output_rows.extend(aggregated_rows);
-            output_rows.push(total_row);
-        }
-        _ => {
-            output_rows.push(total_row);
-            output_rows.extend(aggregated_rows);
-        }
-    }
-    let out_rows = output_rows.len();
-    let out_cols = row_cols + value_cols;
-    let mut values_flat = Vec::with_capacity(out_rows.saturating_mul(out_cols));
-    for row in output_rows {
-        if row.len() != out_cols {
-            return Err(ExcelError::Value.into());
-        }
-        values_flat.extend(row);
-    }
-    output_array(ctx, out_rows, out_cols, values_flat)
+    header.extend(aggregated_rows.into_iter().flatten());
+    Ok(Value::Array(ctx.make_array(out_rows, out_cols, header)?))
 }
 
 // ---------------------------------------------------------------------------
@@ -1004,17 +1102,17 @@ fn parse_relative_to(
     Ok(code)
 }
 
-fn group_sort_column(
-    sort_order: Option<(usize, bool)>,
-    field_cols: usize,
-) -> Option<(usize, bool)> {
-    sort_order.and_then(|(column, descending)| {
-        if column < field_cols {
-            Some((column, descending))
-        } else {
-            None
-        }
-    })
+// A parent column total spans sibling rows at a fixed column. A parent
+// row total spans sibling columns at a fixed row. Include the level in the
+// key so that a subtotal never counts the same input again as a leaf.
+type ParentKey = (usize, usize, usize);
+
+fn parent_key(mode: i64, r: usize, c: usize, row: &AxisGroup, column: &AxisGroup) -> ParentKey {
+    if mode == 3 {
+        (row.level, row.parent, c)
+    } else {
+        (column.level, column.parent, r)
+    }
 }
 
 #[expect(
@@ -1045,9 +1143,10 @@ fn fn_pivotby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     if values.rows() <= data_start {
         return Ok(Value::Error(ExcelError::Calc));
     }
-    let row_total_depth = parse_total_depth(ctx, args, 5)?;
+    let row_total_depth = parse_total_depth(ctx, args, 5, row_fields.cols())?;
     let row_sort_order = parse_sort_order(ctx, args, 6)?;
-    let col_total_depth = parse_total_depth(ctx, args, 7)?;
+    let col_total_depth =
+        parse_total_depth(ctx, args, 7, col_fields.as_ref().map_or(0, Array::cols))?;
     let col_sort_order = parse_sort_order(ctx, args, 8)?;
     let filter = filter_rows(ctx, args, 9, values.rows(), data_start)?;
     let relative_to = parse_relative_to(ctx, args, 10)?;
@@ -1075,244 +1174,35 @@ fn fn_pivotby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     if row_group_map.is_empty() {
         return Ok(Value::Error(ExcelError::Calc));
     }
-    let mut row_groups: Vec<(Vec<GroupKeyPart>, Vec<usize>)> = row_group_map.into_iter().collect();
-    let mut col_groups: Vec<(Vec<GroupKeyPart>, Vec<usize>)> = col_group_map.into_iter().collect();
-    row_groups.sort_by(|left, right| left.0.cmp(&right.0));
-    col_groups.sort_by(|left, right| left.0.cmp(&right.0));
-
-    let row_sort = group_sort_column(row_sort_order, row_cols);
-    let col_sort = group_sort_column(col_sort_order, col_cols);
-
-    // Sort group keys by field column when requested; otherwise key order.
-    if let Some((column, descending)) = row_sort {
-        row_groups.sort_by(|left, right| {
-            let ordering = left.0.get(column).cmp(&right.0.get(column));
-            if descending {
-                ordering.reverse()
-            } else {
-                ordering
-            }
-        });
-    }
-    if let Some((column, descending)) = col_sort {
-        col_groups.sort_by(|left, right| {
-            let ordering = left.0.get(column).cmp(&right.0.get(column));
-            if descending {
-                ordering.reverse()
-            } else {
-                ordering
-            }
-        });
-    }
-
-    // Helper closures via local fns not possible borrowing ctx; compute sums in loops.
-    let sum_for = |rows: &[usize], value_col: usize| -> Result<f64, ExcelError> {
-        let mut total = 0.0;
-        for row in rows {
-            match values.get(*row, value_col) {
-                Some(Value::Number(number)) => total += *number,
-                Some(Value::Error(error)) => return Err(*error),
-                _ => {}
-            }
-        }
-        if total.is_finite() {
-            Ok(total)
-        } else {
-            Err(ExcelError::Num)
-        }
+    let mut row_groups = axis_groups(
+        ctx,
+        row_group_map,
+        row_cols,
+        row_total_depth,
+        row_sort_order,
+        false,
+    )?;
+    let mut col_groups = axis_groups(
+        ctx,
+        col_group_map,
+        col_cols,
+        col_total_depth,
+        col_sort_order,
+        false,
+    )?;
+    let out_rows = row_groups.len() + usize::from(show_header) + usize::from(row_total_depth != 0);
+    let out_cols = row_cols.saturating_add(
+        (col_groups.len() + usize::from(col_total_depth != 0)).saturating_mul(value_cols),
+    );
+    check_output_size(ctx, out_rows, out_cols)?;
+    let agg = Aggregation {
+        values: &values,
+        function: aggregator,
     };
-
-    let mut grand_totals = Vec::with_capacity(value_cols);
-    for value_col in 0..value_cols {
-        grand_totals.push(sum_for(&data_rows, value_col)?);
-    }
-
-    let mut matrix: Vec<Vec<Value>> = Vec::with_capacity(row_groups.len());
-    for (row_key, row_indices) in &row_groups {
-        let mut output_row = Vec::with_capacity(row_cols + col_groups.len() * value_cols);
-        for col in 0..row_cols {
-            let Some(representative) = row_fields.get(row_indices[0], col) else {
-                return Err(ExcelError::Value.into());
-            };
-            output_row.push(representative.clone());
-        }
-        let _ = row_key;
-        for (col_key, col_indices) in &col_groups {
-            let _ = col_key;
-            let mut cell_indices: Vec<usize> = Vec::new();
-            for row in row_indices {
-                if col_indices.contains(row) {
-                    cell_indices.push(*row);
-                }
-            }
-            let mut row_total_values = Vec::with_capacity(value_cols);
-            for value_col in 0..value_cols {
-                let mut selected = Vec::with_capacity(cell_indices.len());
-                for row in &cell_indices {
-                    if let Some(value) = values.get(*row, value_col) {
-                        selected.push(value.clone());
-                    }
-                }
-                let denominator =
-                    if matches!(aggregator, Aggregator::Builtin(BuiltinAgg::PercentOf)) {
-                        match relative_to {
-                            0 | 3 => Some(sum_for(col_indices, value_col)?),
-                            1 | 4 => Some(sum_for(row_indices, value_col)?),
-                            _ => Some(grand_totals[value_col]),
-                        }
-                    } else {
-                        None
-                    };
-                let result =
-                    aggregate_values(ctx, &aggregator, &selected, Some(&selected), denominator)?;
-                row_total_values.push(result.clone());
-                output_row.push(result);
-            }
-        }
-        matrix.push(output_row);
-    }
-
-    // Row totals (grand total rows) and column totals (grand total columns).
-    let mut total_row: Vec<Value> = Vec::with_capacity(row_cols + col_groups.len() * value_cols);
-    for col in 0..row_cols {
-        total_row.push(if col == 0 {
-            Value::Text("Total".to_owned())
-        } else {
-            Value::Empty
-        });
-    }
-    for (col_key, col_indices) in &col_groups {
-        let _ = col_key;
-        for value_col in 0..value_cols {
-            let mut selected = Vec::with_capacity(col_indices.len());
-            for row in col_indices {
-                if let Some(value) = values.get(*row, value_col) {
-                    selected.push(value.clone());
-                }
-            }
-            let denominator = if matches!(aggregator, Aggregator::Builtin(BuiltinAgg::PercentOf)) {
-                Some(grand_totals[value_col])
-            } else {
-                None
-            };
-            total_row.push(aggregate_values(
-                ctx,
-                &aggregator,
-                &selected,
-                Some(&selected),
-                denominator,
-            )?);
-        }
-    }
-
-    if row_total_depth != 0 {
-        if row_total_depth > 0 {
-            matrix.push(total_row);
-        } else {
-            matrix.insert(0, total_row);
-        }
-    }
-
-    if col_total_depth != 0 {
-        let row_offset = if row_total_depth < 0 { 1 } else { 0 };
-        for (group_index, (row_key, row_indices)) in row_groups.iter().enumerate() {
-            let row_index = group_index + row_offset;
-            let _ = row_key;
-            let mut total_cells = Vec::with_capacity(value_cols);
-            for value_col in 0..value_cols {
-                let mut selected = Vec::with_capacity(row_indices.len());
-                for row in row_indices {
-                    if let Some(value) = values.get(*row, value_col) {
-                        selected.push(value.clone());
-                    }
-                }
-                let denominator =
-                    if matches!(aggregator, Aggregator::Builtin(BuiltinAgg::PercentOf)) {
-                        Some(grand_totals[value_col])
-                    } else {
-                        None
-                    };
-                total_cells.push(aggregate_values(
-                    ctx,
-                    &aggregator,
-                    &selected,
-                    Some(&selected),
-                    denominator,
-                )?);
-            }
-            if let Some(target) = matrix.get_mut(row_index) {
-                if col_total_depth > 0 {
-                    target.extend(total_cells);
-                } else {
-                    let insert_at = row_cols;
-                    for (offset, cell) in total_cells.into_iter().enumerate() {
-                        target.insert(insert_at + offset, cell);
-                    }
-                }
-            }
-        }
-        if row_total_depth != 0
-            && let Some(total_row_target) = match row_total_depth > 0 {
-                true => matrix.last_mut(),
-                false => matrix.first_mut(),
-            }
-        {
-            if col_total_depth > 0 {
-                let mut grand_cells = Vec::with_capacity(value_cols);
-                for value_col in 0..value_cols {
-                    let mut selected = Vec::with_capacity(data_rows.len());
-                    for row in &data_rows {
-                        if let Some(value) = values.get(*row, value_col) {
-                            selected.push(value.clone());
-                        }
-                    }
-                    let denominator =
-                        if matches!(aggregator, Aggregator::Builtin(BuiltinAgg::PercentOf)) {
-                            Some(grand_totals[value_col])
-                        } else {
-                            None
-                        };
-                    grand_cells.push(aggregate_values(
-                        ctx,
-                        &aggregator,
-                        &selected,
-                        Some(&selected),
-                        denominator,
-                    )?);
-                }
-                total_row_target.extend(grand_cells);
-            } else {
-                let insert_at = row_cols;
-                let mut grand_cells = Vec::with_capacity(value_cols);
-                for value_col in 0..value_cols {
-                    let mut selected = Vec::with_capacity(data_rows.len());
-                    for row in &data_rows {
-                        if let Some(value) = values.get(*row, value_col) {
-                            selected.push(value.clone());
-                        }
-                    }
-                    let denominator =
-                        if matches!(aggregator, Aggregator::Builtin(BuiltinAgg::PercentOf)) {
-                            Some(grand_totals[value_col])
-                        } else {
-                            None
-                        };
-                    grand_cells.push(aggregate_values(
-                        ctx,
-                        &aggregator,
-                        &selected,
-                        Some(&selected),
-                        denominator,
-                    )?);
-                }
-                for (offset, cell) in grand_cells.into_iter().enumerate() {
-                    total_row_target.insert(insert_at + offset, cell);
-                }
-            }
-        }
-    }
-
-    let mut output_rows: Vec<Vec<Value>> = Vec::new();
+    let grand = agg.basis(&data_rows);
+    agg.sort_axis(ctx, &mut row_groups, row_cols, row_sort_order, &grand)?;
+    agg.sort_axis(ctx, &mut col_groups, col_cols, col_sort_order, &grand)?;
+    let mut flat = Vec::new();
     if show_header {
         let mut header = Vec::new();
         header.extend(header_row_values(
@@ -1323,17 +1213,19 @@ fn fn_pivotby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
             row_cols,
         ));
         let value_labels = header_row_values(ctx, &values, has_header, "Value", value_cols);
-        for (col_key, col_rows) in &col_groups {
-            let _ = col_key;
+        for group in &col_groups {
             let key_label = if col_cols == 0 {
                 String::new()
             } else if let Some(cols) = &col_fields {
-                let first_row = col_rows.first().copied().unwrap_or(0);
+                let first_row = group.rows[0];
                 let mut parts = Vec::with_capacity(col_cols);
-                for col in 0..col_cols {
+                for col in 0..group.level {
                     if let Some(value) = cols.get(first_row, col) {
                         parts.push(cell_text(ctx, value));
                     }
+                }
+                if group.level < col_cols {
+                    parts.push("Total".into());
                 }
                 parts.join(" | ")
             } else {
@@ -1364,18 +1256,107 @@ fn fn_pivotby(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
                 }
             }
         }
-        output_rows.push(header);
+        flat.extend(header);
     }
-    output_rows.extend(matrix);
 
-    let out_rows = output_rows.len();
-    let out_cols = output_rows.first().map_or(0, Vec::len);
-    let mut flat = Vec::with_capacity(out_rows.saturating_mul(out_cols));
-    for row in output_rows {
-        if row.len() != out_cols {
-            return Err(ExcelError::Value.into());
+    let stride = col_total_depth.unsigned_abs().max(1) as usize;
+    let mut column_for_row = vec![0; values.rows() * stride];
+    let mut columns = Vec::with_capacity(col_groups.len());
+    for (col, group) in col_groups.iter().enumerate() {
+        let offset = if group.level == col_cols {
+            0
+        } else {
+            group.level
+        };
+        for &row in &group.rows {
+            column_for_row[row * stride + offset] = col;
         }
-        flat.extend(row);
+        columns.push(agg.basis(&group.rows));
     }
-    output_array(ctx, out_rows, out_cols, flat)
+    let mut parent_rows = BTreeMap::<ParentKey, Vec<usize>>::new();
+    let needs_parents = match &agg.function {
+        Aggregator::Builtin(op) => matches!(op, BuiltinAgg::PercentOf),
+        Aggregator::Lambda(f) => matches!(f,Value::Lambda(l) if l.arity()>=2),
+    };
+    if needs_parents && ((relative_to == 3 && row_cols > 1) || (relative_to == 4 && col_cols > 1)) {
+        let memberships = (data_rows.len() as u64)
+            .saturating_mul(row_total_depth.unsigned_abs().max(1))
+            .saturating_mul(stride as u64);
+        if memberships > ctx.max_array_cells() {
+            return Err(EvalError::ArrayLimitExceeded {
+                cells: memberships,
+                limit: ctx.max_array_cells(),
+            }
+            .into());
+        }
+        ctx.consume_fuel(memberships)?;
+        for (r, group) in row_groups.iter().enumerate() {
+            for &row in &group.rows {
+                for &c in &column_for_row[row * stride..(row + 1) * stride] {
+                    let key = parent_key(relative_to, r, c, group, &col_groups[c]);
+                    parent_rows.entry(key).or_default().push(row);
+                }
+            }
+        }
+    }
+    let parents = parent_rows
+        .iter_mut()
+        .map(|(&key, rows)| {
+            rows.sort_unstable();
+            (key, agg.basis(rows))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let mut buckets = vec![Vec::new(); columns.len()];
+    let empty = agg.basis(&[]);
+    let mut append_row = |index: Option<usize>| -> FunctionResult<()> {
+        let group = index.map(|i| &row_groups[i]);
+        flat.extend(match group {
+            Some(group) => group.label(&row_fields)?,
+            None => row_label(&row_fields, None)?,
+        });
+        let rows = group.map_or(data_rows.as_slice(), |group| group.rows.as_slice());
+        if col_total_depth < 0 {
+            agg.append(ctx, &mut flat, rows, &grand)?;
+        }
+        if let Some((r, group)) = index.zip(group) {
+            let row_basis = agg.basis(rows);
+            for &row in rows {
+                for &col in &column_for_row[row * stride..(row + 1) * stride] {
+                    buckets[col].push(row);
+                }
+            }
+            for (c, (bucket, column)) in buckets.iter_mut().zip(&columns).enumerate() {
+                let basis = if parents.is_empty() {
+                    match relative_to {
+                        0 | 3 => column,
+                        1 | 4 => &row_basis,
+                        _ => &grand,
+                    }
+                } else {
+                    let key = parent_key(relative_to, r, c, group, &col_groups[c]);
+                    parents.get(&key).unwrap_or(&empty)
+                };
+                agg.append(ctx, &mut flat, bucket, basis)?;
+                bucket.clear();
+            }
+        } else {
+            for column in &columns {
+                agg.append(ctx, &mut flat, column.rows, &grand)?;
+            }
+        }
+        if col_total_depth > 0 {
+            agg.append(ctx, &mut flat, rows, &grand)?;
+        }
+        Ok(())
+    };
+    if row_total_depth < 0 {
+        append_row(None)?;
+    }
+    for index in 0..row_groups.len() {
+        append_row(Some(index))?;
+    }
+    if row_total_depth > 0 {
+        append_row(None)?;
+    }
+    Ok(Value::Array(ctx.make_array(out_rows, out_cols, flat)?))
 }

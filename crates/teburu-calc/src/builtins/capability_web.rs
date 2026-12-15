@@ -3,7 +3,7 @@
 //! * `ENCODEURL`: pure deterministic RFC 3986 percent-encoding of UTF-8 bytes.
 //! * `FILTERXML`: bounded in-house XML parser (no DTD/entity expansion) and
 //!   XPath subset (absolute/descendant paths, wildcards, indexed/last and
-//!   attribute/text-equality predicates, attribute selection).
+//!   numeric, string and bounded boolean predicates, attribute selection).
 //! * `WEBSERVICE`: requires the injected `network` host capability with
 //!   deterministic URL validation, allowlist, request/response size, and
 //!   simulated latency/timeout limits. No ambient network access is performed.
@@ -15,6 +15,7 @@
 //! * `HYPERLINK`: pure link/friendly-name value helper (no navigation side
 //!   effect, as no host UI capability exists in the calculation engine).
 
+use std::collections::BTreeMap;
 use teburu_core::value::ExcelError;
 
 use crate::coerce::Locale;
@@ -27,7 +28,8 @@ use crate::value::Value;
 use super::capability_helpers::{
     CapabilityLookup, argument_key_from_values, lookup_capability, parse_payload,
 };
-use super::{arg_text, arg_value, is_missing_slot, meta, register_native};
+use super::{meta, register_native};
+use crate::helpers::{arg_text, arg_value, is_missing_slot};
 
 const MAX_XML_BYTES: usize = 65_536;
 const MAX_XML_DEPTH: usize = 64;
@@ -195,8 +197,13 @@ fn fn_encodeurl(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
 // FILTERXML bounded XML parser + XPath subset
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Default)]
 struct XmlNode {
+    offset: usize,
+    // Source order and byte spans of direct text nodes in the element string value.
+    parts: Vec<(usize, std::ops::Range<usize>)>,
+    id: usize,
+    last: usize,
     name: String,
     attrs: Vec<(String, String)>,
     text: String,
@@ -394,12 +401,14 @@ impl XmlParser {
         if self.peek() != Some('<') {
             return Err(XmlError::Invalid);
         }
+        let offset = self.pos;
         self.pos += 1;
         if self.peek() == Some('/') || self.peek() == Some('!') || self.peek() == Some('?') {
             return Err(XmlError::Invalid);
         }
         let name = self.read_name()?;
         self.node_count += 1;
+        let id = self.node_count;
         if self.node_count > MAX_XML_NODES {
             return Err(XmlError::Limit("xml_nodes", MAX_XML_NODES as u64));
         }
@@ -408,6 +417,10 @@ impl XmlParser {
         if self.starts_with("/>") {
             self.advance(2);
             return Ok(XmlNode {
+                offset,
+                parts: Vec::new(),
+                id,
+                last: id,
                 name,
                 attrs,
                 text: String::new(),
@@ -420,9 +433,16 @@ impl XmlParser {
         self.pos += 1;
         let mut text = String::new();
         let mut children = Vec::new();
+        let mut parts = Vec::new();
+        let mut start = (self.pos, 0);
+
         loop {
             if self.pos >= self.chars.len() {
                 return Err(XmlError::Invalid);
+            }
+            let boundary = self.peek() == Some('<') && !self.starts_with("<![CDATA[");
+            if boundary && text.len() > start.1 {
+                parts.push((start.0, start.1..text.len()));
             }
             if self.starts_with("</") {
                 self.advance(2);
@@ -437,6 +457,7 @@ impl XmlParser {
             if self.starts_with("<!--") {
                 self.advance(4);
                 self.skip_until("-->")?;
+                start = (self.pos, text.len());
                 continue;
             }
             if self.starts_with("<![CDATA[") {
@@ -456,6 +477,7 @@ impl XmlParser {
             if self.starts_with("<?") {
                 self.advance(2);
                 self.skip_until("?>")?;
+                start = (self.pos, text.len());
                 continue;
             }
             if self.peek() == Some('<') {
@@ -463,7 +485,9 @@ impl XmlParser {
                     return Err(XmlError::Invalid);
                 }
                 let child = self.parse_element(depth + 1)?;
+                text.push_str(&child.text);
                 children.push(child);
+                start = (self.pos, text.len());
                 continue;
             }
             let start = self.pos;
@@ -481,6 +505,10 @@ impl XmlParser {
             text.push_str(&decoded);
         }
         Ok(XmlNode {
+            parts,
+            offset,
+            id,
+            last: self.node_count,
             name,
             attrs,
             text,
@@ -530,21 +558,67 @@ impl XmlNode {
             .map(|(_, value)| value.as_str())
     }
 
-    fn text_content(&self, out: &mut String) {
-        out.push_str(&self.text);
+    fn preorder<'a>(&'a self, out: &mut Vec<&'a Self>) {
+        out.push(self);
         for child in &self.children {
-            child.text_content(out);
+            child.preorder(out);
         }
     }
 }
 
 #[derive(Debug, Clone)]
 enum Predicate {
+    Position(Comparison, Position),
+    Test(Field, Test),
+    Or(Box<Self>, Box<Self>),
+    And(Box<Self>, Box<Self>),
+    Not(Box<Self>),
+}
+
+#[derive(Debug, Clone)]
+enum Field {
+    Element,
+    Text,
+    Attribute(String),
+    Child(String),
+}
+
+#[derive(Debug, Clone)]
+enum Test {
+    Exists,
+    Equal(String, bool),
+    Numeric(Comparison, f64),
+    Contains(String),
+    StartsWith(String),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Position {
     Index(usize),
-    Last,
-    AttrEquals(String, String),
-    AttrExists(String),
-    TextEquals(String),
+    FromLast(usize),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Comparison {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl Comparison {
+    fn accepts(self, a: f64, b: f64) -> bool {
+        match self {
+            Self::Eq => a == b,
+            Self::Ne => a != b,
+            Self::Lt => a < b,
+            Self::Le => a <= b,
+            Self::Gt => a > b,
+            Self::Ge => a >= b,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -552,6 +626,7 @@ enum StepName {
     Wildcard,
     Element,
     Attribute,
+    Text,
 }
 
 #[derive(Debug, Clone)]
@@ -600,50 +675,148 @@ fn split_union(expression: &str) -> Vec<String> {
     parts
 }
 
-fn parse_predicate(raw: &str) -> Result<Predicate, ExcelError> {
-    let text = raw.trim();
-    if text.is_empty() {
+fn quoted(raw: &str) -> Result<String, ExcelError> {
+    let value = raw.trim();
+    let quote = value
+        .chars()
+        .next()
+        .filter(|q| matches!(q, '\'' | '"'))
+        .ok_or(ExcelError::Value)?;
+    value
+        .strip_prefix(quote)
+        .and_then(|v| v.strip_suffix(quote))
+        .filter(|v| !v.contains(quote))
+        .map(str::to_owned)
+        .ok_or(ExcelError::Value)
+}
+
+fn predicate_field(text: &str) -> Result<Field, ExcelError> {
+    let key = text.trim();
+    if key == "." {
+        return Ok(Field::Element);
+    }
+    if key == "text()" {
+        return Ok(Field::Text);
+    }
+    let name = key.strip_prefix('@').unwrap_or(key);
+    if !name.starts_with(|c: char| c.is_alphabetic() || c == '_')
+        || !name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | ':' | '-' | '.'))
+    {
         return Err(ExcelError::Value);
     }
-    if text == "last()" {
-        return Ok(Predicate::Last);
-    }
-    if let Ok(index) = text.parse::<usize>() {
-        if index == 0 {
-            return Err(ExcelError::Value);
+    Ok(if key.starts_with('@') {
+        Field::Attribute(name.into())
+    } else {
+        Field::Child(name.into())
+    })
+}
+
+fn position_arg(raw: &str) -> Result<Position, ExcelError> {
+    if let Some(tail) = raw.strip_prefix("last()") {
+        let tail = tail.trim();
+        if tail.is_empty() {
+            return Ok(Position::FromLast(0));
         }
-        return Ok(Predicate::Index(index));
+        let n = tail
+            .strip_prefix('-')
+            .ok_or(ExcelError::Value)?
+            .trim()
+            .parse()
+            .map_err(|_| ExcelError::Value)?;
+        return Ok(Position::FromLast(n));
     }
-    if let Some(attr) = text.strip_prefix('@') {
-        if let Some((name, value)) = attr.split_once('=') {
-            let value = value.trim();
-            if value.len() < 2 {
-                return Err(ExcelError::Value);
+    raw.parse()
+        .map(Position::Index)
+        .map_err(|_| ExcelError::Value)
+}
+
+// Split only at the outer level. Operators inside strings and function calls
+// belong to the operand, including quoted attribute values containing " or ".
+fn split_boolean<'a>(text: &'a str, operator: &str) -> Option<(&'a str, &'a str)> {
+    let mut quote = None;
+    let mut level = 0usize;
+    for (i, c) in text.char_indices() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            None if matches!(c, '\'' | '"') => quote = Some(c),
+            None if c == '(' => level += 1,
+            None if c == ')' => level = level.saturating_sub(1),
+            None if level == 0 && text[i..].starts_with(operator) => {
+                return Some((&text[..i], &text[i + operator.len()..]));
             }
-            let quote = value.chars().next().ok_or(ExcelError::Value)?;
-            if (quote != '\'' && quote != '"') || !value.ends_with(quote) {
-                return Err(ExcelError::Value);
-            }
-            let value = value[1..value.len() - 1].to_owned();
-            return Ok(Predicate::AttrEquals(name.trim().to_owned(), value));
+            _ => {}
         }
-        return Ok(Predicate::AttrExists(attr.trim().to_owned()));
     }
-    if let Some(inner) = text.strip_prefix("text()") {
-        let inner = inner.trim();
-        if let Some((_, value)) = inner.split_once('=') {
-            let value = value.trim();
-            if value.len() < 2 {
-                return Err(ExcelError::Value);
+    None
+}
+
+fn parse_predicate(raw: &str, depth: u8) -> Result<Predicate, ExcelError> {
+    if depth > 16 {
+        return Err(ExcelError::Value);
+    }
+    let text = raw.trim();
+    let nested = |part: &str| parse_predicate(part, depth + 1).map(Box::new);
+    if let Some((a, b)) = split_boolean(text, " or ") {
+        return Ok(Predicate::Or(nested(a)?, nested(b)?));
+    }
+    if let Some((a, b)) = split_boolean(text, " and ") {
+        return Ok(Predicate::And(nested(a)?, nested(b)?));
+    }
+    if let Some(inner) = text.strip_suffix(')') {
+        if let Some(test) = inner.strip_prefix("not(") {
+            return Ok(Predicate::Not(nested(test)?));
+        }
+        if let Some(test) = inner.strip_prefix('(') {
+            return parse_predicate(test, depth + 1);
+        }
+        for (prefix, constructor) in [
+            ("contains(", Test::Contains as fn(String) -> Test),
+            ("starts-with(", Test::StartsWith),
+        ] {
+            if let Some(call) = inner.strip_prefix(prefix) {
+                let (field, value) = call.split_once(',').ok_or(ExcelError::Value)?;
+                return Ok(Predicate::Test(
+                    predicate_field(field)?,
+                    constructor(quoted(value)?),
+                ));
             }
-            let quote = value.chars().next().ok_or(ExcelError::Value)?;
-            if (quote != '\'' && quote != '"') || !value.ends_with(quote) {
-                return Err(ExcelError::Value);
-            }
-            return Ok(Predicate::TextEquals(value[1..value.len() - 1].to_owned()));
         }
     }
-    Err(ExcelError::Value)
+    if depth == 0 && (text.starts_with("last()") || text.starts_with(|c: char| c.is_ascii_digit()))
+    {
+        return Ok(Predicate::Position(Comparison::Eq, position_arg(text)?));
+    }
+    let Some(offset) = text.find(['=', '!', '<', '>']) else {
+        return Ok(Predicate::Test(predicate_field(text)?, Test::Exists));
+    };
+    let key = text[..offset].trim();
+    let (op, raw) = [
+        ("!=", Comparison::Ne),
+        ("<=", Comparison::Le),
+        (">=", Comparison::Ge),
+        ("=", Comparison::Eq),
+        ("<", Comparison::Lt),
+        (">", Comparison::Gt),
+    ]
+    .into_iter()
+    .find_map(|(symbol, op)| text[offset..].strip_prefix(symbol).map(|v| (op, v.trim())))
+    .ok_or(ExcelError::Value)?;
+    if key == "position()" {
+        return Ok(Predicate::Position(op, position_arg(raw)?));
+    }
+    let test = if raw.starts_with(['\'', '"']) && matches!(op, Comparison::Eq | Comparison::Ne) {
+        Test::Equal(quoted(raw)?, matches!(op, Comparison::Eq))
+    } else {
+        let number = raw
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .ok_or(ExcelError::Value)?;
+        Test::Numeric(op, number)
+    };
+    Ok(Predicate::Test(predicate_field(key)?, test))
 }
 
 fn parse_xpath(expression: &str) -> Result<Vec<XPathStep>, ExcelError> {
@@ -679,6 +852,8 @@ fn parse_xpath(expression: &str) -> Result<Vec<XPathStep>, ExcelError> {
         }
         let (kind, name) = if raw_name == "*" {
             (StepName::Wildcard, "*".to_owned())
+        } else if raw_name == "text()" {
+            (StepName::Text, raw_name)
         } else if let Some(attr) = raw_name.strip_prefix('@') {
             if attr.is_empty() {
                 return Err(ExcelError::Value);
@@ -720,7 +895,7 @@ fn parse_xpath(expression: &str) -> Result<Vec<XPathStep>, ExcelError> {
             }
             let raw_pred: String = chars[pred_start..index].iter().collect();
             index += 1;
-            predicates.push(parse_predicate(&raw_pred)?);
+            predicates.push(parse_predicate(&raw_pred, 0)?);
         }
         steps.push(XPathStep {
             descendant,
@@ -739,127 +914,125 @@ fn local_name(name: &str) -> &str {
     name.split_once(':').map_or(name, |(_, local)| local)
 }
 
-fn collect_descendants<'a>(node: &'a XmlNode, out: &mut Vec<&'a XmlNode>) {
-    for child in &node.children {
-        out.push(child);
-        collect_descendants(child, out);
-    }
-}
-
-fn collect_all_descendants<'a>(node: &'a XmlNode, out: &mut Vec<&'a XmlNode>) {
-    for child in &node.children {
-        out.push(child);
-        collect_descendants(child, out);
-    }
-}
-
-fn node_matches_name(node: &XmlNode, step: &XPathStep) -> bool {
-    if step.kind == StepName::Wildcard {
-        return true;
-    }
-    node.name == step.name || local_name(&node.name) == step.name
-}
-
-fn predicate_matches(node: &XmlNode, predicate: &Predicate) -> bool {
-    match predicate {
-        Predicate::Index(_) | Predicate::Last => true,
-        Predicate::AttrEquals(name, value) => node.attr(name) == Some(value.as_str()),
-        Predicate::AttrExists(name) => node.attr(name).is_some(),
-        Predicate::TextEquals(value) => {
-            let mut text = String::new();
-            node.text_content(&mut text);
-            text == *value
-        }
-    }
-}
-
-fn apply_predicates<'a>(
-    nodes: Vec<&'a XmlNode>,
-    predicates: &[Predicate],
-) -> Result<Vec<&'a XmlNode>, ExcelError> {
-    let mut current = nodes;
-    for predicate in predicates {
-        match predicate {
-            Predicate::Index(index) => {
-                let Some(node) = current.get(index - 1) else {
-                    return Err(ExcelError::Value);
+impl Predicate {
+    fn matches(&self, node: &XmlNode, position: usize, last: usize) -> bool {
+        match self {
+            Self::And(a, b) => a.matches(node, position, last) && b.matches(node, position, last),
+            Self::Or(a, b) => a.matches(node, position, last) || b.matches(node, position, last),
+            Self::Not(test) => !test.matches(node, position, last),
+            Self::Position(op, arg) => {
+                let rhs = match arg {
+                    Position::Index(n) => *n as f64,
+                    Position::FromLast(n) => last as f64 - *n as f64,
                 };
-                current = vec![*node];
+                op.accepts(position as f64, rhs)
             }
-            Predicate::Last => {
-                let Some(node) = current.last() else {
-                    return Err(ExcelError::Value);
+            Self::Test(field, test) => {
+                let matches = |s: &str| match test {
+                    Test::Exists => true,
+                    Test::Equal(value, equal) => (s == value) == *equal,
+                    Test::Numeric(op, n) => op.accepts(s.trim().parse().unwrap_or(f64::NAN), *n),
+                    Test::Contains(value) => s.contains(value),
+                    Test::StartsWith(value) => s.starts_with(value),
                 };
-                current = vec![*node];
-            }
-            other => {
-                current.retain(|node| predicate_matches(node, other));
-            }
-        }
-    }
-    Ok(current)
-}
-
-fn evaluate_xpath(root: &XmlNode, steps: &[XPathStep]) -> Result<Vec<String>, ExcelError> {
-    let first = steps.first().ok_or(ExcelError::Value)?;
-    let mut nodes: Vec<&XmlNode> = if first.descendant {
-        let mut out = Vec::new();
-        if node_matches_name(root, first) {
-            out.push(root);
-        }
-        collect_all_descendants(root, &mut out);
-        out.retain(|node| node_matches_name(node, first));
-        out
-    } else {
-        let mut out = Vec::new();
-        if node_matches_name(root, first) {
-            out.push(root);
-        }
-        out
-    };
-    nodes = apply_predicates(nodes, &first.predicates)?;
-    if first.kind == StepName::Attribute {
-        return nodes
-            .into_iter()
-            .map(|node| {
-                node.attr(&first.name)
-                    .map(str::to_owned)
-                    .ok_or(ExcelError::Value)
-            })
-            .collect();
-    }
-    for step in steps.iter().skip(1) {
-        if step.kind == StepName::Attribute {
-            let mut values = Vec::new();
-            for node in nodes {
-                if let Some(value) = node.attr(&step.name) {
-                    values.push(value.to_owned());
+                // XPath string functions use the first matching node. Comparisons
+                // succeed if any matching node satisfies the comparison.
+                let string_fn = matches!(test, Test::Contains(_) | Test::StartsWith(_));
+                match field {
+                    Field::Element => matches(&node.text),
+                    Field::Attribute(name) => match node.attr(name) {
+                        Some(s) => matches(s),
+                        None => string_fn && matches(""),
+                    },
+                    Field::Text => {
+                        let mut parts = node.parts.iter().map(|(_, span)| &node.text[span.clone()]);
+                        if string_fn {
+                            matches(parts.next().unwrap_or(""))
+                        } else {
+                            parts.any(matches)
+                        }
+                    }
+                    Field::Child(name) => {
+                        let mut children = node
+                            .children
+                            .iter()
+                            .filter(|c| c.name == *name)
+                            .map(|c| c.text.as_str());
+                        if string_fn {
+                            matches(children.next().unwrap_or(""))
+                        } else {
+                            children.any(matches)
+                        }
+                    }
                 }
             }
-            if values.is_empty() {
-                return Err(ExcelError::Value);
-            }
-            return Ok(values);
         }
-        let mut next: Vec<&XmlNode> = Vec::new();
+    }
+}
+
+// Node ids are preorder indices. A subtree occupies one inclusive interval.
+// Skip overlapping intervals so repeated // steps cannot multiply the work.
+fn evaluate_xpath<'a>(
+    tree: &[&'a XmlNode],
+    steps: &[XPathStep],
+    result: &mut BTreeMap<(usize, usize), &'a str>,
+) -> Result<(), ExcelError> {
+    let mut nodes = vec![tree[0]];
+    let mut siblings = Vec::new();
+    for (i, step) in steps.iter().enumerate() {
+        let attribute = step.kind == StepName::Attribute;
+        if (attribute || step.kind == StepName::Text)
+            && (i + 1 != steps.len() || !step.predicates.is_empty())
+        {
+            return Err(ExcelError::Value);
+        }
+        let mut next = Vec::new();
+        let mut visited = 0;
         for node in nodes {
-            if step.descendant {
-                collect_descendants(node, &mut next);
-            } else {
-                next.extend(node.children.iter());
+            let end = if step.descendant { node.last } else { node.id };
+            if end < visited {
+                continue;
             }
+            for parent in &tree[node.id.max(visited)..=end] {
+                if step.kind == StepName::Text {
+                    for (offset, span) in &parent.parts {
+                        result.insert((*offset, 0), &parent.text[span.clone()]);
+                    }
+                    continue;
+                }
+                if attribute {
+                    for (j, (key, value)) in parent.attrs.iter().enumerate() {
+                        if step.name == "*" || *key == step.name {
+                            result.insert((parent.offset, j + 1), value);
+                        }
+                    }
+                    continue;
+                }
+                siblings.clear();
+                siblings.extend(parent.children.iter().filter(|c| {
+                    step.kind == StepName::Wildcard
+                        || c.name == step.name
+                        || local_name(&c.name) == step.name
+                }));
+                for predicate in &step.predicates {
+                    let last = siblings.len();
+                    let mut position = 0;
+                    siblings.retain(|node| {
+                        position += 1;
+                        predicate.matches(node, position, last)
+                    });
+                }
+                next.extend_from_slice(&siblings);
+            }
+            visited = end + 1;
         }
-        next.retain(|node| node_matches_name(node, step));
-        next = apply_predicates(next, &step.predicates)?;
+        next.sort_unstable_by_key(|n| n.id);
         nodes = next;
     }
-    let mut values = Vec::with_capacity(nodes.len());
     for node in nodes {
-        let mut text = String::new();
-        node.text_content(&mut text);
-        values.push(text);
+        result.insert((node.offset, 0), &node.text);
     }
-    Ok(values)
+    Ok(())
 }
 
 fn fn_filterxml(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -879,41 +1052,31 @@ fn fn_filterxml(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
             limit: MAX_XPATH_CHARS as u64,
         }));
     }
-    let parser = match XmlParser::new(&xml) {
-        Ok(parser) => parser,
-        Err(XmlError::Limit(resource, limit)) => {
-            return Err(FunctionError::Eval(EvalError::ResourceLimitExceeded {
-                resource,
-                limit,
-            }));
-        }
-        Err(XmlError::Invalid) => return Ok(Value::Error(ExcelError::Value)),
-    };
-    let root = match parser.parse_document() {
+    let root = match XmlParser::new(&xml).and_then(XmlParser::parse_document) {
         Ok(root) => root,
+        Err(XmlError::Invalid) => return Err(ExcelError::Value.into()),
         Err(XmlError::Limit(resource, limit)) => {
-            return Err(FunctionError::Eval(EvalError::ResourceLimitExceeded {
-                resource,
-                limit,
-            }));
+            return Err(EvalError::ResourceLimitExceeded { resource, limit }.into());
         }
-        Err(XmlError::Invalid) => return Ok(Value::Error(ExcelError::Value)),
     };
-    let unions = split_union(&xpath);
-    let mut values = Vec::new();
-    for union in unions {
-        if union.is_empty() {
-            continue;
-        }
-        let steps = match parse_xpath(&union) {
-            Ok(steps) => steps,
-            Err(error) => return Ok(Value::Error(error)),
-        };
-        match evaluate_xpath(&root, &steps) {
-            Ok(found) => values.extend(found.into_iter().map(Value::Text)),
-            Err(error) => return Ok(Value::Error(error)),
-        }
+    let document = XmlNode {
+        last: root.last,
+        children: vec![root],
+        ..XmlNode::default()
+    };
+    let mut tree = Vec::with_capacity(document.last + 1);
+    document.preorder(&mut tree);
+    let mut result = BTreeMap::new();
+    for union in split_union(&xpath) {
+        let steps = parse_xpath(&union)?;
+        let work: usize = steps.iter().map(|step| 1 + step.predicates.len()).sum();
+        ctx.consume_fuel((tree.len() * work) as u64)?;
+        evaluate_xpath(&tree, &steps, &mut result)?;
     }
+    let values: Vec<_> = result
+        .into_values()
+        .map(|text| Value::Text(text.to_owned()))
+        .collect();
     match values.len() {
         0 => Ok(Value::Error(ExcelError::Value)),
         1 => Ok(values

@@ -2,9 +2,11 @@
 //!
 //! Plain `<si><t>...</t></si>` strings and rich-text runs
 //! (`<si><r><t>...</t></r>...</si>`) are concatenated in document order;
-//! phonetic `<rPh>` runs and formatting properties are ignored.
+//! phonetic `<rPh>` runs are stored separately.
 
 use quick_xml::events::Event;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use teburu_core::Limits;
 
 use crate::error::{OoxmlError, OoxmlResult};
@@ -14,6 +16,7 @@ use crate::xml::read_xml_events;
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SharedStrings {
     entries: Vec<String>,
+    pub(crate) guides: BTreeMap<u64, Arc<str>>,
 }
 
 impl SharedStrings {
@@ -37,6 +40,7 @@ pub(crate) fn parse_shared_strings(
     limits: &Limits,
 ) -> OoxmlResult<SharedStrings> {
     let mut entries = Vec::new();
+    let mut guides = BTreeMap::new();
     let mut root_checked = false;
     let mut in_si_depth: Option<u32> = None;
     let mut collector = RichTextCollector::new();
@@ -77,7 +81,7 @@ pub(crate) fn parse_shared_strings(
                 return Ok(());
             }
             if in_si_depth.is_some() && !is_empty {
-                collector.on_start(local, depth);
+                collector.on_start(part, element, depth, position)?;
             }
             Ok(())
         }
@@ -85,6 +89,9 @@ pub(crate) fn parse_shared_strings(
             let local = element.local_name().into_inner();
             if let Some(si_depth) = in_si_depth {
                 if local == "si" && depth == si_depth {
+                    if let Some(guide) = collector.take_phonetic() {
+                        guides.insert(entries.len() as u64, guide);
+                    }
                     entries.push(collector.take_text());
                     in_si_depth = None;
                 } else {
@@ -108,5 +115,5 @@ pub(crate) fn parse_shared_strings(
             detail: "missing <sst> root element".to_owned(),
         });
     }
-    Ok(SharedStrings { entries })
+    Ok(SharedStrings { entries, guides })
 }

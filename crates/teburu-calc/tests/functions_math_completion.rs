@@ -636,3 +636,24 @@ fn subtotal_nested_suppression_respects_string_literal_formulas() {
         .expect("evaluation");
     assert_eq!(evaluation.value, Value::Number(1.0));
 }
+
+#[test]
+fn aggregate_and_subtotal_respect_stored_row_visibility() {
+    let mut f = Fixture::new(&["Sheet1", "Data"]);
+    f.set_number("Data", "A1", 10.0);
+    f.set_number("Data", "A2", 20.0);
+    let id = f.sheet_id("Data");
+    f.workbook
+        .sheet_mut(&id)
+        .unwrap()
+        .data_mut()
+        .set_row_hidden(teburu_core::RowRef::new(1).unwrap(), true);
+    for (formula, total) in [
+        ("=SUBTOTAL(9,Data!A1:A2)", 30.0),
+        ("=SUBTOTAL(109,Data!A1:A2)", 20.0),
+        ("=AGGREGATE(9,1,Data!A1:A2)", 20.0),
+        ("=AGGREGATE(9,4,Data!A1:A2)", 30.0),
+    ] {
+        assert_eq!(f.eval_number("Sheet1", formula), total, "{formula}");
+    }
+}

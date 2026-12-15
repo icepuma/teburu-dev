@@ -12,8 +12,9 @@
 //! Formula text is preserved verbatim. Parsed ASTs live in `teburu-formula` and
 //! are intentionally not stored here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::Arc;
 
 use crate::address::{AddressError, CellAddr, CellRef, RangeRef, SheetName, SheetNameError};
 use crate::ids::SheetId;
@@ -641,6 +642,8 @@ impl std::error::Error for SheetDataError {}
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SheetData {
     cells: BTreeMap<CellAddr, Cell>,
+    hidden_rows: BTreeSet<u32>,
+    phonetics: BTreeMap<CellAddr, Arc<str>>,
     bounds: Option<CellBounds>,
 }
 
@@ -650,8 +653,44 @@ impl SheetData {
     pub const fn new() -> Self {
         Self {
             cells: BTreeMap::new(),
+            hidden_rows: BTreeSet::new(),
+            phonetics: BTreeMap::new(),
             bounds: None,
         }
+    }
+
+    /// Records explicit row visibility independently of the populated cell bounds.
+    pub fn set_row_hidden(&mut self, row: crate::address::RowRef, hidden: bool) {
+        if hidden {
+            self.hidden_rows.insert(row.row());
+        } else {
+            self.hidden_rows.remove(&row.row());
+        }
+    }
+
+    /// Returns the worksheet hidden flag. It does not identify the filter that hid a row.
+    #[must_use]
+    pub fn is_row_hidden(&self, row: u32) -> bool {
+        self.hidden_rows.contains(&row)
+    }
+
+    /// Associates a pronunciation with a stored text cell. Returns false for other cells.
+    #[must_use]
+    pub fn set_phonetic(&mut self, addr: CellAddr, guide: Arc<str>) -> bool {
+        if !matches!(
+            self.get(addr).and_then(Cell::value),
+            Some(CellValue::Text(_))
+        ) {
+            return false;
+        }
+        self.phonetics.insert(addr, guide);
+        true
+    }
+
+    /// Returns the stored reading, including base text outside guide spans.
+    #[must_use]
+    pub fn phonetic(&self, addr: CellAddr) -> Option<&str> {
+        self.phonetics.get(&addr).map(AsRef::as_ref)
     }
 
     /// Returns the number of stored (non-blank) cells.
@@ -687,7 +726,9 @@ impl SheetData {
             return self.remove(addr);
         }
         let previous = self.cells.insert(addr, cell);
-        if previous.is_none() {
+        if previous.is_some() {
+            self.phonetics.remove(&addr);
+        } else {
             self.expand_bounds(addr);
         }
         previous
@@ -705,6 +746,7 @@ impl SheetData {
     /// Removes and returns the cell at `addr`.
     pub fn remove(&mut self, addr: CellAddr) -> Option<Cell> {
         let removed = self.cells.remove(&addr)?;
+        self.phonetics.remove(&addr);
         let removed_on_boundary = self
             .bounds
             .is_some_and(|bounds| !bounds.removal_keeps_bounds(addr));
@@ -717,6 +759,7 @@ impl SheetData {
     /// Removes all stored cells.
     pub fn clear(&mut self) {
         self.cells.clear();
+        self.phonetics.clear();
         self.bounds = None;
     }
 
@@ -768,6 +811,16 @@ impl SheetData {
             .saturating_add(size_of::<Cell>())
             .saturating_add(BTREE_ENTRY_OVERHEAD);
         let base = size_of::<Self>().saturating_add(self.cells.len().saturating_mul(per_entry));
+        let base = base.saturating_add(
+            self.hidden_rows
+                .len()
+                .saturating_mul(size_of::<u32>() + BTREE_ENTRY_OVERHEAD),
+        );
+        let base = self.phonetics.values().fold(base, |bytes, guide| {
+            bytes
+                .saturating_add(size_of::<(CellAddr, Arc<str>)>() + BTREE_ENTRY_OVERHEAD)
+                .saturating_add(guide.len())
+        });
         self.cells
             .values()
             .fold(base, |total, cell| total.saturating_add(cell.heap_bytes()))

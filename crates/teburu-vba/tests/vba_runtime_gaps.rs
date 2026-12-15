@@ -952,3 +952,47 @@ fn all_supported_runtime_functions_smoke_matrix_part_one() {
         "1|0|197121|128|Integer|8|5|1.5|1.25"
     );
 }
+
+#[test]
+fn decimal_arithmetic_keeps_base_ten_precision_and_checks_bounds() {
+    for (expression, expected) in [
+        (r#"TypeName(CDec("0.1") + CDec("0.2"))"#, "Decimal"),
+        (
+            r#"CDec("9007199254740993") - CDec("9007199254740992")"#,
+            "1",
+        ),
+        (
+            r#"CDec("9007199254740993") > CDec("9007199254740992")"#,
+            "True",
+        ),
+        (r#"CDec("-0.0000000000000000000000000001") < 0"#, "True"),
+        (r#"CDec("0.1") + CDec("0.2")"#, "0.3"),
+        (r#"CDec("1.234") * 3"#, "3.702"),
+        (r#"CDec("1") / 3"#, "0.3333333333333333333333333333"),
+        (r#"CDec("-1") / CDec("0.08")"#, "-12.5"),
+        (r#"CDec("1e-28") / 2"#, "0"),
+        (r#"CDec("3e-28") / 2"#, "0.0000000000000000000000000002"),
+    ] {
+        assert_eq!(eval_text(expression), expected, "{expression}");
+    }
+    for expression in [
+        r#"CDec("79228162514264337593543950335") + 1"#,
+        r#"CDec("1e-2147483648")"#,
+        r#"CDec("79228162514264337593543950336")"#,
+    ] {
+        assert_eq!(eval_err(expression).vba_number(), Some(6), "{expression}");
+    }
+    assert_eq!(eval_err("CDec(1) / 0").vba_number(), Some(11));
+}
+
+#[test]
+fn file_lock_statements_are_explicitly_unsupported() {
+    for statement in ["Lock #1", "Unlock #1, 1 To 4"] {
+        let error = run_err(&format!("Sub S()\n{statement}\nEnd Sub\n"), "S");
+        assert_eq!(
+            error.code(),
+            "vba.capability.file_statement_unsupported",
+            "{statement}: {error}"
+        );
+    }
+}

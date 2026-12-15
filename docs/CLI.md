@@ -1,11 +1,43 @@
 # Teburu CLI (`teburu`)
 
-- **Binary:** `teburu` from `crates/teburu-cli` (native Rust binary; no WASI/Wasmtime requirement in this slice).
-- **Implementation:** `crates/teburu-cli/src/{main.rs, automation.rs, workflows.rs}` built on the `teburu` facade, `teburu-wire::runtime` schemas, and `teburu-runtime`/`teburu-ooxml`.
-- **Normative runtime JSON schemas:** [docs/schema/runtime-v1.md](schema/runtime-v1.md).
-- **Scope:** deterministically import/inspect/validate/run/explain workbooks and round-trip lossless bundles. No database or storage adapter exists; the CLI only reads/writes paths explicitly supplied by the caller.
+Run the CLI from the repository root with `cargo run --locked -p teburu-cli --` followed by a command.
+The reference below uses `teburu` as shorthand. The CLI writes JSON to standard output and reports errors on standard error.
 
----
+## Calculate a quote and trace an error
+
+Use a POSIX shell without `set -e` for this example. The [sample workbook](../crates/teburu-wasm/tests/fixtures/quote.xlsx)
+contains an intentional division by zero. The [binding manifest](../crates/teburu-wasm/tests/fixtures/quote-manifest.json)
+maps `quantity` and `price` to cells A1 and A2. The commands create one temporary input file and leave the workbook unchanged.
+
+```sh
+sample=crates/teburu-wasm/tests/fixtures
+out=$(mktemp -d)
+cat > "$out/inputs.json" <<'JSON'
+{
+  "schema": "teburu.runtime.inputs.v1",
+  "schema_version": 1,
+  "inputs": {
+    "quantity": {"kind": "number", "value": 5},
+    "price": {"kind": "number", "value": 4}
+  }
+}
+JSON
+cargo run --locked -p teburu-cli -- run "$sample/quote.xlsx" \
+  --manifest "$sample/quote-manifest.json" --inputs "$out/inputs.json" --lenient
+echo "Run exit code $?"
+cargo run --locked -p teburu-cli -- explain "$sample/quote.xlsx" \
+  --manifest "$sample/quote-manifest.json" --inputs "$out/inputs.json" --target output:broken
+```
+
+Check these fields in the two JSON results.
+
+| Command | Expected result | Meaning |
+|---|---|---|
+| `run` | `outputs.total.value` is `20`, `outputs.label.value` is `"low"`, and the exit code is `1`. | The total is valid. The separate output `broken` contains `#DIV/0!`. The `--lenient` option keeps the outputs available for inspection. |
+| `explain` | `found` is `true`. The first item in `explanation.root_causes` identifies `Sheet1!C1` and `=1/0`. | The error comes from a formula in the workbook. Changing the quantity cannot correct it. |
+
+For a script that must stop on model errors, use `--strict` and check the exit code before reading outputs.
+For your own workbook, replace both the workbook and the manifest. See the [binding contract](schema/runtime-v1.md#22-bindings).
 
 ## 1. Global behavior and exit codes
 
@@ -202,7 +234,7 @@ Used for both `--responses` and `--prefill` (same schema/parser; `--prefill` ent
 ```
 
 - `inputs` maps request id **or** input spec name to `InputValueDto` (all value kinds from [runtime-v1.md §3.1](schema/runtime-v1.md#31-boundary-values-inputvaluedto-outputvaluedto)).
-- `capabilities` maps request id to `CapabilityResultDto` (all result kinds from [runtime-v1.md §3.3](schema/runtime-v1.md#33-capability-requests-and-results)).
+- `capabilities` maps request id to `CapabilityResultDto` (all result kinds from [runtime-v1.md §3.4](schema/runtime-v1.md#34-capability-requests-and-results)).
 - Declined ids resume with the workflow's `was_declined` marker (the built-in workflows map this to a failed step with a `*_DECLINED` diagnostic code).
 - All fields except `schema` and `schema_version` are optional and default empty. Unknown top-level fields, wrong schema/schema_version, unknown nested fields, malformed Base64, invalid result kinds, etc. fail closed with exit `2` and kind `automation`.
 

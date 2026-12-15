@@ -213,7 +213,7 @@ impl<'a> Parser<'a> {
             if let Some((op, bp)) = self.peek_binary_op(allow_union)
                 && bp > min_bp
             {
-                self.next_token();
+                let operator = self.next_token();
                 let mut right = self.parse_expr_bp(bp, allow_union)?;
                 if op == BinaryOp::Range {
                     let span = Span::new(left.span.start, right.span.end);
@@ -240,6 +240,31 @@ impl<'a> Parser<'a> {
                     },
                     span,
                 )?;
+                // Lower trim references here so binding, translation and evaluation
+                // all see the same range and the same TRIMRANGE call.
+                if let Some(Token {
+                    kind: TokenKind::TrimRange(code),
+                    span: op_span,
+                    ..
+                }) = operator
+                {
+                    let callee = self.build(
+                        ExprKind::Name(Name {
+                            qualifier: None,
+                            text: "TRIMRANGE".into(),
+                        }),
+                        op_span,
+                    )?;
+                    let rows = self.build(ExprKind::Number(code.into()), op_span)?;
+                    let cols = self.build(ExprKind::Number(code.into()), op_span)?;
+                    left = self.build(
+                        ExprKind::Call {
+                            callee: Box::new(callee),
+                            args: vec![left, rows, cols],
+                        },
+                        span,
+                    )?;
+                }
                 continue;
             }
             let is_intersection = matches!(
@@ -305,7 +330,7 @@ impl<'a> Parser<'a> {
             TokenKind::Gt => Some((BinaryOp::Gt, BP_COMPARISON)),
             TokenKind::Le => Some((BinaryOp::Le, BP_COMPARISON)),
             TokenKind::Ge => Some((BinaryOp::Ge, BP_COMPARISON)),
-            TokenKind::Colon => Some((BinaryOp::Range, BP_RANGE)),
+            TokenKind::Colon | TokenKind::TrimRange(_) => Some((BinaryOp::Range, BP_RANGE)),
             TokenKind::Comma if allow_union => Some((BinaryOp::Union, BP_UNION)),
             _ => None,
         }
@@ -965,6 +990,9 @@ fn operator_spelling(kind: &TokenKind) -> &'static str {
         TokenKind::Le => "<=",
         TokenKind::Ge => ">=",
         TokenKind::Colon => ":",
+        TokenKind::TrimRange(1) => ".:",
+        TokenKind::TrimRange(2) => ":.",
+        TokenKind::TrimRange(_) => ".:.",
         TokenKind::Comma => ",",
         TokenKind::Semicolon => ";",
         TokenKind::Bang => "!",

@@ -133,10 +133,17 @@ fn filterxml_single_and_multiple_nodes() {
 fn filterxml_descendant_wildcard_and_last_predicates() {
     let mut env = MockEnvironment::default();
     let xml = "<doc><g><x>1</x><x>2</x></g><g><x>3</x></g></doc>";
-    assert_eq!(
-        text(&format!("=FILTERXML(\"{xml}\",\"//x[last()]\")"), &mut env),
-        "3"
-    );
+    for (path, expected) in [
+        ("//x[last()]", ["2", "3"]),
+        ("/doc/g/x[1]", ["1", "3"]),
+        ("//x[position()=1]", ["1", "3"]),
+    ] {
+        let Value::Array(matches) = value(&format!(r#"=FILTERXML("{xml}","{path}")"#), &mut env)
+        else {
+            panic!("{path}")
+        };
+        assert_eq!(matches.values(), &expected.map(|s| Value::Text(s.into())));
+    }
     assert_eq!(
         text(&format!("=FILTERXML(\"{xml}\",\"//x[2]\")"), &mut env),
         "2"
@@ -560,4 +567,102 @@ fn capability_payload_error_literals_and_typed_values() {
     assert_eq!(error("=CUBEVALUE(\"c\")", &mut env), ExcelError::Na);
     assert_eq!(text("=CUBEMEMBER(\"c\",\"m\")", &mut env), "member");
     assert_eq!(value("=CUBESET(\"c\",\"s\")", &mut env), Value::Bool(true));
+}
+
+#[test]
+fn filterxml_document_order_union_identity_and_nested_steps() {
+    let mut env = MockEnvironment::default();
+    let xml = "<r><a id='1'>pre<b>in</b>post</a><a id='2'>in</a></r>";
+    for (path, expected) in [
+        ("/r/a[b='in']", "preinpost"),
+        ("//a[text()='post']/@id", "1"),
+        ("//a[text()='in']/@id", "2"),
+        ("//a[contains(text(),'in')]/@id", "2"),
+        ("//a[contains(.,'post')]/@id", "1"),
+        ("//a[starts-with(.,'in')]/@id", "2"),
+        ("//a[1]|//a[1]", "preinpost"),
+        ("//missing[1]|//b", "in"),
+    ] {
+        assert_eq!(
+            text(&format!(r#"=FILTERXML("{xml}","{path}")"#), &mut env),
+            expected
+        );
+    }
+    for (path, expected) in [
+        ("//a/text()", vec!["pre", "post", "in"]),
+        (
+            "//a/text()|//b|//b/text()",
+            vec!["pre", "in", "in", "post", "in"],
+        ),
+        ("//text()", vec!["pre", "in", "post", "in"]),
+        ("//@id", vec!["1", "2"]),
+        ("//b|//a|//b", vec!["preinpost", "in", "in"]),
+        ("//*//*", vec!["preinpost", "in", "in"]),
+    ] {
+        let Value::Array(found) = value(&format!(r#"=FILTERXML("{xml}","{path}")"#), &mut env)
+        else {
+            panic!("{path}")
+        };
+        assert_eq!(
+            found.values(),
+            expected
+                .into_iter()
+                .map(|s| Value::Text(s.into()))
+                .collect::<Vec<_>>()
+        );
+    }
+    for path in ["//a/@id/b", "//a|", "//a[@id='1' or ]", "//a[0]"] {
+        assert_eq!(
+            error(&format!(r#"=FILTERXML("{xml}","{path}")"#), &mut env),
+            ExcelError::Value
+        );
+    }
+}
+
+#[test]
+fn filterxml_text_nodes_coalesce_cdata_and_split_at_comments() {
+    let xml = "<r>α<![CDATA[β]]>&amp;<!--x-->γ<?pi x?>δ</r>";
+    let mut env = MockEnvironment::default();
+    let Value::Array(found) = value(&format!(r#"=FILTERXML("{xml}","/r/text()")"#), &mut env)
+    else {
+        panic!("expected separate direct text nodes")
+    };
+    assert_eq!(
+        found.values(),
+        ["αβ&", "γ", "δ"].map(|s| Value::Text(s.into()))
+    );
+}
+
+#[test]
+fn filterxml_boolean_numeric_and_position_predicates() {
+    let mut env = MockEnvironment::default();
+    let xml =
+        "<r><a n='2' tag='a or b'>two</a><a n='10'>ten</a><a n='20'>twenty</a><a>missing</a></r>";
+    for (path, expected) in [
+        ("//a[@n='2' or @n='10'][last()]", "ten"),
+        ("//a[@n>2 and @n<=10]", "ten"),
+        ("//a[not(@n)]", "missing"),
+        ("//a[@tag='a or b']", "two"),
+        ("//a[starts-with(@tag,'a ')]", "two"),
+        ("//a[position()>=2][position()=last()-1]", "twenty"),
+        ("//a[position()<last()][last()-1]", "ten"),
+        ("//a[(@n='2' or @n='10') and @n!='2']", "ten"),
+        ("//a[@n='2' or @n='10' and @n='20']", "two"),
+    ] {
+        assert_eq!(
+            text(&format!(r#"=FILTERXML("{xml}","{path}")"#), &mut env),
+            expected,
+            "{path}"
+        );
+    }
+    let deep = format!("{}@n{}", "not(".repeat(25), ")".repeat(25));
+    for predicate in ["@n>=NaN", "position()>last()+1", "@n='2' or ", &deep] {
+        assert_eq!(
+            error(
+                &format!(r#"=FILTERXML("{xml}","//a[{predicate}]")"#),
+                &mut env
+            ),
+            ExcelError::Value
+        );
+    }
 }

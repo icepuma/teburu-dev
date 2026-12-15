@@ -18,7 +18,7 @@ Operational guide for coding agents working in this repository. Humans should st
 
 ## Commands
 
-Run from the repository root unless noted.
+Run from the repository root unless noted. Use Python 3.11 or later for the full check. The [change and test map](docs/README.md#change-and-test-map) links common failures to focused tests.
 
 ```bash
 # Formatting and lint

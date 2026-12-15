@@ -19,7 +19,7 @@ documented deviation.
 | **G2-01** graph/bundle schema normative + deterministic | Met | `docs/schema/graph-v1.md`, `docs/schema/bundle-v1.md`, `docs/schema/bundle-export-import.schema.json`, `teburu-wire` bundle tests/goldens |
 | **G2-02** byte-deterministic JSON/NDJSON/ZIP; fuzz/property; no DB | Met | `crates/teburu-wire/tests/{bundle,json,ndjson}.rs`, `crates/teburu/tests/codec_properties.rs`, fuzz targets, dependency review/no DB adapters |
 | **G2-03** traversal/dynamic/provenance/graph-only/fail-closed | Met | `teburu-graph` tests, `docs/schema/bundle-v1.md`, `docs/schema/graph-v1.md`, graph-only read-only tests |
-| **G3-01** synthetic/wild import or typed fail-closed; no macro auto-run | Met | `docs/STRESS.md` (92 packages: 79 imported/13 typed fail-closed; wild macros parse-only), `crates/teburu/tests/stress_campaign.rs`, `docs/CONFORMANCE.md` |
+| **G3-01** synthetic/wild import or typed fail-closed; no macro auto-run | Met | `docs/STRESS.md` (99 packages: 83 imported/16 typed fail-closed; wild macros parse-only), `crates/teburu/tests/stress_campaign.rs`, `docs/CONFORMANCE.md` |
 | **G3-02** F0 byte-identical; untouched metadata preserved; validators | Met | `crates/teburu-ooxml` F0/F1 tests, `crates/teburu-ooxml/tests/matrix_conformance.rs`, `docs/FIDELITY.md` |
 | **G3-03** VBA read-only; round-trip/deferred acceptance recorded | Met | `crates/teburu-vba` read-only tests, `docs/STRESS.md`, `docs/EXCEL-ACCEPTANCE.md`, `docs/vba/excel-acceptance-vba.md`, `docs/UNVERIFIED-PARITY.md` |
 | **G4-01** parse/bind or explicit opaque diagnostic | Met | `crates/teburu-formula/tests`, `crates/teburu-calc` binder tests, `docs/functions/PARITY-NOTES.md` |

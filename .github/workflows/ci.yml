@@ -301,6 +301,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 fixtures/wild/verify_demo_set_1.py
+      - run: python3 -B fixtures/wild/test_fetch_demo_set_1.py
       - run: python3 -m py_compile fixtures/wild/fetch_demo_set_1.py fixtures/wild/verify_demo_set_1.py
       - run: cargo run --locked --package xtask -- fixtures verify
       - run: cargo run --locked --package xtask -- wild verify

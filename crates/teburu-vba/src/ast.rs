@@ -18,6 +18,8 @@ pub struct Module {
     pub attributes: Vec<AttributeDecl>,
     /// Module `Option` settings (`Option Explicit`, `Option Base`, ...).
     pub options: ModuleOptions,
+    /// Declared DefType defaults keyed by lowercase ASCII initial.
+    pub default_types: std::collections::BTreeMap<char, &'static str>,
     /// Module-level declarations in source order.
     pub declarations: Vec<ModuleDecl>,
 }
@@ -814,6 +816,8 @@ pub enum OnErrorAction {
     ResumeNext,
     /// `On Error GoTo 0` (disables the current handler).
     GoToZero,
+    /// `On Error GoTo -1` clears the active exception and its resume location.
+    GoToMinusOne,
     /// `On Error GoTo label` / line number.
     GoTo(JumpTarget),
 }

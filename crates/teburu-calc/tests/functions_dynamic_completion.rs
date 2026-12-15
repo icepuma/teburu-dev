@@ -774,3 +774,201 @@ fn array_limit_helper_groupby_basic_sanity() {
     assert_eq!((rows, cols), (2, 2));
     assert_eq!(values.len(), 4);
 }
+
+#[test]
+fn two_argument_aggregates_receive_the_filtered_total_set() {
+    let fixture = Fixture::new(&["Sheet1"]);
+    let ratio = "LAMBDA(subset,totalset,SUM(subset)/SUM(totalset))";
+    let (_, _, cells) = array_value(
+        fixture
+            .eval(
+                "Sheet1",
+                &format!(
+                    "=GROUPBY({{1;1;2;2}},{{1;2;3;4}},{ratio},0,0,,{{TRUE;FALSE;TRUE;FALSE}})"
+                ),
+            )
+            .value,
+    );
+    assert_eq!(cells[1], Value::Number(0.25));
+    for (mode, expected) in [(0, 0.25), (1, 1.0 / 3.0), (2, 0.1)] {
+        let (_, _, cells) = array_value(
+            fixture
+                .eval(
+                    "Sheet1",
+                    &format!(
+                        "=PIVOTBY({{1;1;2;2}},{{1;2;1;2}},{{1;2;3;4}},{ratio},0,0,,0,,,{mode})"
+                    ),
+                )
+                .value,
+        );
+        assert_eq!(cells[1], Value::Number(expected));
+    }
+}
+
+#[test]
+fn sparse_pivot_checks_the_full_shape_before_aggregation() {
+    let fixture = Fixture::new(&["Sheet1"]);
+    let result = fixture.eval_with(
+        "Sheet1",
+        "=PIVOTBY(SEQUENCE(100),SEQUENCE(100),SEQUENCE(100),SUM,2,-1,,1)",
+        &mut MockEnvironment::default(),
+        &Limits::default().with_max_array_cells(100),
+        &FunctionRegistry::with_builtins(),
+    );
+    assert!(
+        matches!(
+            result,
+            Err(EvalError::ArrayLimitExceeded {
+                cells: 10404,
+                limit: 100
+            })
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn trim_references_match_all_axis_modes_on_a_sparse_sheet() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_number("Sheet1", "B3", 2.0);
+    f.set_number("Sheet1", "D4", 5.0);
+    for (op, rows, cols) in [(".:", 8, 4), (":.", 4, 4), (".:.", 2, 3)] {
+        let reference = format!("A1{op}E10");
+        for (function, expected) in [("ROWS", rows), ("COLUMNS", cols), ("SUM", 7)] {
+            let formula = format!("={function}({reference})");
+            assert_eq!(
+                f.eval_number("Sheet1", &formula),
+                f64::from(expected),
+                "{formula}"
+            );
+        }
+    }
+    for (x, r) in [(0, 10), (1, 8), (2, 4), (3, 2)] {
+        for (y, c) in [(0, 5), (1, 4), (2, 4), (3, 3)] {
+            let formula =
+                format!("=ROWS(TRIMRANGE(A1:E10,{x},{y}))*100+COLUMNS(TRIMRANGE(A1:E10,{x},{y}))");
+            assert_eq!(
+                f.eval_number("Sheet1", &formula),
+                f64::from(100 * r + c),
+                "{formula}"
+            );
+        }
+    }
+    assert_eq!(
+        f.eval_number("Sheet1", "=ROWS(TRIMRANGE(J1:K100,0,0))"),
+        100.0
+    );
+    assert_eq!(f.eval_number("Sheet1", "=ROWS(TRIMRANGE(A1:E10,,0))"), 2.0);
+}
+
+#[test]
+fn trim_reference_edges_include_false_zero_and_error_cells() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_bool("Sheet1", "C2", false);
+    f.set_number("Sheet1", "E3", 0.0);
+    f.set_formula("Sheet1", "B4", "=1/0");
+    assert_eq!(f.eval_number("Sheet1", "=ROWS(A1.:.F8)"), 3.0);
+    assert_eq!(f.eval_number("Sheet1", "=COLUMNS(A1.:.F8)"), 4.0);
+    assert_eq!(f.eval_error("Sheet1", "=SUM(A1.:.F8)"), ExcelError::Div0);
+    assert_eq!(f.eval_error("Sheet1", "=TRIMRANGE(1/0)"), ExcelError::Div0);
+    assert_eq!(
+        f.eval_number("Sheet1", "=ROWS(TRIMRANGE(A1:F8,\"3\",TRUE))"),
+        3.0
+    );
+}
+
+#[test]
+fn groupby_subtotals_use_source_rows_and_preserve_parent_order() {
+    let f = Fixture::new(&["Sheet1"]);
+    let base = "=GROUPBY({1,1;2,1;1,2;1,1},{2;30;8;2},AVERAGE,0,";
+    for (options, expected) in [
+        ("2,-2", [8., 2., 4., 30., 30., 10.5]),
+        ("-2,-2", [10.5, 4., 8., 2., 30., 30.]),
+        (",2", [2., 8., 4., 30., 30., 10.5]),
+    ] {
+        let (rows, cols, cells) = array_value(f.eval("Sheet1", &format!("{base}{options})")).value);
+        assert_eq!((rows, cols), (6, 3));
+        for (row, n) in cells.as_chunks::<3>().0.iter().zip(expected) {
+            assert_eq!(row[2], Value::Number(n));
+        }
+    }
+    for options in ["3", "-3", "2,,,1"] {
+        assert_eq!(
+            f.eval_error("Sheet1", &format!("{base}{options})")),
+            ExcelError::Value
+        );
+    }
+    let (_, _, cells) = array_value(f.eval("Sheet1", &format!("{base}0,-2,,1)")).value);
+    assert_eq!(cells[2], Value::Number(8.));
+}
+
+#[test]
+fn pivotby_subtotals_cross_both_axes_without_double_counting() {
+    let f = Fixture::new(&["Sheet1"]);
+    let formula = "=PIVOTBY({1,1;1,2;2,1;2,1},{1,1;1,2;1,1;2,1},{1;2;4;8},SUM,0,2,,-2)";
+    let (rows, cols, cells) = array_value(f.eval("Sheet1", formula).value);
+    assert_eq!((rows, cols), (6, 8));
+    for (r, expected) in [
+        (2, [3., 3., 1., 2., 0., 0.]),
+        (4, [12., 4., 4., 0., 8., 8.]),
+        (5, [15., 7., 5., 2., 8., 8.]),
+    ] {
+        assert_eq!(
+            &cells[r * cols + 2..(r + 1) * cols],
+            &expected.map(Value::Number)
+        );
+    }
+    let result = f.eval_with(
+        "Sheet1",
+        formula,
+        &mut MockEnvironment::default(),
+        &Limits::default().with_max_array_cells(47),
+        &FunctionRegistry::with_builtins(),
+    );
+    assert!(matches!(
+        result,
+        Err(EvalError::ArrayLimitExceeded { cells: 48, .. })
+    ));
+}
+
+#[test]
+fn value_sorts_keep_subtotals_fixed_and_use_hidden_axis_totals() {
+    let f = Fixture::new(&["Sheet1"]);
+    let (_, _, cells) = array_value(
+        f.eval("Sheet1", "=GROUPBY({1,1;1,2;2,1},{2;8;30},SUM,0,2,-3)")
+            .value,
+    );
+    assert_eq!(cells[2], Value::Number(8.));
+    assert_eq!(cells[8], Value::Number(10.));
+    let (_, _, cells) = array_value(
+        f.eval(
+            "Sheet1",
+            "=PIVOTBY({1;1;2;2},{1;2;1;2},{2;4;1;9},SUM,0,0,-2,0,-2)",
+        )
+        .value,
+    );
+    assert_eq!(cells, [2., 9., 1., 1., 4., 2.].map(Value::Number));
+    assert_eq!(
+        f.eval_error("Sheet1", "=PIVOTBY({1;2},{1;2},{2;4},SUM,0,0,-3,0)"),
+        ExcelError::Value
+    );
+}
+
+#[test]
+fn pivot_parent_totals_are_independent_of_visible_subtotals() {
+    let f = Fixture::new(&["Sheet1"]);
+    for function in [
+        "PERCENTOF",
+        "LAMBDA(subset,totalset,SUM(subset)/SUM(totalset))",
+    ] {
+        for depth in [0, 2] {
+            for (mode, expected) in [(3, 0.25), (4, 0.2)] {
+                let formula = format!(
+                    "=PIVOTBY({{1,1;1,2;2,1;1,1;1,1}},{{1,1;1,1;1,1;1,2;2,1}},{{1;3;10;4;6}},{function},0,{depth},,{depth},,,{mode})"
+                );
+                let (_, _, cells) = array_value(f.eval("Sheet1", &formula).value);
+                assert_eq!(cells[2], Value::Number(expected), "{formula}");
+            }
+        }
+    }
+}

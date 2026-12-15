@@ -227,3 +227,22 @@ fn manually_constructed_formula_inspection_helpers() {
     assert_eq!(cloned, formula);
     assert_eq!(format!("{}", formula.expr()), "A1+1");
 }
+
+#[test]
+fn trim_reference_operators_lower_to_canonical_calls() {
+    for (input, expected) in [
+        ("A1.:.E10", "TRIMRANGE(A1:E10,3,3)"),
+        ("SUM(A1:.E10)", "SUM(TRIMRANGE(A1:E10,2,2))"),
+        ("'My Sheet'!$A$1.:Z10", "TRIMRANGE('My Sheet'!$A$1:Z10,1,1)"),
+        ("A.:.Z", "TRIMRANGE(A:Z,3,3)"),
+        ("1.:.9", "TRIMRANGE(1:9,3,3)"),
+        ("SUM(.5,foo.bar,1.25)", "SUM(0.5,foo.bar,1.25)"),
+    ] {
+        let formula = parse_formula(input).unwrap();
+        assert_eq!(print_formula(&formula), expected);
+        assert_eq!(formula.expr(), parse_formula(expected).unwrap().expr());
+    }
+    for invalid in ["A1.:.", ".:B1", "A1.:..B1", "A1:.B0:.", "A1.:.2"] {
+        assert!(parse_formula(invalid).is_err(), "{invalid}");
+    }
+}

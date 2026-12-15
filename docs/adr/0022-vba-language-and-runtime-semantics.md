@@ -5,6 +5,15 @@
 - **Deciders:** Teburu project owner (@icepuma), VBA runtime review
 - **Related:** [ADR-0005](0005-targets-and-determinism.md) · [ADR-0007](0007-vba-sandbox-and-coverage.md) · [ADR-0018](0018-vba-resumable-interpreter.md) · [UNVERIFIED-PARITY.md](../UNVERIFIED-PARITY.md) · [CHECKLIST.md](../plan/CHECKLIST.md) `M0-09`, `M10-11`–`M10-18`, `M10-33`
 
+## Implementation update
+
+The original numeric policy below describes the initial implementation.
+The [Decimal tests](../../crates/teburu-vba/tests/vba_runtime_gaps.rs) now
+check base-10 arithmetic and comparisons for Decimal operands with integers,
+Currency or Decimal. This includes division. Float mixtures and powers still
+use floating point. See [language coverage](../vba/language-coverage.md)
+for the remaining precision limits.
+
 ## Context
 
 VBA has many documented-but-subtle rules (integer widths/overflow, banker's rounding, `Option Compare`, OLE dates, `Err`/`CVErr`, `Variant`/`Empty`/`Null`/`Nothing`, `ByRef` copy-out, locale-dependent formatting) and some behaviors that are only fully pinned down by real Excel VBA. The interpreter must be deterministic across native/WASM, safe on untrusted input, and explicit about what remains unverified.

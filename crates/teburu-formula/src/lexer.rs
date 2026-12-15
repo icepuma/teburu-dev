@@ -79,6 +79,8 @@ pub enum TokenKind {
     Ge,
     /// `:`
     Colon,
+    /// Trim reference. Bit 1 trims the leading edge and bit 2 trims the trailing edge.
+    TrimRange(u8),
     /// `,`
     Comma,
     /// `;`
@@ -291,6 +293,9 @@ fn lex_one(
         '^' => Ok((TokenKind::Caret, start + 1)),
         '&' => Ok((TokenKind::Ampersand, start + 1)),
         '%' => Ok((TokenKind::Percent, start + 1)),
+        '.' if source[start..].starts_with(".:.") => Ok((TokenKind::TrimRange(3), start + 3)),
+        '.' if source[start..].starts_with(".:") => Ok((TokenKind::TrimRange(1), start + 2)),
+        ':' if source[start..].starts_with(":.") => Ok((TokenKind::TrimRange(2), start + 2)),
         ':' => Ok((TokenKind::Colon, start + 1)),
         ',' => Ok((TokenKind::Comma, start + 1)),
         ';' => Ok((TokenKind::Semicolon, start + 1)),
@@ -322,7 +327,7 @@ fn is_word_continue(ch: char) -> bool {
 fn scan_word_end(source: &str, start: usize) -> usize {
     let mut pos = start;
     while let Some(ch) = next_char(source, pos) {
-        if is_word_continue(ch) {
+        if is_word_continue(ch) && !(ch == '.' && source[pos..].starts_with(".:")) {
             pos += ch.len_utf8();
         } else {
             break;
@@ -336,7 +341,7 @@ fn lex_number(source: &str, start: usize, limits: &Limits) -> Result<(f64, usize
     while next_char(source, pos).is_some_and(|ch| ch.is_ascii_digit()) {
         pos += 1;
     }
-    if next_char(source, pos) == Some('.') {
+    if next_char(source, pos) == Some('.') && !source[pos..].starts_with(".:") {
         pos += 1;
         while next_char(source, pos).is_some_and(|ch| ch.is_ascii_digit()) {
             pos += 1;

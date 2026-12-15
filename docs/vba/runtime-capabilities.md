@@ -101,7 +101,7 @@ boundary. Consequences:
   events are suppressed while a handler runs. Explicit/custom event nesting is
   bounded by `EventLimits { max_depth (default 16), max_handlers (default 64) }`
   with typed `vba.events.depth_limit` / `vba.events.handler_limit`.
-- Custom events: class `Public Event` + `RaiseEvent`; module-level
+- Custom events: class `Public Event` + `RaiseEvent`. Module and class-field
   `WithEvents` variables bind to class instances on `Set` (also cleared on
   reassignment/`Nothing`); handlers `<variable>_<event>` run in sink binding
   order. `Implements Interface` falls back to `Interface_Member` methods.
@@ -110,10 +110,8 @@ boundary. Consequences:
   `UserForm_Terminate` on `Unload`.
 - Handlers that suspend are resumable through `VbaSession::trigger_event` or
   session `start`.
-- Limitations: chart events, ActiveX control events, class-field/local
-  `WithEvents` (only module-level variables), and full `Implements` interface
-  type identity (`TypeOf ... Is Interface`/assignment checking) are not
-  implemented. Automatic `SheetChange` triggers only for object-model
+- Limitations: chart events, ActiveX control events, and interface assignment checks remain open.
+  `TypeOf` recognizes declared interfaces. Automatic `SheetChange` triggers only for object-model
   mutations made by the host-bridge object model.
 
 ## 4. UserForms / designer support

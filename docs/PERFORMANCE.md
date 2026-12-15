@@ -29,6 +29,31 @@ and detailed in the report.
 
 WASM size profiles: speed-first (`opt-level=3`, LTO, `wasm-opt -O3`) is the default; optional size-first (`-Oz`/feature packs) trade throughput for download size. Browser measurements must note browser version/platform; native measurements note CPU/OS/toolchain and use release builds.
 
+## Sorted lookup measurements
+
+Choose search mode `2` for ascending keys and `-2` for descending keys.
+The engine trusts the order. Use `1` for an unsorted list or `-1` to search it from the end.
+Wildcards and comparisons between incompatible types can require a full scan.
+See [CALC-012](UNVERIFIED-PARITY.md) for the limits of the comparison.
+
+A local Rust release build on 2026-12-15 measured an exact match at the **last row** of a sorted range.
+These are medians for this case. A match near the first row can favor a forward scan.
+
+| Formula with search mode `m` | Forward scan (`m=1`) | Binary search (`m=2`) |
+|---|---:|---:|
+| `=XMATCH(50000,A1:A50000,0,m)` | 2.540 ms | 0.121 ms |
+| `=XLOOKUP(50000,A1:A50000,B1:B50000,0,0,m)` | 1.979 ms | 0.095 ms |
+
+To repeat the comparison, set column A to the row numbers 1 through 50,000 and B50000 to 42.
+Use [Fixture::eval_with](../crates/teburu-calc/tests/common/mod.rs) with the same workbook, built-in registry,
+default limits and mock environment. Time each call, including parsing. Exclude workbook construction.
+Alternate the order of the two modes, discard one warmup per mode and take the median of 21 calls per mode.
+Check that the results are 50,000 and 42 respectively.
+
+For a machine-independent check, run
+`cargo test --locked --all-features -p teburu-calc --test functions_more binary_lookup`.
+This test limits the evaluation steps and array size. It does not depend on elapsed time.
+
 ## Measured baseline (2026-12-15)
 
 Reference machine: macOS arm64, 12 logical CPUs, rustc/cargo 1.100.1, bench

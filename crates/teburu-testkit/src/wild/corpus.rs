@@ -298,7 +298,7 @@ pub fn demo_set_1_root() -> PathBuf {
 
 /// Loads the workspace `fixtures/wild/demo-set-1` corpus manifest.
 ///
-/// Call [`WildCorpus::verify`] on the returned corpus to hash and check all 93 fixture
+/// Call [`WildCorpus::verify`] on the returned corpus to hash and check all 100 fixture
 /// files and their license/notice files.
 ///
 /// # Errors

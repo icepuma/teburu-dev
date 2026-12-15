@@ -1,5 +1,9 @@
 //! Text functions (pilot set plus the M6 text wave).
 //!
+//! `PHONETIC` reads the upper-left cell's stored reading, including uncovered
+//! base text. A multi-area reference returns `#N/A`. Without a guide it uses
+//! shared scalar text coercion. No host language service infers pronunciation.
+//!
 //! String positions and lengths are counted in Unicode scalar values (`char`s)
 //! rather than UTF-16 code units; case-insensitive comparisons use Unicode
 //! lowercase mapping. These choices are documented best-effort behavior and are
@@ -14,10 +18,10 @@
 //! `*B` byte functions use a deterministic width policy: ASCII code points
 //! count as one byte and all other Unicode scalar values count as two bytes,
 //! with byte ranges aligned to whole characters (no invalid UTF-8 slices).
-//! `ASC`/`DBCS`/`JIS` convert full-width/half-width ASCII forms and the
-//! ideographic space only; kana conversion and locale-specific codepages are a
-//! documented `conformance_pending` limitation. `BAHTTEXT`, `PHONETIC`, and
-//! newer preview text functions remain `not_started` with documented reasons.
+//! `ASC` narrows ASCII, ideographic space and Japanese katakana. `DBCS` and
+//! `JIS` widen the same repertoire, combining valid voice marks. All three
+//! apply shared locale-aware text coercion per cell and propagate errors.
+//! The mapping is Unicode based and does not consult system code pages.
 
 use teburu_core::value::ExcelError;
 
@@ -35,9 +39,10 @@ use crate::registry::{
 use crate::value::Value;
 
 use super::capability_helpers::{CapabilityLookup, argument_key_from_values, lookup_capability};
-use super::{
+use super::{meta, register_native};
+use crate::helpers::{
     arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
-    lift_unary, meta, number_value, register_native, trunc_i64, value_to_array,
+    lift_unary, number_value, trunc_i64, value_to_array,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
@@ -1984,34 +1989,71 @@ fn fn_searchb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
 // ASC / DBCS / JIS (width conversion subset)
 // ---------------------------------------------------------------------------
 
+// Index by U+FF61..U+FF9F. All characters in this table use three UTF-8 bytes.
+const KANA: &str = "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜";
+const VOICED: &str = "ガギグゲゴザジズゼゾダヂヅデドバビブベボ";
+const SEMI_VOICED: &str = "パピプペポ";
+
 fn to_halfwidth(text: &str) -> String {
-    text.chars()
-        .map(|ch| {
-            let code = ch as u32;
-            if code == 0x3000 {
-                ' '
-            } else if (0xFF01..=0xFF5E).contains(&code) {
-                char::from_u32(code - 0xFEE0).unwrap_or(ch)
-            } else {
-                ch
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '　' => out.push(' '),
+            '！'..='～' => out.push(char::from_u32(ch as u32 - 0xfee0).unwrap_or(ch)),
+            'ヴ' => out.push_str("ｳﾞ"),
+            '\u{3099}' => out.push('ﾞ'),
+            '\u{309a}' => out.push('ﾟ'),
+            '、'..='ヿ' => {
+                let (base, mark) = if VOICED.contains(ch) {
+                    (ch as u32 - 1, Some('ﾞ'))
+                } else if SEMI_VOICED.contains(ch) {
+                    (ch as u32 - 2, Some('ﾟ'))
+                } else {
+                    (ch as u32, None)
+                };
+                let half = char::from_u32(base)
+                    .and_then(|c| KANA.find(c))
+                    .and_then(|i| char::from_u32(0xff61 + (i / 3) as u32));
+                out.push(half.unwrap_or(ch));
+                out.extend(mark);
             }
-        })
-        .collect()
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 fn to_fullwidth(text: &str) -> String {
-    text.chars()
-        .map(|ch| {
-            let code = ch as u32;
-            if ch == ' ' {
-                '\u{3000}'
-            } else if (0x21..=0x7E).contains(&code) {
-                char::from_u32(code + 0xFEE0).unwrap_or(ch)
-            } else {
-                ch
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        out.push(match ch {
+            ' ' => '　',
+            '!'..='~' => char::from_u32(ch as u32 + 0xfee0).unwrap_or(ch),
+            '｡'..='ﾟ' => {
+                let base = KANA
+                    .chars()
+                    .nth((ch as u32 - 0xff61) as usize)
+                    .unwrap_or(ch);
+                let combined = match chars.peek() {
+                    Some('ﾞ') if base == 'ウ' => Some('ヴ'),
+                    Some('ﾞ') => char::from_u32(base as u32 + 1).filter(|&c| VOICED.contains(c)),
+                    Some('ﾟ') => {
+                        char::from_u32(base as u32 + 2).filter(|&c| SEMI_VOICED.contains(c))
+                    }
+                    _ => None,
+                };
+                if let Some(c) = combined {
+                    chars.next();
+                    c
+                } else {
+                    base
+                }
             }
-        })
-        .collect()
+            _ => ch,
+        });
+    }
+    out
 }
 
 fn width_transform(
@@ -2171,67 +2213,31 @@ fn fn_bahttext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionR
     })
 }
 
-fn phonetic_from_text(text: &str) -> Value {
-    // Phonetic/furigana runs are not represented in the calc value model;
-    // return the original text deterministically (documented conformance gap).
-    Value::Text(text.to_owned())
-}
-
 fn fn_phonetic(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let raw = arg_raw(ctx, args, 0)?;
-    let locale = ctx.locale().clone();
-    match raw {
-        Value::Error(error) => Err(error.into()),
+    let value = match arg_raw(ctx, args, 0)? {
         Value::Reference(reference) => {
-            let [area] = reference.areas() else {
-                return Ok(Value::Error(ExcelError::Na));
+            let Some(area) = reference.single_area() else {
+                return Err(ExcelError::Na.into());
             };
-            let sheet_id = area.sheet_id.clone();
             let addr = area.top_left();
-            let value = ctx.cell_value(&sheet_id, addr)?;
-            match value {
-                Value::Error(error) => Err(error.into()),
-                Value::Empty | Value::Missing => Ok(Value::Text(String::new())),
-                Value::Text(text) => Ok(phonetic_from_text(&text)),
-                Value::Number(_) | Value::Bool(_) => match coerce_to_text(&value, &locale) {
-                    Ok(text) => Ok(phonetic_from_text(&text)),
-                    Err(error) => Ok(Value::Error(error)),
-                },
-                Value::Array(array) => {
-                    let first = array.get(0, 0).cloned().unwrap_or(Value::Empty);
-                    match first {
-                        Value::Text(text) => Ok(phonetic_from_text(&text)),
-                        Value::Empty | Value::Missing => Ok(Value::Text(String::new())),
-                        Value::Error(error) => Err(error.into()),
-                        other => match coerce_to_text(&other, &locale) {
-                            Ok(text) => Ok(phonetic_from_text(&text)),
-                            Err(error) => Ok(Value::Error(error)),
-                        },
-                    }
-                }
-                Value::Reference(_) | Value::Lambda(_) => Ok(Value::Error(ExcelError::Value)),
+            let value = ctx.cell_value(&area.sheet_id, addr)?;
+            // An input override can replace the imported text at this address.
+            if let Value::Text(text) = &value
+                && let Some(sheet) = ctx.workbook().sheet(&area.sheet_id)
+                && let Some(guide) = sheet.data().phonetic(addr)
+                && matches!(sheet.cell(addr).and_then(teburu_core::Cell::value),Some(teburu_core::CellValue::Text(base)) if base==text)
+            {
+                return Ok(Value::Text(guide.to_owned()));
             }
+            value
         }
-        Value::Array(array) => {
-            let first = array.get(0, 0).cloned().unwrap_or(Value::Empty);
-            match first {
-                Value::Error(error) => Err(error.into()),
-                Value::Empty | Value::Missing => Ok(Value::Text(String::new())),
-                Value::Text(text) => Ok(phonetic_from_text(&text)),
-                other => match coerce_to_text(&other, &locale) {
-                    Ok(text) => Ok(phonetic_from_text(&text)),
-                    Err(error) => Ok(Value::Error(error)),
-                },
-            }
-        }
-        Value::Empty | Value::Missing => Ok(Value::Text(String::new())),
-        Value::Text(text) => Ok(phonetic_from_text(&text)),
-        Value::Number(_) | Value::Bool(_) => match coerce_to_text(&raw, &locale) {
-            Ok(text) => Ok(phonetic_from_text(&text)),
-            Err(error) => Ok(Value::Error(error)),
-        },
-        Value::Lambda(_) => Ok(Value::Error(ExcelError::Value)),
-    }
+        value => value,
+    };
+    let scalar = match &value {
+        Value::Array(array) => array.get(0, 0).unwrap_or(&Value::Empty),
+        other => other,
+    };
+    Ok(Value::Text(coerce_to_text(scalar, ctx.locale())?))
 }
 
 fn fn_formatnumber(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {

@@ -36,9 +36,8 @@ use crate::registry::{
 use crate::special;
 use crate::value::{Array, Value};
 
-use super::{
-    arg_number, arg_raw, arg_text, arg_value, is_missing_slot, meta, register_native, trunc_i64,
-};
+use super::{meta, register_native};
+use crate::helpers::{arg_number, arg_raw, arg_text, arg_value, is_missing_slot, trunc_i64};
 
 fn cat() -> FunctionCategory {
     FunctionCategory::Engineering

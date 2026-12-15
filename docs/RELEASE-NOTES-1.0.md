@@ -72,11 +72,11 @@ and [docs/GOVERNANCE.md](GOVERNANCE.md).
   [docs/CONFORMANCE.md](CONFORMANCE.md); workspace nextest suite (zero skipped
   tests), doctests, clippy/fmt/docs, function/VBA inventories, and
   native↔WASM kernel parity.
-- **Wild corpus:** pinned `demo-set-1` contains 93 files across 9 upstream
-  sources (2,076,373 bytes). It is used only for robustness, fail-closed, and
+- **Wild corpus:** pinned `demo-set-1` contains 100 files across 9 upstream
+  sources (2,093,248 bytes). It is used only for robustness, fail-closed, and
   round-trip/emit checks — never as a semantic oracle. Wild VBA macros are
   parsed read-only and never executed. Stress campaign results are in
-  [docs/STRESS.md](STRESS.md) (92 packages: 79 imported, 13 typed fail-closed;
+  [docs/STRESS.md](STRESS.md) (99 packages: 83 imported, 16 typed fail-closed;
   all imported packages passed JSON/NDJSON/ZIP round-trips and F0 emit).
 - **Fuzzing/robustness:** 13 nightly coverage-guided `cargo-fuzz` targets,
   Miri, ASan/overflow-check jobs, resource-limit tests, and deterministic

@@ -31,7 +31,8 @@
 | `Application.ActiveWindow`, `Application.Windows` | S | Window/pane metadata handles (Memory host; Core/Document fail closed). |
 | `Application.GetOpenFilename`, `GetSaveAsFilename` | H | File picker capability request; cancellable/suspendable; returns path(s)/`False`. |
 | `Application.Quit` | B | Typed sandbox denial (`vba.sandbox.quit_blocked`). |
-| `Application.Visible`, `WindowState`, `OnTime`, `EnableCancelKey` | P | UI/host scheduling state not modelled headlessly; typed unsupported members. |
+| `Application.Visible`, `Application.WindowState` | S | Session state only. The defaults are True and xlNormal. The host UI is unchanged. |
+| `Application.OnTime`, `EnableCancelKey` | P | Host scheduling and keyboard events are unavailable. |
 | `Application.CommandBars`, `FileDialog`, `SendKeys`, `AppActivate`, `OnKey` | B | UI automation blocked by sandbox (typed denial/unsupported). |
 | `Application.Shell`, `ExecuteExcel4Macro`, `RegisterXLL`, `DDEInitiate`, `DDEExecute` | B | Process/COM/Excel4/native integration blocked by ADR-0007. |
 | `Application.Workbooks(...)`/`Names(...)` with args | S | Collection item lookup. |
@@ -58,6 +59,7 @@
 | `Worksheet.ListObjects([name])` | S | Table collection/item/For Each; `.Add` creates table metadata on Memory host. |
 | `Worksheet.Names([name])` | S | Names collection filtered to workbook + worksheet-scoped names; scoped Add supported on Memory host. |
 | `Worksheet.Shapes([name|index])`, `Worksheet.ChartObjects([name|index])` | S | Metadata collections (Memory host effect log; Core/Document fail closed); see shapes/charts below. |
+| `AutoFilter.Filters` | S | Look up a field by number or heading. Count and enumeration include inactive fields. Read On, Operator, Criteria1 and Criteria2. |
 | `Worksheet.AutoFilter`, `AutoFilterMode`, `ShowAllData` | S | AutoFilter metadata handle/mode; ShowAllData clears through host. |
 | `Worksheet.Calculate`, `Activate`, `Select` | S | Recalculate + automatic calculate event (non-reentrant); active-sheet update. |
 | `Worksheet.Protect`, `Unprotect`, `ProtectContents`, `ProtectDrawingObjects`, `ProtectScenarios`, `ProtectionMode` | S | Protection metadata + allow flags + password hash token; wrong password VBA 1004; Memory effect log. |
@@ -70,7 +72,7 @@
 | `Range.Value`, `Value2` (get/set) | S | Single cell scalar; multi-cell 1-based 2-D Variant array; scalar broadcast; array shape validation (VBA 13); 1-D row/column; Empty/Error mapping; numeric/boolean/string/date serial. |
 | `Range.Formula`, `Formula2` (get/set) | S | Get formula text/display; set `=`-prefixed formulas, plain strings/values as values; array shapes validated. |
 | `Range.FormulaR1C1` (get/set) | P | Typed `vba.object.r1c1_unsupported` (ADR-0016 A1 scope). |
-| `Range.Address(RowAbsolute, ColumnAbsolute, ReferenceStyle, External, RelativeTo)` | S | Defaults `$A$1`; named args via `bind_args`; `xlR1C1` -> `vba.object.r1c1_unsupported`; external includes sheet. |
+| `Range.Address(RowAbsolute, ColumnAbsolute, ReferenceStyle, External, RelativeTo)` | S | Defaults `$A$1`; named args via `bind_args`; `xlR1C1` formats absolute or relative coordinates from a single-cell origin (default A1); external includes sheet. |
 | `Range.Row`, `Column`, `Count`, `CountLarge` | S | Top-left row/column; Count honours Rows/Columns axis views. |
 | `Range.Offset(row,col)`, `Resize(rows,cols)`, `End(direction)` | S | Bounds validated; End directions xlUp/xlDown/xlToLeft/xlToRight. |
 | `Range.Cells([r,c])`, `Item`, default indexing/call | S | 1-based flat or row/col; default call on single cell returns Value; string default call parses sub-range. |
@@ -89,16 +91,19 @@
 | `Range.Select`, `Activate` | S | No-op returns True (no UI selection). |
 | `Range.Copy`, `Cut` | P | Interactive clipboard of range shapes/formats not represented (fail closed). |
 | `Range.AdvancedFilter` | P | Typed `vba.object.advanced_filter_unsupported`. |
-| `Range.Find`, `Range.Replace` | P | Typed `vba.object.search_unsupported` in this slice. |
-| `Range.SpecialCells` | P | Typed `vba.object.special_cells_unsupported`. |
+| `Range.Find` | P | One rectangle up to 500,000 cells. Search starts after the top left or `After`, wraps once and returns a Range or Nothing. Defaults are xlFormulas, xlPart, xlByRows, xlNext and case insensitive. xlValues uses cached values. xlComments searches notes. The session saves LookIn, LookAt and SearchOrder. No byte or format search. |
+| `Range.Replace` | P | One rectangle in memory. Literal and wildcard matches can change text, numbers and formulas. All edits must fit the cell and batch limits before the host writes any change. Byte, format and formula version options remain open. |
+| `Range.Locked`, `Range.FormulaHidden` | S | Memory flags default to True and False respectively. Mixed ranges return Null. Clear resets both flags. ClearContents retains them. No edit enforcement or file persistence. |
+| `Range.SpecialCells` | P | Constants, formulas, blanks, notes and last cell. Constants and formulas support value masks. Unsupported selectors return `vba.object.special_cells_unsupported`. |
 | `Range.Merge`/merge metadata | P | Not represented (fail closed). |
-| `Worksheet.Comments`, `Comment.Shape` | P | Threaded comments/notes collection and comment shape formatting not exposed (Range APIs cover notes metadata). |
+| `Worksheet.Comments` | S | Enumerate notes in memory. Use Count, one-based Item and Comment.Parent. |
+| `Comment.Shape` | P | No note shape formatting or threaded comments. |
 
 ## Names / ListObjects / ListColumns / ListRows
 
 | Member | Status | Notes |
 |---|---|---|
-| `Names.Count`, `Names(name|index)`, `For Each`, `Names.Add(Name, RefersTo[, Visible[, Scope]])`, `Names.Delete` | S | Scoped/hidden names supported on Memory host (`Visible` bool, `Scope` sheet name or Worksheet handle); Core/Document scoped/hidden fail closed; effect log. |
+| `Names.Count`, `Names(name|index)`, `For Each`, `Names.Add(Name, RefersTo[, Visible[, Scope]])`, `Names.Delete` | S | Worksheet collections contain only local names. Workbook collections include all scopes. Use `Sheet2!Rate` for a local name. Edits preserve scope, visibility and index in memory. Scoped/hidden names supported on Memory host (`Visible` bool, `Scope` sheet name or Worksheet handle); Core/Document scoped/hidden fail closed; effect log. |
 | `Name.Name`, `RefersTo`, `Value`, `Visible`, `WorksheetIndex` (get) | S | `RefersTo` includes leading `=`; `WorksheetIndex` resolves scope sheet index (default 1). |
 | `Name.RefersTo` (set), `Name.Visible` (set), `Name.Delete` | S/P | Memory host supports rewrite/visibility/delete; Core/Document fail closed where host mutation unavailable. |
 | `Worksheet.ListObjects([name])`, `ListObject` indexed/For Each | S | From `WorkbookHost::tables`. |
@@ -113,7 +118,7 @@
 | Member | Status | Notes |
 |---|---|---|
 | `Application.ActiveWindow`, `Application.Windows`, `Workbook.Windows`, `Windows.Count/Item/For Each` | S | Memory host window metadata; invalid index VBA 9; Core/Document fail closed. |
-| `Window.Caption`, `Visible`, `WindowState` (`-4140` normal, `-4141` minimized, `-4137` maximized), `FreezePanes`, `Split`, `SplitRow`, `SplitColumn`, `Zoom` (10..400), `ScrollRow`, `ScrollColumn`, `ActiveSheet`, `ActiveCell`, `Activate` | S | Get/set metadata with validation and effect log; Activate no-op True. `ActiveCell` accepts A1 address. |
+| `Window.Caption`, `Visible`, `WindowState` (`-4143` normal, `-4140` minimized, `-4137` maximized), `FreezePanes`, `Split`, `SplitRow`, `SplitColumn`, `Zoom` (10..400), `ScrollRow`, `ScrollColumn`, `ActiveSheet`, `ActiveCell`, `Activate` | S | Get/set metadata with validation and effect log; Activate no-op True. `ActiveCell` accepts A1 address. |
 | `Window.Panes`, `Panes.Count/Item`, `Pane.ScrollRow`, `ScrollColumn`, `Visible` | S | Deterministic pane count: 1 (no split), 2 (single-axis split), 4 (freeze or both-axis split); first pane reflects window scroll, other panes deterministic. |
 | Window arrangement/UI activation | P | Not modelled headlessly. |
 
@@ -123,10 +128,14 @@
 |---|---|---|
 | `Worksheet.Shapes`, `Shapes.Count`, `Shapes(name|index)`, `Shapes.AddShape(Type, Left, Top, Width, Height)` | S | Auto `ShapeN` names; geometry finite/non-negative; type positive; Memory host effect log; Core/Document fail closed. |
 | `Shape.Name`, `Type`, `Left`, `Top`, `Width`, `Height`, `Visible`, `ZOrderPosition`, `AlternativeText`, `Title`, `TextFrame.Text`, `TextFrame.Characters.Text`, `Delete` | S | Metadata get/set/delete with validation; `TextFrame.Characters` yields same text handle; effect log. |
-| `Shape.Nodes`, `Hyperlink`, `Line`, `Fill`, `Group`; `Shapes.Range`; `Worksheet.Drawings` | P | Detailed vector/group/format/hyperlink metadata not represented (typed unsupported/fail closed). |
+| `Shapes.Range(Index)` | S | In memory, use a name, one-based index or one-dimensional array. Count, Item and For Each follow the selector order. |
+| `Shape.Line`, `Shape.Fill` | P | Solid paint supports visibility, ForeColor.RGB, BackColor.RGB and transparency from 0 to 1. Lines also have weight in points. Dash styles, gradients and textures remain open. |
+| `Shape.Nodes`, `Hyperlink`, `Group`, `Worksheet.Drawings` | P | These objects and operations return typed errors. |
 | `Worksheet.ChartObjects`, `ChartObjects.Count/Item/Add(Left,Top,Width,Height)`, `ChartObject.Name`, `Left/Top/Width/Height/Visible`, `Chart`, `Delete` | S | Auto `Chart N` names; geometry validation; effect log; Core/Document fail closed. |
 | `Chart.ChartType`, `HasTitle`, `ChartTitle.Text` (`ChartTitle` metadata handle), `Title` convenience, `Left/Top/Width/Height/Visible`, `SeriesCollection` count, `ChartTitle` text sets HasTitle | S | Metadata get/set; series count metadata only (no chart calculation engine). |
-| `Chart.Export`, `Refresh`, `Paste`, `SetSourceData`, `ChartObject.Activate` | P | Rendering/export/interactive/chart-data binding not modelled (typed unsupported/fail closed). |
+| `ChartObject.Activate`, `ActiveChart` | S | The session tracks a visible chart. Selection of a cell or deletion of the chart clears the handle. |
+| `Chart.SetSourceData`, `PlotBy` | P | One rectangle in memory. Series count includes headers. No header detection or chart calculation. |
+| `Chart.Export`, `Refresh`, `Paste` | P | No rendering, export or clipboard integration. |
 
 ## UserForms / controls / events
 

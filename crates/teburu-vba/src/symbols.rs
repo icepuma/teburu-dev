@@ -30,19 +30,44 @@ pub struct ParsedModule {
     pub module: Module,
 }
 
+pub(crate) fn project_module_results<'a>(
+    project: &'a VbaProject,
+    limits: &'a ParserLimits,
+    structured_files: bool,
+) -> impl Iterator<Item = (&'a ModuleMetadata, Result<ParsedModule, ParseError>)> {
+    let constants =
+        crate::parser::project_constants(project.metadata().constants.as_deref(), limits);
+    project.modules().iter().map(move |metadata| {
+        let result = constants
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|constants| {
+                let mut module = crate::parser::parse_module_with_options(
+                    &metadata.source,
+                    limits,
+                    structured_files,
+                    Some(constants),
+                )?;
+                module.name.get_or_insert_with(|| metadata.name.clone());
+                Ok(ParsedModule {
+                    name: metadata.name.clone(),
+                    kind: metadata.kind,
+                    module,
+                })
+            });
+        (metadata, result)
+    })
+}
+
 /// Parse all modules of a [`VbaProject`] into ASTs, collecting per-module
 /// parse failures as diagnostics instead of aborting.
 #[must_use]
 pub fn parse_project_modules(project: &VbaProject, limits: &ParserLimits) -> ProjectModules {
     let mut modules = Vec::new();
     let mut diagnostics = Vec::new();
-    for metadata in project.modules() {
-        match parse_module_named(&metadata.source, Some(&metadata.name), limits) {
-            Ok(module) => modules.push(ParsedModule {
-                name: metadata.name.clone(),
-                kind: metadata.kind,
-                module,
-            }),
+    for (metadata, result) in project_module_results(project, limits, false) {
+        match result {
+            Ok(module) => modules.push(module),
             Err(error) => diagnostics.push(SymbolDiagnostic {
                 code: error.code().to_string(),
                 severity: SymbolSeverity::Error,
@@ -1731,6 +1756,7 @@ pub fn is_host_placeholder(lower_name: &str) -> bool {
         "application"
             | "activeworkbook"
             | "activesheet"
+            | "activechart"
             | "activewindow"
             | "thisworkbook"
             | "workbooks"

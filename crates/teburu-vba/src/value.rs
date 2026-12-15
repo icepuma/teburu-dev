@@ -8,9 +8,10 @@
 //!   6 (Overflow) instead of wrapping.
 //! - Conversions to integer types use banker's rounding (`round_ties_even`).
 //! - `Single` arithmetic is performed in `f32`; `Double` in `f64`; `/` and `^`
-//!   produce `Double`. `Currency` stores four fixed decimal places in an
-//!   `i64`. `Decimal` stores a base-10 coefficient and scale (basic
-//!   parse/store/conversion only; arithmetic converts through `f64`).
+//!   normally produce `Double`. `Currency` stores four fixed decimal places in an
+//!   `i64`. Decimal addition, subtraction, multiplication and division with
+//!   Decimal, integer and Currency operands use checked base-10 arithmetic.
+//!   Intermediates exceeding i128 return overflow. Mixed floats use f64.
 //! - `Date` is an OLE Automation-style day count with epoch 1899-12-30 and
 //!   civil range 0100-01-01..9999-12-31 (pure deterministic Gregorian rules).
 //! - `Option Compare Text` uses Unicode lowercase comparison; `Binary` uses
@@ -199,7 +200,105 @@ pub struct Decimal {
     pub scale: u8,
 }
 
+fn decimal_overflow() -> ValueError {
+    ValueError::overflow("Decimal overflow")
+}
+
 impl Decimal {
+    const MAX: i128 = (1_i128 << 96) - 1;
+
+    fn validate(self) -> Result<Self, ValueError> {
+        if self.coefficient.unsigned_abs() > Self::MAX as u128 || self.scale > 28 {
+            return Err(decimal_overflow());
+        }
+        Ok(self)
+    }
+
+    fn align(self, scale: u8) -> Result<i128, ValueError> {
+        let power = 10_i128.pow(u32::from(scale - self.scale));
+        self.coefficient
+            .checked_mul(power)
+            .ok_or_else(decimal_overflow)
+    }
+
+    fn calculate(self, rhs: Self, op: &ArithmeticOp) -> Result<Self, ValueError> {
+        let (raw, scale) = match op {
+            ArithmeticOp::Add | ArithmeticOp::Sub => {
+                let scale = self.scale.max(rhs.scale);
+                let a = self.align(scale)?;
+                let b = rhs.align(scale)?;
+                (
+                    if matches!(op, ArithmeticOp::Add) {
+                        a.checked_add(b)
+                    } else {
+                        a.checked_sub(b)
+                    },
+                    scale,
+                )
+            }
+            ArithmeticOp::Mul => (
+                self.coefficient.checked_mul(rhs.coefficient),
+                self.scale + rhs.scale,
+            ),
+            ArithmeticOp::Div => return self.divide(rhs),
+            _ => return Err(ValueError::invalid_call("Invalid Decimal operation")),
+        };
+        let raw = raw.ok_or_else(decimal_overflow)?;
+        // Round once from the original coefficient, even if several digits must go.
+        for drop in scale.saturating_sub(28)..=scale {
+            let Some(divisor) = 10_i128.checked_pow(u32::from(drop)) else {
+                return Ok(Self::new(0, 0));
+            };
+            let rounded = divide_round_ties_even(raw, divisor);
+            if rounded.unsigned_abs() <= Self::MAX as u128 {
+                return Ok(Self::new(rounded, scale - drop));
+            }
+        }
+        Err(decimal_overflow())
+    }
+
+    fn divide(self, rhs: Self) -> Result<Self, ValueError> {
+        let divisor = rhs.coefficient.abs();
+        if divisor == 0 {
+            return Err(ValueError::division_by_zero());
+        }
+        let mut scale = i32::from(self.scale) - i32::from(rhs.scale);
+        let mut quotient = self.coefficient.abs() / divisor;
+        let mut remainder = self.coefficient.abs() % divisor;
+        while scale < 28 && (scale < 0 || remainder != 0) {
+            let next = quotient * 10 + remainder * 10 / divisor;
+            if next > Self::MAX {
+                break;
+            }
+            quotient = next;
+            remainder = remainder * 10 % divisor;
+            scale += 1;
+        }
+        if scale < 0 {
+            return Err(decimal_overflow());
+        }
+        if remainder * 2 > divisor || (remainder * 2 == divisor && quotient % 2 != 0) {
+            quotient += 1;
+        }
+        Self::new(
+            quotient * self.coefficient.signum() * rhs.coefficient.signum(),
+            scale as u8,
+        )
+        .validate()
+    }
+
+    fn compare(self, rhs: Self) -> std::cmp::Ordering {
+        // Comparing integer parts first keeps both scaled remainders below 10^28.
+        let parts = |d: Self| {
+            let divisor = 10_i128.pow(u32::from(d.scale));
+            (
+                d.coefficient / divisor,
+                (d.coefficient % divisor) * (10_i128.pow(28) / divisor),
+            )
+        };
+        parts(self).cmp(&parts(rhs))
+    }
+
     /// Creates a normalized decimal, trimming trailing fractional zeros.
     #[must_use]
     pub fn new(mut coefficient: i128, mut scale: u8) -> Self {
@@ -258,7 +357,7 @@ impl Decimal {
         };
         let mut scale = i32::try_from(frac_part.len())
             .map_err(|_| ValueError::overflow("decimal scale overflow"))?;
-        scale -= exponent;
+        scale = scale.checked_sub(exponent).ok_or_else(decimal_overflow)?;
         if scale < 0 {
             let factor = 10i128
                 .checked_pow(
@@ -280,12 +379,11 @@ impl Decimal {
                 .checked_pow(drop)
                 .ok_or_else(|| ValueError::overflow("decimal scale overflow"))?;
             let rounded = divide_round_ties_even(coefficient, factor);
-            scale = 28;
             let signed = if negative { -rounded } else { rounded };
-            return Ok(Self::new(signed, u8::try_from(scale).unwrap_or(28)));
+            return Self::new(signed, 28).validate();
         }
         let signed = if negative { -coefficient } else { coefficient };
-        Ok(Self::new(signed, u8::try_from(scale).unwrap_or(0)))
+        Self::new(signed, scale as u8).validate()
     }
 
     /// Approximate `f64` representation.
@@ -345,8 +443,8 @@ fn divide_round_ties_even(value: i128, divisor: i128) -> i128 {
     if remainder == 0 {
         return quotient;
     }
-    let twice = remainder.abs() * 2;
-    let half = divisor.abs();
+    let twice = remainder.unsigned_abs() * 2;
+    let half = divisor.unsigned_abs();
     if twice > half {
         quotient + value.signum() * divisor.signum()
     } else if twice < half || quotient % 2 == 0 {
@@ -1449,7 +1547,10 @@ impl Value {
                         .map(Value::Currency)
                         .ok_or_else(|| ValueError::overflow("Currency negation overflow")),
                     Numeric::Decimal(value) => Ok(Value::Decimal(Decimal::new(
-                        -value.coefficient,
+                        value
+                            .coefficient
+                            .checked_neg()
+                            .ok_or_else(decimal_overflow)?,
                         value.scale,
                     ))),
                 }
@@ -1483,6 +1584,9 @@ impl Value {
         compare: OptionCompare,
     ) -> Result<Value, ValueError> {
         match op {
+            BinaryOp::Add if matches!((self, right), (Self::String(_), Self::String(_))) => {
+                concat_values(self, right)
+            }
             BinaryOp::Add => arithmetic(self, right, &ArithmeticOp::Add),
             BinaryOp::Sub => arithmetic(self, right, &ArithmeticOp::Sub),
             BinaryOp::Mul => arithmetic(self, right, &ArithmeticOp::Mul),
@@ -1730,12 +1834,34 @@ enum ArithmeticOp {
     Pow,
 }
 
+fn decimal_pair(a: Numeric, b: Numeric) -> Result<Option<(Decimal, Decimal)>, ValueError> {
+    if !(matches!(a, Numeric::Decimal(_)) || matches!(b, Numeric::Decimal(_)))
+        || matches!(a, Numeric::Single(_) | Numeric::Double(_))
+        || matches!(b, Numeric::Single(_) | Numeric::Double(_))
+    {
+        return Ok(None);
+    }
+    let exact = |n: Numeric| match n {
+        Numeric::Decimal(d) => d.validate(),
+        Numeric::Currency(c) => Ok(Decimal::new(i128::from(c), 4)),
+        _ => Ok(Decimal::new(i128::from(n.signed_integer()?), 0)),
+    };
+    Ok(Some((exact(a)?, exact(b)?)))
+}
+
 fn arithmetic(left: &Value, right: &Value, op: &ArithmeticOp) -> Result<Value, ValueError> {
     if matches!(left, Value::Null) || matches!(right, Value::Null) {
         return Ok(Value::Null);
     }
     let left_num = left.as_numeric()?;
     let right_num = right.as_numeric()?;
+    if matches!(
+        op,
+        ArithmeticOp::Add | ArithmeticOp::Sub | ArithmeticOp::Mul | ArithmeticOp::Div
+    ) && let Some((a, b)) = decimal_pair(left_num, right_num)?
+    {
+        return a.calculate(b, op).map(Value::Decimal);
+    }
     match op {
         ArithmeticOp::IntDiv | ArithmeticOp::Mod => {
             let a = integer_math_operand(left_num)?;
@@ -1744,7 +1870,9 @@ fn arithmetic(left: &Value, right: &Value, op: &ArithmeticOp) -> Result<Value, V
                 return Err(ValueError::division_by_zero());
             }
             if matches!(op, ArithmeticOp::IntDiv) {
-                let quotient = a / b;
+                let quotient = a
+                    .checked_div(b)
+                    .ok_or_else(|| ValueError::overflow("integer division overflow"))?;
                 Ok(Value::Long(match i32::try_from(quotient) {
                     Ok(value) => value,
                     Err(_) => {
@@ -1752,7 +1880,9 @@ fn arithmetic(left: &Value, right: &Value, op: &ArithmeticOp) -> Result<Value, V
                     }
                 }))
             } else {
-                let remainder = a % b;
+                let remainder = a
+                    .checked_rem(b)
+                    .ok_or_else(|| ValueError::overflow("Mod overflow"))?;
                 Ok(Value::Long(match i32::try_from(remainder) {
                     Ok(value) => value,
                     Err(_) => {
@@ -1936,6 +2066,9 @@ fn compare_ordering(
         _ => {
             let left_num = left.as_numeric()?;
             let right_num = right.as_numeric()?;
+            if let Some((a, b)) = decimal_pair(left_num, right_num)? {
+                return Ok(a.compare(b));
+            }
             if left_num.is_float() || right_num.is_float() {
                 Ok(left_num
                     .to_f64_value()
@@ -2124,45 +2257,49 @@ fn fold_char(ch: char) -> char {
     ch.to_lowercase().next().unwrap_or(ch)
 }
 
+impl LikeToken {
+    fn accepts(&self, c: char) -> bool {
+        match self {
+            Self::AnySeq | Self::AnyOne => true,
+            Self::Digit => c.is_ascii_digit(),
+            Self::Literal(ch) => c == *ch,
+            Self::Class { negated, ranges } => {
+                ranges.iter().any(|&(start, end)| {
+                    if start <= end {
+                        (start..=end).contains(&c)
+                    } else {
+                        c >= start || c <= end
+                    }
+                }) != *negated
+            }
+        }
+    }
+}
+
 fn like_match_tokens(text: &str, tokens: &[LikeToken], fold: bool) -> bool {
-    let chars: Vec<char> = if fold {
-        text.chars().map(fold_char).collect()
-    } else {
-        text.chars().collect()
-    };
-    let n = chars.len();
-    let m = tokens.len();
-    let mut dp = vec![vec![false; m + 1]; n + 1];
-    dp[0][0] = true;
-    for j in 1..=m {
-        if matches!(tokens[j - 1], LikeToken::AnySeq) {
-            dp[0][j] = dp[0][j - 1];
-        }
+    let chars = text.chars().map(|ch| if fold { fold_char(ch) } else { ch });
+    if !tokens.iter().any(|t| matches!(t, LikeToken::AnySeq)) {
+        return text.chars().count() == tokens.len()
+            && tokens.iter().zip(chars).all(|(t, c)| t.accepts(c));
     }
-    for i in 1..=n {
-        for j in 1..=m {
-            dp[i][j] = match tokens[j - 1] {
-                LikeToken::AnySeq => dp[i][j - 1] || dp[i - 1][j],
-                LikeToken::AnyOne => dp[i - 1][j - 1],
-                LikeToken::Digit => chars[i - 1].is_ascii_digit() && dp[i - 1][j - 1],
-                LikeToken::Literal(ch) => chars[i - 1] == ch && dp[i - 1][j - 1],
-                LikeToken::Class {
-                    negated,
-                    ref ranges,
-                } => {
-                    let c = chars[i - 1];
-                    let in_class = ranges
-                        .iter()
-                        .any(|(start, end)| *start <= *end && c >= *start && c <= *end)
-                        || ranges
-                            .iter()
-                            .any(|(start, end)| start > end && (c >= *start || c <= *end));
-                    (in_class != negated) && dp[i - 1][j - 1]
-                }
+    // Each pattern prefix needs only the previous row and the current left cell.
+    let mut matched = vec![false; tokens.len() + 1];
+    matched[0] = true;
+    // The compiler collapses adjacent stars.
+    matched[1] = matches!(tokens.first(), Some(LikeToken::AnySeq));
+    for c in chars {
+        let mut diagonal = std::mem::take(&mut matched[0]);
+        for (j, token) in tokens.iter().enumerate() {
+            let above = matched[j + 1];
+            matched[j + 1] = if matches!(token, LikeToken::AnySeq) {
+                matched[j] || above
+            } else {
+                diagonal && token.accepts(c)
             };
+            diagonal = above;
         }
     }
-    dp[n][m]
+    matched[tokens.len()]
 }
 
 fn like_values(left: &Value, right: &Value, compare: OptionCompare) -> Result<Value, ValueError> {
@@ -2172,6 +2309,14 @@ fn like_values(left: &Value, right: &Value, compare: OptionCompare) -> Result<Va
     let text = left.to_vba_string()?;
     let pattern = right.to_vba_string()?;
     let fold = matches!(compare, OptionCompare::Text | OptionCompare::Database);
+    if pattern.len() > 65_536
+        || (pattern.contains('*') && text.len().saturating_mul(pattern.len()) > 16 * 1024 * 1024)
+    {
+        return Err(ValueError::new(
+            error_number::OUT_OF_MEMORY,
+            "Like comparison budget exceeded",
+        ));
+    }
     let tokens = compile_like_pattern(&pattern, fold)?;
     Ok(Value::Bool(like_match_tokens(&text, &tokens, fold)))
 }

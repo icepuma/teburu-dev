@@ -149,7 +149,7 @@ cargo check -p teburu-functions --no-default-features --features math
 ## Current coverage (M6 waves 1-10 + completion slice)
 
 See `dashboard.md` for the live counts. The default feature build registers 521
-canonical functions across 526 catalog entries (480 `supported`, 27
+canonical functions across 526 catalog entries (485 `supported`, 22
 `conformance_pending`, 16 `capability_gated`, 3 `excluded_by_adr`, and 0
 `not_started`; `LET`/`LAMBDA` are evaluator special forms and the three
 add-in/automation entries are excluded by ADR-0004/ADR-0025).
@@ -205,8 +205,7 @@ Delivered in the M6-07/M6-12/M6-13/M6-14 slice:
 - Text/regex (13): bounded in-house regex engine with ADR-0023 for
   `REGEXTEST`/`REGEXEXTRACT`/`REGEXREPLACE` (step/input/pattern/ReDoS limits,
   typed limit errors), legacy `*B` byte functions with documented width policy,
-  and `ASC`/`DBCS`/`JIS` ASCII/space width conversions (conformance_pending for
-  kana/codepage limitations; `REGEX-*`/`TEXT-005`).
+  and `ASC`/`DBCS`/`JIS` width conversions for ASCII, space, Japanese punctuation and katakana. See `TEXT-005` for the Unicode scope.
 
 Delivered in the M6 completion slice (zero `not_started`):
 
@@ -216,17 +215,23 @@ Delivered in the M6 completion slice (zero `not_started`):
   documented domain/error behavior); `SUBTOTAL`/`AGGREGATE` now honor injected
   hidden/filtered row hooks and nested aggregate suppression
   (`crates/teburu-calc/tests/functions_math_completion.rs`).
-- Modern dynamic arrays: `GROUPBY`, `PIVOTBY`, `TRIMRANGE` with deterministic
-  documented grouping/pivot/trim semantics (marked `conformance_pending` for
-  preview-layout corners; `functions_dynamic_completion.rs`).
+- Use `A1.:D8` to trim leading blank rows and columns, `A1:.D8` for trailing
+  blanks and `A1.:.D8` for both. The printer writes equivalent `TRIMRANGE`
+  calls. Use the function to set different row and column modes.
+- Use `=GROUPBY(A2:B20,C2:C20,SUM,0,2)` for subtotals after each parent.
+  Use `-2` to put them first. Table mode sorts fields independently and
+  excludes subtotals. `PIVOTBY` applies depth separately to each axis.
+  Multi-row headers and vector aggregators still need checks.
+- Use `=FILTERXML(A1,"//item[@cost>=10 and @ready='yes'][last()]")` for
+  the last matching item under each parent. Predicates run from left to right.
+  General XPath and namespace axes remain outside the supported subset.
 - Time-series forecasting: `FORECAST.ETS`, `FORECAST.ETS.CONFINT`,
   `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT` with deterministic additive
   Holt/Holt-Winters fitting, seasonality detection, missing-data completion,
   duplicate aggregation, and statistics/confidence layout
   (`conformance_pending`; `functions_ets.rs`).
 - Text/capability completion: `BAHTTEXT` (Thai baht/satang text),
-  `PHONETIC` (deterministic original/upper-left text fallback,
-  `conformance_pending`), `FORMATNUMBER` (shared format-engine validation,
+  `PHONETIC` (stored readings with uncovered text preserved), `FORMATNUMBER` (shared format-engine validation,
   value-preserving, `conformance_pending`), and capability-gated Microsoft 365
   service functions `DETECTLANGUAGE` (`ai`) and `TRANSLATE` (`transform`) with
   deterministic mock payload contracts, `#N/A` + diagnostic when absent, and no
@@ -245,64 +250,34 @@ Delivered in the M6 completion slice (zero `not_started`):
 carry explicit reasons in `inventory.json`; capability-gated entries declare
 capabilities and deterministic mock contracts (ADR-0025).
 
-### Baseline refresh cadence and triage policy (M6-15)
+## How to verify a function
 
-The catalog snapshot is refreshed deliberately rather than incidentally:
-re-fetch the official alphabetical Microsoft Support page at least once per
-milestone wave (or when a new function family is requested), record the
-URL/date/hash and `review_log` entry, and reconcile added/removed/renamed names
-without deleting entries (move to `capability_gated`, `conformance_pending`, or
-`excluded_by_adr` with a reason). New preview entries are triaged as
-`not_started` with a documented reason unless implemented in the same slice;
-capability-dependent entities are recorded as `capability_gated` with their
-capability names. Dashboard regeneration and `xtask functions check` are
-required in the same change.
-
-### Coverage/semantics audit status (M6-20 groundwork)
-
-All 526 catalog entries have an explicit disposition; the default 521-function
-registry matches inventory metadata/arity/aliases/prefixes/capabilities and the
-dashboard is generated from the same checked-in data. 16 capability-gated
-functions are registered with deterministic mock/absence behavior rather than
-silent stubs; 3 add-in/automation entries are `excluded_by_adr` under
-ADR-0004/ADR-0025; zero entries are `not_started`; 27 `conformance_pending`
-entries carry documented reasons. ADR-0025 records the exclusion/capability/
-conformance policy and locale/determinism/resource-budget decisions. No real
-Excel oracle has been run; ambiguous corners and tolerances are recorded in
-`PARITY-NOTES.md` (`NEW-*`, `LOCALE-*`, `AUDIT-*`, `FIN-*`, `ENG-*`, `DB-*`,
-`WEB-*`, `REGEX-*`, `TEXT-005`, `M6-1516`) for folding into
-`docs/UNVERIFIED-PARITY.md`. Native/WASM determinism uses pure deterministic
-code paths and injected environment only; native-vs-WASM bit-equality goldens
-for the new kernels and profiling follow-ups are listed in `PARITY-NOTES.md`
-`AUDIT-002`/`M6-1516`.
+1. Check the [dashboard](dashboard.md) for the function name and status.
+2. Use the [test map](../CONFORMANCE.md#tests-for-open-cases) to find the
+   relevant suite and the cases that need comparison with Excel.
+3. Compare results with an independent example. Include input types, shape,
+   errors, locale and a numeric tolerance where applicable. Record limits
+   in [PARITY-NOTES.md](PARITY-NOTES.md) and the
+   [parity register](../UNVERIFIED-PARITY.md).
+4. Apply the [definition of done](DEFINITION-OF-DONE.md) and
+   [reviewer guide](REVIEWER-GUIDE.md) before changing a status.
 
 ## Updating the baseline
 
-1. Re-fetch the official alphabetical page and record URL/date/version/hash in
-   `inventory.json.source` and `review_log`.
-2. Reconcile added/removed/renamed functions and version markers; never delete
-   an entry silently—move it to an explicit disposition.
-3. Regenerate the dashboard and run `functions check`.
-4. Keep the baseline refresh deliberate (M6-15), not incidental.
+Review the [Microsoft function list](https://support.microsoft.com/en-us/office/excel-functions-alphabetical-b3944572-255d-4efb-bb96-c6d90033e188)
+at least quarterly, before each release and for each milestone or new function
+family (M6-15).
 
-## Baseline refresh cadence and triage policy
+1. Update the source URL, title, publisher, retrieval date, version and SHA-256
+   in [inventory.json](inventory.json). Add an entry to `review_log`.
+2. Reconcile new, renamed and removed functions. Keep the history of removed
+   entries. Record a reason for each open case. Include capability names for
+   host services and an ADR for exclusions.
+3. Check registry names, aliases, arity, prefixes and capability requirements.
+   Regenerate the dashboard and run both checks from the repository root.
 
-- **Cadence:** reconcile `inventory.json` with the Microsoft official alphabetical
-  reference at least quarterly and before each release. Fetch the page, update the
-  `source` metadata (URL/title/publisher/retrieval date/baseline/retrieved SHA-256),
-  add/adjust entries, regenerate `dashboard.json`/`dashboard.md`, and run
-  `cargo run --locked --package xtask -- functions check`.
-- **New or preview functions:** enter as `not_started` with a short reason until an
-  implementation slice lands; functions needing host services are `capability_gated`
-  with capability names/reasons, and OS/COM/add-in-only or unsupported functions are
-  `excluded_by_adr` with an ADR reference. No silent stubs are permitted.
-- **Triage:** label gaps by family/wave (logical/array, text/regex/format, math,
-  date, statistical, financial, engineering, database, capability/web); prioritize
-  functions used by workbook models and required for 1.0 coverage. Accuracy or
-  parity uncertainties must be recorded in `PARITY-NOTES.md` and folded into
-  `docs/UNVERIFIED-PARITY.md`; `conformance_pending` entries need a reason and must
-  not be advertised as exact Excel parity until an independent reference or Excel
-  acceptance check exists.
-- **Gate:** `xtask functions check` enforces schema/source metadata, registry ↔
-  inventory consistency, alias/arity/prefix metadata, capability/ADR reasons,
-  supported-state DoD invariants, and dashboard freshness in CI.
+```sh
+cargo run --locked -p xtask -- functions dashboard
+cargo run --locked -p xtask -- functions check
+cargo run --locked -p xtask -- conformance check
+```

@@ -283,7 +283,7 @@ fn workload_generators_reject_empty_dimensions() {
 fn wild_screening_checklist_and_quarantine_metadata() {
     let corpus = teburu_testkit::load_demo_set_1().expect("demo-set-1 manifest");
     let summary: ScreeningSummary = screening_summary(&corpus);
-    assert_eq!(summary.total_files, 93);
+    assert_eq!(summary.total_files, 100);
     assert_eq!(summary.adversarial_files, 15);
     assert!(summary.quarantined_files >= summary.adversarial_files);
     assert!(summary.checklist_complete);
