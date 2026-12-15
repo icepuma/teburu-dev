@@ -1,6 +1,6 @@
-#!/usr/bin/env node
-// Verifies `npm pack` contents and runs an ESM smoke test against the unpacked
-// tarball (no network required).
+#!/usr/bin/env bun
+// Verifies `bun pm pack` contents and runs an ESM smoke test against the
+// unpacked tarball (no network required).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,9 +11,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const packageDir = path.resolve(here, '..');
 const root = path.resolve(packageDir, '../..');
 const fixtures = path.join(root, 'crates/teburu-wasm/tests/fixtures');
+const bun = process.versions.bun ? process.execPath : 'bun';
 
 if (!fs.existsSync(path.join(packageDir, 'pkg/teburu_wasm_bg.wasm'))) {
-  execFileSync(process.execPath, [path.join(here, 'build.mjs'), '--if-missing'], {
+  execFileSync(bun, [path.join(here, 'build.ts'), '--if-missing'], {
     cwd: packageDir,
     stdio: 'inherit',
   });
@@ -21,13 +22,22 @@ if (!fs.existsSync(path.join(packageDir, 'pkg/teburu_wasm_bg.wasm'))) {
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'teburu-wasm-pack-'));
 try {
-  const output = execFileSync(
-    'npm',
-    ['pack', '--json', '--ignore-scripts', '--pack-destination', temp],
-    { cwd: packageDir, encoding: 'utf8' },
+  execFileSync(
+    bun,
+    ['pm', 'pack', '--ignore-scripts', '--destination', temp],
+    { cwd: packageDir, stdio: 'inherit' },
   );
-  const [info] = JSON.parse(output);
-  const files = new Set(info.files.map((file) => file.path));
+  const tarballName = fs.readdirSync(temp).find((name) => name.endsWith('.tgz'));
+  if (!tarballName) {
+    throw new Error('bun pm pack did not produce a .tgz tarball');
+  }
+  const tarball = path.join(temp, tarballName);
+  const entries = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' })
+    .split('\n')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => entry.replace(/^package\//, ''));
+  const files = new Set(entries);
   for (const required of [
     'package.json',
     'index.js',
@@ -42,10 +52,9 @@ try {
     'pkg/teburu_wasm_bg.wasm.d.ts',
   ]) {
     if (!files.has(required)) {
-      throw new Error(`npm pack is missing required artifact ${required}`);
+      throw new Error(`packed tarball is missing required artifact ${required}`);
     }
   }
-  const tarball = path.join(temp, info.filename);
   const installRoot = path.join(temp, 'consumer');
   const scopeDir = path.join(installRoot, 'node_modules/@teburu/wasm');
   fs.mkdirSync(scopeDir, { recursive: true });
@@ -60,7 +69,7 @@ try {
     path.join(installRoot, 'quote-manifest.json'),
   );
   fs.writeFileSync(
-    path.join(installRoot, 'smoke.mjs'),
+    path.join(installRoot, 'smoke.ts'),
     `import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import init, { Workbook, WorkbookRuntime } from '@teburu/wasm';
@@ -82,13 +91,13 @@ restored.free(); wb.free(); rt.free();
 console.log('packed ESM smoke OK');
 `,
   );
-  const result = execFileSync(process.execPath, ['smoke.mjs'], {
+  const result = execFileSync(bun, ['smoke.ts'], {
     cwd: installRoot,
     encoding: 'utf8',
   });
   process.stdout.write(result);
   console.log(
-    `[teburu-wasm] npm pack OK: ${info.filename} (${info.size} bytes, ${info.files.length} files)`,
+    `[teburu-wasm] bun pack OK: ${tarballName} (${fs.statSync(tarball).size} bytes, ${entries.length} entries)`,
   );
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });

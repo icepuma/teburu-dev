@@ -1,9 +1,9 @@
-#!/usr/bin/env node
-// Real-browser Playwright smoke/e2e for the packed package, worker demo, Vite
+#!/usr/bin/env bun
+// Real-browser Playwright smoke/e2e for the packed package, worker demo, Bun
 // bundle, synthetic fixtures, and selected wild-corpus fixtures.
 //
-// Run after `npm run build` (and optionally `npm run test:bundler`):
-//   npm run test:e2e
+// Run after `bun run build` (and optionally `bun run test:bundler`):
+//   bun run test:e2e
 // Uses system Chrome via Playwright `channel: 'chrome'` by default (override
 // with PLAYWRIGHT_CHANNEL or PLAYWRIGHT_EXECUTABLE). If no browser is
 // available the test is skipped with an explicit message rather than failing
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import test from 'node:test';
+import { test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -24,7 +24,6 @@ const fixtures = path.join(root, 'crates/teburu-wasm/tests/fixtures');
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.wasm': 'application/wasm',
   '.css': 'text/css; charset=utf-8',
@@ -34,7 +33,7 @@ const MIME = {
   '.tgz': 'application/gzip',
 };
 
-function startServer() {
+function startServer(): Promise<{ server: http.Server; baseUrl: string }> {
   const server = http.createServer((request, response) => {
     try {
       const url = new URL(request.url, 'http://localhost');
@@ -65,43 +64,54 @@ function startServer() {
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
-      resolve({ server, baseUrl: `http://127.0.0.1:${address.port}` });
+      const port = typeof address === 'object' && address ? address.port : 0;
+      resolve({ server, baseUrl: `http://127.0.0.1:${port}` });
     });
   });
 }
 
-async function launchBrowser() {
+async function launchBrowser(): Promise<any> {
   const executablePath = process.env.PLAYWRIGHT_EXECUTABLE;
   const channel = process.env.PLAYWRIGHT_CHANNEL || 'chrome';
-  try {
-    return await chromium.launch({ channel: executablePath ? undefined : channel, executablePath, headless: true });
-  } catch (error) {
-    return { launchError: error };
+  const attempts = [
+    executablePath ? { executablePath, headless: true } : null,
+    executablePath ? null : { channel, headless: true },
+    executablePath ? null : { headless: true },
+  ].filter(Boolean);
+  let lastError = null;
+  for (const options of attempts) {
+    try {
+      return await chromium.launch(options);
+    } catch (error) {
+      lastError = error;
+    }
   }
+  return { launchError: lastError ?? new Error('no browser launch attempt succeeded') };
 }
 
-test('browser e2e: main thread API, worker demo, Vite bundle, wild fixtures', async (t) => {
+test('browser e2e: main thread API, worker demo, Bun bundle, wild fixtures', async () => {
   const { server, baseUrl } = await startServer();
   let browser = null;
   try {
     browser = await launchBrowser();
     if (browser.launchError) {
-      t.skip(`Playwright browser unavailable (${browser.launchError.message.split('\n')[0]})`);
+      console.log(`browser e2e: skipped (Playwright browser unavailable: ${browser.launchError.message.split('\n')[0]})`);
       return;
     }
     const context = await browser.newContext();
     const page = await context.newPage();
-    const pageErrors = [];
+    const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
     // 1. Main-thread browser API against synthetic fixtures + goldens.
     await page.goto(`${baseUrl}/examples/wasm-worker/`);
     const mainResult = await page.evaluate(async () => {
-      const wasm = await import('/packages/teburu-wasm/index.js');
+      const wasmPath = '/packages/teburu-wasm/index.js';
+      const wasm: any = await import(wasmPath);
       await wasm.default();
       const quote = new Uint8Array(await (await fetch('/crates/teburu-wasm/tests/fixtures/quote.xlsx')).arrayBuffer());
-      const manifest = await (await fetch('/crates/teburu-wasm/tests/fixtures/quote-manifest.json')).json();
-      const golden = await (await fetch('/crates/teburu-wasm/tests/fixtures/golden.json')).json();
+      const manifest: any = await (await fetch('/crates/teburu-wasm/tests/fixtures/quote-manifest.json')).json();
+      const golden: any = await (await fetch('/crates/teburu-wasm/tests/fixtures/golden.json')).json();
       const workbook = wasm.Workbook.fromBytes(quote);
       const info = workbook.info();
       workbook.recalculate();
@@ -149,8 +159,80 @@ test('browser e2e: main thread API, worker demo, Vite bundle, wild fixtures', as
       });
       const suspended = runtime.runWorkflow('browser_prompt');
       const completed = runtime.provideInputs({ ask: 'Ada' });
+      runtime.registerWorkflow('browser_capability', [], (ctx) => {
+        if (!ctx.capabilities.env_cap) {
+          return {
+            kind: 'suspend',
+            capabilities: [{
+              id: 'env_cap',
+              kind: { kind: 'environment_lookup', name: 'MODE' },
+              policy: { allowlist: ['MODE'], require_consent: false, max_bytes: null, timeout_ms: null, allow_redirects: false },
+              description: '',
+              origin: null,
+            }],
+          };
+        }
+        return { kind: 'completed', outputs: { mode: { kind: 'text', value: ctx.capabilities.env_cap.value ?? '' } } };
+      });
+      const capabilitySuspended = runtime.runWorkflow('browser_capability');
+      const capabilityCompleted = runtime.provideCapabilityResults({
+        env_cap: { kind: 'environment_lookup', value: 'prod' },
+      });
+      runtime.registerWorkflow('browser_form', [], (ctx) => {
+        if (!ctx.inputs.details) {
+          return {
+            kind: 'suspend',
+            messages: [{ text: 'browser form requested' }],
+            inputs: [{
+              id: 'details',
+              spec: {
+                name: 'details',
+                kind: {
+                  kind: 'form',
+                  form: {
+                    title: 'Details',
+                    description: 'Enter your details',
+                    fields: [{
+                      name: 'name',
+                      label: 'Name',
+                      value_type: { kind: 'text' },
+                      shape: { kind: 'scalar' },
+                      constraints: { min: null, max: null, min_length: null, max_length: null, allowed_values: [] },
+                      required: false,
+                      default: null,
+                      options: [],
+                      multiline: false,
+                      description: '',
+                    }],
+                    submit_label: 'Submit',
+                    cancel_label: 'Cancel',
+                  },
+                },
+                value_type: { kind: 'text' },
+                shape: { kind: 'scalar' },
+                constraints: { min: null, max: null, min_length: null, max_length: null, allowed_values: [] },
+                default: null,
+                required: true,
+                description: '',
+              },
+              origin: null,
+            }],
+          };
+        }
+        return {
+          kind: 'completed',
+          outputs: { name: { kind: 'text', value: ctx.inputs.details.fields.name.value } },
+          messages: [{ text: 'browser form done' }],
+        };
+      });
+      const formSuspended = runtime.runWorkflow('browser_form');
+      const formPendingCount = runtime.pendingForms().length;
+      const formCompleted = runtime.provideInputs({
+        details: { kind: 'form', fields: { name: { kind: 'text', value: 'Grace' } } },
+      });
+      const explanation = runtime.explainOutput('broken');
 
-      // VBA macro + resumable input + VFS effect in browser.
+      // VBA macro + resumable input/capability/form/network + VFS effect in browser.
       const vbaBytes = new Uint8Array(await (await fetch('/crates/teburu-wasm/tests/fixtures/macro-vba.bin')).arrayBuffer());
       const project = wasm.VbaProject.parse(vbaBytes);
       const session = project.createSession({ host: { environment: { MODE: 'browser' }, vfs: {}, deferInputs: true } });
@@ -160,6 +242,24 @@ test('browser e2e: main thread API, worker demo, Vite bundle, wild fixtures', as
       let ask = session.runMacro('Ask');
       const promptText = ask.pending?.request?.prompt;
       ask = session.provideInput(ask.pending.id, 'Ada');
+      const httpSession = project.createSession({
+        host: {
+          http: {
+            allowedDomains: ['example.com'],
+            routes: [{ method: 'GET', url: 'https://example.com/data', status: 200, body: 'pong' }],
+          },
+        },
+      });
+      const http = httpSession.runMacro('DoHttp');
+      const formBytes = new Uint8Array(await (await fetch('/crates/teburu-wasm/tests/fixtures/form-vba.bin')).arrayBuffer());
+      const formProject = wasm.VbaProject.parse(formBytes);
+      const vbaFormSession = formProject.createSession({ host: { deferForms: true } });
+      let vbaForm = vbaFormSession.runMacro('AskForm');
+      const vbaFormSuspendedKind = vbaForm.pending?.kind;
+      vbaForm = vbaFormSession.provideCapability(vbaForm.pending.id, {
+        kind: 'form',
+        values: { Name: 'Ada' },
+      });
 
       // Selected wild-corpus fixtures: parse/graph/recalc/F0 emit safely.
       const wildPaths = [
@@ -181,12 +281,18 @@ test('browser e2e: main thread API, worker demo, Vite bundle, wild fixtures', as
         wildBook.free();
       }
 
-      // Typed error object in browser.
+      // Typed error object and limit failure in browser.
       let errorShape = null;
       try {
         wasm.Workbook.fromBytes(new Uint8Array([1, 2, 3]));
       } catch (error) {
         errorShape = { name: error.name, code: error.code, hasMessage: typeof error.message === 'string', hasDetails: typeof error.details === 'object' };
+      }
+      let limitError = null;
+      try {
+        wasm.Workbook.fromBytes(quote, { limits: { maxArchiveBytes: 10 } });
+      } catch (error) {
+        limitError = { name: error.name, code: error.code };
       }
 
       // Lifecycle loop.
@@ -213,15 +319,50 @@ test('browser e2e: main thread API, worker demo, Vite bundle, wild fixtures', as
         suspendedMessages: suspended.messages.map((m) => m.text),
         completedState: completed.state,
         completedOutput: completed.workflowOutputs.greeting,
+        capabilitySuspendedState: capabilitySuspended.state,
+        capabilityPendingKind: capabilitySuspended.pendingCapabilities[0]?.kind?.kind,
+        capabilityCompletedState: capabilityCompleted.state,
+        capabilityOutput: capabilityCompleted.workflowOutputs.mode,
+        formSuspendedState: formSuspended.state,
+        formPendingCount,
+        formSuspendedMessages: formSuspended.messages.map((m) => m.text),
+        formCompletedState: formCompleted.state,
+        formOutput: formCompleted.workflowOutputs.name,
+        formCompletedMessages: formCompleted.messages.map((m) => m.text),
+        explanation: explanation ? {
+          error: explanation.error,
+          targetKind: explanation.target,
+          rootCauseCount: explanation.root_causes.length,
+          rootCauseFormula: explanation.root_causes[0]?.formula,
+          affectedOutputs: explanation.affected_outputs,
+        } : null,
         add: add.result,
         env: env.result,
         writeEffects: write.fileEffects.map((e) => ({ path: e.path, bytes: e.bytes })),
         promptText,
         ask: ask.result,
+        http: {
+          type: http.result?.type,
+          value: http.result?.value,
+          networkEffects: http.networkEffects.map((effect) => ({
+            method: effect.method,
+            url: effect.url,
+            status: effect.status,
+            responseBytes: effect.responseBytes,
+          })),
+        },
+        vbaFormSuspendedKind,
+        vbaForm: {
+          state: vbaForm.state,
+          type: vbaForm.result?.type,
+          value: vbaForm.result?.value,
+          events: vbaForm.events.map((event) => event.type),
+        },
         wild,
         errorShape,
+        limitError,
       };
-      for (const handle of [workbook, restored, runtime, project, session]) handle.free();
+      for (const handle of [workbook, restored, runtime, project, session, httpSession, formProject, vbaFormSession]) handle.free();
       return { summary, golden };
     });
 
@@ -236,17 +377,38 @@ test('browser e2e: main thread API, worker demo, Vite bundle, wild fixtures', as
     assert.deepEqual(summary.restoredA3, golden.workbook.edit.A3);
     assert.deepEqual(summary.outputs, golden.runtime.base.outputs);
     assert.equal(summary.validationOk, golden.runtime.base.validation.ok);
+    assert.deepEqual(summary.validationCodes, golden.runtime.base.validation.codes);
     assert.equal(summary.suspendedState, 'input_required');
     assert.deepEqual(summary.suspendedMessages, ['browser prompt']);
     assert.equal(summary.completedState, 'completed');
     assert.equal(summary.completedOutput.value, 'Hi Ada');
+    assert.equal(summary.capabilitySuspendedState, golden.runtime.workflows.capability.suspended.state);
+    assert.equal(summary.capabilityPendingKind, 'environment_lookup');
+    assert.equal(summary.capabilityCompletedState, golden.runtime.workflows.capability.completed.state);
+    assert.deepEqual(summary.capabilityOutput, golden.runtime.workflows.capability.completed.workflowOutputs.mode);
+    assert.equal(summary.formSuspendedState, golden.runtime.workflows.form.suspended.state);
+    assert.equal(summary.formPendingCount, 1);
+    assert.deepEqual(summary.formSuspendedMessages, ['browser form requested']);
+    assert.equal(summary.formCompletedState, golden.runtime.workflows.form.completed.state);
+    assert.deepEqual(summary.formOutput, golden.runtime.workflows.form.completed.workflowOutputs.name);
+    assert.deepEqual(summary.formCompletedMessages, ['browser form requested', 'browser form done']);
+    assert.deepEqual(summary.explanation, golden.runtime.base.explainOutput);
     assert.deepEqual(summary.add, golden.vba.macros.Add);
     assert.deepEqual(summary.env, { type: 'String', value: 'browser' });
     assert.deepEqual(summary.writeEffects, [{ path: 'sandbox/out.txt', bytes: 7 }]);
     assert.equal(summary.promptText, 'Name?');
     assert.deepEqual(summary.ask, golden.vba.macros.Ask.type ? { type: golden.vba.macros.Ask.type, value: golden.vba.macros.Ask.value } : null);
+    assert.deepEqual(summary.http, golden.vba.macros.DoHttp);
+    assert.equal(summary.vbaFormSuspendedKind, golden.vba.macros.AskForm.suspendedKind);
+    assert.deepEqual(summary.vbaForm, {
+      state: 'completed',
+      type: golden.vba.macros.AskForm.type,
+      value: golden.vba.macros.AskForm.value,
+      events: golden.vba.macros.AskForm.events.map((event) => event.type),
+    });
     assert.ok(summary.wild.every((entry) => entry.sheets >= 1 && entry.graphNodes > 0 && entry.f0 === true));
     assert.deepEqual(summary.errorShape, { name: 'TeburuError', code: 'teburu.ooxml', hasMessage: true, hasDetails: true });
+    assert.deepEqual(summary.limitError, { name: 'TeburuError', code: 'teburu.ooxml' });
 
     // 2. Worker demo: load synthetic fixture, run UI-driven runtime/prompt/form/VBA.
     await page.waitForFunction(() => document.getElementById('log').textContent.includes('[init]'));
@@ -282,17 +444,17 @@ test('browser e2e: main thread API, worker demo, Vite bundle, wild fixtures', as
     await page.click('#macro-answer');
     await page.waitForFunction(() => document.getElementById('log').textContent.includes('Hello Ada'));
 
-    // 3. Vite production bundle smoke page (if built).
-    const viteIndex = path.join(packageDir, 'tests/vite-smoke/dist/index.html');
-    if (fs.existsSync(viteIndex)) {
-      await page.goto(`${baseUrl}/packages/teburu-wasm/tests/vite-smoke/dist/index.html`);
+    // 3. Bun production bundle smoke page (if built).
+    const bundleIndex = path.join(packageDir, 'tests/bundler-smoke/dist/index.html');
+    if (fs.existsSync(bundleIndex)) {
+      await page.goto(`${baseUrl}/packages/teburu-wasm/tests/bundler-smoke/dist/index.html`);
       await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('bundled'));
       const status = await page.textContent('#status');
       assert.match(status, /teburu-wasm 0\.1\.0 bundled/);
-      const viteSmoke = await page.evaluate(() => Boolean(globalThis.__TEBURU_VITE_SMOKE__?.Workbook));
-      assert.equal(viteSmoke, true);
+      const bundleSmoke = await page.evaluate(() => Boolean((globalThis as any).__TEBURU_BUNDLER_SMOKE__?.Workbook));
+      assert.equal(bundleSmoke, true);
     } else {
-      t.diagnostic('Vite smoke dist not built; run `npm run test:bundler` before e2e');
+      console.log('browser e2e: bundler smoke dist not built; run `bun run test:bundler` before e2e');
     }
     assert.deepEqual(pageErrors, []);
   } finally {

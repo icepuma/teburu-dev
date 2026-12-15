@@ -1,4 +1,4 @@
-// Compile-only typed API smoke test; run with `npm run typecheck`.
+// Compile-only typed API smoke test; run with `bun run typecheck`.
 import init, {
   VERSION,
   Workbook,
@@ -17,7 +17,7 @@ import init, {
   type ValidationReportDto,
   type VbaExecutionReport,
   type WorkflowStepDescriptor,
-} from '../index.js';
+} from '@teburu/wasm';
 
 async function main(): Promise<void> {
   const wasmUrl = new URL('../pkg/teburu_wasm_bg.wasm', import.meta.url);

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Real-browser/WASM performance benchmark harness (M1-23 / M11-19).
 //
 // Measures cold WASM init, import, graph build, recalc, runtime input loop,
@@ -7,10 +7,10 @@
 // latency (ms) and JS heap proxies where the browser exposes them.
 //
 // Usage:
-//   npm run bench:browser [-- --output docs/benchmarks/browser-baseline.json]
-//   npm run bench:browser -- --check   # compare against checked-in baseline
-//   npm run bench:browser -- --record-baseline
-// Requires a built package (`npm run build`) and Chrome/Chromium (skips
+//   bun run bench:browser -- --output docs/benchmarks/browser-baseline.json
+//   bun run bench:browser -- --check   # compare against checked-in baseline
+//   bun run bench:browser -- --record-baseline
+// Requires a built package (`bun run build`) and Chrome/Chromium (skips
 // cleanly with a message if no browser can launch).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -26,7 +26,6 @@ const baselinePath = path.join(root, 'docs/benchmarks/browser-baseline.json');
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.wasm': 'application/wasm',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -34,7 +33,7 @@ const MIME = {
   '.bin': 'application/octet-stream',
 };
 
-function startServer() {
+function startServer(): Promise<{ server: http.Server; baseUrl: string }> {
   const server = http.createServer((request, response) => {
     try {
       const url = new URL(request.url, 'http://localhost');
@@ -63,12 +62,14 @@ function startServer() {
   });
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
-      resolve({ server, baseUrl: `http://127.0.0.1:${server.address().port}` });
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      resolve({ server, baseUrl: `http://127.0.0.1:${port}` });
     });
   });
 }
 
-async function launchBrowser() {
+async function launchBrowser(): Promise<any> {
   const executablePath = process.env.PLAYWRIGHT_EXECUTABLE;
   const channel = process.env.PLAYWRIGHT_CHANNEL || 'chrome';
   const attempts = [
@@ -87,25 +88,25 @@ async function launchBrowser() {
   return { launchError: lastError ?? new Error('no browser launch attempt succeeded') };
 }
 
-function parseArgs(argv) {
-  const args = { output: null, check: false, record: false, iterations: 7 };
+function parseArgs(argv: string[]) {
+  const args: { output: string | null; check: boolean; record: boolean; iterations: number } = { output: null, check: false, record: false, iterations: 7 };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === '--output') args.output = argv[++index];
+    if (arg === '--output') args.output = argv[++index] ?? null;
     else if (arg === '--check') args.check = true;
     else if (arg === '--record-baseline') args.record = true;
     else if (arg === '--iterations') args.iterations = Number.parseInt(argv[++index], 10);
     else if (arg === '--help' || arg === '-h') {
-      console.log('usage: node scripts/browser-bench.mjs [--output <json>] [--check] [--record-baseline] [--iterations N]');
+      console.log('usage: bun scripts/browser-bench.ts [--output <json>] [--check] [--record-baseline] [--iterations N]');
       process.exit(0);
     } else throw new Error(`unknown browser-bench option: ${arg}`);
   }
   return args;
 }
 
-function summarize(samples) {
+function summarize(samples: number[]) {
   const sorted = [...samples].sort((a, b) => a - b);
-  const pick = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+  const pick = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
   const mean = sorted.reduce((sum, value) => sum + value, 0) / sorted.length;
   return {
     iterations: sorted.length,
@@ -128,7 +129,7 @@ try {
   }
   const context = await browser.newContext();
   const page = await context.newPage();
-  const pageErrors = [];
+  const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto(`${baseUrl}/examples/wasm-worker/`);
 
@@ -139,7 +140,7 @@ try {
     }
     function summarizeLocal(samples) {
       const sorted = [...samples].sort((a, b) => a - b);
-      const pick = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+      const pick = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
       const mean = sorted.reduce((sum, value) => sum + value, 0) / sorted.length;
       return {
         iterations: sorted.length,
@@ -162,23 +163,25 @@ try {
       return [name, summarizeLocal(samples)];
     }
     function heapBytes() {
-      return typeof performance !== 'undefined' && performance.memory
-        ? performance.memory.usedJSHeapSize
+      const memory = (performance as any).memory;
+      return typeof performance !== 'undefined' && memory
+        ? memory.usedJSHeapSize
         : null;
     }
 
     const heapStart = heapBytes();
     const t0 = performance.now();
-    const wasm = await import('/packages/teburu-wasm/index.js');
+    const wasmPath = '/packages/teburu-wasm/index.js';
+    const wasm: any = await import(wasmPath);
     await wasm.default();
     const initMs = performance.now() - t0;
 
     const quote = await loadFixture('quote.xlsx');
-    const manifest = await (await fetch(`${fixturesBase}/quote-manifest.json`)).json();
+    const manifest: any = await (await fetch(`${fixturesBase}/quote-manifest.json`)).json();
     const macroVba = await loadFixture('macro-vba.bin');
     const formVba = await loadFixture('form-vba.bin');
 
-    const results = {};
+    const results: Record<string, any> = {};
     results.coldInit = { iterations: 1, min_ms: Number(initMs.toFixed(4)), median_ms: Number(initMs.toFixed(4)), p95_ms: Number(initMs.toFixed(4)), max_ms: Number(initMs.toFixed(4)), mean_ms: Number(initMs.toFixed(4)) };
 
     const wb = wasm.Workbook.fromBytes(quote);
@@ -317,7 +320,7 @@ try {
     // Worker path: cold init + load/graph/recalc/emit/bundle/runtime round-trips.
     const worker = new Worker('/packages/teburu-wasm/worker.js', { type: 'module' });
     let nextId = 1;
-    const pending = new Map();
+    const pending = new Map<number, { resolve: (value: any) => void; reject: (error: any) => void }>();
     worker.onmessage = (event) => {
       const message = event.data;
       const entry = pending.get(message.id);
@@ -330,7 +333,7 @@ try {
       for (const entry of pending.values()) entry.reject(new Error(event.message || 'worker error'));
       pending.clear();
     };
-    const call = (op, payload = {}, transfer = []) => new Promise((resolve, reject) => {
+    const call = (op: string, payload: Record<string, any> = {}, transfer: Transferable[] = []): Promise<any> => new Promise((resolve, reject) => {
       const id = nextId++;
       pending.set(id, { resolve, reject });
       worker.postMessage({ ...payload, id, op }, transfer);
@@ -393,7 +396,7 @@ try {
 
   assert.deepEqual(pageErrors, []);
 
-  const document = {
+  const document: Record<string, any> = {
     schema: 'teburu.browser-bench.v1',
     generated_at: new Date().toISOString(),
     environment: {
@@ -407,11 +410,15 @@ try {
 
   console.log('| Benchmark | Median (ms) | p95 (ms) | Min (ms) | Max (ms) |');
   console.log('|---|---:|---:|---:|---:|');
-  for (const [name, stats] of Object.entries(document.results)) {
+  for (const [name, stats] of Object.entries(document.results) as Array<[string, any]>) {
     console.log(`| \`${name}\` | ${stats.median_ms} | ${stats.p95_ms} | ${stats.min_ms} | ${stats.max_ms} |`);
   }
 
   if (args.record) {
+    if (fs.existsSync(baselinePath)) {
+      const existing = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+      if (existing.budgets) document.budgets = existing.budgets;
+    }
     fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
     fs.writeFileSync(baselinePath, JSON.stringify(document, null, 2) + '\n');
     console.log(`browser-bench: recorded baseline to ${path.relative(root, baselinePath)}`);
@@ -428,9 +435,9 @@ try {
       process.exit(1);
     }
     const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
-    const failures = [];
-    for (const [name, stats] of Object.entries(document.results)) {
-      const base = baseline.results?.[name];
+    const failures: string[] = [];
+    for (const [name, stats] of Object.entries(document.results) as Array<[string, any]>) {
+      const base: any = baseline.results?.[name];
       if (!base) continue;
       // Noise-aware gate: fail only on large regressions (5x + 25ms) or sanity loss.
       const limit = Math.max(base.median_ms * 5 + 25, base.median_ms + 10);
@@ -438,11 +445,25 @@ try {
         failures.push(`${name}: median ${stats.median_ms} ms > limit ${limit.toFixed(3)} ms (baseline ${base.median_ms} ms)`);
       }
     }
+    for (const [name, budget] of Object.entries(baseline.budgets ?? {}) as Array<[string, any]>) {
+      const stats = document.results[name];
+      if (!stats) {
+        failures.push(`budgeted metric ${name} was not measured`);
+        continue;
+      }
+      for (const field of ['median_ms', 'p95_ms', 'max_ms']) {
+        const limit = budget[field];
+        if (typeof limit !== 'number') continue;
+        if (stats[field] > limit) {
+          failures.push(`${name}: ${field} ${stats[field]} ms > budget ${limit} ms`);
+        }
+      }
+    }
     if (failures.length > 0) {
       for (const failure of failures) console.error(`browser-bench regression: ${failure}`);
       process.exit(1);
     }
-    console.log('browser-bench: check OK (noise-aware thresholds vs browser-baseline.json)');
+    console.log('browser-bench: check OK (noise-aware thresholds and budgets vs browser-baseline.json)');
   }
 } finally {
   if (browser && !browser.launchError) await browser.close();

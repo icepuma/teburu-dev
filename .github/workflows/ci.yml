@@ -144,7 +144,7 @@ jobs:
       - run: cargo check --workspace --all-features --locked --target wasm32-unknown-unknown
 
   wasm-package:
-    name: wasm package (pipeline, types, node, pack, bundler)
+    name: wasm package (pipeline, types, bun, pack, bundler, e2e)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -159,30 +159,39 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: wasm-pack@0.15.0
-      - name: Install binaryen (wasm-opt)
-        run: sudo apt-get update && sudo apt-get install -y binaryen
-      - name: Show Node/npm versions
-        run: node --version && npm --version
-      - name: Install npm dev dependencies
+      - name: Install binaryen (wasm-opt) and brotli
+        run: sudo apt-get update && sudo apt-get install -y binaryen brotli
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+      - name: Show Bun version
+        run: bun --version
+      - name: Install Bun dev dependencies
         working-directory: packages/teburu-wasm
-        run: npm install --no-audit --no-fund
-      - name: Build WASM package (speed profile)
+        run: bun install --frozen-lockfile
+      - name: Build WASM feature packs (speed profile)
         working-directory: packages/teburu-wasm
-        run: npm run build
-      - name: Report WASM package sizes (raw/gzip/brotli)
-        run: cargo run --locked --package xtask -- wasm size
+        run: bun run build:packs
+      - name: Check WASM package sizes (raw/gzip/brotli)
+        run: cargo run --locked --package xtask -- wasm size --check
       - name: TypeScript compile checks
         working-directory: packages/teburu-wasm
-        run: npm run typecheck
-      - name: Node ESM and Worker protocol tests
+        run: bun run typecheck
+      - name: Bun ESM and Worker protocol tests
         working-directory: packages/teburu-wasm
-        run: npm test
-      - name: npm pack artifact smoke
+        run: bun run test
+      - name: Bun pack artifact smoke
         working-directory: packages/teburu-wasm
-        run: npm run test:pack
-      - name: Vite bundler smoke
+        run: bun run test:pack
+      - name: Bun bundler smoke
         working-directory: packages/teburu-wasm
-        run: npm run test:bundler
+        run: bun run test:bundler
+      - name: Install Playwright Chromium
+        working-directory: packages/teburu-wasm
+        run: bunx playwright install --with-deps chromium
+      - name: Playwright browser e2e
+        working-directory: packages/teburu-wasm
+        run: bun run test:e2e
       - name: wasm-bindgen boundary tests (Node)
         run: wasm-pack test --node crates/teburu-wasm --locked
 

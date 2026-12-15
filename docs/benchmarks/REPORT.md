@@ -43,10 +43,13 @@ timings are machine-specific and are not absolute claims about other hardware.
   ```
 - **WASM package size command:**
   ```bash
-  cargo run --locked --package xtask -- wasm size [--json]
+  cargo run --locked --package xtask -- wasm size [--json] [--check] [--record-baseline]
   ```
-  Scans `packages/teburu-wasm/pkg` and `pkg-*` directories, measuring raw wasm
-  and gzip/brotli via `gzip -9 -c` / `brotli -q 11 -c`.
+  Scans `packages/teburu-wasm/pkg` and `pkg-*` directories, measuring raw wasm,
+  gzip/brotli via `gzip -9 -c` / `brotli -q 11 -c`, and JS/d.ts sizes. `--check`
+  enforces the 5% + 32 KiB regression allowance and configured raw/gzip budgets
+  in [`wasm-sizes.json`](./wasm-sizes.json); `--record-baseline` refreshes
+  measured values while preserving budgets/tolerance.
 
 ## Memory/allocation tracking limitation
 
@@ -122,7 +125,7 @@ payload bytes where applicable.
 
 ## Browser/WASM baseline
 
-`packages/teburu-wasm/scripts/browser-bench.mjs` measured the built speed
+`packages/teburu-wasm/scripts/browser-bench.ts` measured the built speed
 package in headless Chrome via Playwright on the same reference machine
 (3 iterations, baseline in [`browser-baseline.json`](./browser-baseline.json),
 schema `teburu.browser-bench.v1`). Cold init was 37.7 ms on the main thread and
@@ -157,8 +160,8 @@ apples-to-apples.
 | Function hot paths | lookup/criteria 50k rows ≤25 ms typical, no O(n²) scans | 2,500 rows 8.62 ms (~3.45 µs/row, projected ~172 ms for 50k) | **Deviation (~6–7× projected).** Criteria/lookup indexing/streaming work remains (M6-19/M12-08). |
 | VBA parse/call/loop | parse ≤1 MB ≤20 ms; 100k loop statements ≤50 ms; metering ≤2× unmetered | parse 145 MiB/s (1 MB projected ~7 ms); call 0.5 µs; 12k loop 2.87 ms (100k projected ~24 ms); always-on fuel metering exists (no unmetered mode to ratio) | **Parse/loop targets met by projection on tested sizes**; range writes 0.22 ms/write are a hot spot; add unmetered comparison/optimization if metering ratio required. |
 | VBA suspension/resume | ≤5 ms overhead per small interaction, bounded state | 0.0056 ms per resume round-trip | **Met;** replay/journal memory bounds covered by tests/design. |
-| WASM size | core raw ≤2 MB/gzip ≤800 KB; full+VBA raw ≤8 MB/gzip ≤3 MB | rebuilt default speed `pkg` (wasm-pack 0.15.0 + wasm-opt `-O3`): raw 8,717,897 B (8.72 MB), gzip 3,127,842 B (3.13 MB), brotli 2,051,029 B (2.05 MB), JS 146 KB, d.ts 33 KB; manual `-Oz` on same wasm: 8,549,517 B raw / 3,129,768 B gzip / 2,058,919 B brotli; `npm pack` tgz 3,195,195 B | **Deviation on full+VBA pack (~9% over 8 MB raw, ~4% over 3 MB gzip).** Size-first `-Oz` barely changes size; needs per-feature-pack splitting (M11-18) and further dead-code/unused-surface trimming. Core pack (≤2 MB/≤800 KB) not yet built/measured (follow-up). |
-| Browser load/startup & timings | ≤200 ms cold instantiate+import small workbook; browser timing harness | native/WASM golden parity + browser e2e smoke exist; no browser performance timing captured yet | **Not measured in this slice** (follow-up M11-19). |
+| WASM size | calibrated feature-pack baseline in `wasm-sizes.json`; original M0 targets core raw ≤2 MB/gzip ≤800 KB; full+VBA raw ≤8 MB/gzip ≤3 MB | built speed packs (wasm-pack 0.15.0 + wasm-opt `-O3`): `pkg` full raw 8,709,458 B / gzip 3,126,896 B / brotli 2,043,939 B / JS 146,316 B / d.ts 32,601 B; `pkg-core` 3,814,131 / 1,372,466 / 882,611 B; `pkg-functions` 4,850,019 / 1,720,627 / 1,109,804 B; `pkg-runtime` 6,753,566 / 2,344,748 / 1,484,062 B; `bun pm pack` tgz ~3.18 MB | **Deviations justified:** full pack ~8.9% over original 8 MB raw / ~4.2% over 3 MB gzip (hard budget 9.2 MB/3.32 MB); core pack above original 2 MB/800 KB target (hard budget 4.05 MB/1.48 MB). Feature splitting saves 4.90 MB raw vs full; `xtask wasm size --check` enforces 5% + 32 KiB regression + budgets in CI; further trimming remains follow-up. |
+| Browser load/startup & timings | ≤200 ms cold instantiate+import small workbook; browser timing harness | cold init 37.7 ms main / 24.3 ms Worker; import/graph/recalc/emit/runtime/VBA/Worker metrics recorded in `browser-baseline.json` (all ≤2.7 ms median except cold init) | **Met on the tested fixture.** `--check` enforces M0 budgets (cold init ≤200 ms median main/Worker; runtime input loop p95 ≤50 ms) plus noise-aware regression limits; real larger-model browser profiling remains a follow-up. |
 | Fuel/limits | deterministic typed exhaustion, never hang/panic | All budget tests pass (calc/runtime/VBA); benchmark loops run under deterministic fuel | **Met.** |
 
 ### Notable deviations and follow-ups
@@ -173,12 +176,13 @@ apples-to-apples.
 3. **Memory tracking** is structural-proxy only due to `forbid(unsafe_code)`;
    add external RSS/heap profiler evidence and 1M-cell workloads.
 4. **Large-workload coverage** now includes 10k-cell dense import/XML scan/F0/patch emit, 2,049-cell sparse-over-huge-bounds import, and largest wild demo import/XML-scan/emit; 1–5 MB workbook scale and external RSS profiling remain follow-ups.
-5. **WASM feature packs/browser timings**: the rebuilt full speed package is
-   8.72 MB raw / 3.13 MB gzip (above the 8 MB / 3 MB full+VBA target by
-   ~9%/~4%; manual `-Oz` gives 8.55 MB / 3.13 MB). Per-feature-pack trimmed
-   builds (core/full/runtime/VBA), Node/browser latency/memory benchmarks
-   (including Worker), and optional size profiles need the feature-pack build
-   matrix (M11-18/M11-19) before re-baselining those budget rows.
+5. **WASM feature packs/browser timings**: per-feature-pack builds
+   (core/functions/runtime/full), the size baseline/gate, and browser/Worker
+   latency/memory benchmarks are recorded in `docs/benchmarks/wasm-sizes.json`
+   and `docs/benchmarks/browser-baseline.json`; CI builds all four packs and runs
+   `xtask wasm size --check`, and nightly enforces browser budgets. See the
+   updated WASM size and browser rows above for calibrated budgets and remaining
+   trimming follow-ups.
 
 No benchmark numbers in this report are claimed for desktop Excel or other
 hardware; wild-corpus timings are robustness-only and never a semantic oracle.

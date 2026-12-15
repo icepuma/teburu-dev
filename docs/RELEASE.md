@@ -6,7 +6,7 @@
 
 - **`scripts/release_artifacts.py`** (stdlib only): `check` verifies workspace/npm version alignment, tag alignment (`vX.Y.Z`), AGPL license metadata/files, repository/source-offer URLs, and crate manifest metadata; `sbom` generates a deterministic CycloneDX 1.5 JSON SBOM from `cargo metadata --locked`; `source-offer` writes the AGPL §13 source-offer/notices artifact; `checksums` writes SHA-256 checksums; `all` runs check plus all artifacts into `dist/`.
 - **`.github/workflows/release.yml`**: triggers on `v*` tags and `workflow_dispatch` (`dry_run` defaults to **true**). `verify` runs alignment, fmt, clippy, nextest, doctests, xtask/VBA/wild-corpus gates, and `cargo-deny`; `artifacts` builds the WASM/npm package, source archive, npm tarball, SBOM, source-offer/notices, and `SHA256SUMS`, then attests build provenance and uploads `release-artifacts`. Non-dry-run tag runs create a GitHub release with those assets; crate/npm publish jobs are opt-in via repository variables `TEBURU_ENABLE_CRATE_PUBLISH`/`TEBURU_ENABLE_NPM_PUBLISH` plus `CARGO_REGISTRY_TOKEN`/`NPM_TOKEN` secrets and are skipped while workspace `publish = false`.
-- **`.github/workflows/npm-release.yml`**: triggers on `v*` tags and `workflow_dispatch` (`dry_run` defaults to **true**). Builds/typechecks/tests/packs `@teburu/wasm`, generates SBOM/checksums/AGPL artifacts, attests provenance, uploads `npm-release-artifacts`, and (non-dry-run + opt-in) publishes the tarball with `--provenance --access public`, then runs `packages/teburu-wasm/scripts/registry-smoke.mjs` against the registry. Enable npm trusted publishing/OIDC (or `NPM_TOKEN` with provenance permissions) before setting the publish variable.
+- **`.github/workflows/npm-release.yml`**: triggers on `v*` tags and `workflow_dispatch` (`dry_run` defaults to **true**). Builds/typechecks/tests/packs `@teburu/wasm`, generates SBOM/checksums/AGPL artifacts, attests provenance, uploads `npm-release-artifacts`, and (non-dry-run + opt-in) publishes the tarball with `--provenance --access public`, then runs `packages/teburu-wasm/scripts/registry-smoke.ts` with Bun against the registry. Build/test/pack/typecheck tooling uses Bun 1.4.5; the npm CLI is retained only for `npm publish --provenance` because Bun 1.4.5 cannot generate npm provenance yet. Enable npm trusted publishing/OIDC (or `NPM_TOKEN` with provenance permissions) before setting the publish variable.
 - **`.github/workflows/nightly.yml`**: scheduled/daily fuzz/property smoke, Miri on pure core/formula crates, full benchmark regression (`xtask bench --full --check`), synthetic conformance + wild-corpus validators, and dependency/security audits.
 - **Artifacts:** `release-artifacts` and `npm-release-artifacts` include `teburu-wasm-<version>.tgz`, `teburu-<version>-source.tar.gz` (release workflow), `sbom.cdx.json`, `SOURCE-OFFER.md`, `LICENSE`, `LICENSE.npm`, and `SHA256SUMS`; attestations are created with `actions/attest-build-provenance` (`id-token: write`, `attestations: write`).
 - **Pre-1.0 limitation:** root `Cargo.toml` keeps `publish = false`, so `cargo publish` jobs are deliberately disabled; dry-run mode builds, verifies, and attests all artifacts without publishing. Flip workspace publish metadata and set the repository variables/secrets only when the owner decides to publish.
@@ -21,10 +21,10 @@
 
 1. **CI green** on the release commit (`fmt`, clippy `-D warnings`, workspace nextest on Linux/macOS/Windows, MSRV 1.89, docs, cargo-deny/AGPL, coverage, wasm32 check, functions/VBA inventory checks, wasm-package job).
 2. **API/semver:** public API snapshots (`cargo public-api`) and `cargo-semver-checks` against the previous release baseline; TypeScript declarations compile-checked; schema version/migration compatibility checked.
-3. **Tests/doctests:** `cargo nextest run --workspace --all-features --profile ci --locked`, `cargo test --workspace --all-features --doc --locked`, Node/WASM smoke/worker/pack/bundler tests, and browser e2e where available.
+3. **Tests/doctests:** `cargo nextest run --workspace --all-features --profile ci --locked`, `cargo test --workspace --all-features --doc --locked`, Bun/WASM smoke/worker/pack/bundler tests, and browser e2e where available.
 4. **Performance/limits:** benchmark report vs budgets in [PERFORMANCE.md](PERFORMANCE.md); fuzz/Miri/nightly results; no unresolved P0/P1 security issues.
 5. **AGPL/compliance:** `LICENSE`, notices/attribution, dependency license audit (`cargo deny check bans licenses sources advisories`), SBOM generated (e.g. `cargo cyclonedx`/`syft` or equivalent), npm package includes license/source links, example webservice source-offer URL points to `https://github.com/icepuma/teburu-dev`.
-6. **Artifacts and checksums:** built WASM speed/size packs, npm tarball (`npm pack`), crate `.crate` files, source archive, SBOM, checksums, and attestations/provenance generated from the same commit; reproducible-build verification for WASM (`npm run build` twice/compare hashes where toolchain pin allows).
+6. **Artifacts and checksums:** built WASM speed/size packs, npm tarball (`bun pm pack`), crate `.crate` files, source archive, SBOM, checksums, and attestations/provenance generated from the same commit; reproducible-build verification for WASM (`bun run build` twice/compare hashes where toolchain pin allows).
 
 ## Dry-run procedure (no publishing)
 
@@ -39,11 +39,11 @@ cargo run --locked --package xtask -- deps check
 cargo run --locked --package xtask -- functions check
 cargo run --locked --package teburu-vba --bin vba-inventory -- check
 
-# WASM/npm dry-run
-(cd packages/teburu-wasm && npm ci && npm run build && npm run typecheck && npm test \
-  && npm run test:pack && npm run test:bundler)
-# Browser e2e (requires Chrome/Playwright installed locally/CI):
-(cd packages/teburu-wasm && npm run test:e2e)
+# WASM/npm dry-run (Bun 1.4.5)
+(cd packages/teburu-wasm && bun install --frozen-lockfile && bun run build && bun run typecheck \
+  && bun test && bun run test:pack && bun run test:bundler)
+# Browser e2e (requires Chrome/Playwright Chromium installed locally/CI):
+(cd packages/teburu-wasm && bun run test:e2e)
 
 # Deterministic release artifacts (no publish/network):
 python3 scripts/release_artifacts.py check
@@ -51,7 +51,7 @@ python3 scripts/release_artifacts.py all --output-dir dist
 
 # Packaging dry-runs (once publish metadata is enabled for the release branch)
 cargo publish --dry-run --locked -p teburu-core   # in dependency order for all crates
-(cd packages/teburu-wasm && npm pack --dry-run)
+(cd packages/teburu-wasm && bun pm pack --dry-run)
 # Verify checksums/tarball contents; unpack tarball and run ESM smoke.
 ```
 
@@ -63,7 +63,7 @@ Release dry-run must succeed with **zero** publish commands executed; any skippe
 
 1. Tag/commit freeze; run dry-run on the exact commit; record artifact hashes.
 2. Publish workspace crates in dependency order (core, formula, graph, calc, functions, runtime, vba, ooxml, wire, teburu, cli, wasm, testkit as applicable) using trusted publishing/OIDC where available; verify each appears and docs.rs builds.
-3. Publish npm `@teburu/wasm` with provenance (`npm publish --provenance`), aligned version, and license/source metadata; smoke install from the registry.
+3. Publish npm `@teburu/wasm` with provenance (`npm publish --provenance`, since Bun 1.4.5 cannot generate provenance yet), aligned version, and license/source metadata; smoke install from the registry with Bun.
 4. Publish GitHub release with changelog, SBOM, checksums, attestations, AGPL notices/source offer, and deferred acceptance/parity disclosures; verify clean-environment install.
 
 ## Yank / rollback procedure

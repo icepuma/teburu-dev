@@ -284,7 +284,7 @@ fn main() -> ExitCode {
         },
         [] | ["--help" | "-h"] => {
             println!(
-                "usage: cargo xtask <ci | deps check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
+                "usage: cargo xtask <ci | deps check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] [--check] [--record-baseline] [--baseline <json>] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
             );
             ExitCode::SUCCESS
         }

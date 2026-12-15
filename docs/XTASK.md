@@ -17,7 +17,7 @@ the repository root as `cargo run --locked --package xtask -- <command>` (or
 | `xtask vba coverage [check\|render]` | Runs the VBA language/runtime-library/object-model inventory validation and dashboard check (or renders dashboards). |
 | `xtask export-roundtrip [--limit N]` | Imports synthetic + wild demo-set-1 demo workbooks, exports JSON/NDJSON/ZIP bundles, restores them, verifies blobs, checks canonical export→import→export equality, and verifies F0 byte-identical emission. |
 | `xtask bench [--list\|--quick\|--full\|--filter <s>\|--output <json>\|--check\|--record-baseline]` | Deterministic std-time benchmark harness (see `docs/PERFORMANCE.md`). |
-| `xtask wasm size [--json]` | Reports raw/gzip/brotli sizes for built `packages/teburu-wasm/pkg*` packages. |
+| `xtask wasm size [--json] [--check] [--record-baseline] [--baseline <json>]` | Reports raw/gzip/brotli sizes for built `packages/teburu-wasm/pkg*` feature packs; `--check` enforces regression allowances and configured budgets against `docs/benchmarks/wasm-sizes.json`; `--record-baseline` refreshes the measured values while preserving budgets/tolerance. |
 
 Synthetic fixture regeneration is deterministic: VBA fixture builders normalize
 CFB storage timestamps to a fixed epoch, so repeated regeneration produces

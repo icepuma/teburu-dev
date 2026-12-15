@@ -1,0 +1,40 @@
+#!/usr/bin/env bun
+// Builds the feature-pack matrix measured by `xtask wasm size`:
+//   pkg-core       workbook facade core (no function families, no runtime/VBA)
+//   pkg-functions  core + full worksheet function families
+//   pkg-runtime    full functions + runtime bindings
+//   pkg            full package (functions + runtime + VBA/forms; default)
+//
+// Each pack uses the same pinned wasm-pack/release profile as `bun run build`.
+// `pkg/` is the distributable package; `pkg-*` directories are measurement
+// artifacts and are ignored by git.
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const packageDir = path.resolve(here, '..');
+const buildScript = path.join(here, 'build.ts');
+
+const packs = [
+  { name: 'core', outDir: 'pkg-core', features: '' },
+  { name: 'functions', outDir: 'pkg-functions', features: 'full-functions' },
+  { name: 'runtime', outDir: 'pkg-runtime', features: 'full-functions,runtime' },
+  { name: 'full', outDir: 'pkg', features: 'full-functions,runtime,vba' },
+];
+
+for (const pack of packs) {
+  console.log(`[teburu-wasm] building ${pack.name} pack -> ${pack.outDir}/`);
+  const result = spawnSync(process.versions.bun ? process.execPath : 'bun', [buildScript], {
+    cwd: packageDir,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      TEBURU_WASM_OUT_DIR: pack.outDir,
+      TEBURU_WASM_FEATURES: pack.features,
+    },
+  });
+  if (result.status !== 0) {
+    process.exit(result.status ?? 1);
+  }
+}

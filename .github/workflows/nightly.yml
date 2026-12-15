@@ -94,19 +94,22 @@ jobs:
           tool: wasm-pack@0.15.0
       - name: Install binaryen (wasm-opt)
         run: sudo apt-get update && sudo apt-get install -y binaryen
-      - name: Install npm dev dependencies and Chromium
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+      - name: Install Bun dev dependencies and Chromium
         working-directory: packages/teburu-wasm
         run: |
-          npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          bun install --frozen-lockfile
+          bunx playwright install --with-deps chromium
       - name: Build WASM package
         working-directory: packages/teburu-wasm
-        run: npm run build
+        run: bun run build
       - name: Browser/Worker timing check against baseline
         working-directory: packages/teburu-wasm
         env:
           PLAYWRIGHT_CHANNEL: ""
-        run: npm run bench:browser -- --iterations 5 --check --output ../../browser-bench-nightly.json
+        run: bun run bench:browser -- --iterations 5 --check --output ../../browser-bench-nightly.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nightly-browser-bench-results

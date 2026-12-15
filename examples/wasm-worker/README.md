@@ -5,7 +5,7 @@ host UI; the library never renders UI.
 
 ```sh
 # from the repository root, after building the package
-(cd packages/teburu-wasm && npm run build)
+(cd packages/teburu-wasm && bun install --frozen-lockfile && bun run build)
 python3 -m http.server 8080
 # open http://localhost:8080/examples/wasm-worker/
 ```

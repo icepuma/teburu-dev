@@ -6,6 +6,17 @@
     "hardware_concurrency": 12,
     "iterations": 3
   },
+  "budgets": {
+    "coldInit": {
+      "median_ms": 200
+    },
+    "workerInit": {
+      "median_ms": 200
+    },
+    "runtimeInputLoop": {
+      "p95_ms": 50
+    }
+  },
   "results": {
     "coldInit": {
       "iterations": 1,

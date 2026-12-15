@@ -29,7 +29,7 @@ Teburu is pre-1.0 (`0.x`): Rust/TS APIs may change between minor versions with c
 1. Pin a commit/tag and review [CHANGELOG.md](../CHANGELOG.md) for API/schema/behavior changes (documents schema versions and migration notes).
 2. Re-run the workspace/WASM gates and regenerate checked-in artifacts (function/VBA dashboards via `xtask functions dashboard` / `vba-inventory render docs/vba`; parity/golden vectors only after review).
 3. Re-export any persisted bundles/manifests/sessions through the current schema codecs; older supported schema versions migrate via ordered migrations, newer versions are refused fail-closed.
-4. For browser apps, rebuild/copy the new WASM package (`packages/teburu-wasm/scripts/build.mjs`), update TypeScript declarations/call sites, and verify Worker message protocol versions (`docs/WASM.md`).
+4. For browser apps, rebuild/copy the new WASM package (`packages/teburu-wasm/scripts/build.ts`), update TypeScript declarations/call sites, and verify Worker message protocol versions (`docs/WASM.md`).
 5. Re-run deferred Excel/VBA acceptance checks if real Excel becomes available; otherwise keep parity/acceptance items marked unverified in release notes.
 
 ## 1.0 stability commitments

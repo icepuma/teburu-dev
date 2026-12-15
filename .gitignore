@@ -5,7 +5,9 @@
 .vscode/
 node_modules/
 dist/
+examples/wasm-worker/main.js
 pkg/
+pkg-*/
 *.log
 __pycache__/
 .pytest_cache/

@@ -23,7 +23,7 @@ and detailed in the report.
 | Function hot paths | lookup/criteria-heavy sheet (50k rows) | ≤25 ms typical full eval; no O(n²) scans on indexed/streamed paths |
 | VBA parse/call/loop | parse synthetic project ≤1 MB; 100k simple loop statements under fuel | parse ≤20 ms; loop ≤50 ms native; deterministic fuel accounting overhead ≤2× without metering |
 | VBA suspension/resume | prompt/form/capability request pause→resume | journal resume parity; ≤5 ms overhead per interaction on small states; memory bounded by snapshot/journal policy |
-| WASM size | release raw/gzip/brotli per feature pack (core; full functions; runtime; runtime+VBA/forms) | calibrated after first `wasm-pack` build; core target raw ≤2 MB / gzip ≤800 KB; full+VBA target raw ≤8 MB / gzip ≤3 MB, optimize or justify deviations |
+| WASM size | release raw/gzip/brotli per feature pack (core; full functions; runtime; runtime+VBA/forms) | calibrated baseline in `docs/benchmarks/wasm-sizes.json`; original M0 targets core raw ≤2 MB / gzip ≤800 KB and full+VBA raw ≤8 MB / gzip ≤3 MB; current hard budgets core 4.05 MB/1.48 MB, functions 5.13 MB/1.85 MB, runtime 7.13 MB/2.5 MB, full 9.2 MB/3.32 MB (deviations justified in `docs/WASM.md`; 5% + 32 KiB regression gate) |
 | Browser load/startup | instantiate WASM package + import a small workbook in Worker | ≤200 ms cold on modern laptop/desktop; no main-thread UI blocking |
 | Fuel/limits | specified per-call fuel/array/spill/pass/regex/VBA limits | always enforced deterministically; limit exhaustion returns typed diagnostics, never hangs/panics |
 
@@ -51,7 +51,7 @@ are local measurements, not hardware-independent guarantees.
 | Bundle JSON export/import (583 KB), NDJSON (574 KB), ZIP (126 KB) | JSON ~77 MB/s export / 70 MiB/s import; NDJSON ~78 MB/s / 64 MiB/s; ZIP ~14 MiB/s | JSON/NDJSON thresholds met on measured size; ZIP/10 MB scale follow-up |
 | VBA parse 8 KB / 12 modules; call; loop 12k iterations; resume | 0.054 ms parse (~145 MiB/s); 0.5 µs call; 2.87 ms loop (~24 ms projected/100k); 0.0054 ms resume | Parse/loop/resume targets met by projection; range write hot spot (0.22 ms/write) |
 | WASM full speed package (`pkg`, wasm-opt `-O3`) | raw 8.72 MB, gzip 3.13 MB, brotli 2.05 MB; `-Oz` 8.55 MB / 3.13 MB | **Deviation:** full+VBA raw ≤8 MB/gzip ≤3 MB exceeded ~9%/~4%; per-pack trimming follow-up; core pack unmeasured |
-| Browser timing/startup (headless Chrome, quote.xlsx) | cold init 37.7 ms main / 24.3 ms Worker; import 0.2 ms, graph 0.5 ms, recalc 0.6 ms, emit F0 0.1 ms; runtime loop/validate/resume 0.1–0.2 ms; VBA prompt/form 0.2 ms; Worker bundle round-trip 1.6 ms; Worker runtime 2.7 ms | Cold-startup budget (≤200 ms) met on small fixture; browser baseline + noise-aware `--check` recorded |
+| Browser timing/startup (headless Chrome, quote.xlsx) | cold init 37.7 ms main / 24.3 ms Worker; import 0.2 ms, graph 0.5 ms, recalc 0.6 ms, emit F0 0.1 ms; runtime loop/validate/resume 0.1–0.2 ms; VBA prompt/form 0.2 ms; Worker bundle round-trip 1.6 ms; Worker runtime 2.7 ms | Cold-startup budget (≤200 ms) met on small fixture; `--check` enforces M0 budgets (coldInit/workerInit median ≤200 ms, runtimeInputLoop p95 ≤50 ms) plus noise-aware regression thresholds in `browser-baseline.json` |
 
 **Memory/allocation tracking limitation:** workspace crates forbid `unsafe`, so
 a counting `GlobalAlloc` cannot be linked. Baseline memory numbers are
@@ -79,10 +79,11 @@ oracle.
   `--output <json>`, `--check` (sanity digests + noise-aware thresholds),
   `--record-baseline`. Run baselines with
   `cargo run --locked --profile bench --package xtask -- bench --record-baseline`.
-- **WASM size:** `xtask wasm size [--json]` measures raw/gzip/brotli sizes for
-  built `packages/teburu-wasm/pkg*` directories.
-- **Browser/WASM timing harness:** `packages/teburu-wasm/scripts/browser-bench.mjs`
-  (`npm run bench:browser -- --record-baseline` / `--check` / `--output <json>`)
+- **WASM size:** `xtask wasm size [--json] [--check] [--record-baseline]` measures
+  raw/gzip/brotli/JS/d.ts sizes for built `packages/teburu-wasm/pkg*` directories
+  and enforces regression/budget gates against `docs/benchmarks/wasm-sizes.json`.
+- **Browser/WASM timing harness:** `packages/teburu-wasm/scripts/browser-bench.ts`
+  (`bun run bench:browser -- --record-baseline` / `--check` / `--output <json>`)
   drives Chromium via Playwright against the built package and measures cold
   WASM init, import, graph build, recalc, F0 emit, bundle export/import, runtime
   input loop/validation/input-request resume, VBA prompt/form resume and VFS
@@ -98,7 +99,7 @@ oracle.
   digests are exact, so timing gates tolerate debug-profile CI/noise while
   still catching catastrophic regressions. Re-baseline intentionally with
   `--record-baseline` after review. Browser thresholds are recorded in
-  `browser-baseline.json` and checked with `npm run bench:browser -- --check`.
+  `browser-baseline.json` and checked with `bun run bench:browser -- --check`.
 - **iai-callgrind evaluation:** Criterion + the deterministic std-time harness
   are the default regression gates. `iai-callgrind` was evaluated as an optional
   instruction-count harness, but it requires Valgrind/Linux instrumentation and
@@ -112,8 +113,9 @@ oracle.
   browser exposes them. External profiler/RSS runs (massif/heaptrack/Chrome
   DevTools) remain the documented path for allocator-level evidence.
 - **CI:** `bench-smoke` job runs `xtask bench --quick --check` and facade
-  feature-pack trimmed/full `cargo check` commands; `wasm-package` job reports
-  `xtask wasm size` after building. Feature matrix commands:
+  feature-pack trimmed/full `cargo check` commands; `wasm-package` job builds the
+  four WASM feature packs and runs `xtask wasm size --check`; nightly runs the
+  browser benchmark against its budgets. Feature matrix commands:
   `cargo hack check -p teburu --each-feature --all-targets --locked` and
   `cargo hack check -p teburu-wasm --each-feature --target wasm32-unknown-unknown --locked`
   (plus the representative trimmed/full facade checks in `bench-smoke`); details
@@ -131,9 +133,10 @@ oracle.
 - **Runtime/VBA:** larger typical-model runtime benchmark; batched range I/O /
   host dispatch for `Range` writes; (`WorkbookRuntime` already uses incremental
   calc sessions); snapshot/journal memory bounds via external RSS profiling.
-- **WASM/browser:** per-feature-pack trimmed builds (core/full/runtime/VBA) and
-  size gates; browser/Worker timing and memory baseline (`browser-bench.mjs` /
-  `docs/benchmarks/browser-baseline.json`); explain the full-pack size
-  deviation above.
+- **WASM/browser:** per-feature-pack trimmed builds (core/functions/runtime/full)
+  and size gates (`xtask wasm size --check` / `docs/benchmarks/wasm-sizes.json`);
+  browser/Worker timing and memory baseline (`browser-bench.ts` /
+  `docs/benchmarks/browser-baseline.json`); further trim core/full packs to close
+  the justified size deviations above.
 - **Memory:** external RSS/heap profiling and 1M-cell dense/sparse workloads
   without introducing `unsafe` into workspace crates.

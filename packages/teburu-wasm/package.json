@@ -33,7 +33,7 @@
   ],
   "sideEffects": false,
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18"
   },
   "repository": {
     "type": "git",
@@ -54,20 +54,23 @@
     "teburu"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "prepack": "node scripts/build.mjs --if-missing",
-    "test": "node --test scripts/smoke.test.mjs scripts/worker-smoke.test.mjs",
-    "test:smoke": "node --test scripts/smoke.test.mjs",
-    "test:worker": "node --test scripts/worker-smoke.test.mjs",
-    "test:pack": "node scripts/pack-smoke.mjs",
-    "test:bundler": "vite build --config tests/vite-smoke/vite.config.mjs",
-    "test:e2e": "node --test scripts/browser-e2e.mjs",
-    "bench:browser": "node scripts/browser-bench.mjs",
-    "typecheck": "tsc --noEmit -p tests/tsconfig.json && tsc --noEmit --skipLibCheck --target ESNext --lib ESNext,DOM pkg/teburu_wasm.d.ts"
+    "build": "bun scripts/build.ts",
+    "build:packs": "bun scripts/build-packs.ts",
+    "prepack": "bun scripts/build.ts --if-missing",
+    "test": "bun test --timeout 60000 scripts/smoke.test.ts scripts/worker-smoke.test.ts",
+    "test:smoke": "bun test --timeout 60000 scripts/smoke.test.ts",
+    "test:worker": "bun test --timeout 60000 scripts/worker-smoke.test.ts",
+    "test:pack": "bun scripts/pack-smoke.ts",
+    "test:bundler": "bun scripts/bundler-smoke.ts",
+    "test:e2e": "bun test --timeout 120000 scripts/browser-e2e.test.ts",
+    "bench:browser": "bun scripts/browser-bench.ts",
+    "typecheck": "bun x tsc --noEmit -p tests/tsconfig.json && bun x tsc --noEmit -p tsconfig.scripts.json && bun x tsc --noEmit -p tsconfig.build.json && bun x tsc --noEmit --skipLibCheck --target ESNext --lib ESNext,DOM pkg/teburu_wasm.d.ts && bun x tsc --noEmit -p ../../examples/wasm-worker/tsconfig.json"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^24.19.5",
     "playwright": "^1.66.0",
-    "typescript": "7.0.2",
-    "vite": "8.4.3"
-  }
+    "typescript": "7.0.2"
+  },
+  "packageManager": "bun@1.4.5"
 }

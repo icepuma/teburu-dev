@@ -18,17 +18,29 @@ The published package contains the generated ESM glue, `.d.ts`, and wasm
 binary under `pkg/`. From a workspace checkout build it reproducibly with
 pinned `wasm-pack 0.15.x`:
 
+All package tooling, tests, type checks, and bundling use Bun 1.4.5
+(`packageManager` in `package.json`); TypeScript is the source language and
+`index.js`/`worker.js`/`examples/wasm-worker/main.js` are generated artifacts.
+
 ```sh
 cd packages/teburu-wasm
-npm run build            # wasm-pack build crates/teburu-wasm --target web --release + wasm-opt -O3
-npm run typecheck
-npm test                 # Node ESM smoke + worker protocol tests
-npm run test:pack        # npm pack + packed-artifact Node ESM smoke
+bun install --frozen-lockfile
+bun run build            # transpile TS + wasm-pack build crates/teburu-wasm --target web --release + wasm-opt -O3
+bun run typecheck        # tsc --noEmit for API types, scripts, entrypoints, example, generated .d.ts
+bun test                 # Bun ESM smoke + worker protocol tests
+bun run test:pack        # bun pm pack + packed-artifact ESM smoke
+bun run test:bundler     # Bun browser bundle smoke
+bun run test:e2e         # Playwright browser e2e (Chromium/Chrome)
+bun run bench:browser -- --check
 ```
 
-Size-oriented builds: `TEBURU_WASM_SIZE=1 npm run build` uses `wasm-opt -Oz`.
-Feature packs: `TEBURU_WASM_FEATURES=runtime npm run build` (or `vba`, or
-empty for the core workbook facade).
+Size-oriented builds: `TEBURU_WASM_SIZE=1 bun run build` uses `wasm-opt -Oz`.
+Feature packs: `bun run build:packs` builds `pkg-core` (workbook facade core),
+`pkg-functions` (full worksheet functions), `pkg-runtime` (functions + runtime
+bindings), and `pkg` (full functions + runtime + VBA/forms) for
+`xtask wasm size --check`. Single packs can be built with
+`TEBURU_WASM_OUT_DIR=pkg-core TEBURU_WASM_FEATURES="" bun run build`; the
+feature names are `full-functions`, `runtime`, and `vba`.
 
 ## Quickstart (ESM / no bundler)
 

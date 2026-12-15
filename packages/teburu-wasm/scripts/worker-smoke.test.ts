@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
+import { test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
@@ -17,49 +17,58 @@ const quoteBytes = fs.readFileSync(path.join(fixtures, 'quote.xlsx'));
 const manifest = JSON.parse(fs.readFileSync(path.join(fixtures, 'quote-manifest.json'), 'utf8'));
 const golden = JSON.parse(fs.readFileSync(path.join(fixtures, 'golden.json'), 'utf8'));
 
-function sha256(bytes) {
+interface PendingCall {
+  resolve: (value: any) => void;
+  reject: (error: any) => void;
+}
+
+function sha256(bytes: crypto.BinaryLike): string {
   return crypto.createHash('sha256').update(bytes).digest('hex');
 }
-function transferable(bytes) {
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+function transferable(bytes: Uint8Array): ArrayBuffer {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
-function toBytes(value) {
+function toBytes(value: any): Uint8Array {
   if (value instanceof Uint8Array) return value;
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
   return Uint8Array.from(value);
 }
 
 class WorkerClient {
+  worker: Worker;
+  nextId: number;
+  pending: Map<number, PendingCall>;
+
   constructor() {
     this.worker = new Worker(workerUrl);
     this.nextId = 1;
     this.pending = new Map();
-    this.worker.on('message', (message) => {
+    this.worker.on('message', (message: any) => {
       const entry = this.pending.get(message.id);
       if (!entry) return;
       this.pending.delete(message.id);
       if (message.ok) entry.resolve(message.result);
       else entry.reject(message.error);
     });
-    this.worker.on('error', (error) => {
+    this.worker.on('error', (error: Error) => {
       for (const entry of this.pending.values()) entry.reject(error);
       this.pending.clear();
     });
   }
-  call(op, payload = {}, transfer = []) {
+  call<T = any>(op: string, payload: Record<string, any> = {}, transfer: Transferable[] = []): Promise<T> {
     const id = this.nextId++;
-    return new Promise((resolve, reject) => {
+    return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.worker.postMessage({ ...payload, id, op }, transfer);
+      this.worker.postMessage({ ...payload, id, op }, transfer as any);
     });
   }
-  async close() {
+  async close(): Promise<void> {
     await this.worker.terminate();
   }
 }
 
-async function assertWorkerError(promise, expectedCode) {
-  let thrown = null;
+async function assertWorkerError(promise: Promise<unknown>, expectedCode?: string): Promise<any> {
+  let thrown: any = null;
   try {
     await promise;
   } catch (error) {
