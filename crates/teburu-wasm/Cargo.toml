@@ -11,5 +11,35 @@ categories.workspace = true
 publish.workspace = true
 description = "WebAssembly and TypeScript facade for the Teburu runtime."
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["runtime", "vba"]
+# Browser runtime bindings, manifests, workflows, validation, and diagnostics.
+runtime = []
+# Sandboxed VBA project inspection and resumable macro execution surface.
+vba = []
+# Development-only console panic hook (`initPanicHook`). Never enabled by default.
+panic-hook = ["dep:console_error_panic_hook"]
+
+[dependencies]
+teburu = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+serde-wasm-bindgen = { workspace = true }
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+console_error_panic_hook = { workspace = true, optional = true }
+
+[dev-dependencies]
+wasm-bindgen-test = { workspace = true }
+
 [lints]
 workspace = true
+
+[package.metadata.wasm-pack.profile.release]
+# wasm-pack 0.15's bundled wasm-opt is too old for modern rustc Wasm features;
+# packages/teburu-wasm/scripts/build.mjs runs wasm-opt itself with explicit
+# feature flags (-O3 speed profile, -Oz optional size profile).
+wasm-opt = false

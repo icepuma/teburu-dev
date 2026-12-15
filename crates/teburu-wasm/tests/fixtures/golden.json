@@ -1,0 +1,339 @@
+{
+  "runtime": {
+    "base": {
+      "explainOutput": {
+        "affectedOutputs": [
+          "broken"
+        ],
+        "error": "#DIV/0!",
+        "rootCauseCount": 1,
+        "rootCauseFormula": "=1/0",
+        "targetKind": {
+          "kind": "output",
+          "name": "broken"
+        }
+      },
+      "outputs": {
+        "broken": {
+          "kind": "error",
+          "value": "#DIV/0!"
+        },
+        "label": {
+          "kind": "text",
+          "value": "low"
+        },
+        "total": {
+          "kind": "number",
+          "value": 20.0
+        }
+      },
+      "recalc": {
+        "changed": 4,
+        "errorCells": 1,
+        "evaluated": 4,
+        "generation": 1
+      },
+      "snapshotSchema": "teburu.runtime.session-snapshot.v1",
+      "validation": {
+        "codes": [
+          "TB-ERR-001",
+          "TB-ERR-004"
+        ],
+        "ok": false,
+        "outputsAllowed": false,
+        "summary": {
+          "errorCells": 1,
+          "errors": 2,
+          "outputErrors": 1,
+          "warnings": 0
+        }
+      }
+    },
+    "workflows": {
+      "capability": {
+        "completed": {
+          "diagnostics": [],
+          "messages": [],
+          "pendingCapabilities": [],
+          "pendingInputs": [],
+          "state": "completed",
+          "workflowOutputs": {
+            "mode": {
+              "kind": "text",
+              "value": "prod"
+            }
+          }
+        },
+        "suspended": {
+          "diagnostics": [
+            "TB-CAP-001"
+          ],
+          "messages": [],
+          "pendingCapabilities": [
+            {
+              "id": "env_cap",
+              "kind": {
+                "kind": "environment_lookup",
+                "name": "MODE"
+              }
+            }
+          ],
+          "pendingInputs": [],
+          "state": "capability_required",
+          "workflowOutputs": {}
+        }
+      },
+      "form": {
+        "completed": {
+          "diagnostics": [],
+          "messages": [],
+          "pendingCapabilities": [],
+          "pendingInputs": [],
+          "state": "completed",
+          "workflowOutputs": {
+            "name": {
+              "kind": "text",
+              "value": "Grace"
+            }
+          }
+        },
+        "suspended": {
+          "diagnostics": [
+            "TB-REQ-003"
+          ],
+          "messages": [],
+          "pendingCapabilities": [],
+          "pendingInputs": [
+            {
+              "id": "details",
+              "kind": {
+                "fields": [
+                  "name"
+                ],
+                "kind": "form",
+                "title": "Details"
+              },
+              "name": "details"
+            }
+          ],
+          "state": "input_required",
+          "workflowOutputs": {}
+        }
+      },
+      "prompt": {
+        "completed": {
+          "diagnostics": [],
+          "messages": [
+            {
+              "severity": "info",
+              "text": "start",
+              "title": null
+            },
+            {
+              "severity": "info",
+              "text": "done",
+              "title": null
+            }
+          ],
+          "pendingCapabilities": [],
+          "pendingInputs": [],
+          "state": "completed",
+          "workflowOutputs": {
+            "greeting": {
+              "kind": "text",
+              "value": "Hello, Ada"
+            }
+          }
+        },
+        "suspended": {
+          "diagnostics": [
+            "TB-REQ-003"
+          ],
+          "messages": [
+            {
+              "severity": "info",
+              "text": "start",
+              "title": null
+            }
+          ],
+          "pendingCapabilities": [],
+          "pendingInputs": [
+            {
+              "id": "ask_name",
+              "kind": {
+                "kind": "prompt",
+                "message": "Enter your name"
+              },
+              "name": "full_name"
+            }
+          ],
+          "state": "input_required",
+          "workflowOutputs": {}
+        }
+      }
+    }
+  },
+  "schema": "teburu.wasm.parity-golden.v1",
+  "tolerancePolicy": {
+    "exact": [
+      "graph structure/ids",
+      "diagnostic codes",
+      "bundle canonical JSON hashes",
+      "emitted workbook byte hashes",
+      "runtime outputs",
+      "VBA results"
+    ],
+    "tolerance": "none for deterministic golden vectors; approximate Excel math semantics remain tracked in docs/UNVERIFIED-PARITY.md"
+  },
+  "vba": {
+    "macros": {
+      "Add": {
+        "type": "Long",
+        "value": 5
+      },
+      "Ask": {
+        "resumes": 1,
+        "steps": 9,
+        "suspendedPrompt": "Name?",
+        "type": "String",
+        "value": "Hello Ada"
+      },
+      "AskForm": {
+        "events": [
+          {
+            "form": "Form1",
+            "type": "form_shown"
+          },
+          {
+            "cancelled": false,
+            "form": "Form1",
+            "type": "form_result"
+          }
+        ],
+        "suspendedKind": "capability",
+        "type": "String",
+        "value": "Form1"
+      },
+      "DoHttp": {
+        "networkEffects": [
+          {
+            "method": "GET",
+            "responseBytes": 4,
+            "status": 200,
+            "url": "https://example.com/data"
+          }
+        ],
+        "type": "String",
+        "value": "200:pong"
+      },
+      "UseEnv": {
+        "type": "String",
+        "value": "prod"
+      },
+      "WriteFile": {
+        "fileEffects": [
+          {
+            "bytes": 7,
+            "kind": "write",
+            "path": "sandbox/out.txt"
+          }
+        ],
+        "state": "completed",
+        "steps": 10
+      }
+    },
+    "procedures": [
+      "Module1.Add",
+      "Module1.Ask",
+      "Module1.UseEnv",
+      "Module1.WriteFile",
+      "Module1.Ping",
+      "Module1.DoHttp"
+    ],
+    "summary": {
+      "executable": true,
+      "modules": [
+        "Module1"
+      ],
+      "name": "Fixtures",
+      "protected": false,
+      "referenceCount": 0,
+      "warningCount": 0
+    }
+  },
+  "workbook": {
+    "bundle": {
+      "jsonLen": 25328,
+      "jsonSha256": "20e13430497d0504f7e0216c9db30818604b38c4075a41ed11cdee40694a2b9b",
+      "restoreBundleSha256": "20e13430497d0504f7e0216c9db30818604b38c4075a41ed11cdee40694a2b9b",
+      "restoreEmitF0": true,
+      "restoreEmitSha256": "78ba45a9e85d4937e00a6efc69c1c6f8202e50b9c894bdc65c58948ed64c08de",
+      "restoreRevision": 0,
+      "restoredA3Cached": {
+        "kind": "empty"
+      },
+      "restoredA3Formula": "=A1*A2"
+    },
+    "edit": {
+      "A3": {
+        "kind": "number",
+        "value": 47.5
+      },
+      "A4": {
+        "kind": "text",
+        "value": "low"
+      },
+      "B1": {
+        "kind": "number",
+        "value": 52.5
+      },
+      "emitF0": false,
+      "emitLen": 2389,
+      "emitSha256": "7fc70e65db7e42b591796fdfefa61ed36cf8d10629a34ed4e50b3975fdf52e59",
+      "reimportRevision": 0,
+      "revision": 1
+    },
+    "graph": {
+      "a3DirectPrecedents": [
+        "nd_47c727c126dee2fc66d08600fe09933ef5c1dc784ad6b32874915010049e99a1",
+        "nd_8b8a42663101be673d0606be93f94ee132572431f8b018eaba3dd0c49725ac04"
+      ],
+      "cycles": 0,
+      "edgeCount": 14,
+      "hasVbaProject": false,
+      "nodeCount": 12
+    },
+    "info": {
+      "diagnosticCount": 0,
+      "f0Eligible": true,
+      "formatKind": "xlsx",
+      "hasOpaqueCustomXml": true,
+      "inputHasVba": false,
+      "namespace": "transitional",
+      "readiness": "pass_through",
+      "revision": 0,
+      "sheetNames": [
+        "Sheet1"
+      ]
+    },
+    "recalc": {
+      "A3": {
+        "kind": "number",
+        "value": 19.0
+      },
+      "A4": {
+        "kind": "text",
+        "value": "low"
+      },
+      "B1": {
+        "kind": "number",
+        "value": 21.0
+      },
+      "C1": {
+        "kind": "error",
+        "value": "#DIV/0!"
+      },
+      "diagnosticCount": 0
+    }
+  }
+}

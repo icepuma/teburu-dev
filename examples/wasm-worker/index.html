@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Teburu WASM Worker demo</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 1.5rem; max-width: 70rem; }
+      textarea { width: 100%; height: 8rem; font-family: ui-monospace, monospace; }
+      pre { background: #111; color: #eee; padding: 0.75rem; overflow: auto; max-height: 24rem; }
+      button { margin: 0.2rem; padding: 0.35rem 0.65rem; }
+      .row { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-start; }
+      .col { flex: 1 1 20rem; }
+      #messages { border: 1px solid #ccc; padding: 0.5rem; min-height: 4rem; }
+      #forms:empty::before { content: '(no pending forms)'; color: #777; }
+    </style>
+  </head>
+  <body>
+    <h1>Teburu WASM Worker demo</h1>
+    <p>This page only hosts UI; the library never renders UI. Serve the repository root over HTTP
+      (<code>python3 -m http.server 8080</code>) and open <code>/examples/wasm-worker/</code>.</p>
+    <div class="row">
+      <div class="col">
+        <label>Workbook file (.xlsx/.xlsm): <input id="file" type="file" accept=".xlsx,.xlsm,.xltx,.xltm" /></label>
+        <p>Or use the fixture file <code>crates/teburu-wasm/tests/fixtures/quote.xlsx</code> / <code>macro.xlsm</code>
+          loaded from disk by the file picker.</p>
+        <label>Binding manifest JSON (used for runtime):<br />
+          <textarea id="manifest">{
+  "inputs": [
+    { "name": "quantity", "target": { "kind": "cell", "sheet": "Sheet1", "cell": "A1" }, "value_type": { "kind": "number" } },
+    { "name": "price", "target": { "kind": "cell", "sheet": "Sheet1", "cell": "A2" }, "value_type": { "kind": "number" } }
+  ],
+  "outputs": [
+    { "name": "total", "target": { "kind": "cell", "sheet": "Sheet1", "cell": "A3" }, "value_type": { "kind": "number" } },
+    { "name": "label", "target": { "kind": "cell", "sheet": "Sheet1", "cell": "A4" }, "value_type": { "kind": "text" } }
+  ]
+}</textarea>
+        </label>
+        <div>
+          <button id="load">Load workbook</button>
+          <button id="recalc">Recalculate</button>
+          <button id="edit">Set A1 = 5</button>
+          <button id="emit">Emit workbook</button>
+          <button id="bundle">Export bundle</button>
+          <button id="runtime">Create runtime</button>
+          <button id="run">Set inputs + run</button>
+          <button id="prompt">Run prompt workflow</button>
+          <button id="form">Run form workflow</button>
+          <button id="answer">Provide workflow input</button>
+          <button id="macro">Run Ask macro</button>
+          <button id="macro-answer">Provide macro input</button>
+          <button id="vba">Load VBA project from workbook</button>
+        </div>
+      </div>
+      <div class="col">
+        <h2>Host-rendered messages</h2>
+        <div id="messages"></div>
+        <h2>Host-rendered pending forms</h2>
+        <div id="forms"></div>
+        <h2>Log</h2>
+        <pre id="log"></pre>
+      </div>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

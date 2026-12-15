@@ -1,0 +1,72 @@
+{
+  "name": "@teburu/wasm",
+  "version": "0.1.0",
+  "description": "Browser TypeScript/WebAssembly facade for the Teburu lossless spreadsheet engine, runtime bindings, and sandboxed VBA interpreter.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "default": "./index.js"
+    },
+    "./worker": {
+      "types": "./worker.d.ts",
+      "import": "./worker.js",
+      "default": "./worker.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "worker.js",
+    "worker.d.ts",
+    "README.md",
+    "LICENSE",
+    "pkg/teburu_wasm.js",
+    "pkg/teburu_wasm.d.ts",
+    "pkg/teburu_wasm_bg.wasm",
+    "pkg/teburu_wasm_bg.wasm.d.ts"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/icepuma/teburu-dev.git"
+  },
+  "homepage": "https://github.com/icepuma/teburu-dev",
+  "bugs": {
+    "url": "https://github.com/icepuma/teburu-dev/issues"
+  },
+  "keywords": [
+    "excel",
+    "xlsx",
+    "xlsm",
+    "spreadsheet",
+    "formula",
+    "wasm",
+    "vba",
+    "teburu"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs --if-missing",
+    "test": "node --test scripts/smoke.test.mjs scripts/worker-smoke.test.mjs",
+    "test:smoke": "node --test scripts/smoke.test.mjs",
+    "test:worker": "node --test scripts/worker-smoke.test.mjs",
+    "test:pack": "node scripts/pack-smoke.mjs",
+    "test:bundler": "vite build --config tests/vite-smoke/vite.config.mjs",
+    "test:e2e": "node --test scripts/browser-e2e.mjs",
+    "typecheck": "tsc --noEmit -p tests/tsconfig.json && tsc --noEmit --skipLibCheck --target ESNext --lib ESNext,DOM pkg/teburu_wasm.d.ts"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.3"
+  }
+}
