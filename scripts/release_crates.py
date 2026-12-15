@@ -14,7 +14,8 @@ import tomllib
 from release_artifacts import ROOT, REPO_URL, fail, load_versions
 
 # https://crates.io/data-access permits one API request per second.
-REQUEST_INTERVAL = 1.1
+REQUEST_INTERVAL = 1.0
+_next_request = 0.0
 
 # Include dev dependencies, since they must resolve for users running package tests.
 CRATES = (
@@ -84,18 +85,26 @@ class UploadLimit:
 def retry_delay(value, fallback):
     if not value:
         return fallback
-    if value.isdecimal():
-        return max(1, int(value))
-    return max(1, parsedate_to_datetime(value).timestamp() - time.time() + 1)
+    try:
+        if value.isdecimal():
+            return int(value)
+        return max(0, parsedate_to_datetime(value).timestamp() - time.time())
+    except (ValueError, OverflowError):
+        return fallback
 
 
 def registry(path, body=None, *, limit=None):
+    global _next_request
     # Use one fixed HTTPS origin. Never forward a token on redirects or reads.
     headers = {"User-Agent": f"Teburu release ({REPO_URL})"}
     if body is not None:
         headers["Authorization"] = os.environ["CARGO_REGISTRY_TOKEN"]
         headers["Content-Type"] = "application/octet-stream"
     for attempt in range(5):
+        remaining = _next_request - time.monotonic()
+        if remaining > 0:
+            time.sleep(remaining)
+        _next_request = time.monotonic() + REQUEST_INTERVAL
         conn = http.client.HTTPSConnection("crates.io", timeout=90)
         try:
             conn.request("GET" if body is None else "PUT", "/api/v1/crates/" + path, body, headers)
@@ -110,9 +119,9 @@ def registry(path, body=None, *, limit=None):
                 break
             if limit:
                 limit.throttled()
-            wait = retry_delay(response.getheader("Retry-After"), limit.interval if limit else 1)
+            wait = retry_delay(response.getheader("Retry-After"), limit.interval if limit else REQUEST_INTERVAL)
             print(f"Registry rate limit. Retry in {wait:.0f} seconds.", flush=True)
-            time.sleep(wait)
+            _next_request = max(_next_request, time.monotonic() + wait)
             continue
         if response.status != 200:
             fail(f"crates.io {path}: HTTP {response.status}: {data[:500]!r}")
@@ -126,7 +135,6 @@ def registry(path, body=None, *, limit=None):
 def published(name, version, digest):
     """Return None for a new name, False for a new version, True for an exact match."""
     result = registry(name)
-    time.sleep(REQUEST_INTERVAL)
     if result is None:
         return None
     if result["crate"]["name"] != name or result["crate"]["repository"] != REPO_URL:
@@ -162,10 +170,9 @@ def publish(directory, version, upload):
         print(f"Publishing {name} {version}", flush=True)
         registry("new", body, limit=limit)
         limit.accepted()
-        time.sleep(REQUEST_INTERVAL)
-        for attempt in range(30):
-            if attempt:
-                time.sleep(5)
+        # Bound polling by elapsed time, including slow registry responses.
+        deadline = time.monotonic() + 150
+        while time.monotonic() < deadline:
             if published(name, version, digest):
                 break
         else:
