@@ -111,7 +111,7 @@ function scalarShape() {
 }
 
 test('facade metadata and manifest helpers', () => {
-  assert.equal(VERSION(), '0.1.0');
+  assert.equal(VERSION(), '1.0.0');
   const schema = schemaInfo();
   assert.equal(schema.manifestSchema, 'teburu.runtime.manifest.v1');
   assert.equal(schema.bundleSchema, 'teburu.bundle.v1');

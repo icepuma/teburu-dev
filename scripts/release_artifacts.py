@@ -82,7 +82,13 @@ def check(root: Path, tag: str | None) -> None:
     build_script = (root / "packages/teburu-wasm/scripts/build.ts").read_text(encoding="utf-8")
     if "copyFileSync" not in build_script or "'LICENSE'" not in build_script:
         fail("packages/teburu-wasm/scripts/build.ts must copy LICENSE into the npm package")
-    for doc in ["docs/GOVERNANCE.md", "docs/RELEASE.md", "docs/adr/0008-license-and-webservice.md"]:
+    for doc in [
+        "docs/GOVERNANCE.md",
+        "docs/RELEASE.md",
+        "docs/adr/0008-license-and-webservice.md",
+        "crates/teburu-webservice/README.md",
+        "crates/teburu-webservice/src/lib.rs",
+    ]:
         path = root / doc
         if not path.is_file() or REPO_URL not in path.read_text(encoding="utf-8"):
             fail(f"{doc} must reference the AGPL source-offer repository URL")

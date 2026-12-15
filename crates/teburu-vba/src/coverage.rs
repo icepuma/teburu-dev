@@ -1,6 +1,6 @@
 //! Documentation-derived VBA coverage inventories, validation, and dashboards.
 //!
-//! The checked-in JSON inventories under `docs/vba/` are embedded with
+//! The checked-in JSON inventories under `crates/teburu-vba/data/` are embedded with
 //! `include_str!` and validated deterministically without external crates:
 //!
 //! - [`language_inventory`] / [`LANGUAGE_SCHEMA`] — VBA language features,
@@ -527,13 +527,13 @@ pub const fn object_model_representability_matrix() -> &'static [Representabilit
     REPRESENTABILITY_MATRIX
 }
 
-const LANGUAGE_JSON: &str = include_str!("../../../docs/vba/language-inventory.json");
-const RUNTIME_JSON: &str = include_str!("../../../docs/vba/runtime-library-inventory.json");
-const OBJECT_MODEL_JSON: &str = include_str!("../../../docs/vba/object-model-inventory.json");
+const LANGUAGE_JSON: &str = include_str!("../data/language-inventory.json");
+const RUNTIME_JSON: &str = include_str!("../data/runtime-library-inventory.json");
+const OBJECT_MODEL_JSON: &str = include_str!("../data/object-model-inventory.json");
 
-const LANGUAGE_DASHBOARD: &str = include_str!("../../../docs/vba/language-dashboard.md");
-const RUNTIME_DASHBOARD: &str = include_str!("../../../docs/vba/runtime-library-dashboard.md");
-const OBJECT_MODEL_DASHBOARD: &str = include_str!("../../../docs/vba/object-model-dashboard.md");
+const LANGUAGE_DASHBOARD: &str = include_str!("../data/language-dashboard.md");
+const RUNTIME_DASHBOARD: &str = include_str!("../data/runtime-library-dashboard.md");
+const OBJECT_MODEL_DASHBOARD: &str = include_str!("../data/object-model-dashboard.md");
 
 // ---------------------------------------------------------------------------
 // Minimal deterministic JSON parser (no serde dependency in teburu-vba)
@@ -1572,11 +1572,12 @@ pub fn render_dashboard(
     let mut out = String::new();
     out.push_str(&format!("# {title}\n\n"));
     out.push_str(&format!(
-        "> Generated deterministically from `docs/vba/{inventory_file}` (schema `{}`). Do not edit by hand; regenerate with `cargo run -p teburu-vba --bin vba-inventory -- render`.\n",
+        "> Generated deterministically from `crates/teburu-vba/data/{inventory_file}` (schema `{}`). Do not edit by hand; regenerate with `cargo run -p teburu-vba --bin vba-inventory -- render`.\n",
         document.schema
     ));
+    let detail_url = format!("../../../docs/vba/{detail_doc}");
     out.push_str(&format!(
-        "> Detailed coverage notes: [{detail_doc}]({detail_doc}). JSON inventory: [{inventory_file}]({inventory_file}).\n\n",
+        "> Detailed coverage notes: [{detail_doc}]({detail_url}). JSON inventory: [{inventory_file}]({inventory_file}).\n\n",
     ));
     out.push_str("## Source baseline\n\n");
     out.push_str(&format!(
@@ -1644,14 +1645,14 @@ pub fn render_dashboard(
             category_counts.sandbox_blocked_by_adr,
             category_counts.not_started,
             category_counts.conformance_pending,
-            md_link("detail", detail_doc),
+            md_link("detail", &detail_url),
         ));
     }
     out.push_str("\n## Entries by family\n\n");
     for (category, entries) in &by_category {
         out.push_str(&format!("### Family `{category}`\n\n"));
         out.push_str(&format!(
-            "Entries: {} · [family detail notes]({detail_doc}) · [JSON inventory]({inventory_file})\n\n",
+            "Entries: {} · [family detail notes]({detail_url}) · [JSON inventory]({inventory_file})\n\n",
             entries.len()
         ));
         out.push_str("| Entry | Kind | Status | Reason | Volatility / Host | Capability | ADR | Representation / Round-trip | Notes | Links |\n|---|---|---|---|---|---|---|---|---|---|\n");
@@ -1681,7 +1682,7 @@ pub fn render_dashboard(
             };
             let mut links = vec![
                 md_link("json", inventory_file),
-                md_link("detail", detail_doc),
+                md_link("detail", &detail_url),
             ];
             if !entry.source_url.is_empty() {
                 links.push(md_link("source", &entry.source_url));

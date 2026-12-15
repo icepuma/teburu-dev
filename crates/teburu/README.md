@@ -3,7 +3,7 @@
 Primary Rust embedding facade for Teburu: lossless OOXML import/emission,
 deterministic property graph, formula calculation, workbook runtime bindings,
 sandboxed VBA, and portable bundle export/import. See the repository root
-`README.md` and `docs/RUST-EMBEDDING.md` for the full guides.
+`README.md` and `crates/teburu/RUST-EMBEDDING.md` for the full guides.
 
 ## Quick start
 

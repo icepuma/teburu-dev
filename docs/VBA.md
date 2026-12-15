@@ -16,18 +16,18 @@ Teburu executes VBA macros in a **deterministic, sandboxed, resumable interprete
 | Error-code and diagnostic reference | [docs/vba/diagnostics.md](vba/diagnostics.md) |
 | Invoking macros from Rust (and notes for future TS/WASM) | [docs/vba/invoking-macros.md](vba/invoking-macros.md) |
 | Deferred real-Excel VBA acceptance checklist | [docs/vba/excel-acceptance-vba.md](vba/excel-acceptance-vba.md) |
-| Language coverage dashboard | [docs/vba/language-dashboard.md](vba/language-dashboard.md) |
-| Runtime-library coverage dashboard | [docs/vba/runtime-library-dashboard.md](vba/runtime-library-dashboard.md) |
-| Object-model coverage dashboard | [docs/vba/object-model-dashboard.md](vba/object-model-dashboard.md) |
+| Language coverage dashboard | [crates/teburu-vba/data/language-dashboard.md](../crates/teburu-vba/data/language-dashboard.md) |
+| Runtime-library coverage dashboard | [crates/teburu-vba/data/runtime-library-dashboard.md](../crates/teburu-vba/data/runtime-library-dashboard.md) |
+| Object-model coverage dashboard | [crates/teburu-vba/data/object-model-dashboard.md](../crates/teburu-vba/data/object-model-dashboard.md) |
 | Coverage/completeness audit (M10-46) | [docs/vba/coverage-audit.md](vba/coverage-audit.md) |
 
 ## Coverage inventories and dashboards
 
-The documentation-derived inventories are checked into `docs/vba/*-inventory.json` with source URLs, retrieval date, baseline description, retrieval notes, and source-set SHA-256:
+The documentation-derived inventories are checked into `crates/teburu-vba/data/*-inventory.json` with source URLs, retrieval date, baseline description, retrieval notes, and source-set SHA-256:
 
-- [`docs/vba/language-inventory.json`](vba/language-inventory.json)
-- [`docs/vba/runtime-library-inventory.json`](vba/runtime-library-inventory.json)
-- [`docs/vba/object-model-inventory.json`](vba/object-model-inventory.json)
+- [`crates/teburu-vba/data/language-inventory.json`](../crates/teburu-vba/data/language-inventory.json)
+- [`crates/teburu-vba/data/runtime-library-inventory.json`](../crates/teburu-vba/data/runtime-library-inventory.json)
+- [`crates/teburu-vba/data/object-model-inventory.json`](../crates/teburu-vba/data/object-model-inventory.json)
 
 Statuses are one of: `supported`, `input_or_capability_request`, `sandbox_blocked_by_adr`, `not_started`, `conformance_pending`. Every non-supported entry records a reason and notes; OS/COM/ActiveX/UI-automation members are explicitly `sandbox_blocked_by_adr` (ADR-0007/0014/0016) or host-capability-only (`input_or_capability_request`). At the M10-46 audit all three inventories have **0 `not_started`** entries and 100% explicit disposition; the embedded validation rejects unexplained `not_started` entries and `audit_embedded_inventories()` records deterministic doc/spec samples. See [docs/vba/coverage-audit.md](vba/coverage-audit.md), [docs/UNVERIFIED-PARITY.md](UNVERIFIED-PARITY.md), and the deferred [real-Excel VBA acceptance pack](vba/excel-acceptance-vba.md).
 
@@ -36,7 +36,7 @@ The `teburu_vba::coverage` module embeds and validates these inventories (`valid
 ```sh
 cargo run -p teburu-vba --bin vba-inventory -- summary
 cargo run -p teburu-vba --bin vba-inventory -- check
-cargo run -p teburu-vba --bin vba-inventory -- render docs/vba
+cargo run -p teburu-vba --bin vba-inventory -- render crates/teburu-vba/data
 ```
 
 The JSON/dashboards were built from live Microsoft Learn retrieval on **2026-12-15** (baseline pages updated 2024-02-01 / 2024-03-26). Per-entry source links point at the Microsoft Learn functions/object-model indexes; individual doctrinal HTML hashes are not stored, so the inventories record a canonical source-manifest SHA-256 and explicit retrieval limitations. Semantics are derived from documentation and synthetic tests; **desktop Excel/VBA parity remains unverified** (see [docs/UNVERIFIED-PARITY.md](UNVERIFIED-PARITY.md) and [docs/EXCEL-ACCEPTANCE.md](EXCEL-ACCEPTANCE.md)).

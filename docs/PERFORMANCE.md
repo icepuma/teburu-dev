@@ -47,20 +47,20 @@ are local measurements, not hardware-independent guarantees.
 | Patched emit (scalar edit) | small dense 0.746 ms; large dense 10k cells 7.77 ms | Met on measured sizes; scaling beyond 10k cells follow-up |
 | Full 4,000-formula DAG recalc | 5.68 ms (~1.42 µs/formula; projected ~142 ms/100k; ~9.7× faster total) | **Improved ~9.7×, deviation ~1.4×:** further compiled IR/simple-formula fast path needed |
 | Bound formula IR memory (dense formulas) | recursive structural estimate 1,596/1,597 B/formula avg (2,000-formula test enforces ≤2,048 B budget); repeated reference/function/operator keys dedupe ~3× in interning benchmark | Met structural IR budget; actual allocator/RSS and deeper interning follow-up |
-| Lookup/criteria 2,500 rows × 5 formulas | 8.62 ms (~3.45 µs/row; projected ~172 ms/50k) | **Deviation (~6–7×):** criteria/lookup indexing |
+| Lookup/criteria 50,000 rows × 5 formulas | 18.23 ms median / 18.64 ms p95 (~0.36 µs/row) | **Met (≤25 ms):** reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF and compact boxed formula cells cut 71.90 ms → 18.23 ms |
 | Bundle JSON export/import (583 KB), NDJSON (574 KB), ZIP (126 KB) | JSON ~77 MB/s export / 70 MiB/s import; NDJSON ~78 MB/s / 64 MiB/s; ZIP ~14 MiB/s | JSON/NDJSON thresholds met on measured size; ZIP/10 MB scale follow-up |
 | VBA parse 8 KB / 12 modules; call; loop 12k iterations; resume | 0.054 ms parse (~145 MiB/s); 0.5 µs call; 2.87 ms loop (~24 ms projected/100k); 0.0054 ms resume | Parse/loop/resume targets met by projection; range write hot spot (0.22 ms/write) |
-| WASM full speed package (`pkg`, wasm-opt `-O3`) | raw 8.72 MB, gzip 3.13 MB, brotli 2.05 MB; `-Oz` 8.55 MB / 3.13 MB | **Deviation:** full+VBA raw ≤8 MB/gzip ≤3 MB exceeded ~9%/~4%; per-pack trimming follow-up; core pack unmeasured |
+| WASM speed packs (`pkg`, wasm-opt `-O3`) | full raw 8.77 MB / gzip 3.16 MB / brotli 2.07 MB; core 3.84 MB / 1.39 MB / 896 KB; functions 4.89 MB / 1.75 MB / 1.12 MB; runtime 6.82 MB / 2.38 MB / 1.51 MB | **Deviations justified:** full ~9.7% raw / ~5.5% gzip over original 8 MB/3 MB targets; core above original 2 MB/800 KB target; hard budgets and 5%+32 KiB regression gate enforced in `xtask wasm size --check`; further trimming remains follow-up |
 | Browser timing/startup (headless Chrome, quote.xlsx) | cold init 37.7 ms main / 24.3 ms Worker; import 0.2 ms, graph 0.5 ms, recalc 0.6 ms, emit F0 0.1 ms; runtime loop/validate/resume 0.1–0.2 ms; VBA prompt/form 0.2 ms; Worker bundle round-trip 1.6 ms; Worker runtime 2.7 ms | Cold-startup budget (≤200 ms) met on small fixture; `--check` enforces M0 budgets (coldInit/workerInit median ≤200 ms, runtimeInputLoop p95 ≤50 ms) plus noise-aware regression thresholds in `browser-baseline.json` |
 
 **Memory/allocation tracking limitation:** workspace crates forbid `unsafe`, so
-a counting `GlobalAlloc` cannot be linked. Baseline memory numbers are
+a counting `GlobalAlloc` cannot be linked. Per-workload memory numbers remain
 structural proxies (`SheetData::memory_estimate_bytes`, recursive
 `BoundFormula::memory_estimate_bytes` + `size_of::<BoundFormula>`, model/artifact
-sizes), not allocator counters or peak RSS.
-True 1M-cell dense peak memory, sparse RSS, and external profiler evidence
-remain follow-ups. Wild-corpus timings are robustness-only and never a semantic
-oracle.
+sizes). External peak-RSS profiling is recorded separately via
+`scripts/memory_profile.sh`: 1,000×1,000 dense value cells = 109.4 MiB peak RSS
+(target ≤256 MiB); sparse 2 cells over `XFD1048576` = 8.64 MiB peak RSS (target
+≤32 MiB). Wild-corpus timings are robustness-only and never a semantic oracle.
 
 ## Measurement infrastructure
 
@@ -116,20 +116,21 @@ oracle.
   feature-pack trimmed/full `cargo check` commands; `wasm-package` job builds the
   four WASM feature packs and runs `xtask wasm size --check`; nightly runs the
   browser benchmark against its budgets. Feature matrix commands:
-  `cargo hack check -p teburu --each-feature --all-targets --locked` and
-  `cargo hack check -p teburu-wasm --each-feature --target wasm32-unknown-unknown --locked`
-  (plus the representative trimmed/full facade checks in `bench-smoke`); details
-  in `docs/TESTKIT.md` and `docs/COVERAGE.md`.
+  `bash scripts/feature_powerset.sh` (pairwise feature-powerset for `teburu`
+  and `teburu-wasm`, plus each-feature all-targets for feature-bearing crates;
+  details in `docs/TESTKIT.md` and `docs/COVERAGE.md`).
 
 ## Profiling follow-ups
 
-- **Calc:** precompiled/bytecode formula representation and binding reuse for
-  full recalc; criteria/lookup indexing; matrix/regression solver and special
-  function hot paths; spill/dynamic stabilization overhead.
-- **OOXML/bundle:** property graph projection speed on larger (1–5 MB)
-  workbooks; streaming parse/part-lazy loading; token diff large-sheet
-  thresholds; ZIP container and canonical JSON/base64/blob hashing hot paths at
-  10 MB scale.
+- **Calc:** precompiled/bytecode formula representation for 100k full recalc
+  (4,000-formula full recalc is ~5.68 ms, projected ~142 ms/100k vs ≤100 ms);
+  matrix/regression solver and special function hot paths; spill/dynamic
+  stabilization overhead. Lookup/criteria 50k rows target is met (18.23 ms).
+- **OOXML/bundle:** property graph projection speed (2.5 MiB/s vs 10 MB/s
+  target) and large dense import throughput (7.3 MiB/s vs 10 MB/s); add 1–5 MB
+  workbook and 10 MB bundle/ZIP workloads; streaming parse/part-lazy loading;
+  token diff large-sheet thresholds; canonical JSON/base64/blob hashing hot
+  paths at 10 MB scale.
 - **Runtime/VBA:** larger typical-model runtime benchmark; batched range I/O /
   host dispatch for `Range` writes; (`WorkbookRuntime` already uses incremental
   calc sessions); snapshot/journal memory bounds via external RSS profiling.

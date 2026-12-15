@@ -88,7 +88,7 @@ test('worker protocol: load/graph/edit/recalc/emit/bundle/runtime/workflows/vba'
     const wasmCopy = fs.readFileSync(wasmPath);
     const wasmBuffer = transferable(wasmCopy);
     const init = await client.call('init', { wasmBytes: wasmBuffer }, [wasmBuffer]);
-    assert.equal(init.version, '0.1.0');
+    assert.equal(init.version, '1.0.0');
     assert.equal(wasmBuffer.byteLength, 0); // transferred
     assert.equal((await client.call('init')).initialized, true);
 

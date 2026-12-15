@@ -79,7 +79,7 @@ use teburu::prelude::*;
 // runtime.reset();
 ```
 
-See `crates/teburu/src/runtime.rs` and `crates/teburu-runtime/src/lib.rs` for runnable doctests and exact method signatures, `docs/RUST-EMBEDDING.md` for the full native embedding guide (long-lived service, bindings, batch/incremental loops, suspend/resume, validation, bundles, VBA, host providers, limits), and `crates/teburu/examples/` for runnable examples.
+See `crates/teburu/src/runtime.rs` and `crates/teburu-runtime/src/lib.rs` for runnable doctests and exact method signatures, `crates/teburu/RUST-EMBEDDING.md` for the full native embedding guide (long-lived service, bindings, batch/incremental loops, suspend/resume, validation, bundles, VBA, host providers, limits), and `crates/teburu/examples/` for runnable examples.
 
 ## 10. Synthetic end-to-end scenarios (M9-27)
 

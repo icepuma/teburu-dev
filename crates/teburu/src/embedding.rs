@@ -1,1 +1,1 @@
-#![doc = include_str!("../../../docs/RUST-EMBEDDING.md")]
+#![doc = include_str!("../RUST-EMBEDDING.md")]

@@ -16,9 +16,15 @@ const PARITY_REGISTER_PATH: &str = "docs/UNVERIFIED-PARITY.md";
 const CONFORMANCE_REPORT_PATH: &str = "docs/CONFORMANCE.md";
 const FUNCTION_INVENTORY_PATH: &str = "docs/functions/inventory.json";
 const VBA_INVENTORIES: &[(&str, &str)] = &[
-    ("language", "docs/vba/language-inventory.json"),
-    ("runtime library", "docs/vba/runtime-library-inventory.json"),
-    ("object model", "docs/vba/object-model-inventory.json"),
+    ("language", "crates/teburu-vba/data/language-inventory.json"),
+    (
+        "runtime library",
+        "crates/teburu-vba/data/runtime-library-inventory.json",
+    ),
+    (
+        "object model",
+        "crates/teburu-vba/data/object-model-inventory.json",
+    ),
 ];
 const REQUIRED_VBA_AREAS: &[&str] = &[
     "VBA-001", "VBA-002", "VBA-003", "VBA-004", "VBA-005", "VBA-006", "VBA-007", "VBA-008",

@@ -10,12 +10,12 @@ use teburu_vba::coverage::{
     validate_document, validate_embedded_inventories, validate_runtime_inventory,
 };
 
-const LANGUAGE_JSON: &str = include_str!("../../../docs/vba/language-inventory.json");
-const RUNTIME_JSON: &str = include_str!("../../../docs/vba/runtime-library-inventory.json");
-const OBJECT_JSON: &str = include_str!("../../../docs/vba/object-model-inventory.json");
-const LANGUAGE_DASHBOARD: &str = include_str!("../../../docs/vba/language-dashboard.md");
-const RUNTIME_DASHBOARD: &str = include_str!("../../../docs/vba/runtime-library-dashboard.md");
-const OBJECT_DASHBOARD: &str = include_str!("../../../docs/vba/object-model-dashboard.md");
+const LANGUAGE_JSON: &str = include_str!("../data/language-inventory.json");
+const RUNTIME_JSON: &str = include_str!("../data/runtime-library-inventory.json");
+const OBJECT_JSON: &str = include_str!("../data/object-model-inventory.json");
+const LANGUAGE_DASHBOARD: &str = include_str!("../data/language-dashboard.md");
+const RUNTIME_DASHBOARD: &str = include_str!("../data/runtime-library-dashboard.md");
+const OBJECT_DASHBOARD: &str = include_str!("../data/object-model-dashboard.md");
 
 fn minimal_inventory_json(schema: &str, status: &str, reason: &str) -> String {
     let reason_field = if reason.is_empty() {

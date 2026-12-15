@@ -22,7 +22,7 @@ cargo run --locked -p teburu-cli -- --help
 cargo run --locked -p xtask -- ci
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RUST-EMBEDDING.md](docs/RUST-EMBEDDING.md), [docs/WASM.md](docs/WASM.md), and [docs/CLI.md](docs/CLI.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [crates/teburu/RUST-EMBEDDING.md](crates/teburu/RUST-EMBEDDING.md), [docs/WASM.md](docs/WASM.md), and [docs/CLI.md](docs/CLI.md).
 
 ## Planning documents
 
@@ -52,8 +52,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 - [Number-format engine and function parity notes](docs/functions/FORMAT-ENGINE.md) — supported format-code scope, approximations, and function-wave parity gaps.
 - [VBA documentation](docs/VBA.md) — language coverage, runtime-library and object-model inventories/dashboards (`docs/vba/`), suspend/resume, events/trust, forms/messages, VFS/network/host capabilities, protected projects, diagnostics, macro invocation, and deferred Excel VBA acceptance.
 - [Benchmark report/baselines](docs/benchmarks/REPORT.md), [testkit guide](docs/TESTKIT.md), and [`xtask` automation](docs/XTASK.md) — measured performance baselines, workloads, quick/check commands, reusable test helpers, and workspace automation commands.
-- [Release procedure and rollback guide](docs/RELEASE.md) and [migration/compatibility guide](docs/MIGRATION.md) — versioning, dry-run/publish/provenance/yank rules, schema evolution, and pre-1.0 migration notes.
-- [Native Rust embedding guide](docs/RUST-EMBEDDING.md) — long-lived runtime service, bindings/batch loops, suspend/resume workflows, VBA embedding, validation, bundles, emission, limits.
+- [Release procedure and rollback guide](docs/RELEASE.md), [1.0 release notes](docs/RELEASE-NOTES-1.0.md), [1.0 readiness audit](docs/READINESS.md), [migration/compatibility guide](docs/MIGRATION.md), [post-1.0 roadmap](docs/ROADMAP.md), and [maintenance workflow](docs/MAINTENANCE.md) — versioning, dry-run/publish/provenance/yank rules, schema evolution, release disclosure, backlog, and maintenance cadence.
+- [Native Rust embedding guide](crates/teburu/RUST-EMBEDDING.md) — long-lived runtime service, bindings/batch loops, suspend/resume workflows, VBA embedding, validation, bundles, emission, limits.
 - [Example webservice wrapper](crates/teburu-webservice/README.md) — example-only HTTP/1.1 JSON wrapper around the native runtime: run/Docker instructions, request limits, endpoint summary, AGPL §13 source offer.
 - [Browser TypeScript/WASM guide](docs/WASM.md) — JS/TS API classes, typed errors, host callbacks, Worker protocol/example, VBA surface, packaging/build pipeline, sizes/parity/e2e status, and AGPL notice; npm package under `packages/teburu-wasm/`.
 

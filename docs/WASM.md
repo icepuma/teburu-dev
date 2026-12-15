@@ -1,7 +1,7 @@
 # Teburu browser TypeScript/WASM guide
 
 - **Crate:** `crates/teburu-wasm` (`wasm-bindgen` facade, `cdylib` + `rlib`; no business logic)
-- **npm package:** `packages/teburu-wasm` (`@teburu/wasm`, version aligned with workspace `0.1.0`, AGPL-3.0-or-later)
+- **npm package:** `packages/teburu-wasm` (`@teburu/wasm`, version aligned with workspace `1.0.0`, AGPL-3.0-or-later)
 - **Related:** [ADR-0024](adr/0024-wasm-ts-facade-and-target-matrix.md), [runtime-v1 schema](schema/runtime-v1.md), [vba-v1 schema](schema/vba-v1.md), [bundle-v1 schema](schema/bundle-v1.md), [graph-v1 schema](schema/graph-v1.md), [VBA guide](VBA.md), [unverified parity register](UNVERIFIED-PARITY.md), [plan M11](plan/CHECKLIST.md)
 - **Status:** M11 WASM/browser slice implemented and tested with Bun ESM + `node:worker_threads` Worker protocol tests, `wasm-bindgen-test` (Node), TypeScript 7 compile checks (including all scripts/tests/entrypoints), Bun browser bundling, and Playwright browser e2e in CI against synthetic + selected wild fixtures. Real-Excel/VBA parity remains unverified per `docs/UNVERIFIED-PARITY.md`.
 
@@ -443,7 +443,7 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
   [--record-baseline]` measures raw/gzip/brotli/JS/d.ts sizes and compares against
   `docs/benchmarks/wasm-sizes.json` (5% + 32 KiB regression allowance plus configured
   raw/gzip budgets). CI `wasm-package` builds all packs and runs `xtask wasm size --check`.
-- **npm package:** `packages/teburu-wasm/package.json` (`@teburu/wasm`, version 0.1.0,
+- **npm package:** `packages/teburu-wasm/package.json` (`@teburu/wasm`, version 1.0.0,
   AGPL-3.0-or-later, repository/homepage/bugs to `https://github.com/icepuma/teburu-dev`),
   exports `"."` and `"./worker"`, `types` → `index.d.ts`, `sideEffects: false`, explicit
   `files` allowlist. `bun pm pack` produces a ~3.18 MB tarball containing `index.js`,
@@ -466,18 +466,18 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
 
   | Feature pack | Raw wasm | gzip | brotli | JS | d.ts | Raw budget | gzip budget |
   |---|---:|---:|---:|---:|---:|---:|---:|
-  | `pkg` (full: `full-functions,runtime,vba`) | 8,709,458 B | 3,126,896 B | 2,043,939 B | 146,316 B | 32,601 B | 9,200,000 B | 3,320,000 B |
-  | `pkg-core` (no default features) | 3,814,131 B | 1,372,466 B | 882,611 B | 66,310 B | 12,254 B | 4,050,000 B | 1,480,000 B |
-  | `pkg-functions` (`full-functions`) | 4,850,019 B | 1,720,627 B | 1,109,804 B | 66,310 B | 12,254 B | 5,130,000 B | 1,850,000 B |
-  | `pkg-runtime` (`full-functions,runtime`) | 6,753,566 B | 2,344,748 B | 1,484,062 B | 114,967 B | 24,171 B | 7,130,000 B | 2,500,000 B |
+  | `pkg` (full: `full-functions,runtime,vba`) | 8,772,927 B | 3,164,885 B | 2,069,381 B | 146,316 B | 32,601 B | 9,200,000 B | 3,320,000 B |
+  | `pkg-core` (no default features) | 3,838,872 B | 1,391,626 B | 895,824 B | 66,310 B | 12,254 B | 4,050,000 B | 1,480,000 B |
+  | `pkg-functions` (`full-functions`) | 4,891,579 B | 1,748,826 B | 1,124,568 B | 66,310 B | 12,254 B | 5,130,000 B | 1,850,000 B |
+  | `pkg-runtime` (`full-functions,runtime`) | 6,815,303 B | 2,378,092 B | 1,505,343 B | 114,967 B | 24,171 B | 7,130,000 B | 2,500,000 B |
 
   Baseline and budgets live in `docs/benchmarks/wasm-sizes.json`; `xtask wasm size --check`
   enforces both the regression allowance and these hard ceilings in CI.
-- **Size deviations (justified):** the full pack is ~8.9% over the original M0 8 MB raw
-  target and ~4.2% over the 3 MB gzip target; the hard budgets cap it at 9.2 MB/3.32 MB while
+- **Size deviations (justified):** the full pack is ~9.7% over the original M0 8 MB raw
+  target and ~5.5% over the 3 MB gzip target; the hard budgets cap it at 9.2 MB/3.32 MB while
   further trimming remains a follow-up. Feature splitting confirms the optional layers:
-  core is 3.81 MB raw, full functions add ~1.04 MB, runtime adds ~1.90 MB, and VBA/forms
-  add ~1.96 MB (full is 56% larger than core). The core pack is 3.81 MB raw / 1.37 MB gzip,
+  core is 3.84 MB raw, full functions add ~1.05 MB, runtime adds ~1.92 MB, and VBA/forms
+  add ~1.96 MB (full is 57% larger than core). The core pack is 3.84 MB raw / 1.39 MB gzip,
   above the original aspirational 2 MB/800 KB core target because workbook/OOXML/ZIP/XML/
   formula/calc plus wasm-bindgen/serde plumbing remain in core; its hard budget is
   4.05 MB/1.48 MB and further OOXML/calc splitting is a follow-up. Size-first `-Oz` alone
@@ -592,7 +592,7 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
 
 ## 12. Versioning and migration
 
-- npm package version is kept aligned with workspace crates (`0.1.0` currently);
+- npm package version is kept aligned with workspace crates (`1.0.0` currently);
   `VERSION()`/`schemaInfo()` expose build and schema identifiers.
 - Wire documents use versioned schema identifiers (`teburu.runtime.manifest.v1`,
   `teburu.runtime.protocol.v1`, `teburu.bundle.v1`, `teburu.graph.v1`). Generated JS glue

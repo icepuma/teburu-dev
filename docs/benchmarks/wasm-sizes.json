@@ -4,30 +4,30 @@
   "tolerance_bytes": 32768,
   "packs": {
     "pkg": {
-      "wasm_raw_bytes": 8709458,
-      "wasm_gzip_bytes": 3126896,
-      "wasm_brotli_bytes": 2043939,
+      "wasm_raw_bytes": 8772927,
+      "wasm_gzip_bytes": 3164885,
+      "wasm_brotli_bytes": 2069381,
       "budget_raw_bytes": 9200000,
       "budget_gzip_bytes": 3320000
     },
     "pkg-core": {
-      "wasm_raw_bytes": 3814131,
-      "wasm_gzip_bytes": 1372466,
-      "wasm_brotli_bytes": 882611,
+      "wasm_raw_bytes": 3838872,
+      "wasm_gzip_bytes": 1391626,
+      "wasm_brotli_bytes": 895824,
       "budget_raw_bytes": 4050000,
       "budget_gzip_bytes": 1480000
     },
     "pkg-functions": {
-      "wasm_raw_bytes": 4850019,
-      "wasm_gzip_bytes": 1720627,
-      "wasm_brotli_bytes": 1109804,
+      "wasm_raw_bytes": 4891579,
+      "wasm_gzip_bytes": 1748826,
+      "wasm_brotli_bytes": 1124568,
       "budget_raw_bytes": 5130000,
       "budget_gzip_bytes": 1850000
     },
     "pkg-runtime": {
-      "wasm_raw_bytes": 6753566,
-      "wasm_gzip_bytes": 2344748,
-      "wasm_brotli_bytes": 1484062,
+      "wasm_raw_bytes": 6815303,
+      "wasm_gzip_bytes": 2378092,
+      "wasm_brotli_bytes": 1505343,
       "budget_raw_bytes": 7130000,
       "budget_gzip_bytes": 2500000
     }

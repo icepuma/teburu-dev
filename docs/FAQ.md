@@ -34,7 +34,7 @@ No. Excel errors (`#DIV/0!`, `#REF!`, `#NAME?`, `#VALUE!`, `#N/A`, `#SPILL!`, ..
 
 ### Why do some functions show `conformance_pending`, `capability_gated`, or `not_started`?
 
-The function/VBA inventories honestly track implementation/verification state. `capability_gated` functions need host services (e.g., cube/web/RTD/image); `not_started` entries are cataloged but unimplemented (e.g., some preview AI/locale-specific functions); `conformance_pending` means implemented with documented limitations/parity gaps. Check `docs/functions/dashboard.md` and `docs/vba/*-dashboard.md`.
+The function/VBA inventories honestly track implementation/verification state. `capability_gated` functions need host services (e.g., cube/web/RTD/image); `not_started` entries are cataloged but unimplemented (e.g., some preview AI/locale-specific functions); `conformance_pending` means implemented with documented limitations/parity gaps. Check `docs/functions/dashboard.md` and `crates/teburu-vba/data/*-dashboard.md`.
 
 ### How are Excel functions and VBA covered?
 

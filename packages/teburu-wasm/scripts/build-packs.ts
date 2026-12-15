@@ -20,19 +20,23 @@ const packs = [
   { name: 'core', outDir: 'pkg-core', features: '' },
   { name: 'functions', outDir: 'pkg-functions', features: 'full-functions' },
   { name: 'runtime', outDir: 'pkg-runtime', features: 'full-functions,runtime' },
-  { name: 'full', outDir: 'pkg', features: 'full-functions,runtime,vba' },
+  // Full pack uses crate default features (full-functions + runtime + vba) so
+  // `bun run build` and `bun run build:packs` produce the same distributable pkg.
+  { name: 'full', outDir: 'pkg', features: null },
 ];
 
 for (const pack of packs) {
   console.log(`[teburu-wasm] building ${pack.name} pack -> ${pack.outDir}/`);
+  const env: NodeJS.ProcessEnv = { ...process.env, TEBURU_WASM_OUT_DIR: pack.outDir };
+  if (pack.features === null) {
+    delete env.TEBURU_WASM_FEATURES;
+  } else {
+    env.TEBURU_WASM_FEATURES = pack.features;
+  }
   const result = spawnSync(process.versions.bun ? process.execPath : 'bun', [buildScript], {
     cwd: packageDir,
     stdio: 'inherit',
-    env: {
-      ...process.env,
-      TEBURU_WASM_OUT_DIR: pack.outDir,
-      TEBURU_WASM_FEATURES: pack.features,
-    },
+    env,
   });
   if (result.status !== 0) {
     process.exit(result.status ?? 1);

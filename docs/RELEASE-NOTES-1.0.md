@@ -1,8 +1,10 @@
 # Teburu 1.0.0 release notes
 
-**Status:** release-candidate notes for the 1.0.0 release commit (2026-12-15).
-The tag/version bump and publication are performed by the release workflow in
-[docs/RELEASE.md](RELEASE.md).
+**Status:** 1.0.0 release notes (2026-12-15). The tag and registry publication
+are performed by the release workflow in [docs/RELEASE.md](RELEASE.md) after
+owner credentials/trusted-publishing configuration; the release dry-run,
+artifacts, SBOM, source offer, checksums, and explicit residual-risk waivers are
+recorded in [docs/READINESS.md](READINESS.md).
 
 ## License and source availability
 

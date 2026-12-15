@@ -1,6 +1,6 @@
 # Support
 
-Teburu is pre-1.0, under active development, and maintained on a best-effort basis by volunteer maintainers. There is no commercial support or guaranteed response time.
+Teburu 1.0 is maintained on a best-effort basis by volunteer maintainers. There is no commercial support or guaranteed response time.
 
 ## Where to ask
 
@@ -29,7 +29,7 @@ The latest `main` branch and latest published release line are supported on a be
 
 ## Scope notes
 
-Teburu is an active pre-1.0 implementation approaching the 1.0 release; see the [checklist](docs/plan/CHECKLIST.md), [CHANGELOG.md](CHANGELOG.md), and [release procedure](docs/RELEASE.md) for delivered scope and release status. Confirmed non-goals for 1.0 include MCU/`no_std`, native FFI bindings, `.xlsb`/`.xls`/ODS/CSV, structural row/column/sheet edits (F3, post-1.0), OS-specific VBA calls (Win32/DLL `Declare`, arbitrary COM/ActiveX, shell/process/registry, UI automation), real Excel validation as an oracle, and database/storage adapters. Wild-corpus macros are never auto-executed.
+Teburu 1.0 is delivered with the documented scope; see the [checklist](docs/plan/CHECKLIST.md), [1.0 release notes](docs/RELEASE-NOTES-1.0.md), [CHANGELOG.md](CHANGELOG.md), [post-1.0 roadmap](docs/ROADMAP.md), [maintenance workflow](docs/MAINTENANCE.md), and [release procedure](docs/RELEASE.md) for delivered scope and release status. Confirmed non-goals for 1.0 include MCU/`no_std`, native FFI bindings, `.xlsb`/`.xls`/ODS/CSV, structural row/column/sheet edits (F3, post-1.0), OS-specific VBA calls (Win32/DLL `Declare`, arbitrary COM/ActiveX, shell/process/registry, UI automation), real Excel validation as an oracle, and database/storage adapters. Wild-corpus macros are never auto-executed.
 
 ## Repository
 

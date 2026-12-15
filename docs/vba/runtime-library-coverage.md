@@ -1,6 +1,6 @@
 # VBA runtime-library coverage
 
-> Companion to [runtime-library-dashboard.md](runtime-library-dashboard.md) and [runtime-library-inventory.json](runtime-library-inventory.json). Source baseline: Microsoft Learn VBA Functions index and Format function page (retrieved 2026-12-15; page `updated_at` 2024-02-01T20:12:00Z), plus repository ADR-0007/0009/0014/0022.
+> Companion to [runtime-library-dashboard.md](../../crates/teburu-vba/data/runtime-library-dashboard.md) and [runtime-library-inventory.json](../../crates/teburu-vba/data/runtime-library-inventory.json). Source baseline: Microsoft Learn VBA Functions index and Format function page (retrieved 2026-12-15; page `updated_at` 2024-02-01T20:12:00Z), plus repository ADR-0007/0009/0014/0022.
 
 ## Summary
 

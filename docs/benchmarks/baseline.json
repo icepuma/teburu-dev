@@ -1,7 +1,7 @@
 {
   "schema": "teburu.bench.baseline.v1",
   "generated_at": "2026-12-15; measured via `cargo run --locked --profile bench --package xtask -- bench --record-baseline` on the reference machine recorded below",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "machine": {
     "os": "macos",
     "arch": "aarch64",

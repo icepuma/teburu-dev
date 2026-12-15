@@ -50,7 +50,7 @@ fi
 
 tag="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
 if [[ -z "$tag" ]]; then
-  echo "semver gate: no v* release baseline tag exists yet (pre-1.0); skipping cargo-semver-checks"
+  echo "semver gate: no v* release baseline tag exists yet; skipping cargo-semver-checks until the first release tag"
   exit 0
 fi
 if ! git merge-base --is-ancestor "$tag" HEAD; then

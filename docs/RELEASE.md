@@ -1,15 +1,15 @@
 # Release, dry-run, provenance, and rollback procedure
 
-**Status:** pre-1.0; publishing is intentionally disabled/later (see [GOVERNANCE.md](GOVERNANCE.md)). This document defines the release process, required artifacts, dry-run checks, and rollback policy. Automation lives in `.github/workflows/release.yml` (release/SBOM/crates/GitHub release), `.github/workflows/npm-release.yml` (npm package provenance/smoke), and `.github/workflows/nightly.yml` (nightly hardening runs), with deterministic helpers in `scripts/release_artifacts.py`.
+**Status:** 1.0 release; workspace publish metadata is enabled for publishable crates (internal `teburu-bench`, `teburu-webservice`, and `xtask` remain `publish = false`). Publishing remains opt-in via repository variables/credentials (see [GOVERNANCE.md](GOVERNANCE.md)). This document defines the release process, required artifacts, dry-run checks, and rollback policy. Automation lives in `.github/workflows/release.yml` (release/SBOM/crates/GitHub release), `.github/workflows/npm-release.yml` (npm package provenance/smoke), and `.github/workflows/nightly.yml` (nightly hardening runs), with deterministic helpers in `scripts/release_artifacts.py`.
 
 ## Implemented automation
 
 - **`scripts/release_artifacts.py`** (stdlib only): `check` verifies workspace/npm version alignment, tag alignment (`vX.Y.Z`), AGPL license metadata/files, repository/source-offer URLs, and crate manifest metadata; `sbom` generates a deterministic CycloneDX 1.5 JSON SBOM from `cargo metadata --locked`; `source-offer` writes the AGPL §13 source-offer/notices artifact; `checksums` writes SHA-256 checksums; `all` runs check plus all artifacts into `dist/`.
-- **`.github/workflows/release.yml`**: triggers on `v*` tags and `workflow_dispatch` (`dry_run` defaults to **true**). `verify` runs alignment, fmt, clippy, nextest, doctests, xtask/VBA/wild-corpus gates, and `cargo-deny`; `artifacts` builds the WASM/npm package, source archive, npm tarball, SBOM, source-offer/notices, and `SHA256SUMS`, then attests build provenance and uploads `release-artifacts`. Non-dry-run tag runs create a GitHub release with those assets; crate/npm publish jobs are opt-in via repository variables `TEBURU_ENABLE_CRATE_PUBLISH`/`TEBURU_ENABLE_NPM_PUBLISH` plus `CARGO_REGISTRY_TOKEN`/`NPM_TOKEN` secrets and are skipped while workspace `publish = false`.
+- **`.github/workflows/release.yml`**: triggers on `v*` tags and `workflow_dispatch` (`dry_run` defaults to **true**). `verify` runs alignment, fmt, clippy, nextest, doctests, xtask/VBA/wild-corpus gates, ordered `cargo publish --dry-run --workspace`, docs.rs-style `cargo doc`, and `cargo-deny`; `artifacts` builds the WASM/npm package, source archive, npm tarball, SBOM, source-offer/notices, and `SHA256SUMS`, then attests build provenance and uploads `release-artifacts`. Non-dry-run tag runs create a GitHub release with those assets; crate/npm publish jobs are opt-in via repository variables `TEBURU_ENABLE_CRATE_PUBLISH`/`TEBURU_ENABLE_NPM_PUBLISH` plus `CARGO_REGISTRY_TOKEN`/`NPM_TOKEN` secrets (or trusted-publishing OIDC) and run the ordered publish loop only when enabled.
 - **`.github/workflows/npm-release.yml`**: triggers on `v*` tags and `workflow_dispatch` (`dry_run` defaults to **true**). Builds/typechecks/tests/packs `@teburu/wasm`, generates SBOM/checksums/AGPL artifacts, attests provenance, uploads `npm-release-artifacts`, and (non-dry-run + opt-in) publishes the tarball with `--provenance --access public`, then runs `packages/teburu-wasm/scripts/registry-smoke.ts` with Bun against the registry. Build/test/pack/typecheck tooling uses Bun 1.4.5; the npm CLI is retained only for `npm publish --provenance` because Bun 1.4.5 cannot generate npm provenance yet. Enable npm trusted publishing/OIDC (or `NPM_TOKEN` with provenance permissions) before setting the publish variable.
 - **`.github/workflows/nightly.yml`**: scheduled/daily fuzz/property/limit smoke, coverage-guided `cargo-fuzz` campaigns (`fuzz/` targets seeded from synthetic + screened wild-corpus fixtures via `scripts/seed_fuzz_corpus.sh`), Miri on safe core/formula/runtime/VBA crates, ASan + overflow-check job on native crate tests, full benchmark regression (`xtask bench --full --check`), synthetic conformance + wild-corpus validators, and dependency/security audits. UBSan is not exposed by rustc nightly; overflow checks, Miri, and typed limit tests cover that gap (documented in `docs/THREAT-MODEL.md` and `docs/RESOURCE-LIMITS.md`).
 - **Artifacts:** `release-artifacts` and `npm-release-artifacts` include `teburu-wasm-<version>.tgz`, `teburu-<version>-source.tar.gz` (release workflow), `sbom.cdx.json`, `SOURCE-OFFER.md`, `LICENSE`, `LICENSE.npm`, and `SHA256SUMS`; attestations are created with `actions/attest-build-provenance` (`id-token: write`, `attestations: write`).
-- **Pre-1.0 limitation:** root `Cargo.toml` keeps `publish = false`, so `cargo publish` jobs are deliberately disabled; dry-run mode builds, verifies, and attests all artifacts without publishing. Flip workspace publish metadata and set the repository variables/secrets only when the owner decides to publish.
+- **Publish metadata (1.0):** root `Cargo.toml` has `publish = true`; `teburu-bench`, `teburu-webservice`, and `xtask` set `publish = false`. `cargo publish --dry-run --workspace --locked` packages and verifies every publishable crate in dependency order without uploading. The release workflow's publish jobs remain opt-in via the repository variables/secrets above; dry-run mode builds, verifies, and attests all artifacts without publishing. Runtime/coverage docs (`crates/teburu-vba/data/` inventories/dashboards and `crates/teburu/RUST-EMBEDDING.md`) live inside their crates so published `.crate` packages compile and build docs.
 - **Deferred Excel/VBA acceptance (residual risk):** real desktop Excel/VBA acceptance remains **unexecuted** in CI and release dry-runs. `docs/EXCEL-ACCEPTANCE.md` and `docs/vba/excel-acceptance-vba.md` hold the synthetic + selected-wild checklists; optional Office.js/COM harnesses (`scripts/office-js/open_and_check.ts`, `scripts/com/open_and_check.ps1`) are checked in but not CI-gating; the machine-readable pack keeps every case `executed: false`/`excel_validated: false`, and parity/residual-risk entries remain open in `docs/UNVERIFIED-PARITY.md`. Release notes must repeat this disclosure until a real Excel environment records reviewed evidence.
 
 ## Versioning and tags
@@ -40,9 +40,8 @@ cargo run --locked --package xtask -- deps check
 cargo run --locked --package xtask -- functions check
 cargo run --locked --package teburu-vba --bin vba-inventory -- check
 
-# WASM/npm dry-run (Bun 1.4.5)
-(cd packages/teburu-wasm && bun install --frozen-lockfile && bun run build && bun run typecheck \
-  && bun test && bun run test:pack && bun run test:bundler)
+# WASM/npm dry-run (Bun 1.4.5; verify includes pack/bundler/reproducible-build checks)
+(cd packages/teburu-wasm && bun install --frozen-lockfile && bun run build && bun run verify)
 # Browser e2e (requires Chrome/Playwright Chromium installed locally/CI):
 (cd packages/teburu-wasm && bun run test:e2e)
 
@@ -50,9 +49,12 @@ cargo run --locked --package teburu-vba --bin vba-inventory -- check
 python3 scripts/release_artifacts.py check
 python3 scripts/release_artifacts.py all --output-dir dist
 
-# Packaging dry-runs (once publish metadata is enabled for the release branch)
-cargo publish --dry-run --locked -p teburu-core   # in dependency order for all crates
+# Packaging dry-runs (all publishable crates in dependency order; no upload)
+cargo publish --dry-run --workspace --locked
 (cd packages/teburu-wasm && bun pm pack --dry-run)
+
+# Docs.rs-style rustdoc build (stable CI equivalent uses -D warnings)
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked
 # Verify checksums/tarball contents; unpack tarball and run ESM smoke.
 ```
 
@@ -63,7 +65,7 @@ Release dry-run must succeed with **zero** publish commands executed; any skippe
 ## Publish order
 
 1. Tag/commit freeze; run dry-run on the exact commit; record artifact hashes.
-2. Publish workspace crates in dependency order (core, formula, graph, calc, functions, runtime, vba, ooxml, wire, teburu, cli, wasm, testkit as applicable) using trusted publishing/OIDC where available; verify each appears and docs.rs builds.
+2. Publish workspace crates in dependency order (`teburu-core`, `teburu-formula`, `teburu-graph`, `teburu-calc`, `teburu-functions`, `teburu-runtime`, `teburu-vba`, `teburu-wire`, `teburu-ooxml`, `teburu-testkit`, `teburu`, `teburu-cli`, `teburu-wasm`) using trusted publishing/OIDC where available; verify each appears and docs.rs builds.
 3. Publish npm `@teburu/wasm` with provenance (`npm publish --provenance`, since Bun 1.4.5 cannot generate provenance yet), aligned version, and license/source metadata; smoke install from the registry with Bun.
 4. Publish GitHub release with changelog, SBOM, checksums, attestations, AGPL notices/source offer, and deferred acceptance/parity disclosures; verify clean-environment install.
 

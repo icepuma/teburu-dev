@@ -19,7 +19,7 @@ timings are machine-specific and are not absolute claims about other hardware.
   This regenerated `docs/benchmarks/baseline.json` (schema
   `teburu.bench.baseline.v1`). The baseline document embeds machine metadata
   (macOS arm64, 12 logical CPUs, profile `release/bench`, package version
-  `0.1.0`) and a generation note; it contains separate `quick` and `full`
+  `1.0.0`) and a generation note; it contains separate `quick` and `full`
   profiles with per-workload deterministic sanity digests and noise-aware
   thresholds.
 - **Toolchain:** rustc/cargo 1.100.1 (`stable-aarch64-apple-darwin`), bench
@@ -166,7 +166,7 @@ apples-to-apples.
 | Function hot paths | lookup/criteria 50k rows ≤25 ms typical, no O(n²) scans | 50,000 rows 18.23 ms (~0.36 µs/row), p95 18.64 ms | **Met.** Reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF, earlier range fast paths, and boxing formula cells to shrink value-cell storage cut 50k rows from 71.90 ms to 18.23 ms (fresh full baseline run). |
 | VBA parse/call/loop | parse ≤1 MB ≤20 ms; 100k loop statements ≤50 ms; metering ≤2× unmetered | parse 145 MiB/s (1 MB projected ~7 ms); call 0.5 µs; 12k loop 2.87 ms (100k projected ~24 ms); always-on fuel metering exists (no unmetered mode to ratio) | **Parse/loop targets met by projection on tested sizes**; range writes 0.22 ms/write are a hot spot; add unmetered comparison/optimization if metering ratio required. |
 | VBA suspension/resume | ≤5 ms overhead per small interaction, bounded state | 0.0056 ms per resume round-trip | **Met;** replay/journal memory bounds covered by tests/design. |
-| WASM size | calibrated feature-pack baseline in `wasm-sizes.json`; original M0 targets core raw ≤2 MB/gzip ≤800 KB; full+VBA raw ≤8 MB/gzip ≤3 MB | built speed packs (wasm-pack 0.15.0 + wasm-opt `-O3`): `pkg` full raw 8,709,458 B / gzip 3,126,896 B / brotli 2,043,939 B / JS 146,316 B / d.ts 32,601 B; `pkg-core` 3,814,131 / 1,372,466 / 882,611 B; `pkg-functions` 4,850,019 / 1,720,627 / 1,109,804 B; `pkg-runtime` 6,753,566 / 2,344,748 / 1,484,062 B; `bun pm pack` tgz ~3.18 MB | **Deviations justified:** full pack ~8.9% over original 8 MB raw / ~4.2% over 3 MB gzip (hard budget 9.2 MB/3.32 MB); core pack above original 2 MB/800 KB target (hard budget 4.05 MB/1.48 MB). Feature splitting saves 4.90 MB raw vs full; `xtask wasm size --check` enforces 5% + 32 KiB regression + budgets in CI; further trimming remains follow-up. |
+| WASM size | calibrated feature-pack baseline in `wasm-sizes.json`; original M0 targets core raw ≤2 MB/gzip ≤800 KB; full+VBA raw ≤8 MB/gzip ≤3 MB | built speed packs (wasm-pack 0.15.0 + wasm-opt `-O3`): `pkg` full raw 8,772,927 B / gzip 3,164,885 B / brotli 2,069,381 B / JS 146,316 B / d.ts 32,601 B; `pkg-core` 3,838,872 / 1,391,626 / 895,824 B; `pkg-functions` 4,891,579 / 1,748,826 / 1,124,568 B; `pkg-runtime` 6,815,303 / 2,378,092 / 1,505,343 B; `bun pm pack` tgz 3,215,668 B (~3.22 MB) | **Deviations justified:** full pack ~9.7% over original 8 MB raw / ~5.5% over 3 MB gzip (hard budget 9.2 MB/3.32 MB); core pack above original 2 MB/800 KB target (hard budget 4.05 MB/1.48 MB). Feature splitting saves 4.93 MB raw vs full; `xtask wasm size --check` enforces 5% + 32 KiB regression + budgets in CI; further trimming remains follow-up. |
 | Browser load/startup & timings | ≤200 ms cold instantiate+import small workbook; browser timing harness | cold init 37.7 ms main / 24.3 ms Worker; import/graph/recalc/emit/runtime/VBA/Worker metrics recorded in `browser-baseline.json` (all ≤2.7 ms median except cold init) | **Met on the tested fixture.** `--check` enforces M0 budgets (cold init ≤200 ms median main/Worker; runtime input loop p95 ≤50 ms) plus noise-aware regression limits; real larger-model browser profiling remains a follow-up. |
 | Fuel/limits | deterministic typed exhaustion, never hang/panic | All budget tests pass (calc/runtime/VBA); benchmark loops run under deterministic fuel | **Met.** |
 
@@ -192,6 +192,10 @@ apples-to-apples.
    `xtask wasm size --check`, and nightly enforces browser budgets. See the
    updated WASM size and browser rows above for calibrated budgets and remaining
    trimming follow-ups.
+
+The remaining documented deviations above are explicitly accepted for the 1.0
+release as waiver W1 in [docs/READINESS.md](../READINESS.md); follow-up work is
+tracked in [docs/ROADMAP.md](../ROADMAP.md) and M6-19/M12-08.
 
 No benchmark numbers in this report are claimed for desktop Excel or other
 hardware; wild-corpus timings are robustness-only and never a semantic oracle.

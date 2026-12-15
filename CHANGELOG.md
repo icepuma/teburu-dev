@@ -11,8 +11,11 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
 ### Added
 
+- 1.0 release readiness (M12-14..M12-18): version 1.0.0 across workspace/npm, Cargo publish metadata enabled for publishable crates (internal bench/webservice/xtask excluded), ordered `cargo publish --dry-run --workspace` packaging/verification, docs.rs-style rustdoc build, reproducible WASM build check (`packages/teburu-wasm/scripts/repro-check.ts`, wired into `bun run verify`), release-readiness audit with explicit owner waivers (`docs/READINESS.md`), post-1.0 roadmap (`docs/ROADMAP.md`), and maintenance workflow (`docs/MAINTENANCE.md`).
 - Release/API hardening (M12-09/M12-10): checked-in 1.0 public API snapshot (`docs/api/public-api-1.0.0.txt`, diffed by `scripts/semver_gate.sh` with pinned cargo-public-api/nightly), Rust API Guidelines review (`docs/API-REVIEW.md`, `#[non_exhaustive]` public errors, ownership/Send+Sync assertions), pairwise feature-powerset gate (`scripts/feature_powerset.sh`), draft 2020-12 JSON Schemas with example validation and TypeScript codegen (`docs/schema/*.schema.json`, `scripts/schema_check.py`, `packages/teburu-wasm/schema.generated.d.ts`), dependency duplicate/license review (`scripts/dependency_review.py`, `docs/DEPENDENCIES.md`), Cargo/npm AGPL metadata gates, coverage table sync check, CLI docs/help check, and updated documentation/release notes (`docs/RELEASE-NOTES-1.0.md`, quickstart/stale-doc fixes, deprecation policy).
 - Architecture, delivery checklist, prior-art research, and wild-corpus planning documents.
 - Pinned wild corpus `demo-set-1` (93 files across 9 upstream projects) with hashes, licenses, and verification scripts.
@@ -47,12 +50,14 @@ Excel/VBA acceptance items.
 
 ### Changed
 
+- Release packaging: VBA coverage inventories/dashboards moved into `crates/teburu-vba/data/` and the native embedding guide into `crates/teburu/RUST-EMBEDDING.md` so published `.crate` packages compile without repository-only `include_str!` paths; `build-packs.ts` full pack uses crate default features so `bun run build` and `bun run build:packs` emit the same distributable `pkg`; release workflow now runs ordered crate publish dry-run and docs.rs-style docs build, and `release_artifacts.py` checks the webservice source-offer URL.
 - TypeScript/Bun migration: `@teburu/wasm` scripts, tests, entrypoints (`index.ts`, `worker.ts`), bundler smoke, and worker demo are TypeScript sources run/bundled/tested/packed with Bun 1.4.5 (`bun.lock`); generated JS artifacts (`index.js`, `worker.js`, example `main.js`) are rebuilt by `bun run build`. Vite and npm lockfile were removed; the npm CLI remains only for registry `--provenance` publishing because Bun 1.4.5 lacks provenance support.
 - CI uses latest pinned action releases and adds a nextest+llvm-cov coverage job.
 - Browser Worker transfer handling no longer references `SharedArrayBuffer` when the browser context is not cross-origin isolated (fixes Worker `emitWorkbook`/bundle responses in normal browser contexts) and reports postMessage serialization failures as typed worker errors instead of hanging.
 
 ### Fixed
 
+- Packaged-crate builds: `teburu-vba` coverage data and `teburu` embedding docs are now crate-local; `cargo publish --dry-run --workspace` passes all publishable crates. WASM reproducible-build check verifies identical SHA-256 hashes across two builds.
 - MSRV 1.89 compatibility: fixed workspace `teburu` dependency inheritance for `default-features = false`, disambiguated a test generic call under Rust 1.89 inference, and forced the CI MSRV job to run with `RUSTUP_TOOLCHAIN=1.89.0` (with an explicit `rustc --version` assertion) instead of the repository toolchain override.
 - Wild-corpus stress campaign partitions are now deterministic and size-balanced so the largest package fixture runs alone; this keeps all 12 non-ignored partitions under the Windows nextest timeout while still covering every fixture exactly once (`crates/teburu/tests/stress_campaign.rs`, `docs/STRESS.md`).
 - Full recalculation hot path: scheduled formula nodes now evaluate their prebound formula directly without a prebound-map/sheet lookup, and scalar literal operands use a fast path while preserving fuel/depth-limit semantics. 4,000-formula full recalc improved from 6.13 ms to 5.68 ms (~9.7× faster than the original 55.05 ms baseline; projected ~142 ms for 100k).

@@ -2,8 +2,8 @@
 
 > **Audit date:** 2026-12-15
 > **Inventories (embedded via `include_str!` and CI-checked):**
-> [language-inventory.json](language-inventory.json) · [runtime-library-inventory.json](runtime-library-inventory.json) · [object-model-inventory.json](object-model-inventory.json)
-> **Dashboards:** [language-dashboard.md](language-dashboard.md) · [runtime-library-dashboard.md](runtime-library-dashboard.md) · [object-model-dashboard.md](object-model-dashboard.md)
+> [language-inventory.json](../../crates/teburu-vba/data/language-inventory.json) · [runtime-library-inventory.json](../../crates/teburu-vba/data/runtime-library-inventory.json) · [object-model-inventory.json](../../crates/teburu-vba/data/object-model-inventory.json)
+> **Dashboards:** [language-dashboard.md](../../crates/teburu-vba/data/language-dashboard.md) · [runtime-library-dashboard.md](../../crates/teburu-vba/data/runtime-library-dashboard.md) · [object-model-dashboard.md](../../crates/teburu-vba/data/object-model-dashboard.md)
 > **Parity register:** [docs/UNVERIFIED-PARITY.md](../UNVERIFIED-PARITY.md) · **Deferred real-Excel acceptance:** [excel-acceptance-vba.md](excel-acceptance-vba.md) · [docs/EXCEL-ACCEPTANCE.md](../EXCEL-ACCEPTANCE.md)
 
 ## Method

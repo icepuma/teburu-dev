@@ -1,6 +1,6 @@
 # VBA language coverage
 
-> Companion to [language-dashboard.md](language-dashboard.md) and [language-inventory.json](language-inventory.json). Built from the Microsoft Learn VBA language reference (retrieved 2026-12-15; baseline pages updated 2024-02-01) plus repository ADR-0007/0018/0022. Statuses are repository-derived and not Excel-validated parity.
+> Companion to [language-dashboard.md](../../crates/teburu-vba/data/language-dashboard.md) and [language-inventory.json](../../crates/teburu-vba/data/language-inventory.json). Built from the Microsoft Learn VBA language reference (retrieved 2026-12-15; baseline pages updated 2024-02-01) plus repository ADR-0007/0018/0022. Statuses are repository-derived and not Excel-validated parity.
 
 ## Summary
 

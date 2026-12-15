@@ -309,4 +309,4 @@ Wire operations return `teburu_wire::runtime::RuntimeWireError` (shared with run
 
 - Wire tests in `crates/teburu-wire/tests/vba_wire.rs` cover canonical round-trips for every protocol variant, snapshot/journal/report/inventory DTOs, unknown-field/newer-version/unknown-variant refusal, Base64/limit rejection, invariant validation, opaque object fail-closed restore, static code allowlisting, and deterministic malformed-input/truncation/mutation fuzzing (no panics, fail-closed).
 - Runtime integration tests in `crates/teburu/tests/vba_runtime_integration.rs` cover facade attach/invoke/forms/capabilities/events/transactional edits and snapshot JSON round-trip/resume parity.
-- Inventory dashboards are generated from `docs/vba/*-inventory.json` and checked by `cargo run --locked -p teburu-vba --bin vba-inventory -- check docs/vba`.
+- Inventory dashboards are generated from `crates/teburu-vba/data/*-inventory.json` and checked by `cargo run --locked -p teburu-vba --bin vba-inventory -- check`.

@@ -2,9 +2,9 @@
 //!
 //! Usage:
 //! - `vba-inventory check` validates embedded inventories and compares
-//!   `docs/vba/*dashboard.md` against deterministic render output.
-//! - `vba-inventory render [docs_dir]` writes the Markdown dashboards
-//!   (default `docs/vba`).
+//!   `crates/teburu-vba/data/*dashboard.md` against deterministic render output.
+//! - `vba-inventory render [data_dir]` writes the Markdown dashboards
+//!   (default `crates/teburu-vba/data`).
 //! - `vba-inventory summary` prints JSON status totals.
 
 use std::fs;
@@ -32,7 +32,7 @@ fn main() -> ExitCode {
         Some("render") => {
             let dir = args
                 .get(1)
-                .map_or_else(|| PathBuf::from("docs/vba"), PathBuf::from);
+                .map_or_else(|| PathBuf::from("crates/teburu-vba/data"), PathBuf::from);
             match run_render(&dir) {
                 Ok(()) => {
                     println!("Wrote VBA dashboards to {}", dir.display());

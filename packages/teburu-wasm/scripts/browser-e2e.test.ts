@@ -367,7 +367,7 @@ test('browser e2e: main thread API, worker demo, Bun bundle, wild fixtures', asy
     });
 
     const { summary, golden } = mainResult;
-    assert.equal(summary.version, '0.1.0');
+    assert.equal(summary.version, '1.0.0');
     assert.equal(summary.f0Eligible, golden.workbook.info.f0Eligible);
     assert.deepEqual(summary.a3, golden.workbook.recalc.A3);
     assert.equal(summary.graphNodes, golden.workbook.graph.nodeCount);
