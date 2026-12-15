@@ -52,6 +52,7 @@ Teburu 1.0.0 is prepared and dry-run verified. Real desktop Excel/VBA acceptance
 - [cuenv tasks](CONTRIBUTING.md#cuenv-tasks) in `env.cue` — run `cuenv t` to list them. Regenerate GitHub Actions with `cuenv sync ci` and verify with `cuenv sync ci --check`.
 
 - Full local gate: `cargo run --locked -p xtask -- ci`
+- [Workbook viewer](CONTRIBUTING.md#workbook-viewer) at https://teburu.dev. Run `cuenv t site-check`.
 - WASM package gate: `cd packages/teburu-wasm && bun run ci`
 - Test suite: `cargo nextest run --workspace --all-features --profile ci --locked`; doctests: `cargo test --workspace --all-features --doc --locked`
 - Format/lint: `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`

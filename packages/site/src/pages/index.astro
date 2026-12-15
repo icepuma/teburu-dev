@@ -1,0 +1,35 @@
+---
+import '../../styled-system/styles.css'
+import '@fontsource-variable/dm-sans/index.css'
+import '@fontsource/ibm-plex-mono/latin-400.css'
+import '../style.css'
+import { css } from '../../styled-system/css'
+import Inspector from '../Inspector.vue'
+const repo = 'https://github.com/icepuma/teburu-dev'
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width"/>
+  <meta name="description" content="Open an Excel workbook, edit cells and recalculate formulas in your browser with Teburu."/>
+  <link rel="icon" href="/mark.svg"/>
+  <link rel="canonical" href={Astro.site}/>
+  <title>Teburu — Excel workbook viewer</title>
+</head>
+<body class={css({maxWidth:'1140px',marginInline:'auto',paddingInline:'clamp(16px,4vw,48px)'})}>
+  <header>
+    <h1 class="row"><img src="/mark.svg" width="21" height="21" alt=""/>Teburu</h1>
+    <nav><a href="#about">About</a><a href={repo+'/tree/main/docs'}>Docs</a><a href={repo}>GitHub ↗</a></nav>
+  </header>
+  <main>
+    <Inspector client:load/>
+    <section id="about">
+      <h2>About Teburu</h2>
+      <p>Teburu is an open-source Excel engine written in Rust. This viewer runs it in your browser with WebAssembly. Edit a cell to see which results change. VBA macros run only when you start them, in a separate sandbox.</p>
+      <p>The name comes from <span lang="ja">テーブル</span> (<i>tēburu</i>), Japanese for “table”.</p>
+    </section>
+  </main>
+  <footer><a href={repo+'/blob/main/LICENSE'}>AGPL-3.0-or-later</a><a href="/site-source.tar.gz" download>Site source</a><a href={repo}>Engine source</a></footer>
+</body>
+</html>

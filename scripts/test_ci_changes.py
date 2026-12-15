@@ -32,6 +32,7 @@ class ChangesTest(unittest.TestCase):
             self.assertIn(f"path: packages/teburu-wasm/pkg-{pack}", workflow)
 
     def test_isolated_changes(self):
+        self.assertEqual(select(["packages/site/src/Inspector.vue"]), {"wasm-package"})
         self.assertEqual(select(["CONTRIBUTING.md"]), set())
         self.assertEqual(select(["packages/teburu-wasm/index.ts"]), {"wasm-package"})
         self.assertEqual(select(["docs/coverage/baseline.json"]), {"coverage"})

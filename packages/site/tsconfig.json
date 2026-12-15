@@ -1,0 +1,9 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "include": ["src/**/*", "*.ts"],
+  "compilerOptions": {
+    "types": ["vite/client", "bun"],
+    "skipLibCheck": true,
+    "moduleDetection": "force"
+  }
+}

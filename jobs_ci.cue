@@ -221,8 +221,10 @@ tasks: playwright: #BrowserJob & {
 		timeoutMinutes: 15
 		steps: before: [
 			_bun, _installBunDeps, _downloadWasm,
+			_siteNode, _siteInstall,
 			{name: "Require the worker demo and bundle", run: "test -s examples/wasm-worker/main.js && test -s packages/teburu-wasm/tests/bundler-smoke/dist/index.html"},
 			{run: "bunx playwright install --with-deps chromium", workingDirectory: "packages/teburu-wasm"},
+			{name: "Check teburu.dev with the full WASM artifact", run: "bun run check", workingDirectory: "packages/site"},
 		]
 	}
 }

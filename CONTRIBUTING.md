@@ -22,6 +22,29 @@ cd teburu-dev
 rustup show            # confirms 1.100.1 from rust-toolchain.toml
 ```
 
+## Workbook viewer
+
+The [Astro site](packages/site/) uses Vue, Panda CSS and the full local WASM package.
+Bun runs the TypeScript tools, Astro, Panda CSS and tests. Install the WASM build tools below. The Cloudflare CLI requires Node 24 in CI to load its TypeScript configuration. Run these tasks at the repository root.
+
+| Task | Result |
+|---|---|
+| `cuenv t site-dev` | Start the Astro development server. |
+| `cuenv t site-build` | Build static assets in `packages/site/dist`. |
+| `cuenv t site-check` | Check types, build, run a Cloudflare dry run and test the site in Chromium. |
+
+Each task builds the full WASM package and installs locked dependencies. To install Chromium,
+run `bun install --frozen-lockfile` and `bunx playwright install chromium --only-shell` in
+`packages/site`. The CI browser job reuses the full WASM artifact.
+
+To publish, run **Deploy teburu.dev** in GitHub Actions on `main`. The workflow builds and checks the site, then publishes the tested directory with `cf`. Only the last step uses the Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Pull requests do not publish.
+
+The viewer accepts one workbook at a time (25 MiB compressed, 128 MiB expanded,
+100,000 cells). Select a cell and press Enter in the formula bar to apply an edit.
+Use a leading apostrophe for literal text and an equals sign for a formula.
+Download a copy before closing. The grid shows cell data, without Excel formatting.
+VBA sessions use a simulated host. Their effects stay separate from grid edits.
+
 ## cuenv tasks
 
 Install [cuenv 0.89.0](https://github.com/cuenv/cuenv/releases/tag/0.89.0)

@@ -1,0 +1,193 @@
+body {
+    font-size: 14px;
+}
+header,
+footer,
+.spread,
+.toolbar,
+.tabs,
+nav {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+header,
+.spread {
+    justify-content: space-between;
+}
+.spread,
+.toolbar {
+    flex-wrap: wrap;
+}
+header {
+    padding: 30px 0 36px;
+}
+h1 {
+    font-size: 24px;
+    letter-spacing: -1px;
+    font-weight: 700;
+}
+h2 {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.4px;
+}
+button,
+nav {
+    font-weight: 500;
+}
+button:enabled:hover {
+    color: var(--colors-pine);
+}
+.primary {
+    background: #20242b;
+    color: white;
+    border-radius: 5px;
+    padding: 9px 14px;
+}
+.primary:enabled:hover {
+    background: #303943;
+    color: white;
+}
+.toolbar {
+    gap: 12px;
+}
+.filename {
+    overflow-wrap: anywhere;
+}
+.filename span,
+.hint,
+.paging,
+.note,
+footer {
+    color: var(--colors-muted);
+}
+.download,
+.tabs select {
+    margin-left: auto;
+}
+.dragging {
+    outline: 2px dashed var(--colors-pine);
+    outline-offset: 8px;
+}
+.tabs {
+    gap: 24px;
+    margin: 18px 0 12px;
+    color: var(--colors-muted);
+    flex-wrap: wrap;
+}
+.tabs button {
+    padding: 7px 0;
+}
+.tabs [aria-pressed='true'] {
+    box-shadow: 0 2px var(--colors-ink);
+    color: var(--colors-ink);
+}
+.tabs select {
+    border: none;
+    max-width: 40%;
+}
+.scroll,
+pre {
+    overflow: auto;
+    max-height: 62vh;
+    margin: 16px 0;
+}
+pre,
+code {
+    font:
+        13px 'IBM Plex Mono',
+        monospace;
+}
+pre,
+th {
+    background: #f6f7f8;
+    padding: 12px;
+}
+table {
+    width: 100%;
+    text-align: left;
+}
+th,
+td {
+    padding: 9px;
+    border-bottom: 1px solid var(--colors-line);
+    min-width: 90px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+input,
+select,
+textarea {
+    border: 1px solid var(--colors-line);
+    padding: 8px;
+    border-radius: 3px;
+    max-width: 100%;
+}
+summary {
+    cursor: pointer;
+    color: var(--colors-pine);
+}
+details,
+form,
+h3 {
+    margin: 20px 0;
+}
+fieldset,
+form label {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    margin: 16px 0;
+}
+fieldset button {
+    justify-self: start;
+}
+.note {
+    font-size: 13px;
+    margin: 18px 0;
+}
+#about {
+    border-top: 1px solid var(--colors-line);
+    margin-top: 42px;
+    padding: 30px 0;
+}
+#about p {
+    max-width: 680px;
+    margin-top: 10px;
+    font-size: 15px;
+}
+footer {
+    padding-bottom: 30px;
+    font-size: 13px;
+}
+@media (max-width: 620px) {
+    header {
+        padding: 20px 0 28px;
+    }
+    nav,
+    .tabs {
+        gap: 14px;
+    }
+    .tabs {
+        font-size: 13px;
+        row-gap: 6px;
+    }
+    .tabs select {
+        max-width: 100%;
+        margin-left: 0;
+    }
+    .filename {
+        order: 4;
+        flex: 1 0 75%;
+    }
+    .filename + button {
+        order: 5;
+    }
+    .toolbar {
+        gap: 8px;
+    }
+    .spread {
+        gap: 8px;
+    }
+}
