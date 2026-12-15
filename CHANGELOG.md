@@ -13,7 +13,7 @@ Excel/VBA acceptance items.
 
 ## [0.1.0] - 2026-12-15
 
-- Build and test CLI archives for Linux, macOS and Windows on release PRs. Publish the tested files on merge. Defer crates.io publication.
+- Build and test CLI archives for Linux, macOS and Windows on release PRs. Publish the tested files on merge. Include the Cargo archives for optional crates.io publication.
 
 - Added function and field sort vectors to `GROUPBY` and `PIVOTBY`. Pivot headers preserve field types on separate rows.
 - Corrected actual/actual year lengths across New Year for `YEARFRAC` and financial functions.

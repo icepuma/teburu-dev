@@ -19,7 +19,7 @@ now build the native archives and collect the tested npm package in PR CI.
 The merge workflow verifies and publishes the same files. This replaces
 the tag and manual triggers described in earlier evidence. Local tests
 cover Apple Silicon packaging and [simulated promotion](../../scripts/test_release.py).
-The hosted matrix and live publication remain unexecuted. crates.io is deferred.
+The release PR includes the Cargo dry-run archives. Local checks verified the 13 package names and exercised conflict, retry and checksum handling with simulated uploads. Live publication remains unexecuted.
 
 **M1-13 and M11-19** — The [CI pipeline](../../jobs_ci.cue) runs repository
 checks, WASM core, the other three WASM packs and Node tests in parallel. Playwright and the

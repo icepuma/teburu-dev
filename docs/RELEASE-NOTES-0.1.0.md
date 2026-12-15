@@ -2,7 +2,7 @@
 
 **Status:** 0.1.0 release notes (2026-12-15). The [release workflow](RELEASE.md)
 creates the tag and publishes the tested files on merge. npm is optional.
-Publication to crates.io is deferred. The earlier dry run,
+Publication to crates.io is optional. The earlier dry run,
 artifacts, SBOM, source offer, checksums, and explicit residual-risk waivers are
 recorded in [docs/READINESS.md](READINESS.md).
 

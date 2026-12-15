@@ -26,7 +26,7 @@ A different merged tree stops publication.
 The PR is the dry run. [CI](../jobs_ci.cue) selects the full test suite even
 for a changelog-only release. The [release jobs](../jobs_release.cue) have
 read access to repository contents. They run `cargo publish --dry-run --workspace --locked`
-and check documentation. **Publication to crates.io is deferred.**
+and check documentation. **Publication to crates.io is optional.**
 
 | Operating system | x64 and ARM64 targets | Format |
 |---|---|---|
@@ -41,7 +41,7 @@ the executable, README, AGPL license and source offer. Operating system code
 signing and macOS notarization are outside this workflow.
 
 Download `release-<PR>-<head SHA>-<tree SHA>` from the PR's CI run. It contains
-the six archives, the npm tarball from the packed ESM smoke test, the source
+the six CLI archives, 13 Cargo archives, the npm tarball from the packed ESM smoke test, the source
 archive, CycloneDX SBOM, source offer, licenses and SHA256SUMS. Check the files
 with `sha256sum -c SHA256SUMS` from the extracted directory. Rerun CI before
 merge if the artifact expires. The source offer records the tested PR merge
@@ -71,6 +71,48 @@ Never move a published tag.
 Desktop Excel and VBA acceptance remains **unexecuted**. Keep this disclosure
 in release notes until reviewed evidence is available. See
 [unverified parity](UNVERIFIED-PARITY.md).
+
+## Publish to crates.io
+
+The [release jobs](../jobs_release.cue) collect the 13 verified `.crate` files
+from Cargo's dry run. The [registry script](../scripts/release_crates.py)
+checks all names before the first upload. It sends the original files in
+dependency order through the [registry API](https://doc.rust-lang.org/cargo/reference/registry-web-api.html#publish).
+It reads each normalized Cargo.toml and includes the README when present.
+It compares the published SHA-256 checksum with the tested file before
+continuing. The benchmark, example web service and xtask stay private.
+
+### First publication of 0.1.0
+
+1. Verify the email address on the publishing account. Create a GitHub
+   environment named `crates-io`. Restrict deployments to `main`.
+2. Create a short-lived [crates.io API token](https://crates.io/settings/tokens)
+   with permission to publish new crates. Allow time for all 13 uploads and
+   registry rate limits. Store the token as an environment secret. Run the
+   following commands from this repository. Enter the token at the hidden prompt.
+
+   ```sh
+   gh secret set CRATES_IO_BOOTSTRAP_TOKEN --env crates-io
+   gh variable set TEBURU_ENABLE_CRATE_PUBLISH --body true
+   ```
+
+3. Merge only after the release PR passes. Check the **Publish verified Cargo
+   archives** job. A rate limit can delay the first publication. Rerun only the
+   failed job if necessary. It skips versions with matching bytes and stops
+   on different bytes or a yanked version. Do not rebuild or move the tag.
+4. After all 13 uploads succeed, revoke the token on crates.io and run
+   `gh secret delete CRATES_IO_BOOTSTRAP_TOKEN --env crates-io`. The token
+   can be reused until revoked or expired. Only the 0.1.0 job uses it.
+
+### Later releases
+
+Configure [Trusted Publishing](https://crates.io/docs/trusted-publishing)
+on **each** published crate. Select GitHub, owner `icepuma`, repository
+`teburu-dev`, workflow `release.yml`, environment `crates-io`. Keep the
+repository variable enabled. The pinned Rust action exchanges GitHub identity
+for a temporary token. Authentication failure stops the job. No stored token
+is used for later versions. A new crate added later needs its own first
+publication before trusted publishing can be configured.
 
 ## Versioning and tags
 

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -14,6 +15,7 @@ import zipfile
 import ci_changes
 import prepare_release
 import release
+from release_crates import CRATES
 from release_artifacts import ROOT, load_versions, write_checksums
 
 REPO = "owner/teburu"
@@ -130,5 +132,16 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("npm publish", ci)
         self.assertIn("github.event.pull_request.merged == true", publish)
         self.assertIn("scripts/release.py restore", publish)
-        for command in ("cargo ", "bun pm pack", "workflow_dispatch", "dry_run", "CARGO_REGISTRY_TOKEN"):
+        expected = set()
+        for manifest in (ROOT / "crates").glob("*/Cargo.toml"):
+            pkg = tomllib.loads(manifest.read_text())["package"]
+            if pkg.get("publish") is not False:
+                expected.add(pkg["name"])
+        self.assertCountEqual(expected, CRATES)
+        self.assertIn("scripts/release_crates.py check", ci)
+        self.assertNotIn("CRATES_IO_BOOTSTRAP_TOKEN", ci)
+        self.assertIn("needs.publish.outputs.tag == 'v0.1.0'", publish)
+        self.assertIn("needs.publish.outputs.tag != 'v0.1.0'", publish)
+        self.assertIn("steps.auth.outputs.token", publish)
+        for command in ("cargo ", "bun pm pack", "workflow_dispatch", "dry_run"):
             self.assertNotIn(command, publish)

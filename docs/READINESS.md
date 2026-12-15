@@ -8,7 +8,7 @@ documented deviation.
 The first release is 0.1.0. The 1.0 references below record the earlier readiness assessment. No 1.0.0 release was published. The
 [release PR workflow](RELEASE.md) replaces the manual and tag builds.
 Its six-platform CI run and live publication remain unverified.
-The crates.io publication switch in the earlier evidence is no longer active.
+The [crates.io procedure](RELEASE.md#publish-to-cratesio) uses an initial token for 0.1.0 and trusted publishing for later releases.
 
 ## Gate evidence matrix
 
