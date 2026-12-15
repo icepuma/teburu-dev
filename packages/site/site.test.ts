@@ -93,14 +93,3 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await browser.close()
     }
 }, 45000)
-
-test('the published source archive contains the original file bytes', async () => {
-    const archive = new Bun.Archive(await Bun.file('dist/site-source.tar.gz').bytes())
-    const entries = await archive.files()
-    for (const path of ['package.json', 'bun.lock', 'src/engine.ts', 'src/pages/index.astro']) {
-        expect(entries.has(path)).toBe(true)
-    }
-    for (const [path, file] of entries) {
-        expect(await file.bytes()).toEqual(await Bun.file(path).bytes())
-    }
-})

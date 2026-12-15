@@ -20,7 +20,7 @@
   },
   "scripts": {
     "dev": "bun --bun panda codegen && bun --bun panda cssgen -o styled-system/styles.css && bun --bun astro dev",
-    "build": "bun --bun panda codegen && bun --bun panda cssgen -o styled-system/styles.css && bun --bun vue-tsc --noEmit && bun --bun astro build && bun source.ts",
+    "build": "bun --bun panda codegen && bun --bun panda cssgen -o styled-system/styles.css && bun --bun vue-tsc --noEmit && bun --bun astro build",
     "check": "bun run build && cf deploy ./dist --dry-run && bun test"
   }
 }
