@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from ci_changes import ALL, NATIVE, plan, select, verify
+from ci_changes import ALL, JOBS, plan, select, verify
 
 
 class ChangesTest(unittest.TestCase):
@@ -36,30 +36,39 @@ class ChangesTest(unittest.TestCase):
         self.assertEqual(select(["crates/teburu-cli/src/main.rs"]),
                          {"metadata", "nextest", "msrv", "coverage", "clippy", "feature-matrix"})
 
-    def test_combined_job_and_full_run(self):
-        for plan in [[], ["metadata"], ["wasm-package"], sorted(ALL)]:
-            results = {job: {"result": "success" if job in plan else "skipped"} for job in NATIVE}
-            results["validation"] = {"result": "success" if plan else "skipped"}
-            results["changes"] = {"result": "success", "outputs": {"plan": json.dumps(plan)}}
-            verify(results)
-            results["changes"]["result"] = "failure"
-            with self.assertRaises(SystemExit):
+    def test_required_jobs_follow_the_plan(self):
+        browser = {"validation", "wasm-package", "wasm-node", "wasm-size", "playwright"}
+        for selected, required in [
+            ([], set()),
+            (["metadata"], {"validation"}),
+            (["wasm-package"], browser),
+            (["metadata", "wasm-package"], browser),
+            (["coverage"], {"coverage"}),
+            (sorted(ALL), JOBS),
+        ]:
+            with self.subTest(selected=selected):
+                results = {job: {"result": "success" if job in required else "skipped"}
+                           for job in JOBS}
+                results["changes"] = {"result": "success", "outputs": {"plan": json.dumps(selected)}}
                 verify(results)
+                for job in required | {"changes"}:
+                    for status in ("failure", "cancelled", "skipped"):
+                        results[job]["result"] = status
+                        with self.assertRaises(SystemExit):
+                            verify(results)
+                    results[job]["result"] = "success"
 
     def test_shared_or_unknown_input_runs_everything(self):
         for path in ["Cargo.lock", "crates/teburu/src/lib.rs", "docs/CLI.md",
                      "docs/schema/bundle-v1.md", "jobs_ci.cue", "new-file"]:
             self.assertEqual(select(["AGENTS.md", path]), ALL)
 
-    def test_only_planned_skips_pass(self):
-        results = {job: {"result": "skipped"} for job in NATIVE | {"validation"}}
-        results["changes"] = {"result": "success", "outputs": {"plan": json.dumps(["nextest"])}}
-        results["nextest"]["result"] = "success"
-        verify(results)
-        for status in ["failure", "cancelled", "skipped"]:
-            results["nextest"]["result"] = status
-            with self.assertRaises(SystemExit):
-                verify(results)
-        del results["nextest"]
+    def test_unplanned_or_missing_job_fails(self):
+        results = {job: {"result": "skipped"} for job in JOBS}
+        results["changes"] = {"result": "success", "outputs": {"plan": "[]"}}
+        results["playwright"]["result"] = "success"
+        with self.assertRaises(SystemExit):
+            verify(results)
+        del results["playwright"]
         with self.assertRaises(SystemExit):
             verify(results)

@@ -6,7 +6,7 @@ ci: pipelines: ci: #Pipeline & {
 	when:        {branch: ["main"], pullRequest: {branches: ["**"]}, manual: true, mergeGroup: true}
 	concurrency: {group: "ci-${{ github.workflow }}-${{ github.ref }}", cancelInProgress: true}
 	provider: github: {name: "CI", file: "ci"}
-	tasks: [t.changes, t.validation, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver", t.checks]
+	tasks: [t.changes, t.validation, t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver", t.checks]
 }
 
 tasks: changes: #Job & {
@@ -39,14 +39,14 @@ tasks: changes: #Job & {
 }
 
 tasks: checks: #Job & {
-	dependsOn: [t.changes, t.validation, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver"]
+	dependsOn: [t.changes, t.validation, t."wasm-package", t."wasm-node", t."wasm-size", t.playwright, t.nextest, t."bench-smoke", t.msrv, t.clippy, t.coverage, t."feature-matrix", t."api-semver"]
 	command:   "python3"
 	args:      ["scripts/ci_changes.py", "--check"]
 	env: JOB_RESULTS: "${{ toJSON(needs) }}"
 	ci: github:       {jobName: "Teburu CI", permissions: contents: "read", timeoutMinutes: 5, if: "always()"}
 }
 
-// These checks use the same host xtask. Build it once, including for browser-only changes.
+// Browser-only changes still need the host xtask for size checks.
 let metadata = "contains(fromJSON(needs.changes.outputs.plan), 'metadata')"
 let browser = "contains(fromJSON(needs.changes.outputs.plan), 'wasm-package')"
 
@@ -55,14 +55,13 @@ tasks: validation: #Job & {
 	command:   "cargo"
 	args:      ["build", "--locked", "-p", "xtask"]
 	ci: github: {
-		jobName:        "Repository and browser checks"
-		timeoutMinutes: 75
+		jobName:        "Repository checks and xtask"
+		timeoutMinutes: 30
 		permissions: contents: "read"
 		if: "\(metadata) || \(browser)"
 		steps: before: [
 			_buildEnv,
 			_stable & {with: components: "rustfmt"},
-			{if: browser, run: "rustup target add wasm32-unknown-unknown"},
 			{uses: "Swatinem/rust-cache@v2.9.3", with: key: "validation"},
 			_python,
 			{if: metadata, run: "cargo fmt --all -- --check"},
@@ -70,7 +69,7 @@ tasks: validation: #Job & {
 		steps: after: [
 			{name: "Check release metadata", run: "python3 scripts/release_artifacts.py check"},
 			for step in _metadataSteps {step & {if: metadata}},
-			for step in _browserSteps {step & {if: browser}},
+			_upload & {if: browser, with: {name: _xtaskArtifact, path: "target/debug/xtask"}},
 		]
 	}
 }
@@ -95,24 +94,108 @@ _metadataSteps: [
 	{name: "Quick benchmark smoke (sanity digests + noise-aware thresholds)", run: "target/debug/xtask bench --quick --check"},
 ]
 
-_browserSteps: [
-	_wasmPack,
-	{name: "Install binaryen (wasm-opt) and brotli", run: "sudo apt-get update && sudo apt-get install -y binaryen brotli"},
-	_bun,
-	{name: "Install Bun dev dependencies", run: "bun install --frozen-lockfile", workingDirectory: "packages/teburu-wasm"},
-	{name: "Build feature packs and verify package", run: "bun run ci", workingDirectory: "packages/teburu-wasm"},
+// Keep names stable so a failed consumer can reuse this run's successful builds.
+_xtaskArtifact: "xtask-linux-x64"
+_wasmArtifact:  "wasm-packs"
+_upload: {
+	uses: "actions/upload-artifact@v7.0.2"
+	with: {
+		"if-no-files-found": "error"
+		"retention-days":    "7"
+		overwrite:           "true"
+	}
+}
+_downloadWasm:   {uses: "actions/download-artifact@v8.0.2", with: name: _wasmArtifact}
+_installBunDeps: {run: "bun install --frozen-lockfile", workingDirectory: "packages/teburu-wasm"}
 
-	{name: "Verify npm package AGPL license copy", run: #"""
-		test -s packages/teburu-wasm/LICENSE
-		cmp LICENSE packages/teburu-wasm/LICENSE
-		"""#},
-	{name: "Check WASM package sizes", run: "target/debug/xtask wasm size --check"},
-	{name: "Playwright browser e2e", run: #"""
-		bunx playwright install --with-deps chromium
-		bun run test:e2e
-		"""#, workingDirectory: "packages/teburu-wasm"},
-	{name: "wasm-bindgen boundary tests (Node)", run: "wasm-pack test --node crates/teburu-wasm --locked"},
-]
+#BrowserJob: #Job & {
+	ci: github: {
+		permissions: contents: "read"
+		if: browser
+	}
+}
+
+tasks: "wasm-package": #BrowserJob & {
+	dependsOn: [t.changes]
+	command:   "bun"
+	args:      ["run", "--cwd", "packages/teburu-wasm", "ci"]
+	ci: github: {
+		jobName:        "Build and verify WASM packs"
+		timeoutMinutes: 45
+		steps: before: [
+			_buildEnv, _wasmRust,
+			{uses: "Swatinem/rust-cache@v2.9.3", with: key: "wasm-package"},
+			_wasmPack,
+			{run: "sudo apt-get update && sudo apt-get install -y binaryen"},
+			_bun, _installBunDeps,
+		]
+		steps: after: [
+			{name: "Verify npm package license", run: "cmp LICENSE packages/teburu-wasm/LICENSE"},
+			// Include the generated demo and bundle so Playwright tests the same build.
+			_upload & {
+				with: {
+					name: _wasmArtifact
+					path: """
+						packages/teburu-wasm/pkg/
+						packages/teburu-wasm/pkg-core/
+						packages/teburu-wasm/pkg-functions/
+						packages/teburu-wasm/pkg-runtime/
+						packages/teburu-wasm/index.js
+						packages/teburu-wasm/worker.js
+						packages/teburu-wasm/tests/bundler-smoke/dist/
+						examples/wasm-worker/main.js
+						"""
+				}
+			},
+		]
+	}
+}
+
+tasks: "wasm-node": #BrowserJob & {
+	dependsOn: [t.changes]
+	command:   "wasm-pack"
+	args:      ["test", "--node", "crates/teburu-wasm", "--locked"]
+	ci: github: {
+		jobName:        "WASM boundary tests (Node)"
+		timeoutMinutes: 30
+		steps: before: [
+			_buildEnv, _wasmRust,
+			{uses: "Swatinem/rust-cache@v2.9.3", with: key: "wasm-node"},
+			_wasmPack,
+		]
+	}
+}
+
+tasks: "wasm-size": #BrowserJob & {
+	dependsOn: [t.changes, t.validation, t."wasm-package"]
+	command:   "./target/debug/xtask"
+	args:      ["wasm", "size", "--check"]
+	ci: github: {
+		jobName:        "WASM size limits"
+		timeoutMinutes: 10
+		steps: before: [
+			{uses: "actions/download-artifact@v8.0.2", with: {name: _xtaskArtifact, path: "target/debug"}},
+			{run: "chmod +x target/debug/xtask"},
+			_downloadWasm,
+			{run: "sudo apt-get update && sudo apt-get install -y brotli"},
+		]
+	}
+}
+
+tasks: playwright: #BrowserJob & {
+	dependsOn: [t.changes, t."wasm-package"]
+	command:   "bun"
+	args:      ["run", "--cwd", "packages/teburu-wasm", "test:e2e"]
+	ci: github: {
+		jobName:        "Playwright browser tests"
+		timeoutMinutes: 15
+		steps: before: [
+			_bun, _installBunDeps, _downloadWasm,
+			{name: "Require the worker demo and bundle", run: "test -s examples/wasm-worker/main.js && test -s packages/teburu-wasm/tests/bundler-smoke/dist/index.html"},
+			{run: "bunx playwright install --with-deps chromium", workingDirectory: "packages/teburu-wasm"},
+		]
+	}
+}
 
 tasks: "nextest": #Job & {
 	dependsOn: [t.changes]

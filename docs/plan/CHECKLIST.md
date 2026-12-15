@@ -12,6 +12,12 @@
 
 ## Follow-up verification
 
+**M1-13 and M11-19** — The [CI pipeline](../../jobs_ci.cue) runs repository
+checks, WASM package builds and Node tests in parallel. Playwright and the
+size check reuse the [build artifacts](../BRANCH-PROTECTION.md#required-status-check).
+Workflow sync, actionlint and seven [selection tests](../../scripts/test_ci_changes.py)
+passed locally. The tests reject missing or skipped jobs for browser changes.
+
 **M1-13, M1-15, M1-16 and M11-23** — [cuenv](../../CONTRIBUTING.md#github-actions)
 now generates CI, Nightly and Release. The release workflow owns the npm
 tarball and publish job. This supersedes the separate npm workflow in the
