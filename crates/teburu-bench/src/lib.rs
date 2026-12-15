@@ -449,6 +449,28 @@ fn catalog() -> Vec<WorkloadSpec> {
             prepare: prepare_formula_bind,
         },
         WorkloadSpec {
+            id: "formula.ir_memory",
+            category: "formula",
+            description: "Bind dense formula sheet and measure bound IR structural memory",
+            unit: "formula",
+            samples_quick: 5,
+            samples_full: 5,
+            iterations_quick: 2,
+            iterations_full: 2,
+            prepare: prepare_ir_memory,
+        },
+        WorkloadSpec {
+            id: "formula.ir_intern",
+            category: "formula",
+            description: "Extract and intern reference/function keys from bound formula IR",
+            unit: "formula",
+            samples_quick: 5,
+            samples_full: 5,
+            iterations_quick: 2,
+            iterations_full: 2,
+            prepare: prepare_ir_intern,
+        },
+        WorkloadSpec {
             id: "calc.dependency_graph",
             category: "calc",
             description: "Build calc dependency graph/hyperedges for a deep formula chain",
@@ -1414,6 +1436,137 @@ fn prepare_formula_bind(quick: bool) -> Result<Prepared, String> {
         memory_proxy_bytes: memory,
         notes: format!(
             "formulas={count}; size_of(BoundFormula)={bound_formula_size}; structural memory proxy"
+        ),
+    })
+}
+
+fn prepare_ir_memory(quick: bool) -> Result<Prepared, String> {
+    let count = if quick { 300 } else { 1800 };
+    let workbook = linear_formula_workbook(count).map_err(|error| error.to_string())?;
+    let options = teburu::teburu_calc::BindOptions::new();
+    let measure = teburu::teburu_calc::bind_workbook(&workbook, &options);
+    let ir_memory: u64 = measure
+        .bound_formulas()
+        .map(|formula| formula.memory_estimate_bytes() as u64)
+        .sum();
+    let bound_count = measure.len() as u64;
+    let bound_formula_size = std::mem::size_of::<teburu::teburu_calc::BoundFormula>() as u64;
+    let average = ir_memory / bound_count.max(1);
+    Ok(Prepared {
+        step: Box::new(move || {
+            let bound = teburu::teburu_calc::bind_workbook(&workbook, &options);
+            let memory: u64 = bound
+                .bound_formulas()
+                .map(|formula| formula.memory_estimate_bytes() as u64)
+                .sum();
+            if bound.len() as u64 != bound_count || memory != ir_memory {
+                return Err("IR memory estimate was not deterministic".to_owned());
+            }
+            Ok(memory ^ (bound.len() as u64))
+        }),
+        input_bytes: 0,
+        output_bytes: 0,
+        memory_proxy_bytes: ir_memory,
+        notes: format!(
+            "formulas={bound_count}; size_of(BoundFormula)={bound_formula_size}; memory_estimate_bytes sum={ir_memory}; avg={average} B/formula"
+        ),
+    })
+}
+
+fn collect_intern_keys(expr: &teburu::teburu_calc::ir::BoundExpr, out: &mut Vec<String>) {
+    use teburu::teburu_calc::ir::{BoundExprKind, CallTarget};
+    match &expr.kind {
+        BoundExprKind::Reference(reference) => {
+            out.push(format!("ref:{:?}", reference.bounds));
+        }
+        BoundExprKind::Name(name) => {
+            out.push(format!("name:{}", name.raw));
+        }
+        BoundExprKind::StructuredReference(reference) => {
+            out.push(format!("struct:{}", reference.reference));
+        }
+        BoundExprKind::Unary { op, operand } => {
+            out.push(format!("unary:{op:?}"));
+            collect_intern_keys(operand, out);
+        }
+        BoundExprKind::Percent(operand) | BoundExprKind::ImplicitIntersection(operand) => {
+            collect_intern_keys(operand, out);
+        }
+        BoundExprKind::Binary { op, left, right } => {
+            out.push(format!("binary:{op:?}"));
+            collect_intern_keys(left, out);
+            collect_intern_keys(right, out);
+        }
+        BoundExprKind::Call {
+            callee,
+            target,
+            args,
+        } => {
+            if let CallTarget::Function(symbol) = target {
+                out.push(format!("fn:{}", symbol.canonical_name));
+            }
+            if let Some(callee) = callee {
+                collect_intern_keys(callee, out);
+            }
+            for arg in args {
+                collect_intern_keys(arg, out);
+            }
+        }
+        BoundExprKind::Array(array) => {
+            for row in &array.rows {
+                for item in row {
+                    collect_intern_keys(item, out);
+                }
+            }
+        }
+        BoundExprKind::Spill { operand, .. } => collect_intern_keys(operand, out),
+        BoundExprKind::Let { bindings, body } => {
+            for binding in bindings {
+                collect_intern_keys(&binding.value, out);
+            }
+            collect_intern_keys(body, out);
+        }
+        BoundExprKind::Lambda { body, .. } => collect_intern_keys(body, out),
+        BoundExprKind::Number(_)
+        | BoundExprKind::Text(_)
+        | BoundExprKind::Boolean(_)
+        | BoundExprKind::Error(_)
+        | BoundExprKind::LocalRef(_)
+        | BoundExprKind::Missing => {}
+    }
+}
+
+fn prepare_ir_intern(quick: bool) -> Result<Prepared, String> {
+    let count = if quick { 300 } else { 1800 };
+    let workbook = linear_formula_workbook(count).map_err(|error| error.to_string())?;
+    let options = teburu::teburu_calc::BindOptions::new();
+    let bound = teburu::teburu_calc::bind_workbook(&workbook, &options);
+    let mut keys = Vec::new();
+    for formula in bound.bound_formulas() {
+        collect_intern_keys(&formula.root, &mut keys);
+    }
+    let total_keys = keys.len() as u64;
+    let unique_keys = keys.iter().collect::<std::collections::BTreeSet<_>>().len() as u64;
+    let memory_proxy = unique_keys * 64;
+    Ok(Prepared {
+        step: Box::new(move || {
+            let bound = teburu::teburu_calc::bind_workbook(&workbook, &options);
+            let mut keys = Vec::new();
+            for formula in bound.bound_formulas() {
+                collect_intern_keys(&formula.root, &mut keys);
+            }
+            let unique = keys.iter().collect::<std::collections::BTreeSet<_>>().len() as u64;
+            if keys.len() as u64 != total_keys || unique != unique_keys {
+                return Err("IR interning key counts changed".to_owned());
+            }
+            Ok(unique ^ (keys.len() as u64) ^ (bound.len() as u64))
+        }),
+        input_bytes: 0,
+        output_bytes: 0,
+        memory_proxy_bytes: memory_proxy,
+        notes: format!(
+            "keys={total_keys}; unique_interned_keys={unique_keys}; dedupe_ratio={:.2}; proxy=64 B/unique key",
+            total_keys as f64 / unique_keys.max(1) as f64
         ),
     })
 }

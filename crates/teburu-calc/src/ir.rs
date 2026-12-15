@@ -27,7 +27,10 @@
 use teburu_core::address::{CellAddr, RangeRef};
 use teburu_core::ids::SheetId;
 use teburu_core::workbook::DefinedNameScope;
-use teburu_formula::{BinaryOp, ErrorLiteral, Span, StructuredReference, UnaryOp};
+use teburu_formula::{
+    BinaryOp, ErrorLiteral, Span, StructuredCompoundItem, StructuredReference, StructuredSpecifier,
+    UnaryOp,
+};
 
 use crate::functions::FunctionOrigin;
 
@@ -500,6 +503,258 @@ impl BoundExpr {
     pub const fn span(&self) -> Span {
         self.span
     }
+
+    /// Returns a deterministic structural memory estimate in bytes for this
+    /// expression subtree (inline node plus heap allocations and children).
+    #[must_use]
+    pub fn memory_estimate_bytes(&self) -> usize {
+        std::mem::size_of::<Self>() + self.kind.heap_estimate_bytes()
+    }
+
+    fn heap_estimate_bytes(&self) -> usize {
+        self.kind.heap_estimate_bytes()
+    }
+}
+
+impl BoundExprKind {
+    fn heap_estimate_bytes(&self) -> usize {
+        match self {
+            Self::Number(_) | Self::Boolean(_) | Self::Error(_) | Self::Missing => 0,
+            Self::Text(text) => text.capacity(),
+            Self::Reference(reference) => reference.heap_estimate_bytes(),
+            Self::Name(name) => name.heap_estimate_bytes(),
+            Self::StructuredReference(reference) => reference.heap_estimate_bytes(),
+            Self::LocalRef(local) => local.name.capacity(),
+            Self::Unary { operand, .. }
+            | Self::Percent(operand)
+            | Self::ImplicitIntersection(operand) => operand.memory_estimate_bytes(),
+            Self::Binary { left, right, .. } => {
+                left.memory_estimate_bytes() + right.memory_estimate_bytes()
+            }
+            Self::Call {
+                callee,
+                target,
+                args,
+            } => {
+                callee
+                    .as_ref()
+                    .map_or(0, |callee| callee.memory_estimate_bytes())
+                    + call_target_heap_bytes(target)
+                    + args.capacity() * std::mem::size_of::<BoundExpr>()
+                    + args
+                        .iter()
+                        .map(BoundExpr::heap_estimate_bytes)
+                        .sum::<usize>()
+            }
+            Self::Array(array) => {
+                array.rows.capacity() * std::mem::size_of::<Vec<BoundExpr>>()
+                    + array
+                        .rows
+                        .iter()
+                        .map(|row| {
+                            row.capacity() * std::mem::size_of::<BoundExpr>()
+                                + row
+                                    .iter()
+                                    .map(BoundExpr::heap_estimate_bytes)
+                                    .sum::<usize>()
+                        })
+                        .sum::<usize>()
+            }
+            Self::Spill {
+                operand, reason, ..
+            } => operand.memory_estimate_bytes() + option_string_capacity(reason),
+            Self::Let { bindings, body } => {
+                bindings.capacity() * std::mem::size_of::<LocalBinding>()
+                    + bindings
+                        .iter()
+                        .map(|binding| {
+                            binding.name.capacity()
+                                + binding.normalized_name.capacity()
+                                + binding.value.memory_estimate_bytes()
+                        })
+                        .sum::<usize>()
+                    + body.memory_estimate_bytes()
+            }
+            Self::Lambda { params, body } => {
+                params.capacity() * std::mem::size_of::<LambdaParam>()
+                    + params
+                        .iter()
+                        .map(|param| param.name.capacity() + param.normalized_name.capacity())
+                        .sum::<usize>()
+                    + body.memory_estimate_bytes()
+            }
+        }
+    }
+}
+
+impl BoundReference {
+    fn heap_estimate_bytes(&self) -> usize {
+        match &self.resolution {
+            ReferenceResolution::Local(target) => sheet_target_heap_bytes(target),
+            ReferenceResolution::External { target, sheets } => {
+                external_target_heap_bytes(target) + sheets.capacity()
+            }
+            ReferenceResolution::Unresolved(unresolved) => {
+                unresolved.reason.capacity()
+                    + option_string_capacity(&unresolved.sheet)
+                    + option_string_capacity(&unresolved.start_sheet)
+                    + option_string_capacity(&unresolved.end_sheet)
+            }
+        }
+    }
+}
+
+impl BoundName {
+    fn heap_estimate_bytes(&self) -> usize {
+        self.raw.capacity()
+            + match &self.resolution {
+                NameResolution::Defined {
+                    name,
+                    scope_sheet_name,
+                    refers_to,
+                    definition,
+                    ..
+                } => {
+                    name.capacity()
+                        + option_string_capacity(scope_sheet_name)
+                        + refers_to.capacity()
+                        + defined_name_definition_heap_bytes(definition)
+                }
+                NameResolution::External {
+                    target,
+                    sheets,
+                    name,
+                } => external_target_heap_bytes(target) + sheets.capacity() + name.capacity(),
+                NameResolution::Unresolved {
+                    name,
+                    sheet,
+                    reason,
+                } => name.capacity() + option_string_capacity(sheet) + reason.capacity(),
+            }
+    }
+}
+
+impl BoundStructuredReference {
+    fn heap_estimate_bytes(&self) -> usize {
+        structured_reference_heap_bytes(&self.reference)
+            + match &self.status {
+                StructuredStatus::Resolved => 0,
+                StructuredStatus::Unresolved { reason } => reason.capacity(),
+            }
+            + option_string_capacity(&self.table_name)
+            + option_string_capacity(&self.sheet_name)
+            + self.columns.capacity() * std::mem::size_of::<BoundTableColumn>()
+            + self
+                .columns
+                .iter()
+                .map(|column| {
+                    column.name.capacity()
+                        + option_string_capacity(&column.calculated_column_formula)
+                        + option_string_capacity(&column.totals_row_function)
+                        + option_string_capacity(&column.totals_row_label)
+                })
+                .sum::<usize>()
+    }
+}
+
+fn option_string_capacity(value: &Option<String>) -> usize {
+    value.as_ref().map_or(0, String::capacity)
+}
+
+fn sheet_target_heap_bytes(target: &SheetTarget) -> usize {
+    match target {
+        SheetTarget::Single { sheet_name, .. } => sheet_name.capacity(),
+        SheetTarget::ThreeD {
+            start_sheet_name,
+            end_sheet_name,
+            sheet_names,
+            ..
+        } => {
+            start_sheet_name.capacity()
+                + end_sheet_name.capacity()
+                + sheet_names.capacity() * std::mem::size_of::<String>()
+                + sheet_names.iter().map(String::capacity).sum::<usize>()
+        }
+    }
+}
+
+fn external_target_heap_bytes(target: &ExternalTarget) -> usize {
+    target.target.capacity()
+        + target.sheet_names.capacity() * std::mem::size_of::<String>()
+        + target
+            .sheet_names
+            .iter()
+            .map(String::capacity)
+            .sum::<usize>()
+}
+
+fn defined_name_target_heap_bytes(target: &DefinedNameTarget) -> usize {
+    match target {
+        DefinedNameTarget::Reference(reference) => reference.heap_estimate_bytes(),
+        DefinedNameTarget::Structured(reference) => reference.heap_estimate_bytes(),
+        DefinedNameTarget::External {
+            target,
+            sheets,
+            name,
+        } => external_target_heap_bytes(target) + sheets.capacity() + name.capacity(),
+    }
+}
+
+fn defined_name_definition_heap_bytes(definition: &DefinedNameDefinition) -> usize {
+    match definition {
+        DefinedNameDefinition::Reference {
+            targets,
+            dynamic_functions,
+        }
+        | DefinedNameDefinition::Value {
+            targets,
+            dynamic_functions,
+        } => {
+            targets.capacity() * std::mem::size_of::<DefinedNameTarget>()
+                + targets
+                    .iter()
+                    .map(defined_name_target_heap_bytes)
+                    .sum::<usize>()
+                + dynamic_functions.capacity() * std::mem::size_of::<String>()
+                + dynamic_functions
+                    .iter()
+                    .map(String::capacity)
+                    .sum::<usize>()
+        }
+        DefinedNameDefinition::Opaque { code, message } => code.capacity() + message.capacity(),
+    }
+}
+
+fn structured_reference_heap_bytes(reference: &StructuredReference) -> usize {
+    option_string_capacity(&reference.table)
+        + match &reference.specifier {
+            StructuredSpecifier::Column(column) => column.name.capacity(),
+            StructuredSpecifier::ThisRow(Some(column)) => column.name.capacity(),
+            StructuredSpecifier::ThisRow(None) | StructuredSpecifier::Keyword(_) => 0,
+            StructuredSpecifier::Compound(items) => {
+                items.capacity() * std::mem::size_of::<StructuredCompoundItem>()
+                    + items
+                        .iter()
+                        .map(|item| match item {
+                            StructuredCompoundItem::Keyword(_) => 0,
+                            StructuredCompoundItem::Column(column) => column.name.capacity(),
+                            StructuredCompoundItem::ColumnRange { start, end } => {
+                                start.name.capacity() + end.name.capacity()
+                            }
+                        })
+                        .sum::<usize>()
+            }
+        }
+}
+
+fn call_target_heap_bytes(target: &CallTarget) -> usize {
+    match target {
+        CallTarget::Function(symbol) => {
+            symbol.canonical_name.capacity() + symbol.raw_name.capacity()
+        }
+        CallTarget::Local(local) => local.name.capacity(),
+        CallTarget::Expression => 0,
+    }
 }
 
 /// Payload of a [`BoundExpr`].
@@ -609,6 +864,20 @@ pub struct BoundFormula {
 }
 
 impl BoundFormula {
+    /// Returns a deterministic structural memory estimate in bytes for this
+    /// bound formula, including inline structs and heap allocations for raw
+    /// text, sheet names, strings, vectors, and boxed expression nodes.
+    ///
+    /// This is a structural proxy (not allocator/RSS measurement) used by
+    /// dense-sheet memory budgets and benchmark reports.
+    #[must_use]
+    pub fn memory_estimate_bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            + self.raw.capacity()
+            + self.sheet_name.capacity()
+            + self.root.memory_estimate_bytes()
+    }
+
     /// Extracts deterministic dependencies in [`crate::deps::DependencyMode::All`]
     /// mode.
     #[must_use]

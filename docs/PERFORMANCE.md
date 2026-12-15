@@ -32,7 +32,7 @@ WASM size profiles: speed-first (`opt-level=3`, LTO, `wasm-opt -O3`) is the defa
 ## Measured baseline (2026-12-15)
 
 Reference machine: macOS arm64, 12 logical CPUs, rustc/cargo 1.100.1, bench
-profile (LTO thin, codegen-units 1). Full tables and all 43 workloads live in
+profile (LTO thin, codegen-units 1). Full tables and all 45 workloads live in
 [`docs/benchmarks/REPORT.md`](benchmarks/REPORT.md) and
 [`docs/benchmarks/baseline.json`](benchmarks/baseline.json); all numbers below
 are local measurements, not hardware-independent guarantees.
@@ -46,6 +46,7 @@ are local measurements, not hardware-independent guarantees.
 | F0 pristine emit | 0.0047 ms byte-identical | Met |
 | Patched emit (scalar edit) | small dense 0.746 ms; large dense 10k cells 7.77 ms | Met on measured sizes; scaling beyond 10k cells follow-up |
 | Full 4,000-formula DAG recalc | 55.05 ms (~13.8 µs/formula; projected ~1.38 s/100k) | **Deviation (~13×):** optimize binding/IR evaluation |
+| Bound formula IR memory (dense formulas) | recursive structural estimate 1,596/1,597 B/formula avg (2,000-formula test enforces ≤2,048 B budget); repeated reference/function/operator keys dedupe ~3× in interning benchmark | Met structural IR budget; actual allocator/RSS and deeper interning follow-up |
 | Lookup/criteria 2,500 rows × 5 formulas | 8.62 ms (~3.45 µs/row; projected ~172 ms/50k) | **Deviation (~6–7×):** criteria/lookup indexing |
 | Bundle JSON export/import (583 KB), NDJSON (574 KB), ZIP (126 KB) | JSON ~77 MB/s export / 70 MiB/s import; NDJSON ~78 MB/s / 64 MiB/s; ZIP ~14 MiB/s | JSON/NDJSON thresholds met on measured size; ZIP/10 MB scale follow-up |
 | VBA parse 8 KB / 12 modules; call; loop 12k iterations; resume | 0.054 ms parse (~145 MiB/s); 0.5 µs call; 2.87 ms loop (~24 ms projected/100k); 0.0054 ms resume | Parse/loop/resume targets met by projection; range write hot spot (0.22 ms/write) |
@@ -54,8 +55,9 @@ are local measurements, not hardware-independent guarantees.
 
 **Memory/allocation tracking limitation:** workspace crates forbid `unsafe`, so
 a counting `GlobalAlloc` cannot be linked. Baseline memory numbers are
-structural proxies (`SheetData::memory_estimate_bytes`, `size_of::<BoundFormula>`
-× formula count, model/artifact sizes), not allocator counters or peak RSS.
+structural proxies (`SheetData::memory_estimate_bytes`, recursive
+`BoundFormula::memory_estimate_bytes` + `size_of::<BoundFormula>`, model/artifact
+sizes), not allocator counters or peak RSS.
 True 1M-cell dense peak memory, sparse RSS, and external profiler evidence
 remain follow-ups. Wild-corpus timings are robustness-only and never a semantic
 oracle.

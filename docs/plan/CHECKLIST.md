@@ -219,7 +219,7 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 - [x] **M4-15** Implement binding contexts: dynamic-array vs legacy formula behavior, implicit intersection `@`, spill `#` references, array formula anchors, and table calculated columns; tests.
 - [x] **M4-16** Define unsupported/opaque formula handling: preserve raw text, classify bind failure vs runtime error, expose diagnostics, decide which cases evaluate to `#NAME?`/`#REF!` vs block recalculation; include host/VBA UDF name resolution hooks.
 - [x] **M4-17** Add binder snapshot/unit tests for names, scopes, tables, externals, 3D refs, LET/LAMBDA, and ambiguity; fuzz binder with arbitrary symbol tables and formulas under limits.
-- [ ] **M4-18** Add IR size/memory/interning benchmarks and ensure parsed/bound formulas stay within memory budgets for dense formula sheets.
+- [x] **M4-18** Add IR size/memory/interning benchmarks and ensure parsed/bound formulas stay within memory budgets for dense formula sheets. Evidence: `BoundFormula::memory_estimate_bytes`/`BoundExpr::memory_estimate_bytes` recursive structural accounting in `teburu-calc/src/ir.rs`, 2,000-formula dense budget test in `crates/teburu-calc/tests/ir_memory.rs` (≤2,048 B/formula, measured ~1,597 B/formula), `formula.ir_memory` + `formula.ir_intern` workloads in `teburu-bench`, regenerated baseline (45 workloads), and `docs/benchmarks/REPORT.md`/`docs/PERFORMANCE.md` results (3.00× key dedupe at full size).
 
 ### Exit gate — M4
 

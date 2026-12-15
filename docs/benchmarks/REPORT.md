@@ -56,8 +56,9 @@ and payload sizes rather than allocator counters or peak RSS:
 
 - imported workbook model proxies use the sum of
   `SheetData::memory_estimate_bytes()` (sparse map + cell storage estimate);
-- bound IR proxies use `size_of::<BoundFormula>() * formula_count` plus model
-  estimate (formula IR size can be inspected with `std::mem::size_of`);
+- bound IR proxies use `BoundFormula::memory_estimate_bytes()` (recursive inline +
+  heap structural estimate) plus model estimate; `size_of::<BoundFormula>()` is
+  also reported;
 - bundles/artifacts report actual input/output byte sizes and content-addressed
   blob sizes;
 - `runtime`/`vba` notes include structural estimates for chains/iterations.
@@ -67,7 +68,7 @@ follow-ups (can be done with external profiling tools without `unsafe`).
 
 ## Selected measured results (profile `release/bench`)
 
-All 43 workloads and full sample metadata are in
+All 45 workloads and full sample metadata are in
 [`baseline.json`](./baseline.json). Throughput uses the larger of input/output
 payload bytes where applicable.
 
@@ -90,6 +91,8 @@ payload bytes where applicable.
 | `wild.large_demo_xml_scan` | 2.26 ms | 2.98 ms | 3.36 ms | 11 / 23 wild worksheet XML parts; 857 KB / 1.31 MB; ~419 MiB/s full |
 | `formula.parse` | 0.026 ms | 0.026 ms | 0.059 ms | 30 representative formula texts, ~30 MiB/s |
 | `formula.bind_ir` | 0.172 ms | 0.998 ms | 1.16 ms | 300 / 1,800 formulas; IR+model proxy 216 KB / 1.30 MB |
+| `formula.ir_memory` | 0.165 ms | 1.01 ms | 1.23 ms | bind + recursive `BoundFormula::memory_estimate_bytes`; 1,596 / 1,597 B/formula avg (2 KiB budget; `size_of`=376 B) |
+| `formula.ir_intern` | 0.293 ms | 1.89 ms | 2.03 ms | extract/intern reference, name, function, operator keys; 900→302 unique quick (2.98×), 5,400→1,802 full (3.00×) |
 | `calc.dependency_graph` | 0.138 ms | 0.839 ms | 0.893 ms | 300 / 1,800 formula chain |
 | `calc.full_recalc_dag` | 7.95 ms | 55.05 ms | 55.76 ms | 600 / 4,000 independent simple formulas (~13.8 µs/formula full) |
 | `calc.lookup_criteria` | 1.80 ms | 8.62 ms | 8.91 ms | 300 / 2,500 rows, 5 lookup/criteria formulas |
