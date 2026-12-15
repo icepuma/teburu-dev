@@ -1,6 +1,6 @@
 # Teburu
 
-> Early implementation: workspace, ADRs, nextest CI, and the first wild-corpus dataset are in place. Landed slices include core domain/workbook/package/document models, Excel formula front end and binder, deterministic property graph, `serde_json`/`base64` wire codecs, semantic OOXML import plus lossless span-patching/emission, lossless `WorkbookBundle` export/import (canonical JSON, NDJSON, deterministic ZIP), evaluation engine with pilot functions, read-only VBA project/MS-OVBA parsing/lexer with synthetic fixtures, and a validated testkit corpus loader. Runtime bindings, expanded VBA execution, and dynamic-array/iterative calculation are in active development. License: **AGPL-3.0-or-later**.
+> Early implementation: workspace, ADRs, nextest CI, and the first wild-corpus dataset are in place. Landed slices include core domain/workbook/package/document models, Excel formula front end/binder and calculation engine (spills, dynamic refs, incremental scheduler, iterative calc, pilot functions), deterministic property graph, canonical runtime/bundle wire codecs, semantic OOXML import plus lossless span-patching/emission and validators, lossless `WorkbookBundle` export/import (JSON/NDJSON/deterministic ZIP), typed runtime bindings/sessions/requests/validation/diagnostics, VBA project parsing/lexer/parser/interpreter/runtime-library slice, facade APIs, and native CLI. Remaining major work: full M6 function catalog/number-format engine, VBA object model/events/forms/capability bridge, WASM/TS facade, and release hardening/performance gates. License: **AGPL-3.0-or-later**.
 
 A Rust library/runtime (native in-app embedding via Rust API and browser TypeScript/WASM) that turns OOXML Excel workbooks into a portable property graph, binds every workbook/macro input as typed API inputs/outputs with validation and error detection, evaluates Excel formulas, runs all layers of a sandboxed VBA runtime (including sandboxed file/network capabilities), losslessly exports/imports the graph/workbook bundle, and emits workbooks back without losing information. **Performance (“wicked fast”) is a release-gating requirement. Complete from-scratch implementation — no wrapping or copying existing engines.**
 
@@ -13,6 +13,8 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Wild corpus notes](docs/plan/WILD-CORPUS.md) and **[first fetched dataset](fixtures/wild/demo-set-1/README.md)** — 93 pinned files (2.07 MB, 9 sources) with manifest hashes, licenses/notices, and reproducible fetch script.
 - [Unverified Excel/VBA parity register](docs/UNVERIFIED-PARITY.md) — behaviors implemented from specs/synthetic fixtures that still await real Excel/VBA acceptance, plus deferred-acceptance status.
 - [Deferred Excel/VBA acceptance pack](docs/EXCEL-ACCEPTANCE.md) — unexecuted no-repair, recalculation, fidelity, and VBA checklists for when an Excel environment becomes available.
+- [Runtime wire schemas (runtime-v1)](docs/schema/runtime-v1.md) — versioned binding manifests, input/capability request protocols, session exports, validation reports, and error explanations.
+- [CLI guide](docs/CLI.md) — native `teburu` commands for validate/run/explain/info/emit and lossless bundle export/import with input-request automation.
 
 ## Current scope snapshot
 
