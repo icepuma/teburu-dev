@@ -214,7 +214,9 @@ fn write_rewritten_part(
 
     let mut options = FullFileOptions::default()
         .compression_method(compression_method)
-        .last_modified_time(timestamp);
+        .last_modified_time(timestamp)
+        .system(zip::System::Unix)
+        .unix_permissions(0o644);
 
     if let Some(comment) = &metadata.comment
         && !comment.is_empty()
