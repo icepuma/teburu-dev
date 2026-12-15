@@ -11,6 +11,8 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
 - Build and test CLI archives for Linux, macOS and Windows on release PRs. Publish the tested files on merge. Defer crates.io publication.
 
 - Added function and field sort vectors to `GROUPBY` and `PIVOTBY`. Pivot headers preserve field types on separate rows.
@@ -36,8 +38,6 @@ Excel/VBA acceptance items.
 - Added binary search for sorted XLOOKUP and XMATCH ranges and wildcard matching for exact VLOOKUP and HLOOKUP searches.
 - Accepted XML Boolean values `true` and `false` in worksheet cells.
 - Added seven Calamine fixtures and verified their import outcomes. Downloads now use the reviewed manifest as the source of expected hashes.
-
-## [1.0.0] - 2026-12-15
 
 ### Added
 
