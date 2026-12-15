@@ -1124,7 +1124,7 @@ impl<'a> WorkbookSession<'a> {
                     self.environment.as_mut(),
                     &self.limits,
                 )
-                .with_prebound(&self.prebound);
+                .with_prebound(&self.prebound, &self.bound);
                 evaluator.set_overlays(self.overlays.clone());
                 evaluator.set_spill_enabled(true);
                 evaluator.set_spill_budget(self.options.max_spill_cells);
@@ -1488,15 +1488,12 @@ pub(crate) fn bind_state(
     let options = bind_options_for(registry, limits, None);
     let bound = bind_workbook(workbook, &options);
     let mut prebound = BTreeMap::new();
-    for entry in &bound.formulas {
+    for (index, entry) in bound.formulas.iter().enumerate() {
         let key = (entry.sheet_id.clone(), entry.address);
-        match entry.result.bound.as_ref() {
-            Some(formula) => {
-                prebound.insert(key, PreboundCell::Bound(Box::new(formula.clone())));
-            }
-            None => {
-                prebound.insert(key, PreboundCell::Opaque);
-            }
+        if entry.result.bound.is_some() {
+            prebound.insert(key, PreboundCell::Bound(index));
+        } else {
+            prebound.insert(key, PreboundCell::Opaque);
         }
     }
     let graph = build_calc_graph(workbook, &bound);
@@ -1906,8 +1903,9 @@ pub(crate) fn run_full_evaluation(
             trace_truncated,
             iterative_reports,
         ) = {
-            let mut evaluator =
-                Evaluator::new(workbook, registry, environment, limits).with_prebound(&prebound);
+            let mut evaluator = Evaluator::new(workbook, registry, environment, limits)
+                .with_prebound(&prebound, &bound);
+            evaluator.set_track_evaluated(false);
             evaluator.set_overlays(overlays.clone());
             evaluator.set_spill_enabled(true);
             evaluator.set_spill_budget(options.max_spill_cells);
@@ -1968,19 +1966,25 @@ pub(crate) fn run_full_evaluation(
         let spill_layout_changed = new_state.anchors != previous_state.anchors
             || new_state.child_owner != previous_state.child_owner;
         let mut dyn_changed = false;
-        let node_entries: Vec<(usize, CellKey)> = graph
-            .nodes()
-            .iter()
-            .enumerate()
-            .map(|(node_id, node)| (node_id, node.cell_key()))
-            .collect();
-        for (node_id, key) in node_entries {
-            let refs = dynamic_refs.get(&key).cloned().unwrap_or_default();
-            if graph.update_dynamic_references(node_id, refs) {
-                dyn_changed = true;
+        if !dynamic_refs.is_empty() || graph.has_dynamic_references() {
+            let node_entries: Vec<(usize, CellKey)> = graph
+                .nodes()
+                .iter()
+                .enumerate()
+                .map(|(node_id, node)| (node_id, node.cell_key()))
+                .collect();
+            for (node_id, key) in node_entries {
+                let refs = dynamic_refs.get(&key).cloned().unwrap_or_default();
+                if graph.update_dynamic_references(node_id, refs) {
+                    dyn_changed = true;
+                }
             }
         }
-        let graph_spill_changed = graph.update_spill_layout(&anchors);
+        let graph_spill_changed = if anchors.is_empty() && !graph.has_spill_layout() {
+            false
+        } else {
+            graph.update_spill_layout(&anchors)
+        };
         let mut continue_loop = dyn_changed || spill_layout_changed || graph_spill_changed;
         if dyn_changed {
             dynamic_change_count = dynamic_change_count.saturating_add(1);
@@ -2060,18 +2064,13 @@ pub(crate) fn run_full_evaluation(
         pass_diagnostics.sort();
         pass_diagnostics.dedup();
         let current_evaluation = WorkbookEvaluation {
-            values: pass_values.clone(),
+            values: pass_values,
             diagnostics: pass_diagnostics,
             spills: anchors,
             spill_owners: child_owner,
             trace: pass_trace,
             dynamic_edges: graph.dynamic_edges(),
             iterative: iterative_reports,
-        };
-        previous_state = SpillState {
-            anchors: current_evaluation.spills.clone(),
-            child_values: BTreeMap::new(),
-            child_owner: current_evaluation.spill_owners.clone(),
         };
         if !continue_loop {
             return Ok(FullEvaluationOutput {
@@ -2081,6 +2080,11 @@ pub(crate) fn run_full_evaluation(
                 prebound,
             });
         }
+        previous_state = SpillState {
+            anchors: current_evaluation.spills.clone(),
+            child_values: BTreeMap::new(),
+            child_owner: current_evaluation.spill_owners.clone(),
+        };
     }
 }
 

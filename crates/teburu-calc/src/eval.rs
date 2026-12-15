@@ -42,8 +42,8 @@ use teburu_core::workbook::{DefinedNameScope, Workbook};
 use teburu_formula::{BinaryOp, Expr};
 
 use crate::binder::{
-    BindOptions, BindResult, DIAG_FUNCTION_UNKNOWN, DIAG_NAME_OPAQUE, DIAG_SPILL_INVALID,
-    bind_formula, bind_formula_ast,
+    BindOptions, BindResult, BoundWorkbook, DIAG_FUNCTION_UNKNOWN, DIAG_NAME_OPAQUE,
+    DIAG_SPILL_INVALID, bind_formula, bind_formula_ast,
 };
 use crate::coerce::Locale;
 use crate::env::{CalcEnvironment, Fuel};
@@ -70,8 +70,8 @@ pub type CellKey = (SheetId, CellAddr);
 /// Pre-bound formula cached by a workbook evaluation pass.
 #[derive(Debug, Clone)]
 pub(crate) enum PreboundCell {
-    /// Successfully bound formula IR.
-    Bound(Box<BoundFormula>),
+    /// Index into the paired [`BoundWorkbook::formulas`] vector.
+    Bound(usize),
     /// Binder classified the formula as opaque.
     Opaque,
 }
@@ -100,8 +100,8 @@ struct NameKey {
 }
 
 struct SavedContext {
-    sheet_id: SheetId,
-    sheet_name: String,
+    sheet_id: Option<SheetId>,
+    sheet_name: Option<String>,
     anchor: Option<CellAddr>,
     context: FormulaContext,
     frames: Vec<BTreeMap<LocalId, Value>>,
@@ -129,6 +129,7 @@ pub struct Evaluator<'a> {
     cell_cache: BTreeMap<CellKey, Value>,
     overlays: BTreeMap<CellKey, Value>,
     prebound: Option<&'a BTreeMap<CellKey, PreboundCell>>,
+    bound_workbook: Option<&'a BoundWorkbook>,
     diagnostics: Vec<Diagnostic>,
     spill_enabled: bool,
     spill_budget: u64,
@@ -146,6 +147,7 @@ pub struct Evaluator<'a> {
     max_dynamic_edges: usize,
     dynamic_truncated: bool,
     evaluated_formula_cells: BTreeSet<CellKey>,
+    track_evaluated: bool,
     reference_resolution_depth: u32,
 }
 
@@ -199,6 +201,7 @@ impl<'a> Evaluator<'a> {
             cell_cache: BTreeMap::new(),
             overlays: BTreeMap::new(),
             prebound: None,
+            bound_workbook: None,
             diagnostics: Vec::new(),
             spill_enabled: false,
             spill_budget: limits.max_array_cells,
@@ -216,6 +219,7 @@ impl<'a> Evaluator<'a> {
             max_dynamic_edges: 1024,
             dynamic_truncated: false,
             evaluated_formula_cells: BTreeSet::new(),
+            track_evaluated: true,
             reference_resolution_depth: 0,
         }
     }
@@ -296,6 +300,10 @@ impl<'a> Evaluator<'a> {
         &self.evaluated_formula_cells
     }
 
+    pub(crate) fn set_track_evaluated(&mut self, enabled: bool) {
+        self.track_evaluated = enabled;
+    }
+
     pub(crate) fn add_diagnostic_at(
         &mut self,
         code: &str,
@@ -320,8 +328,13 @@ impl<'a> Evaluator<'a> {
     /// Installs pre-bound formulas for cell evaluation (used by workbook
     /// evaluation to avoid rebinding on demand).
     #[must_use]
-    pub(crate) fn with_prebound(mut self, prebound: &'a BTreeMap<CellKey, PreboundCell>) -> Self {
+    pub(crate) fn with_prebound(
+        mut self,
+        prebound: &'a BTreeMap<CellKey, PreboundCell>,
+        bound_workbook: &'a BoundWorkbook,
+    ) -> Self {
         self.prebound = Some(prebound);
+        self.bound_workbook = Some(bound_workbook);
         self
     }
 
@@ -515,15 +528,31 @@ impl<'a> Evaluator<'a> {
 
     fn replace_context(
         &mut self,
-        sheet_id: SheetId,
-        sheet_name: String,
+        sheet_id: &SheetId,
+        sheet_name: &str,
         anchor: Option<CellAddr>,
         context: FormulaContext,
         frames: Vec<BTreeMap<LocalId, Value>>,
     ) -> SavedContext {
+        let old_sheet_id = if self.current_sheet_id == *sheet_id {
+            None
+        } else {
+            Some(std::mem::replace(
+                &mut self.current_sheet_id,
+                sheet_id.clone(),
+            ))
+        };
+        let old_sheet_name = if self.current_sheet_name == sheet_name {
+            None
+        } else {
+            Some(std::mem::replace(
+                &mut self.current_sheet_name,
+                sheet_name.to_owned(),
+            ))
+        };
         SavedContext {
-            sheet_id: std::mem::replace(&mut self.current_sheet_id, sheet_id),
-            sheet_name: std::mem::replace(&mut self.current_sheet_name, sheet_name),
+            sheet_id: old_sheet_id,
+            sheet_name: old_sheet_name,
             anchor: std::mem::replace(&mut self.current_anchor, anchor),
             context: std::mem::replace(&mut self.current_context, context),
             frames: std::mem::replace(&mut self.frames, frames),
@@ -532,8 +561,12 @@ impl<'a> Evaluator<'a> {
     }
 
     fn restore_context(&mut self, saved: SavedContext) {
-        self.current_sheet_id = saved.sheet_id;
-        self.current_sheet_name = saved.sheet_name;
+        if let Some(sheet_id) = saved.sheet_id {
+            self.current_sheet_id = sheet_id;
+        }
+        if let Some(sheet_name) = saved.sheet_name {
+            self.current_sheet_name = sheet_name;
+        }
         self.current_anchor = saved.anchor;
         self.current_context = saved.context;
         self.frames = saved.frames;
@@ -555,19 +588,33 @@ impl<'a> Evaluator<'a> {
             self.prebound.and_then(|prebound| prebound.get(&key));
         if let Some(entry) = prebound_entry {
             return match entry {
-                PreboundCell::Bound(bound) => {
-                    self.evaluated_formula_cells.insert(key.clone());
+                PreboundCell::Bound(index) => {
+                    let Some(bound) = self
+                        .bound_workbook
+                        .and_then(|workbook| workbook.formulas.get(*index))
+                        .and_then(|entry| entry.result.bound.as_ref())
+                    else {
+                        if self.track_evaluated {
+                            self.evaluated_formula_cells.insert(key);
+                        }
+                        return Ok(Value::Error(ExcelError::Value));
+                    };
+                    if self.track_evaluated {
+                        self.evaluated_formula_cells.insert(key.clone());
+                    }
                     if self.spill_enabled {
                         self.clear_spill_for_anchor(&key);
                     }
                     let saved = self.replace_context(
-                        bound.sheet_id.clone(),
-                        bound.sheet_name.clone(),
+                        &bound.sheet_id,
+                        &bound.sheet_name,
                         bound.anchor.or(Some(addr)),
                         bound.context,
                         Vec::new(),
                     );
-                    self.trace_stack.push(key.clone());
+                    if self.trace_enabled {
+                        self.trace_stack.push(key.clone());
+                    }
                     let raw_result = self.eval_bound_root(bound);
                     let processed = self.finish_formula_value(
                         &key,
@@ -575,12 +622,16 @@ impl<'a> Evaluator<'a> {
                         bound.sheet_name.as_str(),
                         raw_result,
                     );
-                    self.trace_stack.pop();
+                    if self.trace_enabled {
+                        self.trace_stack.pop();
+                    }
                     self.restore_context(saved);
                     processed
                 }
                 PreboundCell::Opaque => {
-                    self.evaluated_formula_cells.insert(key);
+                    if self.track_evaluated {
+                        self.evaluated_formula_cells.insert(key);
+                    }
                     Ok(Value::Error(ExcelError::Value))
                 }
             };
@@ -592,25 +643,33 @@ impl<'a> Evaluator<'a> {
         } = result;
         self.diagnostics.extend(diagnostics);
         let Some(bound) = bound else {
-            self.evaluated_formula_cells.insert(key);
+            if self.track_evaluated {
+                self.evaluated_formula_cells.insert(key);
+            }
             return Ok(Value::Error(ExcelError::Value));
         };
-        self.evaluated_formula_cells.insert(key.clone());
+        if self.track_evaluated {
+            self.evaluated_formula_cells.insert(key.clone());
+        }
         if self.spill_enabled {
             self.clear_spill_for_anchor(&key);
         }
         let saved = self.replace_context(
-            bound.sheet_id.clone(),
-            bound.sheet_name.clone(),
+            &bound.sheet_id,
+            &bound.sheet_name,
             bound.anchor.or(Some(addr)),
             bound.context,
             Vec::new(),
         );
-        self.trace_stack.push(key.clone());
+        if self.trace_enabled {
+            self.trace_stack.push(key.clone());
+        }
         let raw_result = self.eval_bound_root(&bound);
         let processed =
             self.finish_formula_value(&key, bound.context, bound.sheet_name.as_str(), raw_result);
-        self.trace_stack.pop();
+        if self.trace_enabled {
+            self.trace_stack.pop();
+        }
         self.restore_context(saved);
         processed
     }
@@ -729,6 +788,9 @@ impl<'a> Evaluator<'a> {
     }
 
     fn record_precedent_of_reference(&mut self, reference: &Reference) {
+        if !self.trace_enabled || self.max_trace_entries == 0 {
+            return;
+        }
         for area in reference.areas() {
             self.trace_push_precedent(PrecedentTrace {
                 sheet_id: area.sheet_id.clone(),
@@ -765,6 +827,9 @@ impl<'a> Evaluator<'a> {
     }
 
     fn clear_spill_for_anchor(&mut self, anchor: &CellKey) {
+        if self.spill_anchors.is_empty() && self.spill_child_owner.is_empty() {
+            return;
+        }
         let had_info = self.spill_anchors.remove(anchor).is_some();
         let children: Vec<CellKey> = self
             .spill_child_owner
@@ -1119,6 +1184,30 @@ impl<'a> Evaluator<'a> {
         result
     }
 
+    fn eval_scalar_expr(&mut self, expr: &BoundExpr) -> Result<Value, EvalError> {
+        if let BoundExprKind::Reference(reference) = &expr.kind
+            && let ReferenceResolution::Local(SheetTarget::Single {
+                sheet_id,
+                sheet_name,
+            }) = &reference.resolution
+        {
+            let bounds = normalize_range(reference.bounds);
+            if bounds.top_left() == bounds.bottom_right() {
+                self.fuel.consume(1)?;
+                if self.trace_enabled && self.max_trace_entries > 0 {
+                    self.trace_push_precedent(PrecedentTrace {
+                        sheet_id: sheet_id.clone(),
+                        sheet_name: sheet_name.clone(),
+                        bounds,
+                    });
+                }
+                return self.eval_cell_inner(sheet_id, bounds.top_left());
+            }
+        }
+        let value = self.eval_expr(expr)?;
+        self.deref_final(value)
+    }
+
     fn eval_expr_inner(&mut self, expr: &BoundExpr) -> Result<Value, EvalError> {
         match &expr.kind {
             BoundExprKind::Number(value) => {
@@ -1149,14 +1238,12 @@ impl<'a> Evaluator<'a> {
             BoundExprKind::Name(name) => self.eval_name(name),
             BoundExprKind::LocalRef(local) => Ok(self.eval_local_ref(local)),
             BoundExprKind::Unary { op, operand } => {
-                let value = self.eval_expr(operand)?;
-                let value = self.deref_final(value)?;
+                let value = self.eval_scalar_expr(operand)?;
                 let locale = self.environment.locale().clone();
                 apply_unary(*op, &value, &locale, self.limits.max_array_cells)
             }
             BoundExprKind::Percent(operand) => {
-                let value = self.eval_expr(operand)?;
-                let value = self.deref_final(value)?;
+                let value = self.eval_scalar_expr(operand)?;
                 let locale = self.environment.locale().clone();
                 apply_percent(&value, &locale, self.limits.max_array_cells)
             }
@@ -1166,10 +1253,8 @@ impl<'a> Evaluator<'a> {
                     let right_value = self.eval_expr(right)?;
                     return Ok(apply_reference_operator(*op, left_value, right_value));
                 }
-                let left_value = self.eval_expr(left)?;
-                let left_value = self.deref_final(left_value)?;
-                let right_value = self.eval_expr(right)?;
-                let right_value = self.deref_final(right_value)?;
+                let left_value = self.eval_scalar_expr(left)?;
+                let right_value = self.eval_scalar_expr(right)?;
                 let locale = self.environment.locale().clone();
                 apply_binary(
                     *op,
@@ -1484,8 +1569,8 @@ impl<'a> Evaluator<'a> {
         self.diagnostics.extend(diagnostics);
         let result = if let Some(bound) = bound {
             let saved = self.replace_context(
-                sheet_id,
-                sheet_name,
+                &sheet_id,
+                &sheet_name,
                 None,
                 FormulaContext::DynamicArray,
                 Vec::new(),
@@ -1808,8 +1893,8 @@ impl<'a> Evaluator<'a> {
         }
         let frames = vec![closure.captured.clone(), param_frame];
         let saved = self.replace_context(
-            closure.sheet_id.clone(),
-            closure.sheet_name.clone(),
+            &closure.sheet_id,
+            &closure.sheet_name,
             closure.anchor,
             closure.context,
             frames,
@@ -1835,7 +1920,17 @@ impl<'a> Evaluator<'a> {
         let bound: BoundFormula = {
             let prebound_entry = self.prebound.and_then(|prebound| prebound.get(&key));
             match prebound_entry {
-                Some(PreboundCell::Bound(bound)) => (**bound).clone(),
+                Some(PreboundCell::Bound(index)) => {
+                    if let Some(bound) = self
+                        .bound_workbook
+                        .and_then(|workbook| workbook.formulas.get(*index))
+                        .and_then(|entry| entry.result.bound.as_ref())
+                    {
+                        bound.clone()
+                    } else {
+                        return Ok(Value::Error(ExcelError::Value));
+                    }
+                }
                 Some(PreboundCell::Opaque) | None => {
                     let raw = self
                         .workbook
@@ -1859,15 +1954,19 @@ impl<'a> Evaluator<'a> {
                 }
             }
         };
-        self.evaluated_formula_cells.insert(key.clone());
+        if self.track_evaluated {
+            self.evaluated_formula_cells.insert(key.clone());
+        }
         let saved = self.replace_context(
-            bound.sheet_id.clone(),
-            bound.sheet_name.clone(),
+            &bound.sheet_id,
+            &bound.sheet_name,
             bound.anchor.or(Some(addr)),
             bound.context,
             Vec::new(),
         );
-        self.trace_stack.push(key.clone());
+        if self.trace_enabled {
+            self.trace_stack.push(key.clone());
+        }
         let raw_result = self.eval_bound_root(&bound);
         let processed = match raw_result {
             Ok(value) => match self.deref_final(value) {
@@ -1880,7 +1979,9 @@ impl<'a> Evaluator<'a> {
             },
             Err(error) => Err(error),
         };
-        self.trace_stack.pop();
+        if self.trace_enabled {
+            self.trace_stack.pop();
+        }
         self.restore_context(saved);
         processed
     }
@@ -1912,8 +2013,8 @@ impl<'a> Evaluator<'a> {
             return Ok(Value::Error(ExcelError::Ref));
         }
         let saved = self.replace_context(
-            bound.sheet_id.clone(),
-            bound.sheet_name.clone(),
+            &bound.sheet_id,
+            &bound.sheet_name,
             bound.anchor.or(anchor),
             bound.context,
             Vec::new(),

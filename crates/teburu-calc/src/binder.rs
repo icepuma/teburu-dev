@@ -2800,6 +2800,7 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
     let index = ModelIndex::new(workbook);
     let mut formulas = Vec::new();
     let mut all_diagnostics = Vec::new();
+    let mut cell_options = options.clone();
     for sheet in workbook.sheets() {
         let sheet_id = sheet.id().clone();
         let sheet_name = sheet.name().as_str().to_owned();
@@ -2809,6 +2810,10 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
             };
             let raw_formula = formula.raw_text().to_owned();
             let formula_kind = formula.kind();
+            cell_options.anchor = Some(address);
+            cell_options.formula_context = options.formula_context;
+            cell_options.array_formula_range = options.array_formula_range;
+            cell_options.spill_range = options.spill_range;
             let (effective_formula, result) = match formula_kind {
                 FormulaKind::DataTable { .. } => {
                     let diagnostic = Diagnostic::error(
@@ -2835,8 +2840,6 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                     ..
                 } => {
                     if !formula.is_empty_text() {
-                        let mut cell_options = options.clone();
-                        cell_options.anchor = Some(address);
                         let result =
                             bind_formula_in_index(&index, &sheet_id, &raw_formula, &cell_options);
                         (raw_formula.clone(), result)
@@ -2853,8 +2856,6 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                         );
                         let translated_diagnostics = translated.diagnostics.clone();
                         if let Some(translated) = translated.translated {
-                            let mut cell_options = options.clone();
-                            cell_options.anchor = Some(address);
                             let mut result = bind_formula_in_index(
                                 &index,
                                 &sheet_id,
@@ -2914,8 +2915,6 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                     }
                 }
                 FormulaKind::Array { range } => {
-                    let mut cell_options = options.clone();
-                    cell_options.anchor = Some(address);
                     cell_options.formula_context = FormulaContext::Legacy;
                     if let Some(range) = range {
                         cell_options.array_formula_range = Some(range);
@@ -2925,8 +2924,6 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                     (raw_formula.clone(), result)
                 }
                 FormulaKind::DynamicArray { range } => {
-                    let mut cell_options = options.clone();
-                    cell_options.anchor = Some(address);
                     cell_options.formula_context = FormulaContext::DynamicArray;
                     if let Some(range) = range {
                         cell_options.spill_range = Some(range);
@@ -2936,8 +2933,6 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                     (raw_formula.clone(), result)
                 }
                 FormulaKind::Normal => {
-                    let mut cell_options = options.clone();
-                    cell_options.anchor = Some(address);
                     let result =
                         bind_formula_in_index(&index, &sheet_id, &raw_formula, &cell_options);
                     (raw_formula.clone(), result)

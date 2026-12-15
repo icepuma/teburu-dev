@@ -583,9 +583,20 @@ impl CalcGraph {
         true
     }
 
+    pub(crate) fn has_dynamic_references(&self) -> bool {
+        !self.dynamic_nodes.is_empty()
+    }
+
+    pub(crate) fn has_spill_layout(&self) -> bool {
+        !self.spill_bounds.is_empty()
+    }
+
     /// Returns the resolved dynamic dependency edges for all nodes.
     #[must_use]
     pub fn dynamic_edges(&self) -> Vec<DynamicEdge> {
+        if self.dynamic_nodes.is_empty() {
+            return Vec::new();
+        }
         let mut edges = Vec::new();
         for (node_id, refs) in self.dynamic_refs.iter().enumerate() {
             let Some(key) = self.node_key(node_id) else {

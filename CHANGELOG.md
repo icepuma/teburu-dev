@@ -49,6 +49,7 @@ The project is licensed under `AGPL-3.0-or-later`.
 
 ### Fixed
 
+- Calculation hot-path optimization: `bind_workbook` now reuses one `BindOptions` template per workbook bind instead of cloning the registry function-name set per formula, workbook evaluation stores prebound IR as indices into the bound workbook instead of cloning every `BoundFormula`, scalar single-cell references bypass temporary `Value::Reference` allocation, and redundant trace/evaluated-set/spill/dynamic bookkeeping is skipped when disabled/empty. Full 4,000-formula DAG recalc improved from 55.05 ms to 11.36 ms (~4.8×); report updated in `docs/benchmarks/REPORT.md`/`docs/PERFORMANCE.md`.
 - Synthetic VBA fixtures normalize CFB directory timestamps to a fixed epoch, making `gen_fixtures` and `xtask fixtures regenerate` byte-deterministic across runs and platforms.
 - Lazy OPC part store (`teburu-ooxml::PartStore`) validates archive metadata without decompressing payloads, supports borrowed stored access, on-demand deflate extraction, bounded streaming to writers with CRC/size verification, and deterministic memory accounting; tested on sparse huge-dimension synthetic workbooks.
 - Large sparse/dense synthetic and wild-corpus benchmark workloads for import, XML scanning, F0/patched re-emit, and structural memory accounting; regenerated 45-workload baseline and budget comparison.
