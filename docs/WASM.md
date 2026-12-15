@@ -343,6 +343,9 @@ against consumer code in `packages/teburu-wasm/tests/types.ts`.
 - **Peak memory:** linear memory grows to the peak working set of document + graph +
   evaluation caches + serialized bundle/emit copy. It is not returned to the OS (Wasm
   memory can stay high after a large workbook is freed until the worker is terminated).
+  If the host/browser memory ceiling is hit, Rust/Wasm allocation failure aborts/traps
+  the instance; treat worker death as fatal, discard handles, and recreate a fresh
+  worker with lower limits or smaller input. See `docs/RESOURCE-LIMITS.md`.
   For large/interactive workbooks, run in a Worker and terminate/recreate it when done;
   prefer ZIP/NDJSON bundles over JSON strings when size matters.
 - **Leak checks:** Bun smoke tests loop create/free for `Workbook`, `WorkbookRuntime`,

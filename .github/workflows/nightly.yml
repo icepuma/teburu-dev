@@ -19,7 +19,7 @@ env:
 
 jobs:
   fuzz-smoke:
-    name: deterministic fuzz/property smoke
+    name: deterministic fuzz/property/limit smoke
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -33,13 +33,13 @@ jobs:
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: nextest
-      - name: Run deterministic fuzz/property tests across the workspace
-        run: cargo nextest run --workspace --all-features --locked --profile ci -E 'test(/fuzz|property|malformed|adversarial/)'
+      - name: Run deterministic fuzz/property/limit tests across the workspace
+        run: cargo nextest run --workspace --all-features --locked --profile ci -E 'test(/fuzz|property|malformed|adversarial|limit|exhaust|quota|torture/)'
 
   miri:
-    name: miri (safe core/formula)
+    name: miri (safe core/formula/runtime/vba)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
@@ -49,12 +49,67 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: nightly-miri
-      - name: Run Miri on pure core/formula crates
+      - name: Run Miri on safe core/formula/runtime/VBA crates
         env:
           MIRIFLAGS: "-Zmiri-disable-isolation"
         run: |
           cargo +nightly miri test -p teburu-core --locked
           cargo +nightly miri test -p teburu-formula --locked
+          cargo +nightly miri test -p teburu-runtime --lib --locked
+          cargo +nightly miri test -p teburu-vba --lib --locked
+
+  sanitizers:
+    name: sanitizer (ASan + overflow checks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: nightly
+          components: rust-src
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: nightly-sanitizers
+      - name: Run AddressSanitizer on native crates
+        env:
+          RUSTFLAGS: "-Zsanitizer=address -C overflow-checks=on"
+          ASAN_OPTIONS: "detect_leaks=0:halt_on_error=1:abort_on_error=1:detect_stack_use_after_return=1"
+        run: |
+          cargo +nightly test -Zbuild-std --target x86_64-unknown-linux-gnu --locked \
+            -p teburu-core -p teburu-formula -p teburu-graph -p teburu-calc \
+            -p teburu-runtime -p teburu-vba -p teburu-ooxml -p teburu-wire \
+            --lib --tests
+
+  fuzz:
+    name: coverage-guided fuzz (cargo-fuzz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: nightly
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: nightly-cargo-fuzz
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+      - name: Seed synthetic and screened wild-corpus corpus
+        run: bash scripts/seed_fuzz_corpus.sh
+      - name: Run bounded fuzz campaign per target
+        run: |
+          for target in ooxml_import formula_parse runtime_manifest bundle_json bundle_zip vba_project vba_source vba_wire; do
+            echo "::group::fuzz $target"
+            cargo fuzz run "$target" -- -max_total_time=60 -rss_limit_mb=2048 -timeout=10
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
+          if-no-files-found: ignore
 
   benchmarks:
     name: full benchmark regression run

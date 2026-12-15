@@ -1,0 +1,74 @@
+[package]
+name = "teburu-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+teburu-core = { path = "../crates/teburu-core" }
+teburu-formula = { path = "../crates/teburu-formula" }
+teburu-ooxml = { path = "../crates/teburu-ooxml" }
+teburu-vba = { path = "../crates/teburu-vba" }
+teburu-wire = { path = "../crates/teburu-wire" }
+
+[[bin]]
+name = "ooxml_import"
+path = "fuzz_targets/ooxml_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "formula_parse"
+path = "fuzz_targets/formula_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "runtime_manifest"
+path = "fuzz_targets/runtime_manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bundle_json"
+path = "fuzz_targets/bundle_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bundle_zip"
+path = "fuzz_targets/bundle_zip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vba_project"
+path = "fuzz_targets/vba_project.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vba_source"
+path = "fuzz_targets/vba_source.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vba_wire"
+path = "fuzz_targets/vba_wire.rs"
+test = false
+doc = false
+bench = false

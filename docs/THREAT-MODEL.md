@@ -85,8 +85,36 @@ Teburu assumes workbook/macro files, bundles, JSON manifests/runtime responses, 
 - **V3 object-model metadata persistence:** in-memory host effects only until OOXML persistence/round-trip integration; Core/Document hosts fail closed rather than dropping edits.
 - **Capability transports are host-mediated:** real filesystem/network safety ultimately depends on host adapters honoring allowlists/quotas; Teburu provides the policy/enforcement types, mocks, and fail-closed absence behavior.
 - **Performance/resource budgets** must be validated by the benchmark/fuzz campaigns (`M12-02`, `M12-04`, `M12-08`) before 1.0; limits are configurable and can be lowered by hosts.
-- **Fuzz campaigns / Miri / sanitizers** are tracked in the checklist (M12-02/M12-03) and are not yet sustained jobs; unit pseudo-fuzz and mutation tests cover core decoders today.
+- **Coverage-guided fuzzing:** nightly deterministic fuzz/property/limit smoke runs across the workspace, and the `fuzz` job runs bounded `cargo-fuzz` campaigns for OOXML/ZIP/XML import, formula parse, runtime manifest/wire JSON, bundle JSON/ZIP, VBA project/source, and VBA wire DTOs using synthetic + screened wild-corpus seeds (`fuzz/`, `scripts/seed_fuzz_corpus.sh`). Miri covers `teburu-core`, `teburu-formula`, and `teburu-runtime`/`teburu-vba` unit tests, and ASan runs native crate tests with overflow checks. UBSan is unavailable in rustc nightly (documented in `docs/RELEASE.md`/`docs/THREAT-MODEL.md`).
 
 ## Reporting and triage
 
 Follow [SECURITY.md](../SECURITY.md): private GitHub vulnerability reporting, no public issues for vulnerabilities, sanitized minimal repros. Triage against this threat model and the checklist risk register; fixes add regression tests/fixtures and update this document and `UNVERIFIED-PARITY.md` when behavior changes.
+
+## M12-01 security audit evidence (2026-12-15)
+
+Re-ran the threat model against the implemented system (runtime input/capability
+protocol, wild corpus/demo-set-1, bundle codecs, browser/WASM bridge, VBA
+sandbox/forms/VFS/network/host objects, example webservice, supply chain/licensing):
+
+- `cargo deny check bans licenses sources advisories` — advisories, bans, licenses,
+  and sources all `ok` (workspace dependency graph, AGPL-compatible allowlist,
+  crates.io-only sources).
+- `python3 scripts/release_artifacts.py check` and `all --output-dir ...` —
+  workspace/npm version + `AGPL-3.0-or-later` metadata alignment, deterministic
+  CycloneDX SBOM (128 components), `SOURCE-OFFER.md` pointing to
+  `https://github.com/icepuma/teburu-dev`, `LICENSE`/`LICENSE.npm`, and
+  `SHA256SUMS` generated.
+- Webservice source offer verified at `GET /`/`GET /source-offer` and
+  `GET /v1/schema` (`source_offer` = repository URL); example-only limits and
+  no-calculation-logic boundary documented in `docs/schema/webservice-v1.md`.
+- Miri surfaced a target-dependent rounding discrepancy in
+  `teburu-vba` `Decimal::to_f64` (`powi` under Miri produced
+  `12.339999999999995` vs `12.34`); fixed by using exact decimal power literals
+  for scales 0–28 so native/Miri/WASM paths agree. Miri and ASan jobs were
+  expanded in `.github/workflows/nightly.yml`.
+- Reporting/triage process and sandbox limitations remain documented in
+  [SECURITY.md](../SECURITY.md), [RESOURCE-LIMITS.md](RESOURCE-LIMITS.md), and the
+  residual-risk section above; no open P0/P1 findings from this audit. Real
+  Excel/VBA parity remains deferred/unverified as recorded in
+  [UNVERIFIED-PARITY.md](UNVERIFIED-PARITY.md).

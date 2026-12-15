@@ -291,7 +291,14 @@ impl Decimal {
     /// Approximate `f64` representation.
     #[must_use]
     pub fn to_f64(self) -> f64 {
-        let divisor = 10f64.powi(i32::from(self.scale));
+        // Use exact decimal power literals instead of `powi`; libm/intrinsic
+        // implementations can differ by an ulp across targets (notably Miri
+        // and WASM), which breaks deterministic formatting/parity checks.
+        const POW10: [f64; 29] = [
+            1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+            1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22, 1e23, 1e24, 1e25, 1e26, 1e27, 1e28,
+        ];
+        let divisor = POW10[usize::from(self.scale.min(28))];
         self.coefficient as f64 / divisor
     }
 

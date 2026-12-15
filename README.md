@@ -16,7 +16,8 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Unverified Excel/VBA parity register](docs/UNVERIFIED-PARITY.md) — behaviors implemented from specs/synthetic fixtures that still await real Excel/VBA acceptance, plus deferred-acceptance status.
 - [Project decisions, governance, and support policy](docs/GOVERNANCE.md) — AGPL §13 source offer, dependency/from-scratch policy, MSRV/versioning/support/release cadence.
 - [Error and diagnostic code reference](docs/ERROR-CODES.md) — runtime/calc/OOXML/bundle/VBA/WASM error surfaces, CLI exit codes, and Excel error values.
-- [Threat model and abuse cases](docs/THREAT-MODEL.md) — untrusted workbook/bundle/VBA/capability/WASM/webservice threats and mitigations.
+- [Threat model and abuse cases](docs/THREAT-MODEL.md) — untrusted workbook/bundle/VBA/capability/WASM/webservice threats, mitigations, and M12-01 audit evidence.
+- [Resource limits and OOM guidance](docs/RESOURCE-LIMITS.md) — per-layer defaults, torture-test evidence, and native/WASM allocation-failure host guidance.
 - [Performance budgets and measurement policy](docs/PERFORMANCE.md) — initial targets, measurement plan, and profiling follow-ups.
 - [Deferred Excel/VBA acceptance pack](docs/EXCEL-ACCEPTANCE.md) — unexecuted no-repair, recalculation, fidelity, and VBA checklists for when an Excel environment becomes available.
 - [Workbook bundle schema (bundle-v1)](docs/schema/bundle-v1.md), [property graph schema (graph-v1)](docs/schema/graph-v1.md), [runtime wire schemas (runtime-v1)](docs/schema/runtime-v1.md), [VBA wire schemas (vba-v1)](docs/schema/vba-v1.md), and [example webservice schema (webservice-v1)](docs/schema/webservice-v1.md) — normative lossless bundle/graph formats, versioned binding manifests, input/capability request protocols, session exports, validation reports, error explanations, and the optional example HTTP wrapper contract.
