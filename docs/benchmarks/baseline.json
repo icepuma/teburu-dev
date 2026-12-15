@@ -307,16 +307,16 @@
           "unit": "formula",
           "samples": 7,
           "iterations_per_sample": 2,
-          "median_ms": 1.0009789999999998,
-          "min_ms": 0.9693959999999999,
-          "p95_ms": 1.1058750000000002,
-          "mean_ms": 1.021589357142857,
+          "median_ms": 1.006875,
+          "min_ms": 0.88075,
+          "p95_ms": 1.2018335,
+          "mean_ms": 1.0475625000000002,
           "input_bytes": 0,
           "output_bytes": 0,
-          "memory_proxy_bytes": 1298541,
+          "memory_proxy_bytes": 1269741,
           "throughput_mib_s": 0.0,
           "sanity": "0000000000000708",
-          "notes": "formulas=1800; size_of(BoundFormula)=376; structural memory proxy"
+          "notes": "formulas=1800; size_of(BoundFormula)=360; structural memory proxy"
         },
         {
           "id": "formula.ir_memory",
@@ -325,16 +325,16 @@
           "unit": "formula",
           "samples": 5,
           "iterations_per_sample": 2,
-          "median_ms": 1.0084585,
-          "min_ms": 0.9903959999999999,
-          "p95_ms": 1.2255,
-          "mean_ms": 1.0502626,
+          "median_ms": 0.9267915,
+          "min_ms": 0.91375,
+          "p95_ms": 1.0939375,
+          "mean_ms": 0.9612624000000001,
           "input_bytes": 0,
           "output_bytes": 0,
-          "memory_proxy_bytes": 2875293,
+          "memory_proxy_bytes": 2774493,
           "throughput_mib_s": 0.0,
-          "sanity": "00000000002bd895",
-          "notes": "formulas=1800; size_of(BoundFormula)=376; memory_estimate_bytes sum=2875293; avg=1597 B/formula"
+          "sanity": "00000000002a52d5",
+          "notes": "formulas=1800; size_of(BoundFormula)=360; memory_estimate_bytes sum=2774493; avg=1541 B/formula"
         },
         {
           "id": "formula.ir_intern",
@@ -397,16 +397,16 @@
           "unit": "formula",
           "samples": 7,
           "iterations_per_sample": 2,
-          "median_ms": 0.9737294999999999,
-          "min_ms": 0.8711669999999999,
-          "p95_ms": 1.6043749999999999,
-          "mean_ms": 1.1705506428571428,
+          "median_ms": 54.357707999999995,
+          "min_ms": 53.546667,
+          "p95_ms": 55.256375000000006,
+          "mean_ms": 54.445381,
           "input_bytes": 0,
           "output_bytes": 0,
           "memory_proxy_bytes": 1714797,
           "throughput_mib_s": 0.0,
-          "sanity": "00003c2000000005",
-          "notes": "rows=2500; 5 lookup/criteria formulas"
+          "sanity": "000f1a6100000005",
+          "notes": "rows=50000; 5 lookup/criteria formulas"
         },
         {
           "id": "calc.spill",
@@ -877,24 +877,24 @@
           "max_p95_ms": 50.868166
         },
         "calc.lookup_criteria": {
-          "max_median_ms": 55.842377,
-          "max_p95_ms": 59.62625
+          "max_median_ms": 376.14624799999996,
+          "max_p95_ms": 381.53825000000006
         },
         "calc.spill": {
           "max_median_ms": 57.304124,
           "max_p95_ms": 58.623248000000004
         },
         "formula.bind_ir": {
-          "max_median_ms": 56.005874,
-          "max_p95_ms": 56.63525
+          "max_median_ms": 56.04125,
+          "max_p95_ms": 57.211000999999996
         },
         "formula.ir_intern": {
           "max_median_ms": 61.312124,
           "max_p95_ms": 62.157377
         },
         "formula.ir_memory": {
-          "max_median_ms": 56.050751,
-          "max_p95_ms": 57.353
+          "max_median_ms": 55.560749,
+          "max_p95_ms": 56.563625
         },
         "formula.parse": {
           "max_median_ms": 50.1565,
@@ -1303,16 +1303,16 @@
           "unit": "formula",
           "samples": 5,
           "iterations_per_sample": 2,
-          "median_ms": 0.170521,
-          "min_ms": 0.1630835,
-          "p95_ms": 0.22875,
-          "mean_ms": 0.19032500000000002,
+          "median_ms": 0.151083,
+          "min_ms": 0.14781249999999999,
+          "p95_ms": 0.1577295,
+          "mean_ms": 0.1520958,
           "input_bytes": 0,
           "output_bytes": 0,
-          "memory_proxy_bytes": 216240,
+          "memory_proxy_bytes": 211440,
           "throughput_mib_s": 0.0,
           "sanity": "000000000000012c",
-          "notes": "formulas=300; size_of(BoundFormula)=376; structural memory proxy"
+          "notes": "formulas=300; size_of(BoundFormula)=360; structural memory proxy"
         },
         {
           "id": "formula.ir_memory",
@@ -1321,16 +1321,16 @@
           "unit": "formula",
           "samples": 5,
           "iterations_per_sample": 2,
-          "median_ms": 0.165021,
-          "min_ms": 0.1648955,
-          "p95_ms": 0.166979,
-          "mean_ms": 0.16547499999999998,
+          "median_ms": 0.16124999999999998,
+          "min_ms": 0.1502085,
+          "p95_ms": 0.2186875,
+          "mean_ms": 0.16929160000000001,
           "input_bytes": 0,
           "output_bytes": 0,
-          "memory_proxy_bytes": 478992,
+          "memory_proxy_bytes": 462192,
           "throughput_mib_s": 0.0,
-          "sanity": "0000000000074e3c",
-          "notes": "formulas=300; size_of(BoundFormula)=376; memory_estimate_bytes sum=478992; avg=1596 B/formula"
+          "sanity": "0000000000070c5c",
+          "notes": "formulas=300; size_of(BoundFormula)=360; memory_estimate_bytes sum=462192; avg=1540 B/formula"
         },
         {
           "id": "formula.ir_intern",
@@ -1881,16 +1881,16 @@
           "max_p95_ms": 102.28375
         },
         "formula.bind_ir": {
-          "max_median_ms": 102.557815,
-          "max_p95_ms": 103.43125
+          "max_median_ms": 102.266245,
+          "max_p95_ms": 102.3659425
         },
         "formula.ir_intern": {
           "max_median_ms": 104.39875,
           "max_p95_ms": 104.41375
         },
         "formula.ir_memory": {
-          "max_median_ms": 102.475315,
-          "max_p95_ms": 102.504685
+          "max_median_ms": 102.41875,
+          "max_p95_ms": 103.2803125
         },
         "formula.parse": {
           "max_median_ms": 100.381405,

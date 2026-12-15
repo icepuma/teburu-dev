@@ -313,18 +313,76 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
     if let Value::Error(error) = lookup_value {
         return Err(error.into());
     }
-    let array_value = arg_value(ctx, args, 1)?;
-    let array = value_into_array(ctx, array_value)?;
-    if array.rows() != 1 && array.cols() != 1 {
-        return Err(ExcelError::Na.into());
-    }
-    let values = array.values();
     let match_type = arg_number_or(ctx, args, 2, 1.0)?;
     let Some(match_type) = trunc_i64(match_type) else {
         return Err(ExcelError::Na.into());
     };
     let wildcard = match_type == 0
         && matches!(&lookup_value, Value::Text(text) if text.contains('*') || text.contains('?') || text.contains('~'));
+    let array_value = arg_raw(ctx, args, 1)?;
+    if let Value::Reference(reference) = &array_value
+        && let Some(area) = reference.single_area()
+        && (area.bounds.row_count() == 1 || area.bounds.col_count() == 1)
+    {
+        let rows = area.bounds.row_count() as usize;
+        let cols = area.bounds.col_count() as usize;
+        let len = rows.saturating_mul(cols);
+        ctx.consume_fuel(u64::try_from(len).unwrap_or(u64::MAX))?;
+        let horizontal = rows == 1;
+        let top = area.bounds.top_left();
+        let sheet_id = area.sheet_id.clone();
+        let mut best: Option<usize> = None;
+        for index in 0..len {
+            let offset = u32::try_from(index).unwrap_or(u32::MAX);
+            let (row, col) = if horizontal {
+                (Some(top.row()), top.col().checked_add(offset))
+            } else {
+                (top.row().checked_add(offset), Some(top.col()))
+            };
+            let (Some(row), Some(col)) = (row, col) else {
+                return Err(ExcelError::Na.into());
+            };
+            let Ok(addr) = CellAddr::new(row, col) else {
+                return Err(ExcelError::Na.into());
+            };
+            ctx.consume_fuel(1)?;
+            let candidate = ctx.cell_value(&sheet_id, addr)?;
+            match match_type {
+                0 => {
+                    if lookup_equal(&lookup_value, &candidate, wildcard)? {
+                        return Ok(Value::Number((index + 1) as f64));
+                    }
+                }
+                1 => {
+                    if let Some(Ordering::Equal | Ordering::Less) =
+                        compare_lookup(&candidate, &lookup_value)
+                    {
+                        best = Some(index);
+                    }
+                }
+                -1 => {
+                    if let Some(Ordering::Equal | Ordering::Greater) =
+                        compare_lookup(&candidate, &lookup_value)
+                    {
+                        best = Some(index);
+                    }
+                }
+                _ => return Err(ExcelError::Na.into()),
+            }
+        }
+        return match match_type {
+            0 => Err(ExcelError::Na.into()),
+            _ => match best {
+                Some(index) => Ok(Value::Number((index + 1) as f64)),
+                None => Err(ExcelError::Na.into()),
+            },
+        };
+    }
+    let array = value_into_array(ctx, array_value)?;
+    if array.rows() != 1 && array.cols() != 1 {
+        return Err(ExcelError::Na.into());
+    }
+    let values = array.values();
     match match_type {
         0 => {
             for (index, candidate) in values.iter().enumerate() {
@@ -369,12 +427,208 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
     }
 }
 
+struct XlookupSearchOptions {
+    match_mode: i64,
+    search_mode: i64,
+    wildcard: bool,
+    exact_only: bool,
+}
+
+fn xlookup_find_index(
+    ctx: &mut dyn FunctionContext,
+    lookup_value: &Value,
+    len: usize,
+    options: &XlookupSearchOptions,
+    mut candidate_at: impl FnMut(&mut dyn FunctionContext, usize) -> FunctionResult<Value>,
+) -> FunctionResult<Option<usize>> {
+    let mut found: Option<usize> = None;
+    let mut best_smaller: Option<(usize, Value)> = None;
+    let mut best_larger: Option<(usize, Value)> = None;
+    let forward = options.search_mode == 1;
+    for step in 0..len {
+        let index = if forward { step } else { len - 1 - step };
+        ctx.consume_fuel(1)?;
+        let candidate = candidate_at(ctx, index)?;
+        if lookup_equal(lookup_value, &candidate, options.wildcard)? {
+            found = Some(index);
+            break;
+        }
+        if !options.exact_only
+            && let Some(ordering) = compare_lookup(&candidate, lookup_value)
+        {
+            match ordering {
+                Ordering::Less => {
+                    if best_smaller
+                        .as_ref()
+                        .and_then(|(_, current)| compare_lookup(&candidate, current))
+                        == Some(Ordering::Greater)
+                        || best_smaller.is_none()
+                    {
+                        best_smaller = Some((index, candidate));
+                    }
+                }
+                Ordering::Greater => {
+                    if best_larger
+                        .as_ref()
+                        .and_then(|(_, current)| compare_lookup(&candidate, current))
+                        == Some(Ordering::Less)
+                        || best_larger.is_none()
+                    {
+                        best_larger = Some((index, candidate));
+                    }
+                }
+                Ordering::Equal => {}
+            }
+        }
+    }
+    Ok(if let Some(index) = found {
+        Some(index)
+    } else if options.match_mode == -1 {
+        best_smaller.map(|(index, _)| index)
+    } else if options.match_mode == 1 {
+        best_larger.map(|(index, _)| index)
+    } else {
+        None
+    })
+}
+
+fn xlookup_reference_value(
+    ctx: &mut dyn FunctionContext,
+    area: &crate::value::Area,
+    row_offset: u32,
+    col_offset: u32,
+) -> FunctionResult<Value> {
+    let top = area.bounds.top_left();
+    let Some(row) = top.row().checked_add(row_offset) else {
+        return Ok(Value::Error(ExcelError::Ref));
+    };
+    let Some(col) = top.col().checked_add(col_offset) else {
+        return Ok(Value::Error(ExcelError::Ref));
+    };
+    let Ok(addr) = CellAddr::new(row, col) else {
+        return Ok(Value::Error(ExcelError::Ref));
+    };
+    Ok(ctx.cell_value(&area.sheet_id, addr)?)
+}
+
+fn xlookup_reference_fast_path(
+    ctx: &mut dyn FunctionContext,
+    lookup_value: &Value,
+    lookup_area: &crate::value::Area,
+    return_area: &crate::value::Area,
+    options: &XlookupSearchOptions,
+) -> FunctionResult<Option<Value>> {
+    let rows = lookup_area.bounds.row_count() as usize;
+    let cols = lookup_area.bounds.col_count() as usize;
+    if rows != 1 && cols != 1 {
+        return Ok(None);
+    }
+    let horizontal = rows == 1;
+    let len = rows.saturating_mul(cols);
+    let lookup_sheet = lookup_area.sheet_id.clone();
+    let top = lookup_area.bounds.top_left();
+    let index = xlookup_find_index(ctx, lookup_value, len, options, |ctx, index| {
+        let (row_offset, col_offset) = if horizontal {
+            (0, u32::try_from(index).unwrap_or(u32::MAX))
+        } else {
+            (u32::try_from(index).unwrap_or(u32::MAX), 0)
+        };
+        let Some(row) = top.row().checked_add(row_offset) else {
+            return Ok(Value::Error(ExcelError::Ref));
+        };
+        let Some(col) = top.col().checked_add(col_offset) else {
+            return Ok(Value::Error(ExcelError::Ref));
+        };
+        let Ok(addr) = CellAddr::new(row, col) else {
+            return Ok(Value::Error(ExcelError::Ref));
+        };
+        Ok(ctx.cell_value(&lookup_sheet, addr)?)
+    })?;
+    let Some(index) = index else {
+        return Ok(None);
+    };
+    let ret_rows = return_area.bounds.row_count() as usize;
+    let ret_cols = return_area.bounds.col_count() as usize;
+    let index_u32 = u32::try_from(index).unwrap_or(u32::MAX);
+    if ret_rows == 1 && ret_cols == 1 {
+        return Ok(Some(xlookup_reference_value(ctx, return_area, 0, 0)?));
+    }
+    if horizontal {
+        if ret_cols != len {
+            return Ok(Some(Value::Error(ExcelError::Value)));
+        }
+        if ret_rows == 1 {
+            let value = xlookup_reference_value(ctx, return_area, 0, index_u32)?;
+            return Ok(Some(value));
+        }
+        let mut column = Vec::with_capacity(ret_rows);
+        for row in 0..ret_rows {
+            column.push(xlookup_reference_value(
+                ctx,
+                return_area,
+                u32::try_from(row).unwrap_or(u32::MAX),
+                index_u32,
+            )?);
+        }
+        let array = ctx.make_array(ret_rows, 1, column)?;
+        Ok(Some(Value::Array(array)))
+    } else {
+        if ret_rows != len {
+            return Ok(Some(Value::Error(ExcelError::Value)));
+        }
+        if ret_cols == 1 {
+            let value = xlookup_reference_value(ctx, return_area, index_u32, 0)?;
+            return Ok(Some(value));
+        }
+        let mut row_values = Vec::with_capacity(ret_cols);
+        for col in 0..ret_cols {
+            row_values.push(xlookup_reference_value(
+                ctx,
+                return_area,
+                index_u32,
+                u32::try_from(col).unwrap_or(u32::MAX),
+            )?);
+        }
+        let array = ctx.make_array(1, ret_cols, row_values)?;
+        Ok(Some(Value::Array(array)))
+    }
+}
+
 fn fn_xlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let lookup_value = arg_value(ctx, args, 0)?;
     if let Value::Error(error) = lookup_value {
         return Err(error.into());
     }
-    let lookup_raw = arg_value(ctx, args, 1)?;
+    let match_mode = trunc_i64(arg_number_or(ctx, args, 4, 0.0)?).ok_or(ExcelError::Value)?;
+    let search_mode = trunc_i64(arg_number_or(ctx, args, 5, 1.0)?).ok_or(ExcelError::Value)?;
+    if !matches!(match_mode, -1..=2) || !matches!(search_mode, 1 | -1) {
+        return Err(ExcelError::Value.into());
+    }
+    let options = XlookupSearchOptions {
+        match_mode,
+        search_mode,
+        wildcard: match_mode == 2,
+        exact_only: match_mode == 0 || match_mode == 2,
+    };
+    let lookup_raw = arg_raw(ctx, args, 1)?;
+    let return_raw = arg_raw(ctx, args, 2)?;
+    if let (Value::Reference(lookup_reference), Value::Reference(return_reference)) =
+        (&lookup_raw, &return_raw)
+        && let (Some(lookup_area), Some(return_area)) = (
+            lookup_reference.single_area(),
+            return_reference.single_area(),
+        )
+        && (lookup_area.bounds.row_count() == 1 || lookup_area.bounds.col_count() == 1)
+    {
+        let rows = lookup_area.bounds.row_count() as usize;
+        let cols = lookup_area.bounds.col_count() as usize;
+        ctx.consume_fuel(u64::try_from(rows.saturating_mul(cols)).unwrap_or(u64::MAX))?;
+        if let Some(value) =
+            xlookup_reference_fast_path(ctx, &lookup_value, lookup_area, return_area, &options)?
+        {
+            return Ok(value);
+        }
+    }
     let lookup_array = value_into_array(ctx, lookup_raw)?;
     let horizontal = if lookup_array.rows() == 1 {
         true
@@ -384,67 +638,15 @@ fn fn_xlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
         return Err(ExcelError::Na.into());
     };
     let lookup_values = lookup_array.values();
-    let return_raw = arg_value(ctx, args, 2)?;
     let return_array = value_into_array(ctx, return_raw)?;
-    let match_mode = trunc_i64(arg_number_or(ctx, args, 4, 0.0)?).ok_or(ExcelError::Value)?;
-    let search_mode = trunc_i64(arg_number_or(ctx, args, 5, 1.0)?).ok_or(ExcelError::Value)?;
-    if !matches!(match_mode, -1..=2) || !matches!(search_mode, 1 | -1) {
-        return Err(ExcelError::Value.into());
-    }
-    let wildcard = match_mode == 2;
-    let exact_only = match_mode == 0 || match_mode == 2;
-    let mut found: Option<usize> = None;
-    let mut best_smaller: Option<(usize, Value)> = None;
-    let mut best_larger: Option<(usize, Value)> = None;
-    let forward = search_mode == 1;
-    let len = lookup_values.len();
-    for step in 0..len {
-        let index = if forward { step } else { len - 1 - step };
-        ctx.consume_fuel(1)?;
-        let candidate = &lookup_values[index];
-        if lookup_equal(&lookup_value, candidate, wildcard)? {
-            found = Some(index);
-            break;
-        }
-        if !exact_only && let Some(ordering) = compare_lookup(candidate, &lookup_value) {
-            match ordering {
-                Ordering::Less => {
-                    if best_smaller
-                        .as_ref()
-                        .and_then(|(_, current)| compare_lookup(candidate, current))
-                        == Some(Ordering::Greater)
-                        || best_smaller.is_none()
-                    {
-                        best_smaller = Some((index, candidate.clone()));
-                    }
-                }
-                Ordering::Greater => {
-                    if best_larger
-                        .as_ref()
-                        .and_then(|(_, current)| compare_lookup(candidate, current))
-                        == Some(Ordering::Less)
-                        || best_larger.is_none()
-                    {
-                        best_larger = Some((index, candidate.clone()));
-                    }
-                }
-                Ordering::Equal => {}
-            }
-        }
-    }
-    let index = if let Some(index) = found {
-        index
-    } else if match_mode == -1 {
-        match best_smaller {
-            Some((index, _)) => index,
-            None => return xlookup_not_found(ctx, args),
-        }
-    } else if match_mode == 1 {
-        match best_larger {
-            Some((index, _)) => index,
-            None => return xlookup_not_found(ctx, args),
-        }
-    } else {
+    let index = xlookup_find_index(
+        ctx,
+        &lookup_value,
+        lookup_values.len(),
+        &options,
+        |_, index| Ok(lookup_values[index].clone()),
+    )?;
+    let Some(index) = index else {
         return xlookup_not_found(ctx, args);
     };
     // Extract from return_array aligned with lookup orientation.

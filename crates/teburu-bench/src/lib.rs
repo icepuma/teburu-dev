@@ -1610,7 +1610,7 @@ fn prepare_full_recalc(quick: bool) -> Result<Prepared, String> {
 }
 
 fn prepare_lookup_criteria(quick: bool) -> Result<Prepared, String> {
-    let rows = if quick { 300 } else { 2500 };
+    let rows = if quick { 300 } else { 50_000 };
     let workbook = lookup_criteria_workbook(rows).map_err(|error| error.to_string())?;
     let registry = teburu::teburu_calc::FunctionRegistry::with_builtins();
     let limits = Limits::default();
