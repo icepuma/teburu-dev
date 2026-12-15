@@ -962,6 +962,14 @@ impl SymbolIndex {
             StmtKind::Resume(_) => {}
             StmtKind::End => {}
             StmtKind::Error(expr) => self.walk_expr(expr, ctx, diagnostics, ExprRole::Value),
+            StmtKind::File(file_stmt) => self.walk_file_stmt(file_stmt, ctx, diagnostics),
+            StmtKind::RaiseEvent { args, .. } => {
+                for arg in args {
+                    if let Some(value) = &arg.value {
+                        self.walk_expr(value, ctx, diagnostics, ExprRole::Value);
+                    }
+                }
+            }
             StmtKind::Unsupported { operation, .. } => {
                 if matches!(
                     operation.as_str(),
@@ -1002,6 +1010,115 @@ impl SymbolIndex {
                         Some(stmt.span),
                     ));
                 }
+            }
+        }
+    }
+
+    fn walk_file_stmt(
+        &self,
+        file_stmt: &crate::ast::FileStmt,
+        ctx: &BodyContext<'_>,
+        diagnostics: &mut Vec<SymbolDiagnostic>,
+    ) {
+        use crate::ast::FileStmt;
+        match file_stmt {
+            FileStmt::Open {
+                path,
+                number,
+                record_len,
+                ..
+            } => {
+                self.walk_expr(path, ctx, diagnostics, ExprRole::Value);
+                self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
+                if let Some(record_len) = record_len {
+                    self.walk_expr(record_len, ctx, diagnostics, ExprRole::Value);
+                }
+            }
+            FileStmt::Close { numbers } => {
+                for number in numbers {
+                    self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
+                }
+            }
+            FileStmt::Print { number, items } => {
+                self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
+                for item in items {
+                    if let Some(expr) = &item.expr {
+                        self.walk_expr(expr, ctx, diagnostics, ExprRole::Value);
+                    }
+                }
+            }
+            FileStmt::Write { number, items } => {
+                self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
+                for item in items {
+                    self.walk_expr(item, ctx, diagnostics, ExprRole::Value);
+                }
+            }
+            FileStmt::Input { number, targets } => {
+                self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
+                for target in targets {
+                    self.walk_expr(target, ctx, diagnostics, ExprRole::AssignmentTarget);
+                }
+            }
+            FileStmt::LineInput { number, target } => {
+                self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
+                self.walk_expr(target, ctx, diagnostics, ExprRole::AssignmentTarget);
+            }
+            FileStmt::Get {
+                number,
+                record,
+                target,
+            } => {
+                self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
+                if let Some(record) = record {
+                    self.walk_expr(record, ctx, diagnostics, ExprRole::Value);
+                }
+                self.walk_expr(target, ctx, diagnostics, ExprRole::AssignmentTarget);
+            }
+            FileStmt::Put {
+                number,
+                record,
+                value,
+            } => {
+                self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
+                if let Some(record) = record {
+                    self.walk_expr(record, ctx, diagnostics, ExprRole::Value);
+                }
+                self.walk_expr(value, ctx, diagnostics, ExprRole::Value);
+            }
+            FileStmt::Seek { number, position } => {
+                self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
+                self.walk_expr(position, ctx, diagnostics, ExprRole::Value);
+            }
+            FileStmt::Kill { path }
+            | FileStmt::MkDir { path }
+            | FileStmt::RmDir { path }
+            | FileStmt::ChDir { path } => {
+                self.walk_expr(path, ctx, diagnostics, ExprRole::Value);
+            }
+            FileStmt::ChDrive { drive } => {
+                self.walk_expr(drive, ctx, diagnostics, ExprRole::Value);
+            }
+            FileStmt::FileCopy {
+                source,
+                destination,
+            } => {
+                self.walk_expr(source, ctx, diagnostics, ExprRole::Value);
+                self.walk_expr(destination, ctx, diagnostics, ExprRole::Value);
+            }
+            FileStmt::Name { old_path, new_path } => {
+                self.walk_expr(old_path, ctx, diagnostics, ExprRole::Value);
+                self.walk_expr(new_path, ctx, diagnostics, ExprRole::Value);
+            }
+            FileStmt::Reset => {}
+            FileStmt::Unsupported { operation, .. } => {
+                diagnostics.push(SymbolDiagnostic::new(
+                    "vba.capability.file_statement_unsupported",
+                    SymbolSeverity::Warning,
+                    format!("file statement '{operation}' is not supported by the VFS"),
+                    ctx.module,
+                    ctx.procedure,
+                    None,
+                ));
             }
         }
     }

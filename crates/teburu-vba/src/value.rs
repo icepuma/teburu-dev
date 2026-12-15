@@ -531,6 +531,8 @@ pub enum ObjectRef {
     Collection(usize),
     /// Unsupported host/application object placeholder name.
     Host(String),
+    /// Object-model host object slot managed by the interpreter.
+    HostObject(usize),
     /// The intrinsic `Err` object.
     Err,
 }
@@ -543,6 +545,7 @@ impl ObjectRef {
             Self::Class(index) => format!("class object #{index}"),
             Self::Collection(index) => format!("Collection #{index}"),
             Self::Host(name) => format!("host object '{name}'"),
+            Self::HostObject(index) => format!("host object #{index}"),
             Self::Err => "Err object".to_string(),
         }
     }
@@ -980,7 +983,9 @@ impl Value {
             Self::Object(None) => "Nothing".to_string(),
             Self::Object(Some(ObjectRef::Class(_))) => "Object".to_string(),
             Self::Object(Some(ObjectRef::Collection(_))) => "Collection".to_string(),
-            Self::Object(Some(ObjectRef::Host(_))) => "Object".to_string(),
+            Self::Object(Some(ObjectRef::Host(_) | ObjectRef::HostObject(_))) => {
+                "Object".to_string()
+            }
             Self::Object(Some(ObjectRef::Err)) => "ErrObject".to_string(),
             Self::Array(array) => {
                 format!("{}()", array.borrow().base_type.type_name())

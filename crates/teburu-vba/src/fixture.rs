@@ -11,7 +11,9 @@ use std::io::{Cursor, Write};
 use crate::compression::compress;
 use crate::encoding::{encode_mbcs, encode_utf16le};
 use crate::module::ModuleKind;
-use crate::protection::{ProjectProtection, ProtectionFlags, encode_obfuscated};
+use crate::protection::{
+    ProjectProtection, ProtectionFlags, encode_obfuscated, encode_password_hash,
+};
 
 /// Error returned while synthesizing a fixture project.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,6 +141,8 @@ pub struct FixtureModule {
     pub read_only: bool,
     /// `MODULEPRIVATE` flag.
     pub private: bool,
+    /// Optional synthetic textual UserForm designer stream (`<Form>/f`).
+    pub designer: Option<String>,
     /// Leading performance-cache bytes placed before the compressed source.
     pub performance_cache: Vec<u8>,
 }
@@ -157,6 +161,7 @@ impl FixtureModule {
             help_context: 0,
             read_only: false,
             private: false,
+            designer: None,
             performance_cache: Vec::new(),
         }
     }
@@ -210,6 +215,14 @@ impl FixtureModule {
     #[must_use]
     pub const fn with_private(mut self, private: bool) -> Self {
         self.private = private;
+        self
+    }
+
+    /// Sets the synthetic textual UserForm designer stream content stored in
+    /// the form's `<Form>/f` CFB stream.
+    #[must_use]
+    pub fn with_designer(mut self, designer: impl Into<String>) -> Self {
+        self.designer = Some(designer.into());
         self
     }
 
@@ -300,6 +313,7 @@ pub struct VbaProjectBuilder {
     modules: Vec<FixtureModule>,
     references: Vec<FixtureReference>,
     protection: FixtureProtection,
+    password: Option<String>,
     include_protection_fields: bool,
     include_project_wm: bool,
     seed: u8,
@@ -334,6 +348,7 @@ impl VbaProjectBuilder {
             modules: Vec::new(),
             references: Vec::new(),
             protection: FixtureProtection::Unprotected,
+            password: None,
             include_protection_fields: true,
             include_project_wm: true,
             seed: 2,
@@ -415,6 +430,14 @@ impl VbaProjectBuilder {
     #[must_use]
     pub const fn with_protection(mut self, protection: FixtureProtection) -> Self {
         self.protection = protection;
+        self
+    }
+
+    /// Supplies the password used to build a real MS-OVBA password hash
+    /// (`DPB`) in synthetic fixture projects.
+    #[must_use]
+    pub fn with_password(mut self, password: impl Into<String>) -> Self {
+        self.password = Some(password.into());
         self
     }
 
@@ -559,11 +582,11 @@ impl VbaProjectBuilder {
                         detail: error.to_string(),
                     })?;
                 let stream_path = format!("/{}/f", module.name);
-                write_cfb_stream(
-                    &mut compound,
-                    &stream_path,
-                    b"UserForm designer placeholder (fixture)",
-                )?;
+                let stream_bytes = module.designer.as_deref().map_or_else(
+                    || b"UserForm designer placeholder (fixture)".to_vec(),
+                    |designer| designer.as_bytes().to_vec(),
+                );
+                write_cfb_stream(&mut compound, &stream_path, &stream_bytes)?;
             }
         }
         compound.flush().map_err(|error| FixtureError::Cfb {
@@ -626,7 +649,18 @@ impl VbaProjectBuilder {
             let cmg =
                 encode_obfuscated(&flags.to_word().to_le_bytes(), &self.project_id, self.seed);
             let dpb_data: Vec<u8> = if password_protected {
-                b"fixture-password\0".to_vec()
+                if let Some(password) = &self.password {
+                    let password_bytes = encode_mbcs(self.codepage, password).map_err(|error| {
+                        FixtureError::Encode {
+                            codepage: self.codepage,
+                            detail: format!("project password: {error}"),
+                        }
+                    })?;
+                    let key = [0x11, 0x22, 0x33, self.seed];
+                    encode_password_hash(&password_bytes, key).to_vec()
+                } else {
+                    b"fixture-password\0".to_vec()
+                }
             } else {
                 vec![0]
             };

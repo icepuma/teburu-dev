@@ -10,7 +10,7 @@ use crate::container::{
     DIR_STREAM, PROJECT_STREAM, PROJECT_WM_STREAM, StreamInfo, VBA_STORAGE, VbaContainer,
 };
 use crate::dir::{DirModuleType, ProjectVersion, Reference, parse_dir_stream};
-use crate::encoding::decode_mbcs;
+use crate::encoding::{decode_mbcs, encode_mbcs};
 use crate::error::{VbaError, VbaResult};
 use crate::module::{
     ModuleKind, ModuleMetadata, parse_module_header, parse_procedure_declarations,
@@ -368,6 +368,57 @@ impl VbaProject {
         }
     }
 
+    /// Verifies `password` against the project's MS-OVBA password hash using
+    /// the project code page for MBCS password bytes.
+    ///
+    /// Returns `Ok(false)` for passwords that do not match or when the project
+    /// carries no decodable password hash (for example synthetic placeholder
+    /// protection fields). Never mutates project bytes and performs no
+    /// cracking/brute force.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VbaError`] only for an unsupported project code page.
+    pub fn verify_password(&self, password: &str) -> VbaResult<bool> {
+        let Some(hash) = self.metadata.protection.password_hash.as_ref() else {
+            return Ok(false);
+        };
+        let password_bytes = encode_mbcs(self.metadata.codepage, password)?;
+        Ok(crate::protection::verify_password_hash(
+            hash,
+            &password_bytes,
+        ))
+    }
+
+    /// Ensures execution permission using the built-in MS-OVBA password
+    /// verifier. Unprotected visible projects succeed without a password; a
+    /// locked project requires a matching password. Wrong/missing passwords
+    /// return [`VbaError::ProtectedProject`] while preserving project bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VbaError::ProtectedProject`] when the project is locked and
+    /// the supplied password is absent or does not verify.
+    pub fn ensure_executable_with_password(&self, password: Option<&str>) -> VbaResult<()> {
+        let Some(reason) = self.metadata.protection.lock_reason() else {
+            return Ok(());
+        };
+        if let Some(password) = password
+            && self.verify_password(password)?
+        {
+            // A password hash alone verifies the password; visibility/protection
+            // flag restrictions still apply only when no password hash exists.
+            if self.metadata.protection.password_hash.is_some() {
+                return Ok(());
+            }
+        }
+        let detail = match password {
+            Some(_) => format!("{reason}; password verification failed"),
+            None => reason,
+        };
+        Err(VbaError::ProtectedProject { detail })
+    }
+
     /// Checks execution permission using an optional host password verifier.
     ///
     /// Unprotected visible projects always succeed. For a locked project, a
@@ -397,6 +448,16 @@ impl VbaProject {
             None => reason,
         };
         Err(VbaError::ProtectedProject { detail })
+    }
+}
+
+/// Built-in MS-OVBA password verifier implementing [`ProjectPasswordVerifier`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MsOvbaPasswordVerifier;
+
+impl ProjectPasswordVerifier for MsOvbaPasswordVerifier {
+    fn verify_password(&self, project: &VbaProject, password: &str) -> bool {
+        project.verify_password(password).unwrap_or(false)
     }
 }
 

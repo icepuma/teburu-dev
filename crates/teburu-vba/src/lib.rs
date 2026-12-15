@@ -52,30 +52,97 @@
 //!   financial, date/time, and misc functions (`IIf`, `Choose`, `Switch`,
 //!   `Partition`, `Rnd`/`Randomize`, `Collection`, `RGB`/`QBColor`, ...).
 //! - **Synthetic fixtures** ([`fixture`]): builder for valid synthetic
-//!   `vbaProject.bin` projects and, with the `fixtures` feature, minimal
-//!   macro-enabled `.xlsm` packages.
+//!   `vbaProject.bin` projects, synthetic UserForm designer streams
+//!   (`FixtureModule::with_designer`), synthetic MS-OVBA password hashes
+//!   (`VbaProjectBuilder::with_password`), and, with the `fixtures` feature,
+//!   minimal macro-enabled `.xlsm` packages.
+//! - **Resumable input/capability bridge** ([`capability`], [`bridge`],
+//!   [`resume`]): typed `CapabilityRequest`/`CapabilityResult` values for VFS,
+//!   HTTP(S), environment, clipboard, file picker, forms, host-object
+//!   factories, and external data; deterministic interaction journal;
+//!   `VbaSession` with suspend/resume, pre-filled parity, in-memory
+//!   `ExecutionSnapshot`/restore, decline/cancel/timeout handling, and
+//!   structured `ExecutionReport` events/messages/effects.
+//! - **Sandbox host** ([`sandbox`]): deterministic `SandboxHost` provider for
+//!   VFS, mock HTTP transport, environment map, clipboard, pickers, forms, and
+//!   allowlisted external host objects.
+//! - **Virtual filesystem** ([`vfs`]): in-memory mount table with read-only and
+//!   case rules, root confinement, traversal/device/stream rejection, file
+//!   size/count/total quotas, snapshot/restore commit-discard policy, effects;
+//!   VBA `Open`/`Close`/`Print #`/`Write #`/`Input #`/`Line Input #`/`Get`/
+//!   `Put`/`Seek`/`Kill`/`MkDir`/`RmDir`/`ChDir`/`ChDrive`/`FileCopy`/`Name`/
+//!   `Reset`, `Dir`/`FileLen`/`FileDateTime`/`FreeFile`/`EOF`/
+//!   `LOF`/`Seek`/`Input`/`GetAttr`/`CurDir`, VFS-backed
+//!   `Scripting.FileSystemObject`/`TextStream`, and blob-backed
+//!   `ADODB.Stream`.
+//! - **Network transport** ([`network`]): host-mediated HTTP(S) capability with
+//!   domain allowlists, SSRF private/loopback/metadata blocking, method/port/
+//!   header/body/response/timeout/redirect/rate/consent limits, deterministic
+//!   `MockTransport`, VBA `WEBSERVICE` and `XMLHTTP`/`ServerXMLHTTP`/
+//!   `WinHttpRequest` host objects, and async suspend/resume.
+//! - **Environment, clipboard, pickers** ([`environment`]): bounded env map
+//!   for `Environ`, bounded text/blob clipboard provider and host object,
+//!   file-picker capability (`Application.GetOpenFilename`/
+//!   `GetSaveAsFilename`), deterministic mocks.
+//! - **Host object factories** ([`interpreter::Interpreter`],
+//!   [`object_model`]): opt-in allowlisted `CreateObject` mappings
+//!   (`Scripting.Dictionary`, `Scripting.FileSystemObject`, `ADODB.Stream`,
+//!   `MSXML2.XMLHTTP`/`ServerXMLHTTP`, `WinHttp.WinHttpRequest.5.1`,
+//!   `Teburu.Clipboard`) plus host-registered external object capabilities;
+//!   arbitrary `CreateObject`/`GetObject` returns typed sandbox diagnostics.
+//! - **UserForms/designer support** ([`forms`], [`capability::FormSpec`]):
+//!   synthetic textual designer stream parser, structured form input specs
+//!   with defaults/validation/control events, response validation,
+//!   `Form.Show`/`Load`/`Unload`/`Hide` through the resumable capability
+//!   protocol and form/control event handlers.
+//! - **Events** ([`events`]): explicit-trigger `Workbook_Open`,
+//!   `Workbook_BeforeClose`/`BeforeSave` (Cancel capture), `SheetChange`/
+//!   `Worksheet_Change`, `SheetCalculate`/`Worksheet_Calculate`, application
+//!   events, deterministic handler ordering, `EnableEvents`, non-reentrant
+//!   automatic events, depth/handler limits, `WithEvents`/`RaiseEvent`
+//!   custom event sinking, and `Implements` prefixed-method fallback.
+//! - **Core V2/V3 object model** ([`object_model`]): COM-like host-object
+//!   handles, `Application`, `Workbook(s)`, `Worksheet(s)`, `Sheets`,
+//!   `Range`/`Cells`/`Areas`, `Names`, `ListObjects`/`ListColumns`/`ListRows`,
+//!   `WorksheetFunction`, `Application.Run`, `Evaluate` hooks, array/scalar
+//!   reads/writes, and fail-closed unsupported-member diagnostics. Backed by
+//!   the [`WorkbookHost`] trait with [`MemoryWorkbook`], [`CoreWorkbookHost`]
+//!   (`teburu-core::Workbook`), and [`DocumentWorkbookHost`]
+//!   (`teburu-core::WorkbookDocument`).
+//! - **Protected project execution** ([`protection`], [`VbaProject`]): MS-OVBA
+//!   password hash decoding (`DPB`), in-house SHA-1 verification over
+//!   project-codepage MBCS bytes, `MsOvbaPasswordVerifier`, and
+//!   `ensure_executable_with_password`; wrong/missing passwords return typed
+//!   errors without modifying project bytes.
 //!
 //! # Sandbox and limitations
 //!
 //! OS-specific `Declare` (Win32/DLL), `Shell`, arbitrary
-//! `CreateObject`/`GetObject`, registry helpers, and UI automation are denied
-//! with typed diagnostics both statically ([`symbols`]) and at run time
-//! ([`interpreter`]). No ambient I/O, clock, RNG, or locale is read. File
-//! statements/functions, `Environ` without a host map, and `MsgBox`/`InputBox`
-//! without a host response return explicit capability diagnostics.
+//! `CreateObject`/`GetObject` activation, registry helpers, and UI automation
+//! are denied with typed diagnostics both statically ([`symbols`]) and at run
+//! time ([`interpreter`]). No ambient filesystem, network, environment,
+//! clipboard, clock, RNG, locale, threads, or UI is used; the object model is
+//! opt-in (`Interpreter::enable_object_model`/`set_workbook_host`) and the
+//! built-in `CreateObject` allowlist is opt-in
+//! (`Interpreter::enable_default_object_factories`), preserving legacy
+//! placeholder diagnostics for default interpreters.
 //!
-//! The Excel host/application object model (V2/V3), event sinking
-//! (`WithEvents`/`Implements`/`RaiseEvent`), actual suspend/resume
-//! checkpointing for pending host requests, and complete locale-sensitive
-//! `Format` patterns are follow-up slices. Placeholder host objects such as
-//! `Application`, `Range`, and `Cells` return typed unsupported diagnostics.
 //! Real Excel VBA cross-validation remains deferred and unverified; semantics
-//! are derived from documentation and synthetic tests and documented in
-//! [`interpreter`] and [`value`].
-//!
-//! Protected or hidden projects parse successfully, but
-//! [`VbaProject::ensure_executable`] rejects execution until a host-supplied
-//! password verifier approves it.
+//! are derived from documentation and synthetic tests. Documented limitations:
+//! real binary UserForm designer streams are unsupported (synthetic textual
+//! format only); `vbaProject.bin` is never modified and structural workbook
+//! edits (sheet/row/column add/remove/rename) fail closed until F3; formatting,
+//! validation, conditional formatting, comments, shapes/charts metadata, chart
+//! events, and workbook save/close are fail-closed unsupported members in this
+//! slice; R1C1 formula/address access returns `vba.object.r1c1_unsupported`;
+//! `GetObject` is always denied (no shared-running-object model); resume uses
+//! deterministic journal replay from the pre-run baseline (not native stack
+//! capture), which is exact for deterministic hosts and journals clock/RNG/
+//! prompts/messages/capabilities; `Formula`/`Value` date cells map through
+//! numeric serials without style metadata; and `WithEvents` sinking covers
+//! module-level variables (not class-field/local `WithEvents`). See
+//! `docs/vba/runtime-capabilities.md` and `docs/vba/object-model-matrix.md`
+//! for the detailed matrix and follow-ups.
 //!
 //! # Example
 //!
@@ -111,32 +178,51 @@
 #![forbid(unsafe_code)]
 
 pub mod ast;
+pub mod bridge;
+pub mod capability;
 pub mod compression;
 pub mod container;
 mod datetime;
 pub mod dir;
 mod encoding;
+pub mod environment;
 pub mod error;
+pub mod events;
+pub mod file_ops;
 pub mod fixture;
+pub mod forms;
 pub mod host;
 pub mod interpreter;
 pub mod lexer;
 pub mod module;
+pub mod network;
+pub mod object_model;
 pub mod parser;
 pub mod project;
 pub mod project_text;
 pub mod protection;
+pub mod resume;
+pub mod sandbox;
 pub mod stdlib;
 pub mod symbols;
 pub mod value;
+pub mod vfs;
 mod warning;
 
 pub use ast::{
     Arg, ArrayBound, AttributeDecl, BinaryOp, CaseClause, CasePattern, ComparisonOp, ConstDecl,
     ConstSpec, DoLoopStmt, EnumDecl, EnumMember, EventDecl, ExitKind, Expr, ExprKind, ExternalDecl,
-    ForEachStmt, ForStmt, IfBranch, IfStmt, JumpTarget, Literal, Module, ModuleDecl, OnErrorAction,
-    Parameter, Procedure, ReDimDecl, ResumeKind, SelectCaseStmt, Stmt, StmtKind, TypeRef, UdtDecl,
-    UdtField, UnaryOp, VarDecl, VariableSpec, WhileStmt, WithStmt,
+    FileAccess, FileMode, FileStmt, ForEachStmt, ForStmt, IfBranch, IfStmt, JumpTarget, Literal,
+    Module, ModuleDecl, OnErrorAction, Parameter, PrintItem, PrintSeparator, Procedure, ReDimDecl,
+    ResumeKind, SelectCaseStmt, Stmt, StmtKind, TypeRef, UdtDecl, UdtField, UnaryOp, VarDecl,
+    VariableSpec, WhileStmt, WithStmt,
+};
+pub use capability::{
+    CapabilityKind, CapabilityPolicy, CapabilityRequest, CapabilityResult, ClipboardData,
+    ClipboardOperation, ExecutionEvent, FilePickerMode, FilePickerRequest, FormFieldSpec,
+    FormFieldType, FormFieldValidation, FormResponse, FormSpec, HostObjectRequest, HttpRequest,
+    HttpResponse, InteractionReply, NetworkEffect, PendingInteraction, PendingInteractionKind,
+    VfsOperation, VfsResult,
 };
 pub use compression::{
     CONTAINER_SIGNATURE, CompressionError, MAX_CHUNK_DECOMPRESSED, MAX_CHUNK_ENCODED,
@@ -149,11 +235,22 @@ pub use dir::{
     DirModule, DirModuleType, DirStream, Libid, ProjectInfo, ProjectVersion, Reference,
     ReferenceKind, parse_dir_stream,
 };
+pub use environment::{
+    ClipboardLimits, ClipboardStore, EnvironmentMap, EnvironmentPolicy, FilePickerPolicy,
+};
 pub use error::{VbaError, VbaProjectError, VbaResult};
+pub use events::{
+    DEFAULT_MAX_EVENT_DEPTH, DEFAULT_MAX_HANDLERS, EventDispatchReport, EventLimits, WorkbookEvent,
+};
+pub use file_ops::vfs_code_vba_number;
 #[cfg(feature = "fixtures")]
 pub use fixture::build_minimal_xlsm;
 pub use fixture::{
     FixtureError, FixtureModule, FixtureProtection, FixtureReference, VbaProjectBuilder,
+};
+pub use forms::{
+    FormControl, FormDefinition, FormDesignerError, ValidatedFormSubmission, parse_form_designer,
+    parse_project_forms, validate_form_response,
 };
 pub use host::{
     DefaultHost, FixedHost, HostReply, HostServices, PendingRequest, RequestKind, VbaInputRequest,
@@ -168,15 +265,34 @@ pub use module::{
     ModuleHeader, ModuleKind, ModuleMetadata, ModuleOptions, OptionCompare, ParamDecl, PassMode,
     ProcedureDecl, ProcedureKind, Visibility, parse_module_header, parse_procedure_declarations,
 };
+pub use network::{
+    MockResponse, MockTransport, NetworkError, NetworkPolicy, NetworkRuntime, ParsedUrl, Transport,
+    host_matches_pattern, parse_http_url, validate_request,
+};
+pub use object_model::{
+    ApplicationState, CallArg, CellSnapshot, CollectionKind, CoreWorkbookHost, DictionaryState,
+    DocumentWorkbookHost, FormRuntimeState, HostError, HostObject, MemoryWorkbook, NameInfo,
+    ObjectError, ObjectModelState, RangeAxis, RangeObject, TableColumnInfo, TableInfo,
+    WorkbookHost, bind_args, cell_to_value, excel_error_to_vba, parse_range_reference,
+};
 pub use parser::{
     ParseError, ParseErrorKind, ParserLimits, parse_module, parse_module_named,
-    parse_module_with_limits, split_identifier_suffix,
+    parse_module_named_structured, parse_module_structured, parse_module_with_limits,
+    split_identifier_suffix,
 };
-pub use project::{ProjectMetadata, ProjectPasswordVerifier, VbaProject};
+pub use project::{MsOvbaPasswordVerifier, ProjectMetadata, ProjectPasswordVerifier, VbaProject};
 pub use project_text::{
     NameMap, ProjectDocument, ProjectText, parse_project_text, parse_project_wm,
 };
-pub use protection::{ProjectProtection, ProjectVisibility, ProtectionFlags, ProtectionState};
+pub use protection::{
+    PasswordHashData, ProjectProtection, ProjectVisibility, ProtectionFlags, ProtectionState,
+    encode_password_hash, parse_password_hash, sha1, verify_password_hash,
+};
+pub use resume::{
+    ExecutionReport, ExecutionSnapshot, RuntimeSnapshot, SessionError, SessionOutcome,
+    SessionState, VbaSession,
+};
+pub use sandbox::SandboxHost;
 pub use symbols::{
     ConstSymbol, EnumMemberSymbol, EventDeclarationSymbol, EventProcedureSymbol, ModuleSummary,
     ParameterSymbol, ParsedModule, ProcedureSymbol, ProjectModules, Resolution, SymbolDiagnostic,
@@ -186,5 +302,8 @@ pub use symbols::{
 pub use value::{
     ArrayDim, Decimal, ObjectRef, UdtFieldValue, UdtValue, Value, ValueError, VbaArray, VbaType,
     error_number, vba_error_description,
+};
+pub use vfs::{
+    FileEffect, FileEffectKind, VfsError, VfsMetadata, VfsMountConfig, VfsQuotas, VirtualFileSystem,
 };
 pub use warning::VbaWarning;

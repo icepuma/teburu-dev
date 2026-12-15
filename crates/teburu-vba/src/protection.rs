@@ -75,6 +75,15 @@ pub enum ProjectVisibility {
     Unknown,
 }
 
+/// Decoded MS-OVBA Password Hash Data Structure (29 bytes decrypted `DPB`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PasswordHashData {
+    /// 4-byte `Key` salt used by the password hash algorithm.
+    pub key: [u8; 4],
+    /// 20-byte SHA-1 password hash (`PasswordHash`).
+    pub hash: [u8; 20],
+}
+
 /// Parsed protection and visibility state of a VBA project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectProtection {
@@ -92,6 +101,10 @@ pub struct ProjectProtection {
     pub raw_gc: Option<String>,
     /// Decode failure description when any protection field was malformed.
     pub decode_error: Option<String>,
+    /// Decoded password hash when `DPB` contains the MS-OVBA password hash
+    /// data structure (29 bytes). Synthetic/nonstandard `DPB` payloads leave
+    /// this `None` and remain unverifiable.
+    pub password_hash: Option<PasswordHashData>,
 }
 
 impl Default for ProjectProtection {
@@ -104,6 +117,7 @@ impl Default for ProjectProtection {
             raw_dpb: None,
             raw_gc: None,
             decode_error: None,
+            password_hash: None,
         }
     }
 }
@@ -221,8 +235,18 @@ pub(crate) fn decode_protection(
             Ok(data) if data.len() == 1 && data[0] == 0 => {
                 protection.password_protected = Some(false);
             }
-            Ok(_) => {
+            Ok(data) => {
                 protection.password_protected = Some(true);
+                if data.len() == 29 {
+                    match parse_password_hash(&data) {
+                        Ok(hash) => protection.password_hash = Some(hash),
+                        Err(detail) => {
+                            if error.is_none() {
+                                error = Some(format!("DPB password hash: {detail}"));
+                            }
+                        }
+                    }
+                }
             }
             Err(detail) => {
                 if error.is_none() {
@@ -368,6 +392,161 @@ pub(crate) fn decode_obfuscated(hex: &str, project_id: Option<&str>) -> Result<V
         unencrypted_byte1 = byte;
     }
     Ok(data)
+}
+
+/// Parses a decrypted MS-OVBA Password Hash Data Structure (29 bytes).
+///
+/// # Errors
+///
+/// Returns a description when the length, terminator, or structure is invalid.
+pub fn parse_password_hash(data: &[u8]) -> Result<PasswordHashData, String> {
+    if data.len() != 29 {
+        return Err(format!(
+            "password hash data structure must be 29 bytes, found {}",
+            data.len()
+        ));
+    }
+    if data[28] != 0 {
+        return Err("password hash data structure terminator is not 0x00".to_string());
+    }
+    let bitfield = [data[1], data[2], data[3]];
+    let mut key = [0u8; 4];
+    let mut hash = [0u8; 20];
+    let key_no_nulls = &data[4..8];
+    let hash_no_nulls = &data[8..28];
+    for (index, slot) in key.iter_mut().enumerate() {
+        let used = bitfield[0] & (0x80 >> index) != 0;
+        *slot = if used { key_no_nulls[index] } else { 0 };
+    }
+    for (index, slot) in hash.iter_mut().enumerate() {
+        let used = if index < 4 {
+            bitfield[0] & (0x08 >> index) != 0
+        } else if index < 12 {
+            bitfield[1] & (1 << (index - 4)) != 0
+        } else {
+            bitfield[2] & (1 << (index - 12)) != 0
+        };
+        *slot = if used { hash_no_nulls[index] } else { 0 };
+    }
+    Ok(PasswordHashData { key, hash })
+}
+
+/// Encodes a Password Hash Data Structure (29 bytes) for the given password
+/// MBCS bytes and key salt.
+#[must_use]
+pub fn encode_password_hash(password_mbcs: &[u8], key: [u8; 4]) -> [u8; 29] {
+    let mut buffer = Vec::with_capacity(password_mbcs.len() + 4);
+    buffer.extend_from_slice(password_mbcs);
+    buffer.extend_from_slice(&key);
+    let digest = sha1(&buffer);
+    let mut out = [0u8; 29];
+    out[0] = 0xFF;
+    let mut bitfield = [0u8; 3];
+    for (index, byte) in key.iter().enumerate() {
+        if *byte != 0 {
+            bitfield[0] |= 0x80 >> index;
+            out[4 + index] = *byte;
+        } else {
+            out[4 + index] = 0x01;
+        }
+    }
+    for (index, byte) in digest.iter().enumerate() {
+        if *byte != 0 {
+            if index < 4 {
+                bitfield[0] |= 0x08 >> index;
+            } else if index < 12 {
+                bitfield[1] |= 1 << (index - 4);
+            } else {
+                bitfield[2] |= 1 << (index - 12);
+            }
+            out[8 + index] = *byte;
+        } else {
+            out[8 + index] = 0x01;
+        }
+    }
+    out[1] = bitfield[0];
+    out[2] = bitfield[1];
+    out[3] = bitfield[2];
+    out[28] = 0;
+    out
+}
+
+/// Verifies a password against decoded MS-OVBA password hash data.
+///
+/// The hash algorithm is `SHA-1(password_mbcs || Key)` per MS-OVBA 2.4.4.4.
+#[must_use]
+pub fn verify_password_hash(data: &PasswordHashData, password_mbcs: &[u8]) -> bool {
+    let mut buffer = Vec::with_capacity(password_mbcs.len() + 4);
+    buffer.extend_from_slice(password_mbcs);
+    buffer.extend_from_slice(&data.key);
+    let digest = sha1(&buffer);
+    let mut difference = 0u8;
+    for (left, right) in digest.iter().zip(data.hash.iter()) {
+        difference |= left ^ right;
+    }
+    difference == 0
+}
+
+/// In-house SHA-1 (RFC 3174) used by the MS-OVBA password hash verifier.
+#[must_use]
+pub fn sha1(input: &[u8]) -> [u8; 20] {
+    let mut h0: u32 = 0x6745_2301;
+    let mut h1: u32 = 0xEFCD_AB89;
+    let mut h2: u32 = 0x98BA_DCFE;
+    let mut h3: u32 = 0x1032_5476;
+    let mut h4: u32 = 0xC3D2_E1F0;
+    let bit_len = (input.len() as u64).wrapping_mul(8);
+    let mut message = input.to_vec();
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&bit_len.to_be_bytes());
+    let mut w = [0u32; 80];
+    for chunk in message.as_chunks::<64>().0 {
+        for (index, word) in w.iter_mut().take(16).enumerate() {
+            let offset = index * 4;
+            *word = u32::from_be_bytes([
+                chunk[offset],
+                chunk[offset + 1],
+                chunk[offset + 2],
+                chunk[offset + 3],
+            ]);
+        }
+        for index in 16..80 {
+            w[index] = (w[index - 3] ^ w[index - 8] ^ w[index - 14] ^ w[index - 16]).rotate_left(1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e) = (h0, h1, h2, h3, h4);
+        for (index, word) in w.iter().enumerate() {
+            let (f, k) = match index {
+                0..=19 => ((b & c) | ((!b) & d), 0x5A82_7999u32),
+                20..=39 => (b ^ c ^ d, 0x6ED9_EBA1u32),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1B_BCDCu32),
+                _ => (b ^ c ^ d, 0xCA62_C1D6u32),
+            };
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(*word);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = temp;
+        }
+        h0 = h0.wrapping_add(a);
+        h1 = h1.wrapping_add(b);
+        h2 = h2.wrapping_add(c);
+        h3 = h3.wrapping_add(d);
+        h4 = h4.wrapping_add(e);
+    }
+    let mut out = [0u8; 20];
+    for (index, word) in [h0, h1, h2, h3, h4].iter().enumerate() {
+        out[index * 4..index * 4 + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
 }
 
 /// Encrypts data per MS-OVBA section 2.4.3.2 for synthetic fixtures.

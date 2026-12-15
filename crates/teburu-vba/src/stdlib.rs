@@ -62,7 +62,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::datetime;
-use crate::host::{HostReply, VbaInputRequest, VbaMessage};
+use crate::host::{VbaInputRequest, VbaMessage};
 use crate::interpreter::{Interpreter, RuntimeError};
 use crate::lexer::Span;
 use crate::value::{Decimal, ObjectRef, Value, ValueError, VbaArray, VbaType, error_number};
@@ -213,6 +213,8 @@ pub(crate) fn is_builtin_function(lower_name: &str) -> bool {
             | "rmdir"
             | "chdir"
             | "curdir"
+            | "webservice"
+            | "clipboard"
             | "shell"
             | "createobject"
             | "getobject"
@@ -462,7 +464,9 @@ pub(crate) fn dispatch_builtin(
                     .unwrap_or_else(|| "Object".to_string()),
                 Value::Object(Some(ObjectRef::Collection(_))) => "Collection".to_string(),
                 Value::Object(Some(ObjectRef::Err)) => "ErrObject".to_string(),
-                Value::Object(Some(ObjectRef::Host(_))) => "Object".to_string(),
+                Value::Object(Some(ObjectRef::Host(_) | ObjectRef::HostObject(_))) => {
+                    "Object".to_string()
+                }
                 other => other.type_name(),
             };
             Value::String(name)
@@ -773,7 +777,7 @@ pub(crate) fn dispatch_builtin(
         }
         "now" => Value::Date(host_now_serial(interp)?),
         "timer" => {
-            let seconds = interp.host.timer_seconds().ok_or_else(|| {
+            let seconds = interp.bridge_timer()?.ok_or_else(|| {
                 unsupported(
                     "vba.capability.clock_unavailable",
                     "Timer",
@@ -844,7 +848,7 @@ pub(crate) fn dispatch_builtin(
                         number.to_bits()
                     }
                 }
-                None => interp.host.random_seed().ok_or_else(|| {
+                None => interp.bridge_random_seed()?.ok_or_else(|| {
                     unsupported(
                         "vba.capability.random_unavailable",
                         "Randomize",
@@ -922,15 +926,8 @@ pub(crate) fn dispatch_builtin(
                 title,
                 kind: buttons & 0xF0,
             };
-            if interp.host.emit_message(&message) {
-                Value::Long(1)
-            } else {
-                return Err(unsupported(
-                    "vba.capability.message_unavailable",
-                    "MsgBox",
-                    format!("no host message sink accepted prompt '{}'", message.prompt),
-                ));
-            }
+            let button = interp.bridge_msg_box(message)?;
+            Value::Long(button as i32)
         }
         "inputbox" => {
             require_args(&args, 1, 7)?;
@@ -939,7 +936,7 @@ pub(crate) fn dispatch_builtin(
                 Some(value) => to_text(value)?,
                 None => String::new(),
             };
-            let default_value = match arg_optional(&args, 3) {
+            let default_value = match arg_optional(&args, 2) {
                 Some(value) => to_text(value)?,
                 None => String::new(),
             };
@@ -949,30 +946,29 @@ pub(crate) fn dispatch_builtin(
                 default_value,
                 kind: 0,
             };
-            match interp.host.request_input(&request) {
-                HostReply::Ready(text) => Value::String(text),
-                HostReply::Pending(pending) => return Err(RuntimeError::Suspended(pending)),
-                HostReply::Denied { code, detail } => {
-                    return Err(unsupported(
-                        "vba.capability.input_unavailable",
-                        "InputBox",
-                        format!("{code}: {detail}"),
-                    ));
-                }
-            }
+            Value::String(interp.bridge_input_box(request)?)
         }
         "environ" => {
             require_args(&args, 1, 2)?;
             let name = to_text(arg_required(&args, 0)?)?;
-            match interp.host.environ(&name) {
-                Some(value) => Value::String(value),
-                None => {
+            match interp.bridge_environment(&name)? {
+                crate::capability::CapabilityResult::Environment(Some(value)) => {
+                    Value::String(value)
+                }
+                crate::capability::CapabilityResult::Environment(None) => {
+                    Value::String(String::new())
+                }
+                crate::capability::CapabilityResult::Denied { code, detail } => {
                     return Err(unsupported(
                         "vba.capability.environment_unavailable",
                         "Environ",
-                        format!("host environment map has no entry '{name}'"),
+                        format!("{code}: {detail}"),
                     ));
                 }
+                crate::capability::CapabilityResult::Timeout { detail } => {
+                    return Err(unsupported("vba.capability.timeout", "Environ", detail));
+                }
+                _ => Value::String(String::new()),
             }
         }
         "shell" => {
@@ -983,17 +979,25 @@ pub(crate) fn dispatch_builtin(
             });
         }
         "createobject" => {
-            return Err(RuntimeError::Denied {
-                code: "vba.sandbox.createobject_blocked",
-                construct: "CreateObject".to_string(),
-                detail: "arbitrary COM object creation via CreateObject is blocked".to_string(),
-            });
+            require_args(&args, 1, 2)?;
+            if args.len() > 1
+                && !matches!(arg_optional(&args, 1), Some(Value::Empty | Value::Missing))
+            {
+                return Err(RuntimeError::Denied {
+                    code: "vba.sandbox.createobject_blocked",
+                    construct: "CreateObject(remote server)".to_string(),
+                    detail: "remote DCOM/COM+ activation is blocked by the sandbox".to_string(),
+                });
+            }
+            let prog_id = to_text(arg_required(&args, 0)?)?;
+            interp.create_host_object(&prog_id, &[])?
         }
         "getobject" => {
+            require_args(&args, 1, 2)?;
             return Err(RuntimeError::Denied {
                 code: "vba.sandbox.getobject_blocked",
                 construct: "GetObject".to_string(),
-                detail: "arbitrary COM object activation via GetObject is blocked".to_string(),
+                detail: "arbitrary COM object activation via GetObject is blocked; use CreateObject with an allowlisted ProgID".to_string(),
             });
         }
         "savesetting" | "getsetting" | "deletesetting" => {
@@ -1011,11 +1015,22 @@ pub(crate) fn dispatch_builtin(
             });
         }
         "dir" | "filelen" | "filedatetime" | "freefile" | "eof" | "lof" | "seek" | "input"
-        | "getattr" | "setattr" | "filecopy" | "kill" | "mkdir" | "rmdir" | "chdir" | "curdir" => {
+        | "getattr" | "setattr" | "filecopy" | "kill" | "mkdir" | "rmdir" | "chdir" | "chdrive"
+        | "curdir" | "reset" | "name" => {
+            return interp.file_builtin(original, lower, &args);
+        }
+        "webservice" => {
+            require_args(&args, 1, 1)?;
+            let url = to_text(arg_required(&args, 0)?)?;
+            let request = crate::capability::HttpRequest::get(url);
+            let response = interp.http_fetch(request)?;
+            Value::String(String::from_utf8_lossy(&response.body).into_owned())
+        }
+        "clipboard" => {
             return Err(unsupported(
-                "vba.capability.file_unavailable",
-                original,
-                "file functions require the VFS capability bridge, which is not part of this slice",
+                "vba.capability.capability_required",
+                "Clipboard",
+                "use the Clipboard host object through the capability bridge",
             ));
         }
         _ => {
@@ -2892,7 +2907,7 @@ fn financial_ddb(args: &[Value]) -> Result<Value, RuntimeError> {
 // ---------------------------------------------------------------------------
 
 fn host_now_serial(interp: &mut Interpreter) -> Result<f64, RuntimeError> {
-    interp.host.now_serial().ok_or_else(|| {
+    interp.bridge_now()?.ok_or_else(|| {
         unsupported(
             "vba.capability.clock_unavailable",
             "Date/Time",

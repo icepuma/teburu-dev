@@ -890,10 +890,17 @@ fn tokenize_inner(source: &str, limits: &LexerLimits) -> LexOutput {
         if ch == '#' && !scanner.is_preprocessor_directive() {
             let rest = &scanner.source[scanner.position + 1..];
             let digit_len = rest.bytes().take_while(u8::is_ascii_digit).count();
-            let is_file_number = digit_len > 0
+            let ident_len = rest
+                .bytes()
+                .take_while(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
+                .count();
+            let digit_file = digit_len > 0
                 && rest[digit_len..].chars().next().is_none_or(|after| {
                     matches!(after, ' ' | '\t' | ',' | ')' | ':' | '\r' | '\n')
                 });
+            let rest_of_line = rest.split(['\r', '\n']).next().unwrap_or("");
+            let ident_file = digit_len == 0 && ident_len > 0 && !rest_of_line.contains('#');
+            let is_file_number = digit_file || ident_file;
             if is_file_number {
                 scanner.advance_char();
                 let span = scanner.span_from(start, start_line, start_column);

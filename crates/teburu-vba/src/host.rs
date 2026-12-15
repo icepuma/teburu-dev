@@ -14,6 +14,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::capability::{CapabilityRequest, CapabilityResult};
+
 /// Message event emitted by `MsgBox`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VbaMessage {
@@ -144,6 +146,47 @@ pub trait HostServices {
         let _ = name;
         None
     }
+
+    /// Emits a `MsgBox` message and requests the chosen button response.
+    ///
+    /// The default implementation preserves compatibility with hosts that
+    /// implement [`HostServices::emit_message`]: accepting the message yields
+    /// `vbOK` (1). Hosts that suspend on message responses override this
+    /// method and return [`HostReply::Pending`].
+    fn respond_message(&mut self, message: &VbaMessage) -> HostReply<u32> {
+        if self.emit_message(message) {
+            HostReply::Ready(1)
+        } else {
+            HostReply::Denied {
+                code: "vba.capability.message_unavailable".to_string(),
+                detail: format!("no host message sink accepted prompt '{}'", message.prompt),
+            }
+        }
+    }
+
+    /// Resolves a typed capability request (VFS, HTTP(S), environment,
+    /// clipboard, file picker, form, host object, external data).
+    ///
+    /// The default denies every capability; hosts opt in explicitly.
+    fn resolve_capability(&mut self, request: &CapabilityRequest) -> HostReply<CapabilityResult> {
+        if let crate::capability::CapabilityKind::EnvironmentLookup { name } = &request.kind {
+            return match self.environ(name) {
+                Some(value) => HostReply::Ready(CapabilityResult::Environment(Some(value))),
+                None => HostReply::Denied {
+                    code: "vba.capability.environment_unavailable".to_string(),
+                    detail: format!("host environment map has no entry '{name}'"),
+                },
+            };
+        }
+        HostReply::Denied {
+            code: "vba.capability.unavailable".to_string(),
+            detail: format!(
+                "no host capability provider for {} request '{}'",
+                request.kind_name(),
+                request.id
+            ),
+        }
+    }
 }
 
 /// Default deterministic host with no clock, no inputs, and no environment.
@@ -171,6 +214,12 @@ pub struct FixedHost {
     pub inputs: Vec<String>,
     /// Host environment map for `Environ`.
     pub environment: BTreeMap<String, String>,
+    /// Queued synchronous `MsgBox` button responses (`None` = defer when
+    /// `defer_messages` is set, otherwise accept with `vbOK`).
+    pub message_responses: Vec<u32>,
+    /// When set, message responses suspend with `HostReply::Pending` unless a
+    /// queued response exists.
+    pub defer_messages: bool,
 }
 
 impl FixedHost {
@@ -186,6 +235,8 @@ impl FixedHost {
             accept_messages: false,
             inputs: Vec::new(),
             environment: BTreeMap::new(),
+            message_responses: Vec::new(),
+            defer_messages: false,
         }
     }
 
@@ -202,6 +253,8 @@ impl FixedHost {
             accept_messages: false,
             inputs: Vec::new(),
             environment: BTreeMap::new(),
+            message_responses: Vec::new(),
+            defer_messages: false,
         }
     }
 
@@ -230,6 +283,20 @@ impl FixedHost {
     #[must_use]
     pub fn with_env(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.environment.insert(name.into(), value.into());
+        self
+    }
+
+    /// Queues a `MsgBox` button response value (for example `1` = OK, `6` = Yes).
+    #[must_use]
+    pub fn with_message_response(mut self, button: u32) -> Self {
+        self.message_responses.push(button);
+        self
+    }
+
+    /// Defers message responses (returns `HostReply::Pending`) until resumed.
+    #[must_use]
+    pub const fn deferring_messages(mut self) -> Self {
+        self.defer_messages = true;
         self
     }
 }
@@ -268,6 +335,30 @@ impl HostServices for FixedHost {
 
     fn environ(&mut self, name: &str) -> Option<String> {
         self.environment.get(name).cloned()
+    }
+
+    fn respond_message(&mut self, message: &VbaMessage) -> HostReply<u32> {
+        if !self.message_responses.is_empty() {
+            self.messages.push(message.clone());
+            return HostReply::Ready(self.message_responses.remove(0));
+        }
+        if self.defer_messages {
+            self.messages.push(message.clone());
+            return HostReply::Pending(PendingRequest::new(
+                "host-message",
+                RequestKind::Message,
+                message.prompt.clone(),
+                "msgbox",
+            ));
+        }
+        if self.emit_message(message) {
+            HostReply::Ready(1)
+        } else {
+            HostReply::Denied {
+                code: "vba.capability.message_unavailable".to_string(),
+                detail: format!("no host message sink accepted prompt '{}'", message.prompt),
+            }
+        }
     }
 }
 

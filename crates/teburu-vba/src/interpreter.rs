@@ -47,13 +47,15 @@ use crate::ast::{
     OnErrorAction, Procedure, ReDimDecl, ResumeKind, Stmt, StmtKind, TypeRef, UdtDecl,
     VariableSpec,
 };
+use crate::bridge::{DirIteration, InteractionState, OpenVbaFile};
 use crate::datetime;
 use crate::host::{DefaultHost, HostServices, PendingRequest, VbaRng};
 use crate::lexer::{NumberBase, NumberLiteral, Span};
 use crate::module::{
     ModuleKind, ModuleOptions, OptionCompare, PassMode, ProcedureKind, Visibility,
 };
-use crate::parser::{ParseError, ParserLimits, parse_module_named};
+use crate::object_model::ObjectModelState;
+use crate::parser::{ParseError, ParserLimits};
 use crate::project::VbaProject;
 use crate::symbols::{ParsedModule, SymbolDiagnostic, SymbolIndex, SymbolSeverity, denied_builtin};
 use crate::value::{
@@ -591,6 +593,15 @@ pub(crate) enum Op {
         number: Expr,
         span: Span,
     },
+    File {
+        statement: crate::ast::FileStmt,
+        span: Span,
+    },
+    RaiseEvent {
+        name: String,
+        args: Vec<crate::ast::Arg>,
+        span: Span,
+    },
     Unsupported {
         operation: String,
         detail: String,
@@ -670,7 +681,7 @@ impl CompileCtx<'_> {
 pub struct Program {
     parsed: Vec<ParsedModule>,
     index: SymbolIndex,
-    modules: Vec<CompiledModule>,
+    pub(crate) modules: Vec<CompiledModule>,
     procedures: Vec<Rc<CompiledProcedure>>,
     udt_defs: BTreeMap<String, Rc<UdtDef>>,
     diagnostics: Vec<SymbolDiagnostic>,
@@ -683,7 +694,11 @@ impl Program {
     ///
     /// Returns the first [`ParseError`] in `source`.
     pub fn from_source(source: &str) -> Result<Self, ParseError> {
-        let module = parse_module_named(source, Some("Module1"), &ParserLimits::default())?;
+        let module = crate::parser::parse_module_named_structured(
+            source,
+            Some("Module1"),
+            &ParserLimits::default(),
+        )?;
         Ok(Self::from_parsed(vec![ParsedModule {
             name: "Module1".to_string(),
             kind: ModuleKind::Standard,
@@ -699,7 +714,11 @@ impl Program {
     pub fn from_project(project: &VbaProject, limits: &ParserLimits) -> Result<Self, ParseError> {
         let mut parsed = Vec::new();
         for metadata in project.modules() {
-            let module = parse_module_named(&metadata.source, Some(&metadata.name), limits)?;
+            let module = crate::parser::parse_module_named_structured(
+                &metadata.source,
+                Some(&metadata.name),
+                limits,
+            )?;
             parsed.push(ParsedModule {
                 name: metadata.name.clone(),
                 kind: metadata.kind,
@@ -2062,6 +2081,15 @@ fn compile_stmt(ctx: &mut CompileCtx<'_>, stmt: &Stmt) {
             number: expr.clone(),
             span: stmt.span,
         }),
+        StmtKind::File(statement) => ctx.emit(Op::File {
+            statement: statement.clone(),
+            span: stmt.span,
+        }),
+        StmtKind::RaiseEvent { name, args, span } => ctx.emit(Op::RaiseEvent {
+            name: name.clone(),
+            args: args.clone(),
+            span: *span,
+        }),
         StmtKind::Unsupported { operation, detail } => ctx.emit(Op::Unsupported {
             operation: operation.clone(),
             detail: detail.clone(),
@@ -2522,7 +2550,7 @@ enum LoopState {
     },
 }
 
-struct Frame {
+pub(crate) struct Frame {
     code: Rc<CompiledProcedure>,
     module_idx: usize,
     this_obj: Option<ObjectRef>,
@@ -2541,6 +2569,7 @@ struct Frame {
     last_error_pc: Option<usize>,
 }
 
+#[derive(Debug, Clone)]
 pub(crate) struct ClassInstance {
     pub(crate) module_idx: usize,
     pub(crate) class_name: String,
@@ -2550,15 +2579,18 @@ pub(crate) struct ClassInstance {
     pub(crate) terminated: bool,
 }
 
+#[derive(Debug, Clone)]
 pub(crate) struct CollectionEntry {
     pub(crate) key: Option<String>,
     pub(crate) item: Value,
 }
 
+#[derive(Debug, Clone)]
 pub(crate) struct CollectionInstance {
     pub(crate) entries: Vec<CollectionEntry>,
 }
 
+#[derive(Debug, Clone)]
 pub(crate) enum ObjectSlot {
     Class(ClassInstance),
     Collection(CollectionInstance),
@@ -2566,12 +2598,12 @@ pub(crate) enum ObjectSlot {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ErrState {
-    number: i32,
-    description: String,
-    source: String,
-    help_file: String,
-    help_context: i32,
-    last_dll_error: i32,
+    pub(crate) number: i32,
+    pub(crate) description: String,
+    pub(crate) source: String,
+    pub(crate) help_file: String,
+    pub(crate) help_context: i32,
+    pub(crate) last_dll_error: i32,
 }
 
 // ---------------------------------------------------------------------------
@@ -2591,8 +2623,27 @@ pub struct Interpreter {
     pub(crate) steps: u64,
     pub(crate) call_depth: usize,
     pub(crate) stopped: bool,
+    pub(crate) model: ObjectModelState,
+    pub(crate) interaction: InteractionState,
+    pub(crate) open_files: BTreeMap<u16, OpenVbaFile>,
+    pub(crate) dir_iter: Option<DirIteration>,
+    pub(crate) event_depth: usize,
+    pub(crate) event_sequence: u64,
+    pub(crate) event_sinks: Vec<EventSink>,
+    pub(crate) event_limits: crate::events::EventLimits,
+    pub(crate) last_event_report: Option<crate::events::EventDispatchReport>,
+    pub(crate) allowed_factories: BTreeSet<String>,
 }
 
+/// Binding of a `WithEvents` module variable to a class instance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EventSink {
+    pub(crate) owner_module: usize,
+    pub(crate) variable_lower: String,
+    pub(crate) object_id: usize,
+}
+
+#[derive(Debug, Clone)]
 pub(crate) struct ModuleState {
     pub vars: BTreeMap<String, Rc<RefCell<Value>>>,
 }
@@ -2644,6 +2695,16 @@ impl Interpreter {
             steps: 0,
             call_depth: 0,
             stopped: false,
+            model: ObjectModelState::default(),
+            interaction: InteractionState::default(),
+            open_files: BTreeMap::new(),
+            dir_iter: None,
+            event_depth: 0,
+            event_sequence: 0,
+            event_sinks: Vec::new(),
+            event_limits: crate::events::EventLimits::default(),
+            last_event_report: None,
+            allowed_factories: BTreeSet::new(),
         };
         interpreter.initialize_module_state();
         interpreter
@@ -2688,6 +2749,160 @@ impl Interpreter {
     /// Returns mutable access to the injected host services.
     pub fn host_mut(&mut self) -> &mut dyn HostServices {
         self.host.as_mut()
+    }
+
+    /// Returns the object-model state (workbook bridge, host objects, forms).
+    #[must_use]
+    pub const fn object_model(&self) -> &ObjectModelState {
+        &self.model
+    }
+
+    /// Returns mutable object-model state.
+    pub fn object_model_mut(&mut self) -> &mut ObjectModelState {
+        &mut self.model
+    }
+
+    /// Installs a workbook host bridge (V2 object model backing) and enables
+    /// the object model.
+    pub fn set_workbook_host(&mut self, host: Box<dyn crate::object_model::WorkbookHost>) {
+        self.model.set_host(host);
+    }
+
+    /// Enables the V2/V3 object model with the deterministic in-memory
+    /// workbook (for example `Application`, `Range`, `Cells`, `Worksheets`).
+    pub fn enable_object_model(&mut self) {
+        self.model.enable_default();
+    }
+
+    /// Enables the built-in sandbox-safe `CreateObject` factories
+    /// (`Scripting.Dictionary`, `Scripting.FileSystemObject`, `ADODB.Stream`,
+    /// `MSXML2.XMLHTTP`/`ServerXMLHTTP`, `WinHttp.WinHttpRequest.5.1`,
+    /// `Teburu.Clipboard`). Without this call (or a host capability provider)
+    /// `CreateObject` is denied with `vba.sandbox.createobject_blocked`.
+    pub fn enable_default_object_factories(&mut self) {
+        for prog_id in [
+            "scripting.dictionary",
+            "scripting.filesystemobject",
+            "adodb.stream",
+            "msxml2.xmlhttp",
+            "msxml2.xmlhttp.6.0",
+            "msxml2.serverxmlhttp",
+            "msxml2.serverxmlhttp.6.0",
+            "winhttp.winhttprequest",
+            "winhttp.winhttprequest.5.1",
+            "teburu.clipboard",
+            "clipboard",
+            "new:{1c3b4210-f441-11ce-b9ea-00aa006b1a69}",
+        ] {
+            self.allowed_factories.insert(prog_id.to_string());
+        }
+    }
+
+    /// Adds a ProgID to the built-in factory allowlist.
+    pub fn allow_factory(&mut self, prog_id: impl Into<String>) {
+        self.allowed_factories
+            .insert(prog_id.into().trim().to_ascii_lowercase());
+    }
+
+    /// Returns whether a ProgID is enabled for built-in factory creation.
+    #[must_use]
+    pub fn is_factory_allowed(&self, prog_id: &str) -> bool {
+        self.allowed_factories
+            .contains(&prog_id.trim().to_ascii_lowercase())
+    }
+
+    /// Installs parsed UserForm definitions for `Show`/`Load` support.
+    pub fn set_forms(&mut self, forms: Vec<crate::forms::FormDefinition>) {
+        self.model.enable_default();
+        self.model.set_forms(forms);
+    }
+
+    /// Returns the number of open VBA file handles.
+    #[must_use]
+    pub fn open_file_count(&self) -> usize {
+        self.open_files.len()
+    }
+
+    /// Returns configured event limits.
+    #[must_use]
+    pub const fn event_limits_config(&self) -> &crate::events::EventLimits {
+        &self.event_limits
+    }
+
+    /// Replaces event limits.
+    pub fn set_event_limits(&mut self, limits: crate::events::EventLimits) {
+        self.event_limits = limits;
+    }
+
+    pub(crate) fn event_limits(&self) -> &crate::events::EventLimits {
+        &self.event_limits
+    }
+
+    pub(crate) const fn event_depth(&self) -> usize {
+        self.event_depth
+    }
+
+    /// Returns the current event dispatch nesting depth.
+    #[must_use]
+    pub const fn current_event_depth(&self) -> usize {
+        self.event_depth
+    }
+
+    fn sheet_for_module(&self, module_idx: usize) -> Option<String> {
+        if !self.model.is_enabled() {
+            return None;
+        }
+        let module = self.program.modules.get(module_idx)?;
+        if module.kind != ModuleKind::Document {
+            return None;
+        }
+        self.model.resolve_sheet(&module.name)
+    }
+
+    pub(crate) const fn set_event_depth(&mut self, depth: usize) {
+        self.event_depth = depth;
+    }
+
+    pub(crate) fn set_last_event_report(&mut self, report: crate::events::EventDispatchReport) {
+        self.last_event_report = Some(report);
+    }
+
+    pub(crate) fn program_modules(&self) -> &[CompiledModule] {
+        &self.program.modules
+    }
+
+    pub(crate) fn reset_run_state(&mut self) {
+        self.steps = 0;
+        self.call_depth = 0;
+        self.stopped = false;
+        self.err = ErrState::default();
+    }
+
+    /// Invokes an event handler procedure with by-reference argument cells and
+    /// returns the arguments after the call (for `Cancel` flags).
+    pub(crate) fn invoke_event_handler(
+        &mut self,
+        proc_index: usize,
+        args: &[Value],
+    ) -> Result<Vec<Value>, RuntimeError> {
+        let cells: Vec<Rc<RefCell<Value>>> = args
+            .iter()
+            .map(|value| Rc::new(RefCell::new(value.clone())))
+            .collect();
+        let prepared: Vec<PreparedArg> = cells
+            .iter()
+            .map(|cell| PreparedArg {
+                name: None,
+                value: Some(cell.borrow().clone()),
+                lvalue: Some(LValue::Cell {
+                    cell: Rc::clone(cell),
+                    ty: VbaType::Variant,
+                }),
+                span: Span::new(0, 0, 1, 1, 1, 1),
+            })
+            .collect();
+        self.invoke_procedure(proc_index, prepared, None)?;
+        Ok(cells.iter().map(|cell| cell.borrow().clone()).collect())
     }
 
     fn initialize_module_state(&mut self) {
@@ -3535,6 +3750,14 @@ impl Interpreter {
                 }
                 Err(RuntimeError::vba_error(number))
             }
+            Op::File { statement, span } => {
+                self.execute_file_statement(frame, statement, *span)?;
+                Ok(OpOutcome::Next)
+            }
+            Op::RaiseEvent { name, args, span } => {
+                self.raise_custom_event(frame, name, args, *span)?;
+                Ok(OpOutcome::Next)
+            }
             Op::Unsupported {
                 operation,
                 detail,
@@ -3581,6 +3804,112 @@ impl PipeArray for VbaArray {
 impl Interpreter {
     fn compare_mode(&self, frame: &Frame) -> OptionCompare {
         self.program.modules[frame.module_idx].options.compare
+    }
+
+    fn raise_custom_event(
+        &mut self,
+        frame: &mut Frame,
+        name: &str,
+        args: &[crate::ast::Arg],
+        span: Span,
+    ) -> Result<(), RuntimeError> {
+        let _ = span;
+        let lower = name.to_ascii_lowercase();
+        let declared = self.program.parsed[frame.module_idx]
+            .module
+            .declarations
+            .iter()
+            .any(|decl| {
+                matches!(decl, ModuleDecl::Event(event) if event.name.eq_ignore_ascii_case(&lower))
+            });
+        if !declared {
+            return Err(RuntimeError::vba(
+                error_number::INVALID_CALL,
+                format!("RaiseEvent: event '{name}' is not declared in this module"),
+            ));
+        }
+        let Some(ObjectRef::Class(object_id)) = frame.this_obj.clone() else {
+            return Err(RuntimeError::vba(
+                error_number::OBJECT_REQUIRED,
+                "RaiseEvent is only valid inside a class module instance",
+            ));
+        };
+        let mut values = Vec::with_capacity(args.len());
+        for arg in args {
+            match &arg.value {
+                Some(expr) => values.push(self.eval_expr(frame, expr)?),
+                None => values.push(Value::Missing),
+            }
+        }
+        if self.event_depth >= self.event_limits.max_depth {
+            return Err(RuntimeError::Unsupported {
+                code: "vba.events.depth_limit",
+                feature: format!("RaiseEvent {name}"),
+                detail: format!(
+                    "event nesting depth {} reached limit {}",
+                    self.event_depth, self.event_limits.max_depth
+                ),
+            });
+        }
+        self.event_depth += 1;
+        let mut result = Ok(());
+        let sinks: Vec<EventSink> = self
+            .event_sinks
+            .iter()
+            .filter(|sink| sink.object_id == object_id)
+            .cloned()
+            .collect();
+        for sink in sinks {
+            let handler = format!("{}_{}", sink.variable_lower, lower);
+            let proc_index = self
+                .program
+                .modules
+                .get(sink.owner_module)
+                .and_then(|module| module.methods.get(&handler))
+                .and_then(|group| {
+                    group
+                        .sub_indices
+                        .first()
+                        .or_else(|| group.function_indices.first())
+                        .copied()
+                });
+            if let Some(proc_index) = proc_index {
+                let invoked = self.invoke_event_handler(proc_index, &values);
+                if let Err(error) = invoked {
+                    result = Err(error);
+                    break;
+                }
+            }
+        }
+        self.event_depth = self.event_depth.saturating_sub(1);
+        result
+    }
+
+    fn update_event_sink_for_variable(
+        &mut self,
+        module_idx: usize,
+        variable_lower: &str,
+        value: &Value,
+    ) {
+        let is_with_events = self.program.modules.get(module_idx).is_some_and(|module| {
+            module
+                .globals
+                .iter()
+                .any(|global| global.name_lower == variable_lower && global.is_with_events)
+        });
+        if !is_with_events {
+            return;
+        }
+        self.event_sinks.retain(|sink| {
+            !(sink.owner_module == module_idx && sink.variable_lower == variable_lower)
+        });
+        if let Value::Object(Some(ObjectRef::Class(object_id))) = value {
+            self.event_sinks.push(EventSink {
+                owner_module: module_idx,
+                variable_lower: variable_lower.to_string(),
+                object_id: *object_id,
+            });
+        }
     }
 
     fn find_variable_cell(&self, frame: &Frame, name_lower: &str) -> Option<Rc<RefCell<Value>>> {
@@ -3735,6 +4064,9 @@ impl Interpreter {
             return None;
         };
         let lower = name.to_ascii_lowercase();
+        if self.model.form(&lower).is_some() {
+            return None;
+        }
         if frame.locals.contains_key(&lower)
             || frame.const_names.contains(&lower)
             || self.find_variable_cell(frame, &lower).is_some()
@@ -3808,6 +4140,19 @@ impl Interpreter {
         if lower == "err" {
             return Ok(Value::Object(Some(ObjectRef::Err)));
         }
+        if self.model.form(&lower).is_some()
+            && let Some(value) = self.allocate_builtin_object(&lower)
+        {
+            return Ok(value);
+        }
+        if self.model.is_enabled()
+            && let Some(sheet) = self.model.resolve_sheet(name)
+        {
+            let index = self
+                .model
+                .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
+            return Ok(Value::Object(Some(ObjectRef::HostObject(index))));
+        }
         if denied_builtin(&lower).is_some() {
             let (code, description) = denied_builtin(&lower).expect("checked");
             return Err(RuntimeError::Denied {
@@ -3836,6 +4181,9 @@ impl Interpreter {
             }
         }
         if crate::symbols::is_host_placeholder(&lower) {
+            if let Some(value) = self.allocate_builtin_object(&lower) {
+                return Ok(value);
+            }
             return Ok(Value::Object(Some(ObjectRef::Host(name.to_string()))));
         }
         if self.program.modules[frame.module_idx].options.explicit {
@@ -3845,6 +4193,66 @@ impl Interpreter {
         }
         let cell = self.resolve_variable_cell_for_read(frame, &lower, true)?;
         Ok(cell.borrow().clone())
+    }
+
+    pub(crate) fn allocate_builtin_object(&mut self, lower: &str) -> Option<Value> {
+        use crate::object_model::{CollectionKind, HostObject};
+        if !self.model.is_enabled() {
+            return None;
+        }
+        let object = match lower {
+            "application" => HostObject::Application,
+            "activeworkbook" | "thisworkbook" => HostObject::Workbook,
+            "activesheet" => {
+                let sheet = self.model.active_sheet_name();
+                HostObject::Worksheet { name: sheet }
+            }
+            "workbooks" => HostObject::Collection {
+                kind: CollectionKind::Workbooks,
+                sheet: None,
+                table: None,
+                areas: Vec::new(),
+                area_sheet: None,
+            },
+            "worksheets" => HostObject::Collection {
+                kind: CollectionKind::Worksheets,
+                sheet: None,
+                table: None,
+                areas: Vec::new(),
+                area_sheet: None,
+            },
+            "sheets" => HostObject::Collection {
+                kind: CollectionKind::Sheets,
+                sheet: None,
+                table: None,
+                areas: Vec::new(),
+                area_sheet: None,
+            },
+            "names" => HostObject::Collection {
+                kind: CollectionKind::Names,
+                sheet: None,
+                table: None,
+                areas: Vec::new(),
+                area_sheet: None,
+            },
+            "worksheetfunction" => HostObject::WorksheetFunction,
+            _ => {
+                if let Some(definition) = self.model.form(lower) {
+                    HostObject::Form {
+                        name: definition.name.clone(),
+                    }
+                } else {
+                    let module = self.program.modules.iter().find(|module| {
+                        module.kind == ModuleKind::Form && module.name_lower == lower
+                    })?;
+                    HostObject::Form {
+                        name: module.name.clone(),
+                    }
+                }
+            }
+        };
+        let index = self.model.alloc(object);
+        Some(Value::Object(Some(ObjectRef::HostObject(index))))
     }
 
     fn find_unqualified_procedure(
@@ -3997,113 +4405,148 @@ impl Interpreter {
         }
     }
 
-    fn eval_expr(&mut self, frame: &mut Frame, expr: &Expr) -> Result<Value, RuntimeError> {
+    pub(crate) fn eval_expr(
+        &mut self,
+        frame: &mut Frame,
+        expr: &Expr,
+    ) -> Result<Value, RuntimeError> {
         self.tick()?;
-        let value = match &expr.kind {
-            ExprKind::Literal(literal) => match literal {
-                Literal::Number(number) => number_literal_to_value(number)?,
-                Literal::String(text) => Value::String(text.clone()),
-                Literal::DateLiteral(text) => {
-                    let serial = datetime::parse_date_text(text).ok_or_else(|| {
-                        RuntimeError::vba(
-                            error_number::TYPE_MISMATCH,
-                            format!("invalid date literal '#{text}#'"),
-                        )
-                    })?;
-                    Value::Date(serial)
-                }
-                Literal::Bool(value) => Value::Bool(*value),
-                Literal::Empty => Value::Empty,
-                Literal::Null => Value::Null,
-                Literal::Nothing => Value::Object(None),
-            },
-            ExprKind::Name { name, .. } => self.resolve_name_value(frame, name, expr.span)?,
-            ExprKind::Me => match &frame.this_obj {
-                Some(object) => Value::Object(Some(object.clone())),
-                None => {
-                    return Err(RuntimeError::vba(
-                        error_number::OBJECT_REQUIRED,
-                        "Me is only valid inside a class module",
-                    ));
-                }
-            },
-            ExprKind::Member { object, name, bang } => {
-                if let Some(module_idx) = self.module_qualifier(frame, object) {
-                    self.read_module_member(frame, module_idx, name, expr.span)?
-                } else {
-                    let base = self.eval_expr(frame, object)?;
-                    self.get_member_value(frame, &base, name, *bang)?
-                }
-            }
-            ExprKind::WithMember { name, bang } => {
-                let with_value = frame
-                    .with_stack
-                    .last()
-                    .cloned()
-                    .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
-                self.get_member_value(frame, &with_value, name, *bang)?
-            }
-            ExprKind::Call { callee, args } => {
-                self.eval_call(frame, callee, args, expr.span, false)?
-            }
-            ExprKind::New { class_name } => self.eval_new(frame, class_name)?,
-            ExprKind::Paren(inner) => self.eval_expr(frame, inner)?,
-            ExprKind::Missing => Value::Missing,
-            ExprKind::Unary { op, operand } => {
-                let value = self.eval_expr(frame, operand)?;
-                value.unary(*op)?
-            }
-            ExprKind::Binary { op, left, right } => match op {
-                crate::ast::BinaryOp::AndAlso => {
-                    let left_value = self.eval_expr(frame, left)?;
-                    if !left_value.to_bool()? {
-                        Value::Bool(false)
-                    } else {
-                        let right_value = self.eval_expr(frame, right)?;
-                        Value::Bool(right_value.to_bool()?)
+        let value =
+            match &expr.kind {
+                ExprKind::Literal(literal) => match literal {
+                    Literal::Number(number) => number_literal_to_value(number)?,
+                    Literal::String(text) => Value::String(text.clone()),
+                    Literal::DateLiteral(text) => {
+                        let serial = datetime::parse_date_text(text).ok_or_else(|| {
+                            RuntimeError::vba(
+                                error_number::TYPE_MISMATCH,
+                                format!("invalid date literal '#{text}#'"),
+                            )
+                        })?;
+                        Value::Date(serial)
                     }
-                }
-                crate::ast::BinaryOp::OrElse => {
-                    let left_value = self.eval_expr(frame, left)?;
-                    if left_value.to_bool()? {
-                        Value::Bool(true)
-                    } else {
-                        let right_value = self.eval_expr(frame, right)?;
-                        Value::Bool(right_value.to_bool()?)
+                    Literal::Bool(value) => Value::Bool(*value),
+                    Literal::Empty => Value::Empty,
+                    Literal::Null => Value::Null,
+                    Literal::Nothing => Value::Object(None),
+                },
+                ExprKind::Name { name, .. } => self.resolve_name_value(frame, name, expr.span)?,
+                ExprKind::Me => match &frame.this_obj {
+                    Some(object) => Value::Object(Some(object.clone())),
+                    None => {
+                        return Err(RuntimeError::vba(
+                            error_number::OBJECT_REQUIRED,
+                            "Me is only valid inside a class module",
+                        ));
                     }
-                }
-                _ => {
-                    let left_value = self.eval_expr(frame, left)?;
-                    let right_value = self.eval_expr(frame, right)?;
-                    left_value.binary(op, &right_value, self.compare_mode(frame))?
-                }
-            },
-            ExprKind::TypeOfIs {
-                expr: inner,
-                type_name,
-            } => {
-                let value = self.eval_expr(frame, inner)?;
-                let matched = match (&value, type_name.to_ascii_lowercase().as_str()) {
-                    (Value::Object(None), "nothing") => true,
-                    (Value::Object(Some(ObjectRef::Collection(_))), "collection") => true,
-                    (Value::Object(Some(_)), "object") => true,
-                    (Value::Object(Some(ObjectRef::Class(id))), class_name) => {
-                        match self.objects.get(*id) {
-                            Some(ObjectSlot::Class(instance)) => {
-                                instance.class_name.eq_ignore_ascii_case(class_name)
+                },
+                ExprKind::Member { object, name, bang } => {
+                    if let Some(module_idx) = self.module_qualifier(frame, object) {
+                        match self.read_module_member(frame, module_idx, name, expr.span) {
+                            Ok(value) => value,
+                            Err(error) => {
+                                if let Some(sheet) = self.sheet_for_module(module_idx) {
+                                    let worksheet = self.model.alloc(
+                                        crate::object_model::HostObject::Worksheet { name: sheet },
+                                    );
+                                    let call_args = Vec::new();
+                                    self.call_host_object_method(worksheet, Some(name), &call_args)?
+                                } else {
+                                    return Err(error);
+                                }
                             }
-                            _ => false,
+                        }
+                    } else {
+                        let base = self.eval_expr(frame, object)?;
+                        match self.get_member_value(frame, &base, name, *bang) {
+                            Ok(value) => value,
+                            Err(error) => {
+                                if let Value::Object(Some(ObjectRef::HostObject(id))) = &base
+                                    && matches!(
+                                        &error,
+                                        RuntimeError::Unsupported { code, .. }
+                                            if *code == "vba.object.unsupported_member"
+                                            || *code == "vba.object.r1c1_unsupported"
+                                    )
+                                {
+                                    let call_args = Vec::new();
+                                    self.call_host_object_method(*id, Some(name), &call_args)?
+                                } else {
+                                    return Err(error);
+                                }
+                            }
                         }
                     }
-                    (Value::Object(Some(ObjectRef::Err)), "errobject") => true,
-                    _ => false,
-                };
-                Value::Bool(matched)
-            }
-            ExprKind::Temp(slot) => frame.temps.get(*slot).cloned().ok_or_else(|| {
-                RuntimeError::vba(error_number::INVALID_CALL, "temporary slot out of range")
-            })?,
-        };
+                }
+                ExprKind::WithMember { name, bang } => {
+                    let with_value = frame
+                        .with_stack
+                        .last()
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
+                    self.get_member_value(frame, &with_value, name, *bang)?
+                }
+                ExprKind::Call { callee, args } => {
+                    self.eval_call(frame, callee, args, expr.span, false)?
+                }
+                ExprKind::New { class_name } => self.eval_new(frame, class_name)?,
+                ExprKind::Paren(inner) => self.eval_expr(frame, inner)?,
+                ExprKind::Missing => Value::Missing,
+                ExprKind::Unary { op, operand } => {
+                    let value = self.eval_expr(frame, operand)?;
+                    value.unary(*op)?
+                }
+                ExprKind::Binary { op, left, right } => match op {
+                    crate::ast::BinaryOp::AndAlso => {
+                        let left_value = self.eval_expr(frame, left)?;
+                        if !left_value.to_bool()? {
+                            Value::Bool(false)
+                        } else {
+                            let right_value = self.eval_expr(frame, right)?;
+                            Value::Bool(right_value.to_bool()?)
+                        }
+                    }
+                    crate::ast::BinaryOp::OrElse => {
+                        let left_value = self.eval_expr(frame, left)?;
+                        if left_value.to_bool()? {
+                            Value::Bool(true)
+                        } else {
+                            let right_value = self.eval_expr(frame, right)?;
+                            Value::Bool(right_value.to_bool()?)
+                        }
+                    }
+                    _ => {
+                        let left_value = self.eval_expr(frame, left)?;
+                        let right_value = self.eval_expr(frame, right)?;
+                        left_value.binary(op, &right_value, self.compare_mode(frame))?
+                    }
+                },
+                ExprKind::TypeOfIs {
+                    expr: inner,
+                    type_name,
+                } => {
+                    let value = self.eval_expr(frame, inner)?;
+                    let matched = match (&value, type_name.to_ascii_lowercase().as_str()) {
+                        (Value::Object(None), "nothing") => true,
+                        (Value::Object(Some(ObjectRef::Collection(_))), "collection") => true,
+                        (Value::Object(Some(_)), "object") => true,
+                        (Value::Object(Some(ObjectRef::Class(id))), class_name) => {
+                            match self.objects.get(*id) {
+                                Some(ObjectSlot::Class(instance)) => {
+                                    instance.class_name.eq_ignore_ascii_case(class_name)
+                                }
+                                _ => false,
+                            }
+                        }
+                        (Value::Object(Some(ObjectRef::Err)), "errobject") => true,
+                        _ => false,
+                    };
+                    Value::Bool(matched)
+                }
+                ExprKind::Temp(slot) => frame.temps.get(*slot).cloned().ok_or_else(|| {
+                    RuntimeError::vba(error_number::INVALID_CALL, "temporary slot out of range")
+                })?,
+            };
         self.check_string_value(&value)?;
         Ok(value)
     }
@@ -4297,9 +4740,15 @@ impl Interpreter {
             Value::Object(Some(ObjectRef::Host(host))) => Err(RuntimeError::Unsupported {
                 code: "vba.runtime.unsupported_object_member",
                 feature: format!("{host}.{name}"),
-                detail: "host/application object model is not implemented in this slice"
-                    .to_string(),
+                detail: "host object is not implemented in this slice".to_string(),
             }),
+            Value::Object(Some(ObjectRef::HostObject(id))) => {
+                let Some(object) = self.model.object(*id).cloned() else {
+                    return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+                };
+                crate::object_model::get_member(&mut self.model, &object, name)
+                    .map_err(crate::object_model::ObjectError::into_runtime)
+            }
             Value::Object(Some(ObjectRef::Err)) => {
                 let lower = name.to_ascii_lowercase();
                 match lower.as_str() {
@@ -4382,10 +4831,7 @@ impl Interpreter {
                     return Ok(cell.borrow().clone());
                 }
                 let lower = name.to_ascii_lowercase();
-                let group = self.program.modules[module_idx]
-                    .methods
-                    .get(&lower)
-                    .cloned();
+                let group = self.class_method_group_with_implements(module_idx, &lower);
                 if let Some(group) = group {
                     if let Some(index) = group.getter().or_else(|| group.function()) {
                         let proc = self.program.procedures[index].clone();
@@ -4427,6 +4873,25 @@ impl Interpreter {
                 format!("value has no member '{name}'"),
             )),
         }
+    }
+
+    fn class_method_group_with_implements(
+        &self,
+        module_idx: usize,
+        lower: &str,
+    ) -> Option<MethodGroup> {
+        if let Some(group) = self.program.modules[module_idx].methods.get(lower) {
+            return Some(group.clone());
+        }
+        for decl in &self.program.parsed[module_idx].module.declarations {
+            if let ModuleDecl::Implements { name, .. } = decl {
+                let key = format!("{}_{}", name.to_ascii_lowercase(), lower);
+                if let Some(group) = self.program.modules[module_idx].methods.get(&key) {
+                    return Some(group.clone());
+                }
+            }
+        }
+        None
     }
 
     fn default_property_getter(&self, module_idx: usize) -> Option<usize> {
@@ -4715,7 +5180,10 @@ impl Interpreter {
         allow_sub: bool,
     ) -> Result<Value, RuntimeError> {
         let lower = name.to_ascii_lowercase();
-        if let Some((code, description)) = denied_builtin(&lower) {
+        if lower != "createobject"
+            && lower != "getobject"
+            && let Some((code, description)) = denied_builtin(&lower)
+        {
             return Err(RuntimeError::Denied {
                 code,
                 construct: name.to_string(),
@@ -4779,6 +5247,12 @@ impl Interpreter {
             self.check_string_value(&result)?;
             return Ok(result);
         }
+        if matches!(
+            lower.as_str(),
+            "range" | "cells" | "sheets" | "worksheets" | "workbooks" | "names" | "load" | "unload"
+        ) {
+            return self.eval_host_name_call(frame, name, &lower, args, span);
+        }
         if let Some(proc_index) = self.find_declared_procedure(&lower) {
             let _ = proc_index;
             return Err(RuntimeError::Denied {
@@ -4831,6 +5305,1225 @@ impl Interpreter {
             }
         }
         Ok(values)
+    }
+
+    /// Creates a sandbox-safe host object through the allowlisted factory
+    /// registry or a host-provided `HostObject` capability.
+    pub(crate) fn create_host_object(
+        &mut self,
+        prog_id: &str,
+        args: &[Value],
+    ) -> Result<Value, RuntimeError> {
+        use crate::object_model::{AdoStreamState, DictionaryState, HostObject, XmlHttpState};
+        let lower = prog_id.trim().to_ascii_lowercase();
+        let factory_allowed = self.allowed_factories.contains(&lower);
+        let object = match (lower.as_str(), factory_allowed) {
+            ("scripting.dictionary", true) => HostObject::Dictionary(DictionaryState::default()),
+            ("scripting.filesystemobject", true) => HostObject::FileSystemObject,
+            ("adodb.stream", true) => HostObject::AdoStream(AdoStreamState::default()),
+            (
+                "msxml2.xmlhttp"
+                | "msxml2.xmlhttp.6.0"
+                | "msxml2.serverxmlhttp"
+                | "msxml2.serverxmlhttp.6.0"
+                | "winhttp.winhttprequest"
+                | "winhttp.winhttprequest.5.1",
+                true,
+            ) => HostObject::XmlHttp(XmlHttpState::new(prog_id)),
+            (
+                "teburu.clipboard" | "clipboard" | "new:{1c3b4210-f441-11ce-b9ea-00aa006b1a69}",
+                true,
+            ) => HostObject::ClipboardObject,
+            _ => {
+                // Host-registered external object capability.
+                let arguments: Vec<String> = args
+                    .iter()
+                    .map(|value| value.to_vba_string().unwrap_or_default())
+                    .collect();
+                let policy = crate::capability::CapabilityPolicy::allow([prog_id]);
+                let description = format!("host object factory '{prog_id}'");
+                match self.bridge_capability(
+                    crate::capability::CapabilityKind::HostObject(
+                        crate::capability::HostObjectRequest {
+                            prog_id: prog_id.to_string(),
+                            arguments,
+                        },
+                    ),
+                    policy,
+                    &description,
+                )? {
+                    crate::capability::CapabilityResult::HostObject { handle, properties } => {
+                        HostObject::External {
+                            prog_id: prog_id.to_string(),
+                            handle,
+                            properties,
+                        }
+                    }
+                    crate::capability::CapabilityResult::Denied { code, detail } => {
+                        return Err(RuntimeError::Denied {
+                            code: "vba.sandbox.createobject_blocked",
+                            construct: format!("CreateObject(\"{prog_id}\")"),
+                            detail: format!(
+                                "ProgID '{prog_id}' is not in the sandbox host-object allowlist ({code}: {detail})"
+                            ),
+                        });
+                    }
+                    crate::capability::CapabilityResult::Timeout { detail } => {
+                        return Err(RuntimeError::Unsupported {
+                            code: "vba.capability.timeout",
+                            feature: format!("CreateObject({prog_id})"),
+                            detail,
+                        });
+                    }
+                    crate::capability::CapabilityResult::Failed { detail } => {
+                        return Err(RuntimeError::Unsupported {
+                            code: "vba.capability.factory_failed",
+                            feature: format!("CreateObject({prog_id})"),
+                            detail,
+                        });
+                    }
+                    _ => {
+                        return Err(RuntimeError::Unsupported {
+                            code: "vba.capability.reply_mismatch",
+                            feature: format!("CreateObject({prog_id})"),
+                            detail: "host returned a non-host-object capability result".to_string(),
+                        });
+                    }
+                }
+            }
+        };
+        let count = self.model.count_creation();
+        if count > 1024 {
+            return Err(RuntimeError::vba(
+                error_number::OUT_OF_MEMORY,
+                "host object creation limit exceeded",
+            ));
+        }
+        let index = self.model.alloc(object);
+        Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+    }
+
+    fn call_application_run(
+        &mut self,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
+        use crate::object_model::CallArg;
+        if args.is_empty() {
+            return Err(RuntimeError::vba(
+                error_number::WRONG_ARGUMENT_COUNT,
+                "Application.Run requires a macro name",
+            ));
+        }
+        let macro_name = match args[0].value.as_ref() {
+            Some(Value::String(text)) => text.clone(),
+            Some(other) => other.to_vba_string().map_err(RuntimeError::from)?,
+            None => {
+                return Err(RuntimeError::vba(
+                    error_number::ARGUMENT_NOT_OPTIONAL,
+                    "Application.Run macro name is missing",
+                ));
+            }
+        };
+        let (qualifier, name) = match macro_name.split_once('.') {
+            Some((module, name)) => (Some(module.trim_matches('\'')), name),
+            None => (None, macro_name.as_str()),
+        };
+        let proc_index = self.program.find_run_procedure(qualifier, name)?;
+        let prepared: Vec<PreparedArg> = args[1..]
+            .iter()
+            .map(|arg| PreparedArg {
+                name: arg.name.clone(),
+                value: Some(arg.value.clone().unwrap_or(Value::Missing)),
+                lvalue: None,
+                span: Span::new(0, 0, 1, 1, 1, 1),
+            })
+            .collect();
+        let _ = CallArg::omitted;
+        self.invoke_procedure(proc_index, prepared, None)
+    }
+
+    fn call_application_picker(
+        &mut self,
+        lower: &str,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
+        let mode = if lower == "getsaveasfilename" {
+            crate::capability::FilePickerMode::Save
+        } else {
+            crate::capability::FilePickerMode::Open
+        };
+        let title = args
+            .iter()
+            .find(|arg| {
+                arg.name
+                    .as_deref()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("Title"))
+            })
+            .or_else(|| {
+                if mode == crate::capability::FilePickerMode::Save {
+                    args.get(1)
+                } else {
+                    args.get(2)
+                }
+            })
+            .and_then(|arg| arg.value.as_ref())
+            .map(|value| value.to_vba_string().unwrap_or_default())
+            .unwrap_or_default();
+        let multi_select = args
+            .iter()
+            .find(|arg| {
+                arg.name
+                    .as_deref()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("MultiSelect"))
+            })
+            .or_else(|| {
+                if mode == crate::capability::FilePickerMode::Save {
+                    None
+                } else {
+                    args.get(4)
+                }
+            })
+            .and_then(|arg| arg.value.as_ref())
+            .and_then(|value| value.to_bool().ok())
+            .unwrap_or(false);
+        let request = crate::capability::FilePickerRequest {
+            mode,
+            title,
+            initial_dir: None,
+            media_types: Vec::new(),
+            multi_select,
+            max_bytes: Some(8 * 1024 * 1024),
+        };
+        match self.bridge_file_picker(request)? {
+            crate::capability::CapabilityResult::FilePicker(selected) => {
+                if mode == crate::capability::FilePickerMode::Open && multi_select {
+                    let values: Vec<Value> = selected.into_iter().map(Value::String).collect();
+                    Ok(crate::value::VbaArray::from_elements(
+                        values,
+                        VbaType::Variant,
+                    ))
+                    .map(|array| Value::Array(Rc::new(RefCell::new(array))))
+                } else if let Some(first) = selected.into_iter().next() {
+                    Ok(Value::String(first))
+                } else if mode == crate::capability::FilePickerMode::Open {
+                    Ok(Value::Bool(false))
+                } else {
+                    Ok(Value::String(String::new()))
+                }
+            }
+            crate::capability::CapabilityResult::Cancelled => {
+                if mode == crate::capability::FilePickerMode::Open {
+                    Ok(Value::Bool(false))
+                } else {
+                    Ok(Value::String(String::new()))
+                }
+            }
+            crate::capability::CapabilityResult::Denied { code, detail } => {
+                Err(RuntimeError::Denied {
+                    code: "vba.capability.picker_denied",
+                    construct: "Application file picker".to_string(),
+                    detail: format!("{code}: {detail}"),
+                })
+            }
+            crate::capability::CapabilityResult::Timeout { detail } => {
+                Err(RuntimeError::Unsupported {
+                    code: "vba.capability.timeout",
+                    feature: "file picker".to_string(),
+                    detail,
+                })
+            }
+            crate::capability::CapabilityResult::Failed { detail } => {
+                Err(RuntimeError::Unsupported {
+                    code: "vba.capability.picker_failed",
+                    feature: "file picker".to_string(),
+                    detail,
+                })
+            }
+            _ => Err(RuntimeError::Unsupported {
+                code: "vba.capability.reply_mismatch",
+                feature: "file picker".to_string(),
+                detail: "host returned a non-picker capability result".to_string(),
+            }),
+        }
+    }
+
+    fn call_application_range_set(
+        &mut self,
+        lower: &str,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
+        use crate::object_model::{HostObject, RangeAxis, RangeObject};
+        let mut ranges: Vec<(String, Vec<teburu_core::RangeRef>)> = Vec::new();
+        for arg in args {
+            let Some(id) = arg.value.as_ref().and_then(Self::host_object_from_value) else {
+                return Err(RuntimeError::vba(
+                    error_number::TYPE_MISMATCH,
+                    format!("Application.{lower} arguments must be Range objects"),
+                ));
+            };
+            match self.model.object(id).cloned() {
+                Some(HostObject::Range(range)) => {
+                    ranges.push((range.sheet.clone(), range.areas.clone()));
+                }
+                _ => {
+                    return Err(RuntimeError::vba(
+                        error_number::TYPE_MISMATCH,
+                        format!("Application.{lower} arguments must be Range objects"),
+                    ));
+                }
+            }
+        }
+        if ranges.len() < 2 {
+            return Err(RuntimeError::vba(
+                error_number::WRONG_ARGUMENT_COUNT,
+                format!("Application.{lower} requires at least two ranges"),
+            ));
+        }
+        let sheet = ranges[0].0.clone();
+        if ranges.iter().any(|(candidate, _)| *candidate != sheet) {
+            return Err(RuntimeError::vba(
+                1004,
+                "ranges on different worksheets cannot be combined".to_string(),
+            ));
+        }
+        if lower == "union" {
+            let areas: Vec<teburu_core::RangeRef> =
+                ranges.into_iter().flat_map(|(_, areas)| areas).collect();
+            let index = self.model.alloc(HostObject::Range(RangeObject {
+                sheet,
+                areas,
+                axis: RangeAxis::None,
+            }));
+            return Ok(Value::Object(Some(ObjectRef::HostObject(index))));
+        }
+        // Intersect: intersect primary areas sequentially.
+        let mut current = ranges[0].1[0];
+        for (_, areas) in &ranges[1..] {
+            let other = areas[0];
+            let top = current.top_left().row().max(other.top_left().row());
+            let left = current.top_left().col().max(other.top_left().col());
+            let bottom = current.bottom_right().row().min(other.bottom_right().row());
+            let right = current.bottom_right().col().min(other.bottom_right().col());
+            if top > bottom || left > right {
+                return Ok(Value::Object(None));
+            }
+            let start = teburu_core::CellAddr::new(top, left)
+                .map_err(|err| RuntimeError::vba(1004, err.to_string()))?;
+            let end = teburu_core::CellAddr::new(bottom, right)
+                .map_err(|err| RuntimeError::vba(1004, err.to_string()))?;
+            current = teburu_core::RangeRef::from_addrs(start, end)
+                .map_err(|err| RuntimeError::vba(1004, err.to_string()))?;
+        }
+        let index = self
+            .model
+            .alloc(HostObject::Range(RangeObject::new(&sheet, current)));
+        Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+    }
+
+    pub(crate) fn http_fetch(
+        &mut self,
+        request: crate::capability::HttpRequest,
+    ) -> Result<crate::capability::HttpResponse, RuntimeError> {
+        let timeout_ms = request
+            .timeout_ms
+            .unwrap_or(crate::network::DEFAULT_TIMEOUT_MS);
+        let policy = crate::capability::CapabilityPolicy {
+            allowlist: Vec::new(),
+            require_consent: false,
+            max_bytes: Some(crate::network::DEFAULT_MAX_RESPONSE_BYTES),
+            timeout_ms: Some(timeout_ms),
+            allow_redirects: true,
+            max_redirects: crate::network::DEFAULT_MAX_REDIRECTS,
+        };
+        let description = format!("{} {}", request.method, request.url);
+        match self.bridge_capability(
+            crate::capability::CapabilityKind::Http(request),
+            policy,
+            &description,
+        )? {
+            crate::capability::CapabilityResult::Http(response) => Ok(response),
+            crate::capability::CapabilityResult::Denied { code, detail } => {
+                Err(RuntimeError::Denied {
+                    code: "vba.capability.http_denied",
+                    construct: "HTTP request".to_string(),
+                    detail: format!("{code}: {detail}"),
+                })
+            }
+            crate::capability::CapabilityResult::Timeout { detail } => {
+                Err(RuntimeError::Unsupported {
+                    code: "vba.network.timeout",
+                    feature: "HTTP request".to_string(),
+                    detail,
+                })
+            }
+            crate::capability::CapabilityResult::Failed { detail } => {
+                Err(RuntimeError::Unsupported {
+                    code: "vba.network.transport_failed",
+                    feature: "HTTP request".to_string(),
+                    detail,
+                })
+            }
+            crate::capability::CapabilityResult::Cancelled => {
+                Err(RuntimeError::vba(1004, "HTTP request was cancelled"))
+            }
+            _ => Err(RuntimeError::Unsupported {
+                code: "vba.capability.reply_mismatch",
+                feature: "HTTP request".to_string(),
+                detail: "host returned a non-HTTP capability result".to_string(),
+            }),
+        }
+    }
+
+    fn vfs_call_for_host(
+        &mut self,
+        operation: crate::capability::VfsOperation,
+    ) -> Result<crate::capability::VfsResult, RuntimeError> {
+        self.vfs_call(operation, "FileSystemObject")
+    }
+
+    fn call_text_stream_close(
+        &mut self,
+        object: &mut crate::object_model::HostObject,
+    ) -> Result<Value, RuntimeError> {
+        let crate::object_model::HostObject::TextStream(stream) = object else {
+            return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+        };
+        if stream.closed {
+            return Ok(Value::Empty);
+        }
+        if stream.dirty && stream.mode != 1 {
+            let result = self.vfs_call_for_host(crate::capability::VfsOperation::Write {
+                path: stream.path.clone(),
+                data: stream.content.clone(),
+            })?;
+            if !matches!(result, crate::capability::VfsResult::Written(_)) {
+                return Err(RuntimeError::vba(57, "TextStream flush failed"));
+            }
+            stream.dirty = false;
+        }
+        stream.closed = true;
+        Ok(Value::Empty)
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn call_fso_method(
+        &mut self,
+        object: &mut crate::object_model::HostObject,
+        method: &str,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
+        use crate::capability::{CapabilityResult, VfsOperation, VfsResult};
+        use crate::object_model::{HostObject, TextStreamState};
+        let lower = method.to_ascii_lowercase();
+        let arg_string = |index: usize| -> Result<String, RuntimeError> {
+            match args.get(index).and_then(|arg| arg.value.as_ref()) {
+                Some(value) => value.to_vba_string().map_err(RuntimeError::from),
+                None => Err(RuntimeError::vba(
+                    error_number::ARGUMENT_NOT_OPTIONAL,
+                    format!("FileSystemObject.{method} requires argument {}", index + 1),
+                )),
+            }
+        };
+        match lower.as_str() {
+            "fileexists" | "folderexists" => {
+                let path = arg_string(0)?;
+                let want_dir = lower == "folderexists";
+                match self.bridge_vfs(VfsOperation::Stat { path })? {
+                    CapabilityResult::Vfs(VfsResult::Metadata { is_dir, .. }) => {
+                        Ok(Value::Bool(is_dir == want_dir))
+                    }
+                    CapabilityResult::Vfs(_) => Ok(Value::Bool(false)),
+                    CapabilityResult::Denied { code, .. }
+                        if code == "vba.vfs.not_found" || code == "vba.vfs.mount_not_found" =>
+                    {
+                        Ok(Value::Bool(false))
+                    }
+                    CapabilityResult::Denied { code, detail } => Err(
+                        crate::file_ops::vfs_failure_for(&code, &detail, "FileSystemObject"),
+                    ),
+                    _ => Ok(Value::Bool(false)),
+                }
+            }
+            "createfolder" => {
+                let path = arg_string(0)?;
+                let result = self.vfs_call_for_host(VfsOperation::CreateDir { path })?;
+                if matches!(result, VfsResult::Ok) {
+                    Ok(Value::Bool(true))
+                } else {
+                    Err(RuntimeError::vba(76, "CreateFolder failed"))
+                }
+            }
+            "deletefile" => {
+                let path = arg_string(0)?;
+                let result = self.vfs_call_for_host(VfsOperation::Remove { path })?;
+                if matches!(result, VfsResult::Ok) {
+                    Ok(Value::Empty)
+                } else {
+                    Err(RuntimeError::vba(53, "DeleteFile failed"))
+                }
+            }
+            "deletefolder" => {
+                let path = arg_string(0)?;
+                let result = self.vfs_call_for_host(VfsOperation::RemoveDir { path })?;
+                if matches!(result, VfsResult::Ok) {
+                    Ok(Value::Empty)
+                } else {
+                    Err(RuntimeError::vba(76, "DeleteFolder failed"))
+                }
+            }
+            "copyfile" | "movefile" => {
+                let source = arg_string(0)?;
+                let destination = arg_string(1)?;
+                let overwrite = args
+                    .get(2)
+                    .and_then(|arg| arg.value.as_ref())
+                    .and_then(|value| value.to_bool().ok())
+                    .unwrap_or(false);
+                let data = match self.vfs_call_for_host(VfsOperation::Read {
+                    path: source.clone(),
+                })? {
+                    VfsResult::Data(data) => data,
+                    _ => {
+                        return Err(RuntimeError::vba(
+                            53,
+                            format!("source '{source}' not found"),
+                        ));
+                    }
+                };
+                let exists = matches!(
+                    self.vfs_call_for_host(VfsOperation::Exists {
+                        path: destination.clone(),
+                    })?,
+                    VfsResult::Exists(true)
+                );
+                if exists && !overwrite {
+                    return Err(RuntimeError::vba(
+                        58,
+                        format!("destination '{destination}' already exists"),
+                    ));
+                }
+                let written = self.vfs_call_for_host(VfsOperation::Write {
+                    path: destination.clone(),
+                    data,
+                })?;
+                if !matches!(written, VfsResult::Written(_)) {
+                    return Err(RuntimeError::vba(57, "FSO write failed"));
+                }
+                if lower == "movefile" {
+                    let removed = self.vfs_call_for_host(VfsOperation::Remove { path: source })?;
+                    if !matches!(removed, VfsResult::Ok) {
+                        return Err(RuntimeError::vba(57, "FSO move remove failed"));
+                    }
+                }
+                Ok(Value::Empty)
+            }
+            "buildpath" => {
+                let base = arg_string(0)?;
+                let name = arg_string(1)?;
+                if name.is_empty() {
+                    Ok(Value::String(base))
+                } else if base.ends_with(['\\', '/']) {
+                    Ok(Value::String(format!("{base}{name}")))
+                } else {
+                    Ok(Value::String(format!("{base}/{name}")))
+                }
+            }
+            "getparentfoldername" => {
+                let path = arg_string(0)?.replace('\\', "/");
+                let trimmed = path.trim_end_matches('/');
+                let parent = trimmed
+                    .rsplit_once('/')
+                    .map(|(parent, _)| parent.to_string())
+                    .unwrap_or_default();
+                Ok(Value::String(parent))
+            }
+            "getfilename" => {
+                let path = arg_string(0)?.replace('\\', "/");
+                let file = path
+                    .trim_end_matches('/')
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("")
+                    .to_string();
+                Ok(Value::String(file))
+            }
+            "getbasename" => {
+                let full = arg_string(0)?.replace('\\', "/");
+                let file = full.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+                let base = match file.rsplit_once('.') {
+                    Some((base, _)) => base,
+                    None => file,
+                };
+                Ok(Value::String(base.to_string()))
+            }
+            "getextensionname" => {
+                let full = arg_string(0)?.replace('\\', "/");
+                let file = full.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+                let ext = match file.rsplit_once('.') {
+                    Some((_, ext)) => ext,
+                    None => "",
+                };
+                Ok(Value::String(ext.to_string()))
+            }
+            "getabsolutepathname" => {
+                let path = arg_string(0)?.replace('\\', "/");
+                if path.contains('/') {
+                    Ok(Value::String(path))
+                } else {
+                    let cwd = match self.vfs_call_for_host(VfsOperation::CurrentDir)? {
+                        VfsResult::Path(cwd) => cwd,
+                        _ => String::new(),
+                    };
+                    if path.is_empty() || path == "." {
+                        Ok(Value::String(cwd))
+                    } else if cwd.is_empty() {
+                        Ok(Value::String(path))
+                    } else {
+                        Ok(Value::String(format!("{cwd}/{path}")))
+                    }
+                }
+            }
+            "getdrivename" => {
+                let path = arg_string(0)?.replace('\\', "/");
+                let first = path.split('/').next().unwrap_or("").to_string();
+                Ok(Value::String(first))
+            }
+            "opentextfile" | "createtextfile" => {
+                let path = arg_string(0)?;
+                let (mode, create, dirty_initial) = if lower == "createtextfile" {
+                    let overwrite = args
+                        .get(1)
+                        .and_then(|arg| arg.value.as_ref())
+                        .and_then(|value| value.to_bool().ok())
+                        .unwrap_or(true);
+                    if !overwrite {
+                        let exists = matches!(
+                            self.vfs_call_for_host(VfsOperation::Exists { path: path.clone() })?,
+                            VfsResult::Exists(true)
+                        );
+                        if exists {
+                            return Err(RuntimeError::vba(58, "file already exists"));
+                        }
+                    }
+                    (2i32, true, true)
+                } else {
+                    let iomode = args
+                        .get(1)
+                        .and_then(|arg| arg.value.as_ref())
+                        .map(|value| value.to_rounded_i64(1, 8))
+                        .transpose()
+                        .map_err(|_| RuntimeError::vba(5, "invalid IOMode"))?
+                        .unwrap_or(1) as i32;
+                    let create = args
+                        .get(2)
+                        .and_then(|arg| arg.value.as_ref())
+                        .and_then(|value| value.to_bool().ok())
+                        .unwrap_or(false);
+                    let dirty = matches!(iomode, 2 | 8);
+                    (iomode, create, dirty)
+                };
+                let content = if mode == 1 {
+                    match self.bridge_vfs(VfsOperation::Read { path: path.clone() })? {
+                        CapabilityResult::Vfs(VfsResult::Data(data)) => data,
+                        CapabilityResult::Vfs(_) if create => Vec::new(),
+                        CapabilityResult::Denied { code, .. } if create => {
+                            let _ = code;
+                            Vec::new()
+                        }
+                        CapabilityResult::Denied { code, detail } => {
+                            return Err(crate::file_ops::vfs_failure_for(
+                                &code,
+                                &detail,
+                                "OpenTextFile",
+                            ));
+                        }
+                        _ => Vec::new(),
+                    }
+                } else if mode == 8 {
+                    match self.bridge_vfs(VfsOperation::Read { path: path.clone() })? {
+                        CapabilityResult::Vfs(VfsResult::Data(data)) => data,
+                        _ => Vec::new(),
+                    }
+                } else {
+                    Vec::new()
+                };
+                let position = if mode == 8 { content.len() } else { 0 };
+                let index = self.model.alloc(HostObject::TextStream(TextStreamState {
+                    path,
+                    content,
+                    position,
+                    mode,
+                    dirty: dirty_initial,
+                    closed: false,
+                }));
+                let _ = object;
+                Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+            }
+            "driveexists" => {
+                let _ = arg_string(0)?;
+                // Virtual mounts are addressed by mount name, not drive
+                // letters; drive-letter queries always report false.
+                Ok(Value::Bool(false))
+            }
+            _ => Err(RuntimeError::Unsupported {
+                code: "vba.object.fso_member_unsupported",
+                feature: format!("FileSystemObject.{method}"),
+                detail: "FileSystemObject member is not supported by the VFS-backed sandbox bridge"
+                    .to_string(),
+            }),
+        }
+    }
+
+    fn call_xmlhttp_send(
+        &mut self,
+        object: &mut crate::object_model::HostObject,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
+        let crate::object_model::HostObject::XmlHttp(http) = object else {
+            return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+        };
+        let http = http.clone();
+        if http.url.is_empty() {
+            return Err(RuntimeError::vba(
+                5,
+                "XMLHTTP.Open must be called before Send".to_string(),
+            ));
+        }
+        let body = match args.first().and_then(|arg| arg.value.as_ref()) {
+            None | Some(Value::Empty | Value::Missing) => http.body.clone(),
+            Some(Value::String(text)) => Some(text.as_bytes().to_vec()),
+            Some(Value::Array(_)) => {
+                let cells = crate::object_model::array_to_bytes(
+                    args.first()
+                        .and_then(|arg| arg.value.as_ref())
+                        .unwrap_or(&Value::Empty),
+                )
+                .map_err(crate::object_model::ObjectError::into_runtime)?;
+                Some(cells)
+            }
+            Some(other) => Some(
+                other
+                    .to_vba_string()
+                    .map_err(RuntimeError::from)?
+                    .into_bytes(),
+            ),
+        };
+        let request = crate::capability::HttpRequest {
+            method: http.method.clone(),
+            url: http.url.clone(),
+            headers: http.headers.clone(),
+            body,
+            timeout_ms: http.timeout_ms,
+            follow_redirects: true,
+        };
+        let response = self.http_fetch(request)?;
+        if let crate::object_model::HostObject::XmlHttp(http) = object {
+            http.status = response.status;
+            http.response_headers = response.headers;
+            http.response_body = response.body;
+            http.status_text.clear();
+        }
+        Ok(Value::Empty)
+    }
+
+    fn call_ado_stream_file(
+        &mut self,
+        object: &mut crate::object_model::HostObject,
+        method: &str,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
+        let crate::object_model::HostObject::AdoStream(stream) = object else {
+            return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+        };
+        let path = match args.first().and_then(|arg| arg.value.as_ref()) {
+            Some(value) => value.to_vba_string().map_err(RuntimeError::from)?,
+            None => {
+                return Err(RuntimeError::vba(
+                    error_number::ARGUMENT_NOT_OPTIONAL,
+                    format!("ADODB.Stream.{method} requires a file name"),
+                ));
+            }
+        };
+        if method.eq_ignore_ascii_case("savetofile") {
+            let data = stream.data.clone();
+            let result = self.bridge_vfs(crate::capability::VfsOperation::Write {
+                path: path.clone(),
+                data,
+            })?;
+            match result {
+                crate::capability::CapabilityResult::Vfs(
+                    crate::capability::VfsResult::Written(_),
+                ) => Ok(Value::Empty),
+                crate::capability::CapabilityResult::Denied { code, detail } => {
+                    Err(RuntimeError::Denied {
+                        code: "vba.capability.vfs_denied",
+                        construct: "ADODB.Stream.SaveToFile".to_string(),
+                        detail: format!("{code}: {detail}"),
+                    })
+                }
+                crate::capability::CapabilityResult::Timeout { detail } => {
+                    Err(RuntimeError::Unsupported {
+                        code: "vba.capability.timeout",
+                        feature: "ADODB.Stream.SaveToFile".to_string(),
+                        detail,
+                    })
+                }
+                _ => Err(RuntimeError::Unsupported {
+                    code: "vba.capability.vfs_unavailable",
+                    feature: "ADODB.Stream.SaveToFile".to_string(),
+                    detail: format!("VFS did not complete writing '{path}'"),
+                }),
+            }
+        } else {
+            let result =
+                self.bridge_vfs(crate::capability::VfsOperation::Read { path: path.clone() })?;
+            match result {
+                crate::capability::CapabilityResult::Vfs(crate::capability::VfsResult::Data(
+                    data,
+                )) => {
+                    stream.data = data;
+                    stream.position = 0;
+                    Ok(Value::Empty)
+                }
+                crate::capability::CapabilityResult::Denied { code, detail } => {
+                    Err(RuntimeError::Denied {
+                        code: "vba.capability.vfs_denied",
+                        construct: "ADODB.Stream.LoadFromFile".to_string(),
+                        detail: format!("{code}: {detail}"),
+                    })
+                }
+                _ => Err(RuntimeError::Unsupported {
+                    code: "vba.capability.vfs_unavailable",
+                    feature: "ADODB.Stream.LoadFromFile".to_string(),
+                    detail: format!("VFS did not return data for '{path}'"),
+                }),
+            }
+        }
+    }
+
+    fn form_name_from_value(&mut self, value: Option<&Value>) -> Result<String, RuntimeError> {
+        let Some(value) = value else {
+            return Err(RuntimeError::vba(
+                error_number::ARGUMENT_NOT_OPTIONAL,
+                "form name is required".to_string(),
+            ));
+        };
+        if let Some(id) = Self::host_object_from_value(value)
+            && let Some(crate::object_model::HostObject::Form { name }) = self.model.object(id)
+        {
+            return Ok(name.clone());
+        }
+        if let Value::String(text) = value {
+            return Ok(text.clone());
+        }
+        Err(RuntimeError::vba(
+            error_number::TYPE_MISMATCH,
+            "expected a UserForm object".to_string(),
+        ))
+    }
+
+    fn invoke_form_handler(&mut self, form: &str, handler: &str) -> Result<(), RuntimeError> {
+        if let Ok(proc_index) = self.program.find_run_procedure(Some(form), handler) {
+            let _ = self.invoke_procedure(proc_index, Vec::new(), None)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn load_form(&mut self, form: &str) -> Result<(), RuntimeError> {
+        if self.model.form(form).is_none() {
+            return Err(RuntimeError::vba(9, format!("UserForm '{form}' not found")));
+        }
+        let initialized = self
+            .model
+            .form_state(form)
+            .is_some_and(|state| state.initialized);
+        if !initialized {
+            self.invoke_form_handler(form, "UserForm_Initialize")?;
+            self.model.form_state_mut(form).initialized = true;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn unload_form(&mut self, form: &str) -> Result<(), RuntimeError> {
+        let initialized = self
+            .model
+            .form_state(form)
+            .is_some_and(|state| state.initialized);
+        if initialized {
+            self.invoke_form_handler(form, "UserForm_Terminate")?;
+        }
+        let state = self.model.form_state_mut(form);
+        state.initialized = false;
+        state.visible = false;
+        state.values.clear();
+        Ok(())
+    }
+
+    fn call_form_show(&mut self, form: &str) -> Result<Value, RuntimeError> {
+        let Some(spec) = self.model.form_spec(form) else {
+            return Err(RuntimeError::vba(9, format!("UserForm '{form}' not found")));
+        };
+        self.load_form(form)?;
+        self.model.form_state_mut(form).visible = true;
+        let response = self.bridge_form_show(form, spec)?;
+        let (_, changed) =
+            self.model
+                .apply_form_response(form, &response)
+                .map_err(|(code, message)| RuntimeError::Unsupported {
+                    code,
+                    feature: format!("UserForm.{form}"),
+                    detail: message,
+                })?;
+        if !response.cancelled {
+            for field in changed {
+                self.invoke_form_handler(form, &format!("{field}_Change"))?;
+            }
+            self.invoke_form_handler(form, "UserForm_Click")?;
+        }
+        Ok(Value::Empty)
+    }
+
+    fn call_clipboard_method(
+        &mut self,
+        method: &str,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
+        use crate::capability::{CapabilityResult, ClipboardData, ClipboardOperation};
+        let lower = method.to_ascii_lowercase();
+        let result = match lower.as_str() {
+            "gettext" | "getfromclipboard" => {
+                self.bridge_clipboard(ClipboardOperation::ReadText)?
+            }
+            "settext" => {
+                let text = match args.first().and_then(|arg| arg.value.as_ref()) {
+                    Some(value) => value.to_vba_string().map_err(RuntimeError::from)?,
+                    None => String::new(),
+                };
+                self.bridge_clipboard(ClipboardOperation::WriteText(text))?
+            }
+            "putinclipboard" => self.bridge_clipboard(ClipboardOperation::ReadText)?,
+            "getdata" => self.bridge_clipboard(ClipboardOperation::ReadBytes)?,
+            "setdata" => {
+                let value = args.first().and_then(|arg| arg.value.as_ref());
+                let bytes = match value {
+                    Some(Value::String(text)) => text.as_bytes().to_vec(),
+                    Some(Value::Array(_)) => crate::object_model::array_to_bytes(
+                        args.first()
+                            .and_then(|arg| arg.value.as_ref())
+                            .unwrap_or(&Value::Empty),
+                    )
+                    .map_err(crate::object_model::ObjectError::into_runtime)?,
+                    Some(other) => other
+                        .to_vba_string()
+                        .map_err(RuntimeError::from)?
+                        .into_bytes(),
+                    None => Vec::new(),
+                };
+                self.bridge_clipboard(ClipboardOperation::WriteBytes(bytes))?
+            }
+            "clear" => self.bridge_clipboard(ClipboardOperation::WriteText(String::new()))?,
+            _ => {
+                return Err(RuntimeError::Unsupported {
+                    code: "vba.object.unsupported_member",
+                    feature: format!("Clipboard.{method}"),
+                    detail: "Clipboard method is not supported by the sandbox bridge".to_string(),
+                });
+            }
+        };
+        match result {
+            CapabilityResult::Clipboard(ClipboardData { text, bytes }) => match lower.as_str() {
+                "gettext" | "getfromclipboard" | "putinclipboard" => {
+                    Ok(Value::String(text.unwrap_or_default()))
+                }
+                "getdata" => {
+                    if let Some(bytes) = bytes {
+                        let elements: Vec<Value> = bytes.into_iter().map(Value::Byte).collect();
+                        Ok(Value::Array(Rc::new(RefCell::new(
+                            VbaArray::from_elements(elements, VbaType::Byte),
+                        ))))
+                    } else {
+                        Ok(Value::Empty)
+                    }
+                }
+                _ => Ok(Value::Empty),
+            },
+            CapabilityResult::Denied { code, detail } => Err(RuntimeError::Denied {
+                code: "vba.capability.clipboard_denied",
+                construct: "Clipboard".to_string(),
+                detail: format!("{code}: {detail}"),
+            }),
+            CapabilityResult::Timeout { detail } => Err(RuntimeError::Unsupported {
+                code: "vba.capability.timeout",
+                feature: "Clipboard".to_string(),
+                detail,
+            }),
+            _ => Ok(Value::Empty),
+        }
+    }
+
+    fn eval_call_args(
+        &mut self,
+        frame: &mut Frame,
+        args: &[crate::ast::Arg],
+    ) -> Result<Vec<crate::object_model::CallArg>, RuntimeError> {
+        let prepared = self.prepare_args(frame, args)?;
+        Ok(prepared
+            .into_iter()
+            .map(|arg| crate::object_model::CallArg {
+                name: arg.name,
+                value: arg.value,
+            })
+            .collect())
+    }
+
+    fn host_object_from_value(value: &Value) -> Option<usize> {
+        match value {
+            Value::Object(Some(ObjectRef::HostObject(id))) => Some(*id),
+            _ => None,
+        }
+    }
+
+    fn call_host_object_method(
+        &mut self,
+        id: usize,
+        name: Option<&str>,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
+        let Some(mut object) = self.model.object(id).cloned() else {
+            return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+        };
+        let range_mutation: Option<(String, teburu_core::RangeRef)> = match (&object, name) {
+            (crate::object_model::HostObject::Range(range), Some(method))
+                if method.eq_ignore_ascii_case("clearcontents")
+                    || method.eq_ignore_ascii_case("clear") =>
+            {
+                Some((range.sheet.clone(), range.primary()))
+            }
+            _ => None,
+        };
+        let calc_sheet: Option<String> = match (&object, name) {
+            (crate::object_model::HostObject::Worksheet { name: sheet }, Some(method))
+                if method.eq_ignore_ascii_case("calculate") =>
+            {
+                Some(sheet.clone())
+            }
+            (crate::object_model::HostObject::Application, Some(method))
+                if method.eq_ignore_ascii_case("calculate")
+                    || method.eq_ignore_ascii_case("calculatefull") =>
+            {
+                Some(self.model.active_sheet_name())
+            }
+            _ => None,
+        };
+        let result = match (&object, name) {
+            (crate::object_model::HostObject::Application, Some(method)) => {
+                let lower = method.to_ascii_lowercase();
+                if lower == "run" {
+                    let result = self.call_application_run(args);
+                    if let Some(slot) = self.model.object_mut(id) {
+                        *slot = object;
+                    }
+                    return result;
+                }
+                if lower == "getopenfilename" || lower == "getsaveasfilename" {
+                    let result = self.call_application_picker(&lower, args);
+                    if let Some(slot) = self.model.object_mut(id) {
+                        *slot = object;
+                    }
+                    return result;
+                }
+                if lower == "intersect" || lower == "union" {
+                    let result = self.call_application_range_set(&lower, args);
+                    if let Some(slot) = self.model.object_mut(id) {
+                        *slot = object;
+                    }
+                    return result;
+                }
+                crate::object_model::call_method(&mut self.model, &mut object, Some(method), args)
+            }
+            (crate::object_model::HostObject::FileSystemObject, Some(method)) => {
+                let result = self.call_fso_method(&mut object, method, args);
+                if let Some(slot) = self.model.object_mut(id) {
+                    *slot = object;
+                }
+                return result;
+            }
+            (crate::object_model::HostObject::TextStream(_), Some(method))
+                if method.eq_ignore_ascii_case("close") =>
+            {
+                let result = self.call_text_stream_close(&mut object);
+                if let Some(slot) = self.model.object_mut(id) {
+                    *slot = object;
+                }
+                return result;
+            }
+            (crate::object_model::HostObject::XmlHttp(_), Some(method))
+                if method.eq_ignore_ascii_case("send") =>
+            {
+                let result = self.call_xmlhttp_send(&mut object, args);
+                if let Some(slot) = self.model.object_mut(id) {
+                    *slot = object;
+                }
+                return result;
+            }
+            (crate::object_model::HostObject::AdoStream(_), Some(method))
+                if method.eq_ignore_ascii_case("savetofile")
+                    || method.eq_ignore_ascii_case("loadfromfile") =>
+            {
+                let result = self.call_ado_stream_file(&mut object, method, args);
+                if let Some(slot) = self.model.object_mut(id) {
+                    *slot = object;
+                }
+                return result;
+            }
+            (crate::object_model::HostObject::Form { name }, Some(method))
+                if method.eq_ignore_ascii_case("show") =>
+            {
+                let form_name = name.clone();
+                let result = self.call_form_show(&form_name);
+                if let Some(slot) = self.model.object_mut(id) {
+                    *slot = object;
+                }
+                return result;
+            }
+            (crate::object_model::HostObject::ClipboardObject, Some(method)) => {
+                let result = self.call_clipboard_method(method, args);
+                if let Some(slot) = self.model.object_mut(id) {
+                    *slot = object;
+                }
+                return result;
+            }
+            (crate::object_model::HostObject::Dictionary(_), None) => {
+                crate::object_model::call_method(&mut self.model, &mut object, None, args)
+            }
+            _ => crate::object_model::call_method(&mut self.model, &mut object, name, args),
+        };
+        if let Some(slot) = self.model.object_mut(id) {
+            *slot = object;
+        }
+        let mapped = result.map_err(crate::object_model::ObjectError::into_runtime)?;
+        if let Some((sheet, range)) = range_mutation {
+            self.notify_sheet_change(&sheet, range);
+        }
+        if let Some(sheet) = calc_sheet {
+            self.notify_sheet_calculate(&sheet);
+        }
+        Ok(mapped)
+    }
+
+    fn eval_host_name_call(
+        &mut self,
+        frame: &mut Frame,
+        name: &str,
+        lower: &str,
+        args: &[crate::ast::Arg],
+        span: Span,
+    ) -> Result<Value, RuntimeError> {
+        let _ = span;
+        if !self.model.is_enabled() {
+            return Err(RuntimeError::Unsupported {
+                code: "vba.runtime.unsupported_host_object",
+                feature: name.to_string(),
+                detail: "host/application object model is disabled; call Interpreter::enable_object_model".to_string(),
+            });
+        }
+        match lower {
+            "range" => {
+                let values = self.eval_builtin_args(frame, args)?;
+                let Some(Value::String(reference)) = values.first() else {
+                    return Err(RuntimeError::vba(
+                        error_number::WRONG_ARGUMENT_COUNT,
+                        "Range requires a reference string",
+                    ));
+                };
+                let active = self.model.active_sheet_name();
+                let areas = crate::object_model::parse_range_reference(&active, reference)
+                    .map_err(crate::object_model::ObjectError::into_runtime)?;
+                let mut sheet = active.clone();
+                let mut ranges = Vec::new();
+                for (area_sheet, range) in areas {
+                    let resolved = self.model.resolve_sheet(&area_sheet).ok_or_else(|| {
+                        RuntimeError::vba(1004, format!("worksheet '{area_sheet}' not found"))
+                    })?;
+                    if ranges.is_empty() {
+                        sheet = resolved;
+                    } else if resolved != sheet {
+                        return Err(RuntimeError::vba(
+                            1004,
+                            "multi-sheet Range references are not supported".to_string(),
+                        ));
+                    }
+                    ranges.push(range);
+                }
+                let object =
+                    crate::object_model::HostObject::Range(crate::object_model::RangeObject {
+                        sheet,
+                        areas: ranges,
+                        axis: crate::object_model::RangeAxis::None,
+                    });
+                let index = self.model.alloc(object);
+                Ok(Value::Object(Some(ObjectRef::HostObject(index))))
+            }
+            "cells" => {
+                let values = self.eval_builtin_args(frame, args)?;
+                if values.len() != 2 {
+                    return Err(RuntimeError::vba(
+                        error_number::WRONG_ARGUMENT_COUNT,
+                        "Cells requires row and column arguments".to_string(),
+                    ));
+                }
+                let row = values[0]
+                    .to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))
+                    .map_err(RuntimeError::from)?;
+                let col = values[1]
+                    .to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))
+                    .map_err(RuntimeError::from)?;
+                let sheet = self.model.active_sheet_name();
+                let call_args = [
+                    crate::object_model::CallArg::positional(Value::Long(row as i32)),
+                    crate::object_model::CallArg::positional(Value::Long(col as i32)),
+                ];
+                let worksheet = self
+                    .model
+                    .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
+                let result = self.call_host_object_method(worksheet, Some("cells"), &call_args)?;
+                Ok(result)
+            }
+            "sheets" | "worksheets" | "workbooks" | "names" => {
+                let Some(value) = self.allocate_builtin_object(lower) else {
+                    return Err(RuntimeError::Unsupported {
+                        code: "vba.runtime.unsupported_host_object",
+                        feature: name.to_string(),
+                        detail: "collection host object is unavailable".to_string(),
+                    });
+                };
+                let Some(id) = Self::host_object_from_value(&value) else {
+                    return Ok(value);
+                };
+                if args.is_empty() {
+                    return Ok(value);
+                }
+                let call_args = self.eval_call_args(frame, args)?;
+                self.call_host_object_method(id, None, &call_args)
+            }
+            "load" => {
+                let values = self.eval_builtin_args(frame, args)?;
+                let form_name = self.form_name_from_value(values.first())?;
+                self.load_form(&form_name)?;
+                Ok(Value::Empty)
+            }
+            "unload" => {
+                let values = self.eval_builtin_args(frame, args)?;
+                let form_name = self.form_name_from_value(values.first())?;
+                self.unload_form(&form_name)?;
+                Ok(Value::Empty)
+            }
+            _ => Err(RuntimeError::Unsupported {
+                code: "vba.runtime.unsupported_host_object",
+                feature: name.to_string(),
+                detail: "host object call is not supported".to_string(),
+            }),
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4895,6 +6588,13 @@ impl Interpreter {
                 let value = q.0.clone();
                 return self.apply_value_call(frame, &value, args, span);
             }
+            if let Some(sheet) = self.sheet_for_module(module_idx) {
+                let worksheet = self
+                    .model
+                    .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
+                let call_args = self.eval_call_args(frame, args)?;
+                return self.call_host_object_method(worksheet, Some(name), &call_args);
+            }
             return Err(RuntimeError::vba(
                 error_number::OBJECT_UNSUPPORTED,
                 format!("module '{}' has no procedure '{}'", module.name, name),
@@ -4920,9 +6620,13 @@ impl Interpreter {
             Value::Object(Some(ObjectRef::Host(host))) => Err(RuntimeError::Unsupported {
                 code: "vba.runtime.unsupported_object_member",
                 feature: format!("{host}.{name}"),
-                detail: "host/application object model is not implemented in this slice"
-                    .to_string(),
+                detail: "host object is not implemented in this slice".to_string(),
             }),
+            Value::Object(Some(ObjectRef::HostObject(id))) => {
+                let call_args = self.eval_call_args(frame, args)?;
+                let _ = (bang, span, allow_sub);
+                self.call_host_object_method(*id, Some(name), &call_args)
+            }
             Value::Object(Some(ObjectRef::Err)) => self.err_object_call(frame, name, args),
             Value::Object(Some(ObjectRef::Collection(id))) => {
                 self.collection_call(frame, *id, name, args)
@@ -4946,10 +6650,7 @@ impl Interpreter {
                         return self.apply_value_call(frame, &value, args, span);
                     }
                 }
-                let group = self.program.modules[module_idx]
-                    .methods
-                    .get(&lower)
-                    .cloned();
+                let group = self.class_method_group_with_implements(module_idx, &lower);
                 if let Some(group) = group {
                     let chosen = if allow_sub {
                         select_procedure_from_group(&group, true)
@@ -5273,9 +6974,14 @@ impl Interpreter {
             Value::Object(Some(ObjectRef::Host(host))) => Err(RuntimeError::Unsupported {
                 code: "vba.runtime.unsupported_host_object",
                 feature: host.clone(),
-                detail: "host/application object model is not implemented in this slice"
-                    .to_string(),
+                detail: "host object is not implemented in this slice".to_string(),
             }),
+            Value::Object(Some(ObjectRef::HostObject(id))) => {
+                let id = *id;
+                let call_args = self.eval_call_args(frame, args)?;
+                let _ = span;
+                self.call_host_object_method(id, None, &call_args)
+            }
             Value::Object(None) => Err(RuntimeError::vba_error(error_number::OBJECT_NOT_SET)),
             Value::Error(_) => Err(RuntimeError::vba(
                 error_number::TYPE_MISMATCH,
@@ -5288,7 +6994,7 @@ impl Interpreter {
         }
     }
 
-    fn assign_target(
+    pub(crate) fn assign_target(
         &mut self,
         frame: &mut Frame,
         target: &Expr,
@@ -5304,6 +7010,9 @@ impl Interpreter {
                 let stored = self.convert_assignment_value(value, &ty, set)?;
                 self.check_string_value(&stored)?;
                 *cell.borrow_mut() = stored.clone();
+                if set {
+                    self.update_event_sink_for_variable(frame.module_idx, &lower, &stored);
+                }
                 if set
                     && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
                     && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
@@ -5314,7 +7023,22 @@ impl Interpreter {
             }
             ExprKind::Member { object, name, bang } => {
                 if let Some(module_idx) = self.module_qualifier(frame, object) {
-                    return self.assign_module_member(frame, module_idx, name, value, set);
+                    match self.assign_module_member(frame, module_idx, name, value.clone(), set) {
+                        Ok(()) => return Ok(()),
+                        Err(error) => {
+                            if let Some(sheet) = self.sheet_for_module(module_idx) {
+                                let worksheet =
+                                    self.model
+                                        .alloc(crate::object_model::HostObject::Worksheet {
+                                            name: sheet,
+                                        });
+                                let base = Value::Object(Some(ObjectRef::HostObject(worksheet)));
+                                return self
+                                    .assign_member_value(frame, &base, name, *bang, value, set);
+                            }
+                            return Err(error);
+                        }
+                    }
                 }
                 if let Some(lvalue) = self.try_lvalue(frame, target)? {
                     // Simple field/UDT field assignment.
@@ -5433,7 +7157,10 @@ impl Interpreter {
             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
         };
         let stored = self.convert_assignment_value(value, &ty, set)?;
-        *cell.borrow_mut() = stored;
+        *cell.borrow_mut() = stored.clone();
+        if set {
+            self.update_event_sink_for_variable(module_idx, &lower, &stored);
+        }
         Ok(())
     }
 
@@ -5452,9 +7179,39 @@ impl Interpreter {
             Value::Object(Some(ObjectRef::Host(host))) => Err(RuntimeError::Unsupported {
                 code: "vba.runtime.unsupported_object_member",
                 feature: format!("{host}.{name}"),
-                detail: "host/application object model is not implemented in this slice"
-                    .to_string(),
+                detail: "host object is not implemented in this slice".to_string(),
             }),
+            Value::Object(Some(ObjectRef::HostObject(id))) => {
+                let id = *id;
+                let Some(mut object) = self.model.object(id).cloned() else {
+                    return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+                };
+                let range_mutation = if matches!(
+                    name.to_ascii_lowercase().as_str(),
+                    "value" | "value2" | "formula" | "formula2"
+                ) {
+                    match &object {
+                        crate::object_model::HostObject::Range(range) => {
+                            Some((range.sheet.clone(), range.primary()))
+                        }
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                let result =
+                    crate::object_model::set_member(&mut self.model, &mut object, name, value)
+                        .map_err(crate::object_model::ObjectError::into_runtime);
+                if let Some(slot) = self.model.object_mut(id) {
+                    *slot = object;
+                }
+                let _ = (bang, set);
+                result?;
+                if let Some((sheet, range)) = range_mutation {
+                    self.notify_sheet_change(&sheet, range);
+                }
+                Ok(())
+            }
             Value::Object(Some(ObjectRef::Err)) => {
                 if set {
                     return Err(RuntimeError::vba(
@@ -5689,6 +7446,15 @@ impl Interpreter {
                                 "object has no default property for indexed assignment",
                             ));
                         }
+                        Value::Object(Some(ObjectRef::HostObject(_))) => {
+                            let call_args = self.eval_call_args(frame, args)?;
+                            return self.assign_host_default_indexed(
+                                &cell_value,
+                                &call_args,
+                                value,
+                                set,
+                            );
+                        }
                         _ => {}
                     }
                     return Err(RuntimeError::vba(
@@ -5795,6 +7561,33 @@ impl Interpreter {
     }
 
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+    fn assign_host_default_indexed(
+        &mut self,
+        base: &Value,
+        args: &[crate::object_model::CallArg],
+        value: Value,
+        set: bool,
+    ) -> Result<(), RuntimeError> {
+        let Some(id) = Self::host_object_from_value(base) else {
+            return Err(RuntimeError::vba(
+                error_number::TYPE_MISMATCH,
+                "indexed assignment target is not a host object".to_string(),
+            ));
+        };
+        let Some(mut object) = self.model.object(id).cloned() else {
+            return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+        };
+        let result =
+            crate::object_model::set_default_indexed(&mut self.model, &mut object, args, value)
+                .map_err(crate::object_model::ObjectError::into_runtime);
+        if let Some(slot) = self.model.object_mut(id) {
+            *slot = object;
+        }
+        let _ = set;
+        result
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn assign_value_member_indexed(
         &mut self,
         frame: &mut Frame,
@@ -5937,9 +7730,19 @@ impl Interpreter {
             Value::Object(Some(ObjectRef::Host(host))) => Err(RuntimeError::Unsupported {
                 code: "vba.runtime.unsupported_object_member",
                 feature: format!("{host}.{name}"),
-                detail: "host/application object model is not implemented in this slice"
-                    .to_string(),
+                detail: "host object is not implemented in this slice".to_string(),
             }),
+            Value::Object(Some(ObjectRef::HostObject(id))) => {
+                // Property-object default indexed assignment: `obj.Prop(args) = value`
+                let Some(base_object) = self.model.object(*id).cloned() else {
+                    return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+                };
+                let property = crate::object_model::get_member(&mut self.model, &base_object, name)
+                    .map_err(crate::object_model::ObjectError::into_runtime)?;
+                let call_args = self.eval_call_args(frame, args)?;
+                let _ = (name, _bang);
+                self.assign_host_default_indexed(&property, &call_args, value, set)
+            }
             _ => Err(RuntimeError::vba(
                 error_number::OBJECT_UNSUPPORTED,
                 format!("value has no indexed member '{name}'"),
@@ -6177,8 +7980,15 @@ impl Interpreter {
             Value::Object(Some(ObjectRef::Host(host))) => Err(RuntimeError::Unsupported {
                 code: "vba.runtime.unsupported_object_member",
                 feature: host.clone(),
-                detail: "For Each over host objects is not implemented in this slice".to_string(),
+                detail: "For Each over host placeholders is not implemented".to_string(),
             }),
+            Value::Object(Some(ObjectRef::HostObject(id))) => {
+                let Some(object) = self.model.object(*id).cloned() else {
+                    return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+                };
+                crate::object_model::collect_items(&mut self.model, &object)
+                    .map_err(crate::object_model::ObjectError::into_runtime)
+            }
             Value::Null => Err(RuntimeError::vba_error(error_number::INVALID_USE_OF_NULL)),
             Value::Empty | Value::Missing => Ok(Vec::new()),
             Value::Error(_) => Err(RuntimeError::vba(
