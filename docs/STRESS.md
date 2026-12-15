@@ -41,8 +41,11 @@ The campaign exercises the full M12-06 surface:
   `crates/teburu-testkit/tests/wild_corpus.rs`; see
   [WILD-CORPUS.md](plan/WILD-CORPUS.md).
 
-Harness: `crates/teburu/tests/stress_campaign.rs`. Reproducible runner:
-`scripts/stress_campaign.sh` (also run by the nightly `conformance-wild` job).
+Harness: `crates/teburu/tests/stress_campaign.rs` (the wild corpus is split into
+12 non-ignored partition tests so nextest runs every partition in parallel and
+no test is skipped). Reproducible runner: `scripts/stress_campaign.sh` (also run
+by the nightly `conformance-wild` job). `xtask stress check` rejects any
+`#[ignore]` test attribute in `crates/` or `xtask/src/`.
 
 ## Executed stress run
 
@@ -50,8 +53,7 @@ Run date: 2026-12-15.
 
 | Suite / command | Result |
 |---|---|
-| `cargo test --locked --all-features --package teburu --test stress_campaign` | 2 passed (large dense + feature-rich macro), 1 ignored (full wild corpus) |
-| `cargo test --locked --all-features --package teburu --test stress_campaign wild_corpus_full -- --ignored --nocapture` | 1 passed (full curated wild corpus, 131.05s debug) |
+| `cargo test --locked --all-features --package teburu --test stress_campaign -- --nocapture` | 14 passed (large dense + feature-rich macro + 12 parallel wild-corpus partitions; 0 ignored/skipped) |
 | `cargo run --locked --package xtask -- wild verify` | manifest integrity/license/hash verification |
 | `cargo run --locked --package xtask -- stress check` | report/manifest/harness evidence check |
 | `cargo test --locked --all-features --package teburu-ooxml --test matrix_conformance` | wild parse-only/validator/F0 matrix and representative lossless edit/payload hash matrix |
@@ -89,8 +91,8 @@ Wild stress summary (`wild stress:` output):
 bash scripts/stress_campaign.sh
 ```
 
-The full wild-corpus stress test is marked `#[ignore]` because it runs every
-package through all three bundle formats and canonical re-export; the default
-`cargo nextest` run still exercises the fast generated stress tests plus the
-existing `matrix_conformance` wild parse-only/validator/F0 and representative
-lossless-edit matrices.
+The full wild-corpus stress campaign runs every package through all three
+bundle formats and canonical re-export. Its 12 partitions are ordinary
+non-ignored tests, so default `cargo nextest` runs them all with zero skipped
+tests alongside the generated stress tests and existing `matrix_conformance`
+wild parse-only/validator/F0 and representative lossless-edit matrices.

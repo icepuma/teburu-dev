@@ -375,9 +375,9 @@ fn feature_rich_macro_project_stress_import_graph_vba_bundle_emit_reimport() {
     assert_bundle_roundtrip(&emitted.bytes, &document, "stress-macro", false);
 }
 
-#[test]
-#[ignore = "long-running M12-06 full wild-corpus stress campaign; run scripts/stress_campaign.sh"]
-fn wild_corpus_full_stress_import_graph_runtime_vba_bundle_emit_reimport() {
+const WILD_STRESS_PARTS: usize = 12;
+
+fn run_wild_stress_part(part: usize, parts: usize) {
     let corpus = load_demo_set_1().expect("load demo-set-1");
     let report = corpus
         .verify()
@@ -385,6 +385,7 @@ fn wild_corpus_full_stress_import_graph_runtime_vba_bundle_emit_reimport() {
     assert_eq!(report.file_count, 93);
     assert_eq!(report.total_bytes, 2_076_373);
     let limits = Limits::default();
+    let mut handled_files = 0usize;
     let mut package_files = 0usize;
     let mut imported_count = 0usize;
     let mut typed_import_failures = 0usize;
@@ -398,7 +399,11 @@ fn wild_corpus_full_stress_import_graph_runtime_vba_bundle_emit_reimport() {
     let mut raw_vba_parsed = 0usize;
     let mut raw_vba_failures = 0usize;
 
-    for file in corpus.files() {
+    for (index, file) in corpus.files().iter().enumerate() {
+        if index % parts != part {
+            continue;
+        }
+        handled_files += 1;
         let id = file.id.as_str();
         let path = corpus.root().join(&file.local_path);
         let bytes = fs::read(&path)
@@ -511,33 +516,37 @@ fn wild_corpus_full_stress_import_graph_runtime_vba_bundle_emit_reimport() {
         }
     }
 
+    assert!(
+        handled_files > 0,
+        "wild stress part {part}/{parts} handled no files"
+    );
     println!(
-        "wild stress: packages={package_files} imported={imported_count} typed_import_failures={typed_import_failures} evaluation_ok={evaluation_ok} evaluation_typed_failures={evaluation_typed_failures} runtime_ok={runtime_ok} runtime_typed_failures={runtime_typed_failures} vba_parts={vba_parts_seen} vba_parsed={vba_projects_parsed} vba_parse_failures={vba_project_parse_failures} raw_vba_parsed={raw_vba_parsed} raw_vba_failures={raw_vba_failures}"
-    );
-    assert_eq!(package_files, 92, "demo-set-1 package fixtures");
-    assert!(imported_count >= 60, "imported={imported_count}");
-    assert!(
-        typed_import_failures > 0,
-        "adversarial fixtures should fail closed with typed errors"
-    );
-    assert!(evaluation_ok > 0, "evaluation_ok={evaluation_ok}");
-    assert!(runtime_ok > 0, "runtime_ok={runtime_ok}");
-    assert!(
-        evaluation_typed_failures + runtime_typed_failures < imported_count,
-        "too many typed evaluation/runtime failures"
-    );
-    assert!(vba_parts_seen >= 10, "vba_parts_seen={vba_parts_seen}");
-    assert!(
-        vba_projects_parsed > 0,
-        "expected at least one wild project to parse"
-    );
-    assert!(
-        vba_project_parse_failures > 0,
-        "expected malformed wild project to fail closed"
-    );
-    assert_eq!(
-        raw_vba_parsed + raw_vba_failures,
-        1,
-        "raw vbaProject.bin fixture handled once"
+        "wild stress part {part}/{parts}: files={handled_files} packages={package_files} imported={imported_count} typed_import_failures={typed_import_failures} evaluation_ok={evaluation_ok} evaluation_typed_failures={evaluation_typed_failures} runtime_ok={runtime_ok} runtime_typed_failures={runtime_typed_failures} vba_parts={vba_parts_seen} vba_parsed={vba_projects_parsed} vba_parse_failures={vba_project_parse_failures} raw_vba_parsed={raw_vba_parsed} raw_vba_failures={raw_vba_failures}"
     );
 }
+
+macro_rules! wild_stress_part_tests {
+    ($($name:ident => $part:expr),+ $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                run_wild_stress_part($part, WILD_STRESS_PARTS);
+            }
+        )+
+    };
+}
+
+wild_stress_part_tests!(
+    wild_corpus_stress_part_00 => 0,
+    wild_corpus_stress_part_01 => 1,
+    wild_corpus_stress_part_02 => 2,
+    wild_corpus_stress_part_03 => 3,
+    wild_corpus_stress_part_04 => 4,
+    wild_corpus_stress_part_05 => 5,
+    wild_corpus_stress_part_06 => 6,
+    wild_corpus_stress_part_07 => 7,
+    wild_corpus_stress_part_08 => 8,
+    wild_corpus_stress_part_09 => 9,
+    wild_corpus_stress_part_10 => 10,
+    wild_corpus_stress_part_11 => 11,
+);

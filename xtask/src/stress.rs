@@ -104,10 +104,10 @@ pub(crate) fn check(root: &Path) -> ExitCode {
     match fs::read_to_string(root.join(STRESS_TEST_PATH)) {
         Ok(text) => {
             for needle in [
-                "wild_corpus_full_stress_import_graph_runtime_vba_bundle_emit_reimport",
+                "wild_corpus_stress_part_00",
+                "run_wild_stress_part",
                 "large_dense_synthetic_stress_import_graph_runtime_bundle_emit_reimport",
                 "feature_rich_macro_project_stress_import_graph_vba_bundle_emit_reimport",
-                "#[ignore",
             ] {
                 if !text.contains(needle) {
                     errors.push(format!(
@@ -119,6 +119,8 @@ pub(crate) fn check(root: &Path) -> ExitCode {
         Err(error) => errors.push(format!("{STRESS_TEST_PATH}: cannot read: {error}")),
     }
 
+    check_no_ignored_tests(root, &mut errors);
+
     if !root.join(STRESS_SCRIPT_PATH).is_file() {
         errors.push(format!("{STRESS_SCRIPT_PATH}: missing campaign script"));
     }
@@ -129,6 +131,43 @@ pub(crate) fn check(root: &Path) -> ExitCode {
     }
 
     finish(&errors)
+}
+
+fn check_no_ignored_tests(root: &Path, errors: &mut Vec<String>) {
+    fn visit(root: &Path, dir: &Path, errors: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                visit(root, &path, errors);
+            } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
+                let Ok(text) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                if text
+                    .lines()
+                    .any(|line| line.trim_start().starts_with("#[ignore"))
+                {
+                    let relative = path
+                        .strip_prefix(root)
+                        .unwrap_or(&path)
+                        .display()
+                        .to_string();
+                    errors.push(format!(
+                        "{relative}: ignored/skipped tests are forbidden; run every test"
+                    ));
+                }
+            }
+        }
+    }
+    for directory in ["crates", "xtask/src"] {
+        let path = root.join(directory);
+        if path.is_dir() {
+            visit(root, &path, errors);
+        }
+    }
 }
 
 fn finish(errors: &[String]) -> ExitCode {

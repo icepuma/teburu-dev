@@ -203,7 +203,6 @@ jobs:
           cargo test --locked --all-features --package teburu-testkit --test wild_corpus
           cargo test --locked --all-features --package teburu --test e2e_scenarios
           cargo test --locked --all-features --package teburu --test stress_campaign -- --nocapture
-          cargo test --locked --all-features --package teburu --test stress_campaign wild_corpus_full -- --ignored --nocapture
 
   dependency-security:
     name: dependency + security audit
