@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-calc"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "teburu-core",
  "teburu-formula",
@@ -476,14 +476,14 @@ dependencies = [
 
 [[package]]
 name = "teburu-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
 name = "teburu-formula"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "teburu-fuzz"
@@ -500,7 +500,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-graph"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "teburu-core",
  "teburu-formula",
@@ -508,7 +508,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-ooxml"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crc32fast",
  "quick-xml",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-runtime"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "teburu-calc",
  "teburu-core",
@@ -528,7 +528,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-vba"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cfb",
  "codepage",
@@ -541,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-wire"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "serde",

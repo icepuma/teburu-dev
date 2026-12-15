@@ -450,7 +450,7 @@ test('browser e2e: main thread API, worker demo, Bun bundle, wild fixtures', asy
       await page.goto(`${baseUrl}/packages/teburu-wasm/tests/bundler-smoke/dist/index.html`);
       await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('bundled'));
       const status = await page.textContent('#status');
-      assert.match(status, /teburu-wasm 0\.1\.0 bundled/);
+      assert.match(status, /teburu-wasm 1\.0\.0 bundled/);
       const bundleSmoke = await page.evaluate(() => Boolean((globalThis as any).__TEBURU_BUNDLER_SMOKE__?.Workbook));
       assert.equal(bundleSmoke, true);
     } else {

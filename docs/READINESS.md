@@ -76,10 +76,13 @@ All commands below ran on the 1.0.0 release tree without publishing:
   refreshed 1.0 baseline (full raw 8,772,927 B / gzip 3,164,885 B within the
   9.2 MB/3.32 MB hard budgets).
 - **SBOM/AGPL/checksums:** `python3 scripts/release_artifacts.py all
-  --output-dir dist` writes deterministic CycloneDX 1.5 SBOM (128 components),
-  `SOURCE-OFFER.md` with `https://github.com/icepuma/teburu-dev`, `LICENSE` /
-  `LICENSE.npm`, and `SHA256SUMS`; `release_artifacts.py check` also verifies
-  the example webservice source-offer URL in its README and library.
+  --output-dir dist --tag v1.0.0` writes deterministic CycloneDX 1.5 SBOM (128
+  components), `SOURCE-OFFER.md` with `https://github.com/icepuma/teburu-dev`,
+  `LICENSE` / `LICENSE.npm`, and `SHA256SUMS`; the same dry-run assembled
+  `teburu-1.0.0-source.tar.gz` (4.4 MB) and `teburu-wasm-1.0.0.tgz` (3.1 MB),
+  and `shasum -a 256 -c SHA256SUMS` verified all six checksums. The example
+  webservice source-offer URL in its README and library is also checked by
+  `release_artifacts.py check`.
 - **Docs.rs build:** `RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo +nightly doc
   --workspace --all-features --no-deps --locked` passed with docs.rs metadata
   (`all-features`, `docsrs` cfg) and `-D warnings`.
@@ -97,7 +100,7 @@ pushed and no registry publish command was run.
 
 | ID | Deviation / residual risk | Owner | Disposition |
 |---|---|---|---|
-| **W1** | Documented performance deviations in `docs/benchmarks/REPORT.md`/`docs/PERFORMANCE.md`: projected ~142 ms/100k simple-formula full recalc vs ≤100 ms SLO; property graph build ~2.5 MiB/s and large dense import ~7.3 MiB/s vs 10 MB/s SLO; 1–5 MB workbook / 10 MB bundle-ZIP scale workloads and local prior-art baselines remain follow-ups; WASM core/full packs exceed original aspirational size targets but meet enforced hard budgets and regression gates. | `@icepuma` (repository owner) | Accepted for 1.0 on 2026-12-15 as explicit release waiver; follow-ups tracked in `docs/ROADMAP.md` and M6-19/M12-08. |
+| **W1** | Documented performance deviations in `docs/benchmarks/REPORT.md`/`docs/PERFORMANCE.md`: projected ~142 ms/100k simple-formula full recalc vs ≤100 ms SLO; property graph build ~2.5 MiB/s and large dense import ~7.3 MiB/s vs 10 MB/s SLO; 1–5 MB workbook / 10 MB bundle-ZIP scale workloads and local prior-art baselines remain follow-ups (the benchmark report now includes an explicit external prior-art context table with comparability caveats); WASM core/full packs exceed original aspirational size targets but meet enforced hard budgets and regression gates. | `@icepuma` (repository owner) | Accepted for 1.0 on 2026-12-15 as explicit release waiver; follow-ups tracked in `docs/ROADMAP.md` and M6-19/M12-08. |
 | **W2** | Real desktop Excel/VBA acceptance remains unexecuted/unverified; all acceptance-pack cases stay `executed: false`/`excel_validated: false`; parity-register items remain open. No Teburu output is labeled Excel-validated. | `@icepuma` (repository owner) | Accepted residual risk recorded in `docs/UNVERIFIED-PARITY.md#owner-risk-acceptance-10` (2026-12-15); disclosure repeated in `docs/RELEASE-NOTES-1.0.md`. |
 | **W3** | Actual crates.io/npm publication requires repository owner credentials/trusted-publishing configuration (`TEBURU_ENABLE_CRATE_PUBLISH`/`TEBURU_ENABLE_NPM_PUBLISH`, tokens/OIDC). | `@icepuma` (repository owner) | Operational prerequisite for M12-16; dry-run and artifact verification complete locally/CI without publishing. |
 

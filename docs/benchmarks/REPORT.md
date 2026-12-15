@@ -147,11 +147,21 @@ against an installed Chromium. JS heap proxies are recorded where
 ## Comparison against `docs/PERFORMANCE.md` targets
 
 External published numbers from `docs/plan/PRIOR-ART.md` are **not measured
-locally** and are listed only as labeled external context: Formualizer publicly
-claims 1M formulas in 0.26 s after load (2.58 s load) and ~48 ms single-input
-incremental recalc; Elixcee/WolfXL publish aggressive xlsx I/O claims. No
-external engine was run here; workloads/features/sizes differ and are not
-apples-to-apples.
+locally** and are listed only as labeled external context. No external engine
+was run here; workloads, feature sets, hardware, and input sizes differ and are
+not apples-to-apples.
+
+| Prior-art project | Public baseline / claim (external context, not locally measured) | Comparability note |
+|---|---|---|
+| Formualizer | 1M formulas in 0.26 s after load (2.58 s load); ~48 ms single-input incremental recalc | Closest Rust engine; public claims are on its own workload/hardware, not our `linear_formula_workbook` cold bind+eval or runtime input loop. Local harness for an apples-to-apples run remains post-1.0 roadmap work. |
+| IronCalc | ~500 functions; Rust/WASM model-based xlsx import/export | No directly comparable published timing captured in `PRIOR-ART.md`; import/export semantics differ (model-based vs preserve-then-patch). |
+| calamine | Fast read-only Rust xlsx parser | Read-only parser, no calculation/graph/emission; useful as a reader-throughput reference only if benchmarked locally. |
+| Elixcee / WolfXL | Aggressive xlsx read/write and bounded-VBA performance claims | Different feature scope/losslessness guarantees; not comparable without a local harness. |
+
+`xtask bench --quick --check`/nightly full checks enforce baseline-relative
+thresholds with noise allowances; browser checks use
+`max(baseline * 5 + 25 ms, baseline + 10 ms)` to absorb CI jitter, and WASM
+size checks enforce a 5% + 32 KiB regression allowance plus hard budgets.
 
 | Budget area | Target | Measured local baseline | Assessment / follow-up |
 |---|---|---|---|
