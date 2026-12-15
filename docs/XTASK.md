@@ -6,13 +6,14 @@ the repository root as `cargo run --locked --package xtask -- <command>` (or
 
 | Command | Purpose |
 |---|---|
-| `xtask ci` | Local CI-equivalent sequence: fmt, dependency rules, function inventory, conformance check, VBA coverage, schema check, fixtures verify, clippy `-D warnings`, nextest, doctests, rustdoc `-D warnings`, benchmark smoke, and export round-trip smoke. |
+| `xtask ci` | Local CI-equivalent sequence: fmt, dependency rules, function inventory, conformance check, stress check, VBA coverage, schema check, fixtures verify, clippy `-D warnings`, nextest, doctests, rustdoc `-D warnings`, benchmark smoke, and export round-trip smoke. |
 | `xtask deps check` | Enforces workspace crate dependency direction rules (`crates/teburu-*` and `xtask`). |
 | `xtask schema check` | Verifies `docs/schema/{bundle-v1,graph-v1,runtime-v1,vba-v1}.md` against the code schema IDs/versions, checks README schema links, and validates the checked-in WASM manifest example. |
 | `xtask fixtures verify` | Runs the wild-corpus Python integrity verifier (`fixtures/wild/verify_demo_set_1.py`) and checks the synthetic WASM fixture manifest hashes/sizes. |
 | `xtask fixtures verify-synthetic` | Verifies `crates/teburu-wasm/tests/fixtures/manifest.json` (size + SHA-256 + no unlisted files). |
 | `xtask fixtures regenerate` | Regenerates synthetic WASM fixtures (`cargo run -p teburu-wasm --example gen_fixtures`) and golden vectors (`TEBURU_UPDATE_GOLDEN=1`), rewrites the hash manifest, and verifies it. Review the diff before committing. |
 | `xtask wild verify` | Loads `fixtures/wild/demo-set-1/manifest.json` through `teburu-testkit`, verifies all fixture sizes/hashes, license files, and stray-file invariants. |
+| `xtask stress check` | Verifies the M12-06 stress report (`docs/STRESS.md`), wild-corpus manifest file/byte totals, reproducible harness files, parse-only wording, and README link. |
 | `xtask conformance check` | Cross-checks the function/VBA coverage inventories against `docs/UNVERIFIED-PARITY.md`, requires every `conformance_pending` function to be named in the register, requires zero `not_started` entries, and verifies the conformance report and owner risk-acceptance record. |
 | `xtask functions check` | Validates the Microsoft worksheet-function inventory, registry consistency, and dashboard freshness; `functions dashboard [--check]`, `functions list`, and `functions scaffold <family> <NAME> [--force]` are also available. |
 | `xtask vba coverage [check\|render]` | Runs the VBA language/runtime-library/object-model inventory validation and dashboard check (or renders dashboards). |

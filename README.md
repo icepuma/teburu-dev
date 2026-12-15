@@ -15,6 +15,7 @@ A Rust library/runtime (native in-app embedding via Rust API and browser TypeScr
 - [Wild corpus notes](docs/plan/WILD-CORPUS.md), [how to add a fixture](docs/WILD-CORPUS-HOWTO.md), and **[first fetched dataset](fixtures/wild/demo-set-1/README.md)** — 93 pinned files (2.07 MB, 9 sources) with manifest hashes, licenses/notices, and reproducible fetch script.
 - [Unverified Excel/VBA parity register](docs/UNVERIFIED-PARITY.md) — behaviors implemented from specs/synthetic fixtures that still await real Excel/VBA acceptance, plus deferred-acceptance status and owner risk acceptance.
 - [Synthetic conformance campaign](docs/CONFORMANCE.md) — M12-05 executed suite matrix, VBA/function inventory coverage totals, and residual-risk acceptance evidence.
+- [Stress campaign](docs/STRESS.md) — M12-06 generated large/feature-rich synthetic workbook and macro-project stress results plus the curated wild-corpus parse-only/round-trip/emit matrix.
 - [Project decisions, governance, and support policy](docs/GOVERNANCE.md) — AGPL §13 source offer, dependency/from-scratch policy, MSRV/versioning/support/release cadence.
 - [Error and diagnostic code reference](docs/ERROR-CODES.md) — runtime/calc/OOXML/bundle/VBA/WASM error surfaces, CLI exit codes, and Excel error values.
 - [Threat model and abuse cases](docs/THREAT-MODEL.md) — untrusted workbook/bundle/VBA/capability/WASM/webservice threats, mitigations, and M12-01 audit evidence.

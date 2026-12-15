@@ -10,6 +10,7 @@ mod checks;
 mod conformance;
 mod fixtures;
 mod functions;
+mod stress;
 mod wasm;
 
 fn workspace_root() -> PathBuf {
@@ -265,6 +266,7 @@ fn main() -> ExitCode {
             wasm::size(&root, &rest)
         }
         ["conformance", "check"] => conformance::check(&root),
+        ["stress", "check"] => stress::check(&root),
         ["functions", "check"] => functions::check(&root),
         ["functions", "dashboard"] => functions::dashboard(&root, false),
         ["functions", "dashboard", "--check"] => functions::dashboard(&root, true),
@@ -287,7 +289,7 @@ fn main() -> ExitCode {
         },
         [] | ["--help" | "-h"] => {
             println!(
-                "usage: cargo xtask <ci | deps check | conformance check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] [--check] [--record-baseline] [--baseline <json>] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
+                "usage: cargo xtask <ci | deps check | conformance check | stress check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] [--check] [--record-baseline] [--baseline <json>] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
             );
             ExitCode::SUCCESS
         }

@@ -227,7 +227,7 @@ Names are proposed; the boundaries are deliberate and should only change by ADR.
 | `teburu-wasm` | Thin `wasm-bindgen` facade, opaque JS handles, Worker-friendly API, typed errors, runtime bindings and VBA invocation surface. | `cdylib`; zero business logic. |
 | `teburu-cli` | Native + optional WASI CLI: inspect, validate, bindings eval, graph export, recalc, macro run, emit, bundle round-trip. | `std`; fixtures, debugging, benchmarks. |
 | `teburu-testkit` | Synthetic fixture builders (OOXML, VBA projects), wild-corpus manifest/validators, golden assertion helpers, fake clock/RNG/locale/Host services, bundle round-trip and benchmark harnesses. | Dev-only. |
-| `xtask` | `ci`, fixture/wild verification, function/VBA dashboards, schema drift, runtime/VBA conformance checks, WASM size reports, benchmark/performance gates, dependency-direction checks. | Workspace tooling. |
+| `xtask` | `ci`, fixture/wild verification, function/VBA dashboards, schema drift, runtime/VBA conformance and stress checks, WASM size reports, benchmark/performance gates, dependency-direction checks. | Workspace tooling. |
 
 Rules:
 

@@ -380,6 +380,20 @@ pub(crate) fn ci(root: &Path) -> ExitCode {
             vec![],
         ),
         (
+            "stress check",
+            "cargo",
+            vec![
+                "run",
+                "--locked",
+                "--package",
+                "xtask",
+                "--",
+                "stress",
+                "check",
+            ],
+            vec![],
+        ),
+        (
             "VBA coverage",
             "cargo",
             vec![
