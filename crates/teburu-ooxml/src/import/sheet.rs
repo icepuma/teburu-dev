@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use quick_xml::events::{BytesStart, Event};
 use teburu_core::date::{CivilDate, CivilTime};
+use teburu_core::sheet::SheetDataBuilder;
 use teburu_core::{
     Cell, CellAddr, CellValue, DateSystem, ExcelError, Formula, FormulaKind, Limits, MAX_COLS,
     MAX_ROWS, RangeRef, SheetData,
@@ -16,7 +17,7 @@ use crate::error::{OoxmlError, OoxmlResult};
 use crate::import::parse_xsd_bool;
 use crate::import::rich_text::RichTextCollector;
 use crate::import::shared_strings::SharedStrings;
-use crate::xml::{append_xml_text, attribute_local_value, read_xml_events};
+use crate::xml::{append_xml_text, attribute_local_value, local_attributes, read_xml_stream};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CellType {
@@ -35,32 +36,74 @@ struct SharedGroup {
     range: Option<RangeRef>,
 }
 
-#[derive(Debug)]
-enum ParsedPayload {
-    Value(CellValue),
-    Formula {
-        raw_text: String,
-        kind: FormulaKind,
-        cached: Option<CellValue>,
-    },
+struct WorksheetCells {
+    data: SheetDataBuilder,
+    remaining_cells: u64,
+    max_cells: u64,
+    scratch: String,
+    groups: BTreeMap<u32, SharedGroup>,
+    pending: Vec<PendingSharedFormula>,
 }
 
-#[derive(Debug)]
-struct ParsedCell {
+struct PendingSharedFormula {
     addr: CellAddr,
-    payload: ParsedPayload,
-    guide: Option<Arc<str>>,
-    style_index: Option<u32>,
-    metadata_cm: Option<u32>,
-    metadata_vm: Option<u32>,
+    index: u32,
+    raw_text: String,
+    cached: Option<CellValue>,
+    indexes: CellIndexes,
+}
+
+struct CellIndexes {
+    style: Option<u32>,
+    cm: Option<u32>,
+    vm: Option<u32>,
+}
+
+impl CellIndexes {
+    fn apply(self, mut cell: Cell) -> Cell {
+        if let Some(style) = self.style {
+            cell = cell.with_style_index(style);
+        }
+        if let Some(cm) = self.cm {
+            cell = cell.with_metadata_cm(cm);
+        }
+        if let Some(vm) = self.vm {
+            cell = cell.with_metadata_vm(vm);
+        }
+        cell
+    }
+}
+
+impl WorksheetCells {
+    fn check_budget(&self) -> OoxmlResult<()> {
+        if self.data.len() as u64 + self.pending.len() as u64 >= self.remaining_cells {
+            return Err(OoxmlError::CellLimitExceeded {
+                limit: self.max_cells,
+            });
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> SheetData {
+        let mut data = self.data.finish();
+        // A shared formula's master or range can occur after its members.
+        for pending in self.pending {
+            let group = self.groups.get(&pending.index).copied().unwrap_or_default();
+            let kind = FormulaKind::shared(pending.index, group.master, group.range);
+            let formula = Formula::new(pending.raw_text, kind).with_cached(pending.cached);
+            data.insert(
+                pending.addr,
+                pending.indexes.apply(Cell::from_formula(formula)),
+            );
+        }
+        data
+    }
 }
 
 struct CellState {
     addr: CellAddr,
     cell_type: CellType,
-    style_index: Option<u32>,
-    metadata_cm: Option<u32>,
-    metadata_vm: Option<u32>,
+    indexes: CellIndexes,
     formula_present: bool,
     formula_raw: String,
     formula_kind: FormulaKind,
@@ -94,13 +137,20 @@ fn invalid_worksheet(part: &str, detail: impl Into<String>) -> OoxmlError {
 /// (`limits.max_cells` minus cells already stored on earlier sheets).
 pub(crate) fn parse_worksheet(
     part: &str,
-    xml: &[u8],
+    xml: &mut dyn std::io::Read,
     shared: &SharedStrings,
     date_system: DateSystem,
     limits: &Limits,
     remaining_cells: u64,
 ) -> OoxmlResult<SheetData> {
-    let mut data = SheetData::new();
+    let mut cells = WorksheetCells {
+        data: SheetDataBuilder::new(shared.entries.clone()),
+        remaining_cells,
+        max_cells: limits.max_cells,
+        scratch: String::new(),
+        groups: BTreeMap::new(),
+        pending: Vec::new(),
+    };
     let mut root_checked = false;
     let mut sheet_data_depth: Option<u32> = None;
     let mut current_row: Option<u32> = None;
@@ -109,238 +159,198 @@ pub(crate) fn parse_worksheet(
     let mut previous_col: u32 = 0;
     let mut current_cell: Option<CellState> = None;
     let mut cell_depth: Option<u32> = None;
-    let mut parsed_cells: Vec<ParsedCell> = Vec::new();
-    let mut shared_groups: BTreeMap<u32, SharedGroup> = BTreeMap::new();
 
-    read_xml_events(part, xml, limits, |event, depth, position| match event {
-        Event::Start(element) | Event::Empty(element) => {
-            let is_empty = matches!(event, Event::Empty(_));
-            let local = element.local_name().into_inner();
-            if depth == 1 {
-                if root_checked {
-                    return Err(invalid_worksheet(part, "multiple root elements"));
+    read_xml_stream(
+        part,
+        xml,
+        limits,
+        |event, depth, position, rest| match event {
+            Event::Start(element) | Event::Empty(element) => {
+                let is_empty = matches!(event, Event::Empty(_));
+                let local = element.local_name().into_inner();
+                if depth == 1 {
+                    if root_checked {
+                        return Err(invalid_worksheet(part, "multiple root elements"));
+                    }
+                    root_checked = true;
+                    if local != "worksheet" {
+                        return Err(invalid_worksheet(
+                            part,
+                            format!("expected <worksheet> root element, found <{local}>"),
+                        ));
+                    }
+                    return Ok(());
                 }
-                root_checked = true;
-                if local != "worksheet" {
-                    return Err(invalid_worksheet(
+                if local == "sheetData" && depth == 2 {
+                    if !is_empty {
+                        sheet_data_depth = Some(depth);
+                    }
+                    return Ok(());
+                }
+                let Some(sd_depth) = sheet_data_depth else {
+                    return Ok(());
+                };
+                if local == "row" && depth == sd_depth + 1 {
+                    let row = parse_row_number(part, element, position, last_row)?;
+                    if let Some(raw) = attribute_local_value(part, element, "hidden", position)? {
+                        let hidden = parse_xsd_bool(raw.trim()).ok_or_else(|| {
+                            invalid_worksheet(part, format!("Invalid hidden flag at row {row}"))
+                        })?;
+                        let index = teburu_core::RowRef::new(row)
+                            .map_err(|_| invalid_worksheet(part, "Invalid hidden row"))?;
+                        cells.data.set_row_hidden(index, hidden);
+                    }
+                    last_row = row;
+                    previous_col = 0;
+                    if is_empty {
+                        current_row = None;
+                        row_depth = None;
+                    } else {
+                        if current_row.is_some() {
+                            return Err(invalid_worksheet(
+                                part,
+                                format!("nested <row> at row {row}"),
+                            ));
+                        }
+                        current_row = Some(row);
+                        row_depth = Some(depth);
+                        while let Some((reference, scalar, tail)) = simple_cell(rest) {
+                            let (addr, col) =
+                                parse_cell_address(part, Some(reference), row, previous_col)?;
+                            store_scalar(part, addr, scalar, shared, &mut cells)?;
+                            previous_col = col;
+                            *rest = tail;
+                        }
+                    }
+                    return Ok(());
+                }
+                if local == "c" && depth == sd_depth + 2 {
+                    let Some(row) = current_row else {
+                        return Err(invalid_worksheet(part, "cell outside of a row"));
+                    };
+                    if row_depth.is_none() {
+                        return Err(invalid_worksheet(part, "cell outside of an open row"));
+                    }
+                    let [r, t, s, cm, vm] =
+                        local_attributes(part, element, ["r", "t", "s", "cm", "vm"], position)?;
+                    let (addr, col) = parse_cell_address(part, r.as_deref(), row, previous_col)?;
+                    previous_col = col;
+                    let mut cell = parse_cell_state(
                         part,
-                        format!("expected <worksheet> root element, found <{local}>"),
-                    ));
+                        addr,
+                        t.as_deref(),
+                        s.as_deref(),
+                        cm.as_deref(),
+                        vm.as_deref(),
+                    )?;
+                    cell.value_text = std::mem::take(&mut cells.scratch);
+                    cell.value_text.clear();
+                    if is_empty {
+                        finish_cell(cell, part, shared, date_system, &mut cells)?;
+                    } else {
+                        if current_cell.is_some() {
+                            return Err(invalid_worksheet(
+                                part,
+                                format!("nested cell inside cell {addr}"),
+                            ));
+                        }
+                        current_cell = Some(cell);
+                        cell_depth = Some(depth);
+                    }
+                    return Ok(());
                 }
-                return Ok(());
+                if let Some(cell) = current_cell.as_mut() {
+                    match local {
+                        "f" => {
+                            if cell.formula_present {
+                                return Err(invalid_cell(part, cell.addr, "duplicate <f> element"));
+                            }
+                            let (kind, range) =
+                                parse_formula_kind(part, element, cell.addr, position)?;
+                            cell.formula_present = true;
+                            cell.formula_raw.clear();
+                            cell.formula_kind = kind;
+                            cell.formula_range = range;
+                            cell.formula_depth = if is_empty { None } else { Some(depth) };
+                        }
+                        "v" => {
+                            if cell.value_present {
+                                return Err(invalid_cell(part, cell.addr, "duplicate <v> element"));
+                            }
+                            cell.value_present = true;
+                            cell.value_text.clear();
+                            cell.value_depth = if is_empty { None } else { Some(depth) };
+                        }
+                        "is" => {
+                            if cell.inline_present {
+                                return Err(invalid_cell(
+                                    part,
+                                    cell.addr,
+                                    "duplicate <is> element",
+                                ));
+                            }
+                            cell.inline_present = true;
+                            cell.inline_rich.reset();
+                            cell.inline_depth = if is_empty { None } else { Some(depth) };
+                        }
+                        _ => {
+                            if cell.inline_depth.is_some() && !is_empty {
+                                cell.inline_rich.on_start(part, element, depth, position)?;
+                            }
+                        }
+                    }
+                }
+                Ok(())
             }
-            if local == "sheetData" && depth == 2 {
-                if !is_empty {
-                    sheet_data_depth = Some(depth);
+            Event::End(element) => {
+                let local = element.local_name().into_inner();
+                if local == "sheetData" && sheet_data_depth == Some(depth) {
+                    sheet_data_depth = None;
                 }
-                return Ok(());
-            }
-            let Some(sd_depth) = sheet_data_depth else {
-                return Ok(());
-            };
-            if local == "row" && depth == sd_depth + 1 {
-                let row = parse_row_number(part, element, position, last_row)?;
-                if let Some(raw) = attribute_local_value(part, element, "hidden", position)? {
-                    let hidden = parse_xsd_bool(raw.trim()).ok_or_else(|| {
-                        invalid_worksheet(part, format!("Invalid hidden flag at row {row}"))
-                    })?;
-                    let index = teburu_core::RowRef::new(row)
-                        .map_err(|_| invalid_worksheet(part, "Invalid hidden row"))?;
-                    data.set_row_hidden(index, hidden);
+                if let Some(cell) = current_cell.as_mut() {
+                    if local == "f" && cell.formula_depth == Some(depth) {
+                        cell.formula_depth = None;
+                    } else if local == "v" && cell.value_depth == Some(depth) {
+                        cell.value_depth = None;
+                    } else if local == "is" && cell.inline_depth == Some(depth) {
+                        cell.inline_depth = None;
+                    } else if cell.inline_depth.is_some() {
+                        cell.inline_rich.on_end(local, depth);
+                    }
                 }
-                last_row = row;
-                previous_col = 0;
-                if is_empty {
+                if local == "c" && cell_depth == Some(depth) {
+                    if let Some(cell) = current_cell.take() {
+                        finish_cell(cell, part, shared, date_system, &mut cells)?;
+                    }
+                    cell_depth = None;
+                }
+                if local == "row" && row_depth == Some(depth) {
                     current_row = None;
                     row_depth = None;
-                } else {
-                    if current_row.is_some() {
-                        return Err(invalid_worksheet(
-                            part,
-                            format!("nested <row> at row {row}"),
-                        ));
-                    }
-                    current_row = Some(row);
-                    row_depth = Some(depth);
                 }
-                return Ok(());
+                Ok(())
             }
-            if local == "c" && depth == sd_depth + 2 {
-                let Some(row) = current_row else {
-                    return Err(invalid_worksheet(part, "cell outside of a row"));
-                };
-                if row_depth.is_none() {
-                    return Err(invalid_worksheet(part, "cell outside of an open row"));
-                }
-                let (addr, col) = parse_cell_address(part, element, position, row, previous_col)?;
-                previous_col = col;
-                let cell = parse_cell_state(part, element, addr, position)?;
-                if is_empty {
-                    finish_cell(
-                        cell,
-                        part,
-                        shared,
-                        date_system,
-                        limits.max_cells,
-                        remaining_cells,
-                        &mut shared_groups,
-                        &mut parsed_cells,
-                    )?;
-                } else {
-                    if current_cell.is_some() {
-                        return Err(invalid_worksheet(
-                            part,
-                            format!("nested cell inside cell {addr}"),
-                        ));
-                    }
-                    current_cell = Some(cell);
-                    cell_depth = Some(depth);
-                }
-                return Ok(());
-            }
-            if let Some(cell) = current_cell.as_mut() {
-                match local {
-                    "f" => {
-                        if cell.formula_present {
-                            return Err(invalid_cell(part, cell.addr, "duplicate <f> element"));
-                        }
-                        let (kind, range) = parse_formula_kind(part, element, cell.addr, position)?;
-                        cell.formula_present = true;
-                        cell.formula_raw.clear();
-                        cell.formula_kind = kind;
-                        cell.formula_range = range;
-                        cell.formula_depth = if is_empty { None } else { Some(depth) };
-                    }
-                    "v" => {
-                        if cell.value_present {
-                            return Err(invalid_cell(part, cell.addr, "duplicate <v> element"));
-                        }
-                        cell.value_present = true;
-                        cell.value_text.clear();
-                        cell.value_depth = if is_empty { None } else { Some(depth) };
-                    }
-                    "is" => {
-                        if cell.inline_present {
-                            return Err(invalid_cell(part, cell.addr, "duplicate <is> element"));
-                        }
-                        cell.inline_present = true;
-                        cell.inline_rich.reset();
-                        cell.inline_depth = if is_empty { None } else { Some(depth) };
-                    }
-                    _ => {
-                        if cell.inline_depth.is_some() && !is_empty {
-                            cell.inline_rich.on_start(part, element, depth, position)?;
-                        }
+            Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) => {
+                if let Some(cell) = current_cell.as_mut() {
+                    if cell.formula_depth.is_some() {
+                        append_xml_text(part, event, position, &mut cell.formula_raw)?;
+                    } else if cell.value_depth.is_some() {
+                        append_xml_text(part, event, position, &mut cell.value_text)?;
+                    } else if cell.inline_depth.is_some() {
+                        cell.inline_rich.append_event(part, event, position)?;
                     }
                 }
+                Ok(())
             }
-            Ok(())
-        }
-        Event::End(element) => {
-            let local = element.local_name().into_inner();
-            if local == "sheetData" && sheet_data_depth == Some(depth) {
-                sheet_data_depth = None;
-            }
-            if let Some(cell) = current_cell.as_mut() {
-                if local == "f" && cell.formula_depth == Some(depth) {
-                    cell.formula_depth = None;
-                } else if local == "v" && cell.value_depth == Some(depth) {
-                    cell.value_depth = None;
-                } else if local == "is" && cell.inline_depth == Some(depth) {
-                    cell.inline_depth = None;
-                } else if cell.inline_depth.is_some() {
-                    cell.inline_rich.on_end(local, depth);
-                }
-            }
-            if local == "c" && cell_depth == Some(depth) {
-                if let Some(cell) = current_cell.take() {
-                    finish_cell(
-                        cell,
-                        part,
-                        shared,
-                        date_system,
-                        limits.max_cells,
-                        remaining_cells,
-                        &mut shared_groups,
-                        &mut parsed_cells,
-                    )?;
-                }
-                cell_depth = None;
-            }
-            if local == "row" && row_depth == Some(depth) {
-                current_row = None;
-                row_depth = None;
-            }
-            Ok(())
-        }
-        Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) => {
-            if let Some(cell) = current_cell.as_mut() {
-                if cell.formula_depth.is_some() {
-                    append_xml_text(part, event, position, &mut cell.formula_raw)?;
-                } else if cell.value_depth.is_some() {
-                    append_xml_text(part, event, position, &mut cell.value_text)?;
-                } else if cell.inline_depth.is_some() {
-                    cell.inline_rich.append_event(part, event, position)?;
-                }
-            }
-            Ok(())
-        }
-        _ => Ok(()),
-    })?;
+            _ => Ok(()),
+        },
+    )?;
 
     if !root_checked {
         return Err(invalid_worksheet(part, "missing <worksheet> root element"));
     }
 
-    for mut parsed in parsed_cells {
-        if let ParsedPayload::Formula {
-            kind: FormulaKind::Shared { index, .. },
-            ..
-        } = parsed.payload
-        {
-            let group = shared_groups.get(&index).copied().unwrap_or_default();
-            if let ParsedPayload::Formula { kind, .. } = &mut parsed.payload {
-                *kind = FormulaKind::shared(index, group.master, group.range);
-            }
-        }
-        let cell = match parsed.payload {
-            ParsedPayload::Value(value) => Cell::from_value(value),
-            ParsedPayload::Formula {
-                raw_text,
-                kind,
-                cached,
-            } => Cell::from_formula(Formula::new(raw_text, kind).with_cached(cached)),
-        };
-        let mut cell = cell;
-        if let Some(style) = parsed.style_index {
-            cell = cell.with_style_index(style);
-        }
-        if let Some(cm) = parsed.metadata_cm {
-            cell = cell.with_metadata_cm(cm);
-        }
-        if let Some(vm) = parsed.metadata_vm {
-            cell = cell.with_metadata_vm(vm);
-        }
-        if cell.is_blank_storage() {
-            continue;
-        }
-        if data.len() as u64 >= remaining_cells {
-            return Err(OoxmlError::CellLimitExceeded {
-                limit: limits.max_cells,
-            });
-        }
-        let _ = data.insert(parsed.addr, cell);
-        if let Some(guide) = parsed.guide
-            && !data.set_phonetic(parsed.addr, guide)
-        {
-            return Err(invalid_cell(
-                part,
-                parsed.addr,
-                "Phonetic guide without a text value",
-            ));
-        }
-    }
-    Ok(data)
+    Ok(cells.finish())
 }
 
 fn parse_row_number(
@@ -385,12 +395,11 @@ fn parse_row_number(
 
 fn parse_cell_address(
     part: &str,
-    element: &BytesStart<'_>,
-    position: u64,
+    reference: Option<&str>,
     row: u32,
     previous_col: u32,
 ) -> OoxmlResult<(CellAddr, u32)> {
-    if let Some(text) = attribute_local_value(part, element, "r", position)? {
+    if let Some(text) = reference {
         let trimmed = text.trim();
         let addr = CellAddr::parse_a1(trimmed).map_err(|error| {
             invalid_worksheet(
@@ -438,30 +447,28 @@ fn parse_cell_address(
 
 fn parse_optional_u32(
     part: &str,
-    element: &BytesStart<'_>,
+    raw: Option<&str>,
     name: &str,
-    position: u64,
     addr: CellAddr,
 ) -> OoxmlResult<Option<u32>> {
-    attribute_local_value(part, element, name, position)?
-        .map(|value| {
-            value.trim().parse::<u32>().map_err(|_| {
-                invalid_cell(part, addr, format!("invalid {name} attribute {value:?}"))
-            })
-        })
-        .transpose()
+    raw.map(|value| {
+        value
+            .trim()
+            .parse::<u32>()
+            .map_err(|_| invalid_cell(part, addr, format!("invalid {name} attribute {value:?}")))
+    })
+    .transpose()
 }
 
 fn parse_cell_state(
     part: &str,
-    element: &BytesStart<'_>,
     addr: CellAddr,
-    position: u64,
+    kind: Option<&str>,
+    style: Option<&str>,
+    cm: Option<&str>,
+    vm: Option<&str>,
 ) -> OoxmlResult<CellState> {
-    let cell_type = match attribute_local_value(part, element, "t", position)?
-        .as_deref()
-        .map(str::trim)
-    {
+    let cell_type = match kind.map(str::trim) {
         None | Some("n") => CellType::Number,
         Some("s") => CellType::SharedString,
         Some("str") => CellType::Str,
@@ -480,9 +487,11 @@ fn parse_cell_state(
     Ok(CellState {
         addr,
         cell_type,
-        style_index: parse_optional_u32(part, element, "s", position, addr)?,
-        metadata_cm: parse_optional_u32(part, element, "cm", position, addr)?,
-        metadata_vm: parse_optional_u32(part, element, "vm", position, addr)?,
+        indexes: CellIndexes {
+            style: parse_optional_u32(part, style, "s", addr)?,
+            cm: parse_optional_u32(part, cm, "cm", addr)?,
+            vm: parse_optional_u32(part, vm, "vm", addr)?,
+        },
         formula_present: false,
         formula_raw: String::new(),
         formula_kind: FormulaKind::Normal,
@@ -561,26 +570,151 @@ fn record_shared_group(
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "signature mirrors the underlying API/protocol shape"
-)]
+fn parse_number(part: &str, addr: CellAddr, trimmed: &str) -> OoxmlResult<f64> {
+    let number = trimmed
+        .parse::<f64>()
+        .map_err(|_| invalid_cell(part, addr, format!("invalid numeric value {trimmed:?}")))?;
+
+    if !number.is_finite() {
+        return Err(invalid_cell(
+            part,
+            addr,
+            format!("non-finite numeric value {trimmed:?}"),
+        ));
+    }
+    Ok(number)
+}
+
+fn shared_index(part: &str, addr: CellAddr, text: &str) -> OoxmlResult<u64> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(invalid_cell(
+            part,
+            addr,
+            "shared-string cell has an empty index",
+        ));
+    }
+    let index = trimmed.parse::<u64>().map_err(|_| {
+        invalid_cell(
+            part,
+            addr,
+            format!("invalid shared-string index {trimmed:?}"),
+        )
+    })?;
+
+    Ok(index)
+}
+
+#[derive(Clone, Copy)]
+enum Scalar<'a> {
+    Number(&'a str, Option<u32>),
+    Text(&'a str),
+}
+
+// Match only complete, unprefixed cells with a literal A1 reference and
+// numeric ASCII payload. Leave the input untouched for everything else,
+// including entities, formulas, other attributes and split buffer reads.
+fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
+    let input = input.strip_prefix(b"<c r=\"")?;
+    let end = input.iter().take(11).position(|&b| b == b'"')?;
+    let reference = std::str::from_utf8(&input[..end]).ok()?;
+    if !reference.as_bytes().iter().all(u8::is_ascii_alphanumeric) {
+        return None;
+    }
+    let input = &input[end + 1..];
+    let (input, style) = if let Some(raw) = input.strip_prefix(b" s=\"") {
+        let end = raw.iter().take(11).position(|&b| b == b'"')?;
+        if !raw[..end].iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        (
+            &raw[end + 1..],
+            Some(std::str::from_utf8(&raw[..end]).ok()?.parse().ok()?),
+        )
+    } else {
+        (input, None)
+    };
+    let (raw, shared) = if let Some(raw) = input.strip_prefix(b" t=\"s\"><v>") {
+        if style.is_some() {
+            return None;
+        }
+        (raw, true)
+    } else {
+        (
+            input
+                .strip_prefix(b"><v>")
+                .or_else(|| input.strip_prefix(b" t=\"n\"><v>"))?,
+            false,
+        )
+    };
+    let end = raw.iter().take(64).position(|&b| b == b'<')?;
+    let tail = raw[end..].strip_prefix(b"</v></c>")?;
+    if end == 0
+        || !raw[..end]
+            .iter()
+            .all(|b| matches!(b, b'0'..=b'9' | b'.' | b'-' | b'+' | b'e' | b'E'))
+    {
+        return None;
+    }
+    let text = std::str::from_utf8(&raw[..end]).ok()?;
+    Some((
+        reference,
+        if shared {
+            Scalar::Text(text)
+        } else {
+            Scalar::Number(text, style)
+        },
+        tail,
+    ))
+}
+
+fn store_scalar(
+    part: &str,
+    addr: CellAddr,
+    scalar: Scalar<'_>,
+    shared: &SharedStrings,
+    cells: &mut WorksheetCells,
+) -> OoxmlResult<()> {
+    let ok = match scalar {
+        Scalar::Number(text, style) => {
+            let value = parse_number(part, addr, text)?;
+            cells.check_budget()?;
+            cells.data.push_number(addr, value, style)
+        }
+        Scalar::Text(text) => {
+            let index = shared_index(part, addr, text)?;
+            let id = u32::try_from(index)
+                .ok()
+                .filter(|&id| (id as usize) < shared.len())
+                .ok_or_else(|| OoxmlError::SharedStringOutOfRange {
+                    part: part.to_owned(),
+                    index,
+                    count: shared.len(),
+                })?;
+            cells.check_budget()?;
+            cells
+                .data
+                .push_shared(addr, id, shared.guides.get(&index).cloned())
+        }
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(invalid_cell(part, addr, "out of order cell"))
+    }
+}
+
 fn finish_cell(
     state: CellState,
     part: &str,
     shared: &SharedStrings,
     date_system: DateSystem,
-    max_cells: u64,
-    remaining_cells: u64,
-    shared_groups: &mut BTreeMap<u32, SharedGroup>,
-    cells: &mut Vec<ParsedCell>,
+    cells: &mut WorksheetCells,
 ) -> OoxmlResult<()> {
     let CellState {
         addr,
         cell_type,
-        style_index,
-        metadata_cm,
-        metadata_vm,
+        indexes,
         formula_present,
         formula_raw,
         formula_kind,
@@ -594,10 +728,28 @@ fn finish_cell(
         mut inline_rich,
     } = state;
 
-    if formula_present {
-        if let FormulaKind::Shared { index, .. } = formula_kind {
-            record_shared_group(shared_groups, addr, &formula_raw, formula_range, index);
+    if !formula_present
+        && !inline_present
+        && value_present
+        && indexes.cm.is_none()
+        && indexes.vm.is_none()
+    {
+        let scalar = match cell_type {
+            CellType::Number if !value_text.trim().is_empty() => {
+                Some(Scalar::Number(value_text.trim(), indexes.style))
+            }
+            CellType::SharedString if indexes.style.is_none() => Some(Scalar::Text(&value_text)),
+            _ => None,
+        };
+        if let Some(scalar) = scalar {
+            store_scalar(part, addr, scalar, shared, cells)?;
+            cells.scratch = value_text;
+            return Ok(());
         }
+    }
+
+    let mut guide = None;
+    let cell = if formula_present {
         let cached = if value_present {
             decode_value(
                 cell_type,
@@ -611,67 +763,56 @@ fn finish_cell(
         } else {
             None
         };
-        if cells.len() as u64 >= remaining_cells {
-            return Err(OoxmlError::CellLimitExceeded { limit: max_cells });
-        }
-        cells.push(ParsedCell {
-            addr,
-            guide: None,
-            payload: ParsedPayload::Formula {
+        if let FormulaKind::Shared { index, .. } = formula_kind {
+            cells.check_budget()?;
+            record_shared_group(&mut cells.groups, addr, &formula_raw, formula_range, index);
+            cells.pending.push(PendingSharedFormula {
+                addr,
+                index,
                 raw_text: formula_raw,
-                kind: formula_kind,
                 cached,
-            },
-            style_index,
-            metadata_cm,
-            metadata_vm,
-        });
-        return Ok(());
-    }
-
-    let mut guide = inline_rich.take_phonetic();
-    let payload = if inline_present || (cell_type == CellType::InlineStr && value_present) {
-        let text = if inline_present {
-            inline_rich.take_text()
-        } else {
-            value_text
-        };
-        ParsedPayload::Value(CellValue::text(text))
-    } else if value_present {
-        match decode_value(
-            cell_type,
-            &value_text,
-            addr,
-            part,
-            shared,
-            date_system,
-            &mut guide,
-        )? {
-            Some(value) => ParsedPayload::Value(value),
-            None => ParsedPayload::Value(CellValue::Empty),
+                indexes,
+            });
+            return Ok(());
         }
+        Cell::from_formula(Formula::new(formula_raw, formula_kind).with_cached(cached))
     } else {
-        ParsedPayload::Value(CellValue::Empty)
+        guide = inline_rich.take_phonetic();
+        let value = if inline_present || (cell_type == CellType::InlineStr && value_present) {
+            let text = if inline_present {
+                inline_rich.take_text()
+            } else {
+                value_text
+            };
+            CellValue::text(text)
+        } else if value_present {
+            decode_value(
+                cell_type,
+                &value_text,
+                addr,
+                part,
+                shared,
+                date_system,
+                &mut guide,
+            )?
+            .unwrap_or_default()
+        } else {
+            CellValue::Empty
+        };
+        Cell::from_value(value)
     };
-
-    if matches!(&payload, ParsedPayload::Value(CellValue::Empty))
-        && style_index.is_none()
-        && metadata_cm.is_none()
-        && metadata_vm.is_none()
-    {
+    let cell = indexes.apply(cell);
+    if cell.is_blank_storage() {
         return Ok(());
     }
-    if cells.len() as u64 >= remaining_cells {
-        return Err(OoxmlError::CellLimitExceeded { limit: max_cells });
+    cells.check_budget()?;
+    if !cells.data.push(addr, cell, guide) {
+        return Err(invalid_cell(
+            part,
+            addr,
+            "invalid cell order or phonetic guide",
+        ));
     }
-    cells.push(ParsedCell {
-        addr,
-        payload,
-        guide,
-        style_index,
-        metadata_cm,
-        metadata_vm,
-    });
     Ok(())
 }
 
@@ -686,34 +827,17 @@ fn decode_value(
 ) -> OoxmlResult<Option<CellValue>> {
     match cell_type {
         CellType::Number => {
-            let trimmed = text.trim();
-            if trimmed.is_empty() {
+            if text.trim().is_empty() {
                 return Ok(None);
             }
-            let number = trimmed.parse::<f64>().map_err(|_| {
-                invalid_cell(part, addr, format!("invalid numeric value {trimmed:?}"))
-            })?;
-            let value = CellValue::number(number).map_err(|_| {
-                invalid_cell(part, addr, format!("non-finite numeric value {trimmed:?}"))
-            })?;
-            Ok(Some(value))
+            Ok(Some(CellValue::Number(parse_number(
+                part,
+                addr,
+                text.trim(),
+            )?)))
         }
         CellType::SharedString => {
-            let trimmed = text.trim();
-            if trimmed.is_empty() {
-                return Err(invalid_cell(
-                    part,
-                    addr,
-                    "shared-string cell has an empty index",
-                ));
-            }
-            let index = trimmed.parse::<u64>().map_err(|_| {
-                invalid_cell(
-                    part,
-                    addr,
-                    format!("invalid shared-string index {trimmed:?}"),
-                )
-            })?;
+            let index = shared_index(part, addr, text)?;
             *guide = shared.guides.get(&index).cloned();
             match shared.get(index) {
                 Some(value) => Ok(Some(CellValue::text(value))),
@@ -887,4 +1011,85 @@ fn strip_timezone(time: &str) -> Result<&str, String> {
         return Ok(base);
     }
     Ok(time)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    struct OneByte<'a>(&'a [u8]);
+    impl Read for OneByte<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = buf.len().min(1);
+            self.0.read(&mut buf[..n])
+        }
+    }
+
+    fn compare(xml: &str, depth: u32, budget: u64) -> OoxmlResult<SheetData> {
+        let shared = SharedStrings {
+            entries: teburu_core::sheet::SharedText::new(vec!["shared".into()]),
+            guides: BTreeMap::from([(0, Arc::from("reading"))]),
+        };
+        let limits = Limits::default().with_max_xml_depth(depth);
+        let parse = |input: &mut dyn Read| {
+            parse_worksheet(
+                "sheet",
+                input,
+                &shared,
+                DateSystem::default(),
+                &limits,
+                budget,
+            )
+        };
+        let result = parse(&mut xml.as_bytes());
+        assert_eq!(result, parse(&mut OneByte(xml.as_bytes())));
+        result
+    }
+
+    #[test]
+    fn buffered_cells_match_single_byte_events_across_bands() {
+        let mut xml = String::from("<worksheet><sheetData>");
+        for r in 1..=540 {
+            use std::fmt::Write;
+            write!(xml,r#"<row r="{r}"><c r="A{r}" s="0"><v>-1.2E+3</v></c><c r="B{r}" t="s"><v>0</v></c><c r="C{r}"><v>&#52;</v></c><c><f>A1</f><v>42</v></c></row>"#).unwrap();
+        }
+        xml.push_str("</sheetData></worksheet>");
+        let data = compare(&xml, 5, 2160).unwrap();
+        assert_eq!(data.len(), 2160);
+        assert_eq!(
+            data.phonetic(CellAddr::parse_a1("B257").unwrap()),
+            Some("reading")
+        );
+        assert_eq!(
+            data.get(CellAddr::parse_a1("A512").unwrap())
+                .unwrap()
+                .style_index(),
+            Some(0)
+        );
+        assert!(matches!(
+            compare(&xml, 4, 2160),
+            Err(OoxmlError::XmlDepthExceeded { .. })
+        ));
+        assert!(matches!(
+            compare(&xml, 5, 2159),
+            Err(OoxmlError::CellLimitExceeded { .. })
+        ));
+    }
+
+    #[test]
+    fn direct_cells_do_not_bypass_xml_or_semantic_checks() {
+        for cell in [
+            r#"<c r="A1"><v>1e9999</v></c>"#,
+            r#"<c r="A1"><v>2</v></c><c r="A1"><v>3</v></c>"#,
+            r#"<c r="B2"><v>2</v></c>"#,
+            r#"<c r="B1" t="s"><v>1</v></c>"#,
+            r#"<c r="B1" x:r="A1"><v>1</v></c>"#,
+            r#"<c r="B1"><v>1</v></c><c r="C1"><v>1</w></c>"#,
+            r#"<c r="B1"><v>1</v></c><c r="C1"><v>&bad;</v></c>"#,
+        ] {
+            let xml = format!("<worksheet><sheetData><row>{cell}</row></sheetData></worksheet>");
+            assert!(compare(&xml, 5, 2).is_err());
+        }
+    }
 }

@@ -338,7 +338,7 @@ fn cell_is_empty(workbook: &Workbook, sheet_id: &SheetId, addr: CellAddr) -> boo
     let Some(sheet) = workbook.sheet(sheet_id) else {
         return true;
     };
-    match sheet.cell(addr) {
+    match sheet.data().get_compact(addr) {
         None => true,
         Some(cell) => match cell.content() {
             CellContent::Formula(_) => false,
@@ -934,7 +934,11 @@ fn run_inconsistent_pattern_lint(
 
 fn numeric_constant(sheet: &teburu_core::Sheet, addr: CellAddr) -> bool {
     matches!(
-        sheet.cell(addr).map(teburu_core::Cell::content),
+        sheet
+            .data()
+            .get_compact(addr)
+            .as_deref()
+            .map(teburu_core::Cell::content),
         Some(CellContent::Value(CellValue::Number(_)))
     )
 }
@@ -974,7 +978,7 @@ fn run_hard_coded_constant_lint(
         let sheet_id = sheet.id();
         // Vertical formula runs: group formula cells by column.
         let mut formulas_by_col: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
-        for (addr, cell) in sheet.data().iter() {
+        for (addr, cell) in sheet.data().iter_compact() {
             if cell.formula().is_some()
                 && let Some(_) = formula_map.get(&(sheet_id.clone(), addr))
             {
@@ -1082,7 +1086,7 @@ fn run_hard_coded_constant_lint(
 
         // Horizontal formula runs: group formula cells by row.
         let mut formulas_by_row: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
-        for (addr, cell) in sheet.data().iter() {
+        for (addr, cell) in sheet.data().iter_compact() {
             if cell.formula().is_some() && formula_map.contains_key(&(sheet_id.clone(), addr)) {
                 formulas_by_row
                     .entry(addr.row())

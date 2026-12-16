@@ -273,6 +273,9 @@ test('Workbook import, info, graph, recalc, edit, emit, and bundle parity', () =
     const fromNdjson = Workbook.fromBundleNdjson(ndjson);
     try {
       assert.equal(fromNdjson.sheetNames()[0], 'Sheet1');
+      assert.ok(Array.isArray(fromNdjson.cellStyles().formats));
+      assert.equal(fromNdjson.formatNumber(0.125, '0.00%'), '12.50%');
+      assert.equal(fromNdjson.formatNumber(45000, 'm/d/yy'), '3/15/23');
       assert.equal(sha256(fromNdjson.emitWorkbook()), sha256(quoteBytes));
     } finally {
       fromNdjson.free();

@@ -869,7 +869,7 @@ impl<'a> Evaluator<'a> {
         if let Some(cell) = self
             .workbook
             .sheet(sheet_id)
-            .and_then(|sheet| sheet.cell(addr))
+            .and_then(|sheet| sheet.data().get_compact(addr))
         {
             match cell.content() {
                 CellContent::Formula(_) => return Some(addr),
@@ -1052,8 +1052,8 @@ impl<'a> Evaluator<'a> {
             let cell = self
                 .workbook
                 .sheet(sheet_id)
-                .and_then(|sheet| sheet.cell(addr));
-            match cell.map(teburu_core::Cell::content) {
+                .and_then(|sheet| sheet.data().get_compact(addr));
+            match cell.as_deref().map(teburu_core::Cell::content) {
                 None => {
                     self.fuel.consume(1)?;
                     return Ok(Value::Empty);
@@ -1127,8 +1127,8 @@ impl<'a> Evaluator<'a> {
         let cell = self
             .workbook
             .sheet(sheet_id)
-            .and_then(|sheet| sheet.cell(addr));
-        let value = match cell.map(teburu_core::Cell::content) {
+            .and_then(|sheet| sheet.data().get_compact(addr));
+        let value = match cell.as_deref().map(teburu_core::Cell::content) {
             None => Value::Empty,
             Some(CellContent::Value(value)) => Value::from(value.clone()),
             Some(CellContent::Formula(formula)) => {
@@ -1193,14 +1193,14 @@ impl<'a> Evaluator<'a> {
             let has_formula = sheet.is_some_and(|sheet| {
                 sheet
                     .data()
-                    .iter_range(area.bounds)
+                    .iter_range_compact(area.bounds)
                     .any(|(_, cell)| matches!(cell.content(), CellContent::Formula(_)))
             });
             if !has_formula {
                 self.fuel.consume(cell_count)?;
                 let mut values = vec![Value::Empty; capacity];
                 if let Some(sheet) = sheet {
-                    for (addr, cell) in sheet.data().iter_range(area.bounds) {
+                    for (addr, cell) in sheet.data().iter_range_compact(area.bounds) {
                         let Some(row) = addr.row().checked_sub(top.row()) else {
                             continue;
                         };
@@ -1451,7 +1451,8 @@ impl<'a> Evaluator<'a> {
                         let is_formula = self
                             .workbook
                             .sheet(&anchor_key.0)
-                            .and_then(|sheet| sheet.cell(anchor_key.1))
+                            .and_then(|sheet| sheet.data().get_compact(anchor_key.1))
+                            .as_deref()
                             .and_then(|cell| cell.formula())
                             .is_some();
                         if !self.spill_anchors.contains_key(&anchor_key)
@@ -2082,7 +2083,8 @@ impl<'a> Evaluator<'a> {
                     let raw = self
                         .workbook
                         .sheet(sheet_id)
-                        .and_then(|sheet| sheet.cell(addr))
+                        .and_then(|sheet| sheet.data().get_compact(addr))
+                        .as_deref()
                         .and_then(|cell| cell.formula())
                         .map(|formula| formula.raw_text().to_owned());
                     let Some(raw) = raw else {
@@ -2348,7 +2350,8 @@ impl FunctionContext for Evaluator<'_> {
     fn is_formula_cell(&self, sheet_id: &SheetId, addr: CellAddr) -> bool {
         self.workbook
             .sheet(sheet_id)
-            .and_then(|sheet| sheet.cell(addr))
+            .and_then(|sheet| sheet.data().get_compact(addr))
+            .as_deref()
             .and_then(|cell| cell.formula())
             .is_some()
     }
@@ -2371,7 +2374,8 @@ impl FunctionContext for Evaluator<'_> {
     fn formula_text(&self, sheet_id: &SheetId, addr: CellAddr) -> Option<String> {
         self.workbook
             .sheet(sheet_id)
-            .and_then(|sheet| sheet.cell(addr))
+            .and_then(|sheet| sheet.data().get_compact(addr))
+            .as_deref()
             .and_then(|cell| cell.formula())
             .map(|formula| formula.raw_text().to_owned())
     }
@@ -2466,14 +2470,14 @@ impl FunctionContext for Evaluator<'_> {
             };
             return sheet
                 .data()
-                .iter_range(area.bounds)
-                .map(|(addr, _)| (area.sheet_id.clone(), addr))
+                .keys_range(area.bounds)
+                .map(|addr| (area.sheet_id.clone(), addr))
                 .collect();
         }
         let mut targets = BTreeSet::new();
         for area in reference.areas() {
             if let Some(sheet) = self.workbook.sheet(&area.sheet_id) {
-                for (addr, _) in sheet.data().iter_range(area.bounds) {
+                for addr in sheet.data().keys_range(area.bounds) {
                     targets.insert((area.sheet_id.clone(), addr));
                 }
             }

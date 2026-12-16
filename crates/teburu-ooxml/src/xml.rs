@@ -7,6 +7,10 @@
 //! UTF-16 LE/BE input are decoded without lossy replacement; unsupported
 //! declared encodings fail closed with a typed error.
 
+mod stream;
+
+pub(crate) use stream::read_xml_stream;
+
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
@@ -28,6 +32,23 @@ pub(crate) enum XmlEncoding {
 }
 
 impl XmlEncoding {
+    fn detect(part: &str, prefix: &[u8]) -> OoxmlResult<(Self, usize)> {
+        Ok(match prefix {
+            [0xff, 0xfe, 0, 0, ..] | [0, 0, 0xfe, 0xff, ..] => {
+                return Err(OoxmlError::UnsupportedXmlEncoding {
+                    part: part.to_owned(),
+                    detail: "UTF-32 XML is not supported".to_owned(),
+                });
+            }
+            [0xef, 0xbb, 0xbf, ..] => (XmlEncoding::Utf8Bom, 3),
+            [0xff, 0xfe, ..] => (XmlEncoding::Utf16Le, 2),
+            [0xfe, 0xff, ..] => (XmlEncoding::Utf16Be, 2),
+            [b'<', 0, ..] => (XmlEncoding::Utf16Le, 0),
+            [0, b'<', ..] => (XmlEncoding::Utf16Be, 0),
+            _ => (XmlEncoding::Utf8, 0),
+        })
+    }
+
     /// Returns whether this encoding is UTF-16.
     pub(crate) const fn is_utf16(self) -> bool {
         matches!(self, Self::Utf16Le | Self::Utf16Be)
@@ -170,60 +191,23 @@ struct DecodedXml<'a> {
 
 impl<'a> DecodedXml<'a> {
     fn decode(part: &str, xml: &'a [u8]) -> OoxmlResult<Self> {
-        // Reject UTF-32 BOMs explicitly; OOXML parts are UTF-8/UTF-16 in the
-        // supported set.
-        if xml.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) || xml.starts_with(&[0x00, 0x00, 0xFE, 0xFF])
-        {
-            return Err(OoxmlError::UnsupportedXmlEncoding {
+        let (encoding, skip) = XmlEncoding::detect(part, xml)?;
+        let text = if encoding.is_utf16() {
+            DecodedText::Owned(decode_utf16(
+                part,
+                xml,
+                skip,
+                encoding == XmlEncoding::Utf16Le,
+            )?)
+        } else {
+            let text = std::str::from_utf8(&xml[skip..]).map_err(|error| OoxmlError::Xml {
                 part: part.to_owned(),
-                detail: "UTF-32 XML is not supported".to_owned(),
-            });
-        }
-        if xml.starts_with(&[0xEF, 0xBB, 0xBF]) {
-            let text = std::str::from_utf8(&xml[3..]).map_err(|error| OoxmlError::Xml {
-                part: part.to_owned(),
-                offset: 3 + error.valid_up_to() as u64,
-                detail: format!("invalid UTF-8 after BOM: {error}"),
+                offset: (skip + error.valid_up_to()) as u64,
+                detail: format!("invalid UTF-8: {error}"),
             })?;
-            return Ok(Self {
-                encoding: XmlEncoding::Utf8Bom,
-                text: DecodedText::Borrowed(text),
-            });
-        }
-        if xml.starts_with(&[0xFF, 0xFE]) {
-            return Ok(Self {
-                encoding: XmlEncoding::Utf16Le,
-                text: DecodedText::Owned(decode_utf16(part, xml, 2, true)?),
-            });
-        }
-        if xml.starts_with(&[0xFE, 0xFF]) {
-            return Ok(Self {
-                encoding: XmlEncoding::Utf16Be,
-                text: DecodedText::Owned(decode_utf16(part, xml, 2, false)?),
-            });
-        }
-        // BOM-less UTF-16 XML starts with "<" as a 16-bit code unit.
-        if xml.starts_with(&[0x3C, 0x00]) {
-            return Ok(Self {
-                encoding: XmlEncoding::Utf16Le,
-                text: DecodedText::Owned(decode_utf16(part, xml, 0, true)?),
-            });
-        }
-        if xml.starts_with(&[0x00, 0x3C]) {
-            return Ok(Self {
-                encoding: XmlEncoding::Utf16Be,
-                text: DecodedText::Owned(decode_utf16(part, xml, 0, false)?),
-            });
-        }
-        let text = std::str::from_utf8(xml).map_err(|error| OoxmlError::Xml {
-            part: part.to_owned(),
-            offset: error.valid_up_to() as u64,
-            detail: format!("invalid UTF-8: {error}"),
-        })?;
-        Ok(Self {
-            encoding: XmlEncoding::Utf8,
-            text: DecodedText::Borrowed(text),
-        })
+            DecodedText::Borrowed(text)
+        };
+        Ok(Self { encoding, text })
     }
 
     fn as_str(&self) -> &str {
@@ -372,21 +356,9 @@ where
     let encoding = decoded.encoding;
     let text = decoded.as_str();
     let mut reader = Reader::from_str(text);
-    {
-        let config = reader.config_mut();
-        config.check_end_names = true;
-        config.check_comments = true;
-        config.allow_dangling_amp = false;
-        config.allow_unmatched_ends = false;
-        config.expand_empty_elements = false;
-        config.trim_text(false);
-    }
-
+    configure(&mut reader);
     let mut mapper = RawOffsetMapper::new(encoding, text);
-    let mut depth: u32 = 0;
-    let mut saw_root = false;
-    let mut finished_root = false;
-    let mut saw_declaration = false;
+    let mut state = XmlState::default();
 
     loop {
         let decoded_start = reader.buffer_position() as usize;
@@ -418,10 +390,43 @@ where
             raw_end,
         };
 
-        if let Event::Decl(declaration) = &event
-            && !saw_declaration
+        let Some(depth) = state.accept(part, limits, &event, encoding, raw_start)? else {
+            return Ok(());
+        };
+        on_event(&event, depth, span)?;
+    }
+}
+
+fn configure<R>(reader: &mut Reader<R>) {
+    let config = reader.config_mut();
+    config.check_end_names = true;
+    config.check_comments = true;
+    config.allow_dangling_amp = false;
+    config.allow_unmatched_ends = false;
+    config.expand_empty_elements = false;
+    config.trim_text(false);
+}
+
+#[derive(Default)]
+struct XmlState {
+    depth: u32,
+    saw_root: bool,
+    saw_declaration: bool,
+}
+
+impl XmlState {
+    fn accept(
+        &mut self,
+        part: &str,
+        limits: &Limits,
+        event: &Event<'_>,
+        encoding: XmlEncoding,
+        raw_start: usize,
+    ) -> OoxmlResult<Option<u32>> {
+        if let Event::Decl(declaration) = event
+            && !self.saw_declaration
         {
-            saw_declaration = true;
+            self.saw_declaration = true;
             match declaration.encoding() {
                 Some(Ok(value)) => {
                     validate_decl_encoding(part, encoding, value.as_ref(), raw_start)?;
@@ -437,87 +442,48 @@ where
             }
         }
 
-        match &event {
-            Event::DocType(_) => {
-                return Err(OoxmlError::DtdForbidden {
-                    part: part.to_owned(),
-                });
-            }
-            Event::Start(_) => {
-                if finished_root || (depth == 0 && saw_root) {
-                    return Err(OoxmlError::Xml {
-                        part: part.to_owned(),
-                        offset: raw_start as u64,
-                        detail: "multiple root elements".to_owned(),
-                    });
-                }
-                if depth == 0 {
-                    saw_root = true;
-                }
-                depth = depth.saturating_add(1);
-                if depth > limits.max_xml_depth {
-                    return Err(OoxmlError::XmlDepthExceeded {
-                        part: part.to_owned(),
-                        limit: limits.max_xml_depth,
-                    });
-                }
-                on_event(&event, depth, span)?;
-            }
-            Event::Empty(_) => {
-                if depth == 0 {
-                    if saw_root {
-                        return Err(OoxmlError::Xml {
-                            part: part.to_owned(),
-                            offset: raw_start as u64,
-                            detail: "multiple root elements".to_owned(),
-                        });
+        let invalid = |detail: &str| OoxmlError::Xml {
+            part: part.to_owned(),
+            offset: raw_start as u64,
+            detail: detail.to_owned(),
+        };
+        match event {
+            Event::DocType(_) => Err(OoxmlError::DtdForbidden {
+                part: part.to_owned(),
+            }),
+            Event::Start(_) | Event::Empty(_) => {
+                if self.depth == 0 {
+                    if self.saw_root {
+                        return Err(invalid("multiple root elements"));
                     }
-                    saw_root = true;
-                    finished_root = true;
+                    self.saw_root = true;
                 }
-                let node_depth = depth.saturating_add(1);
-                if node_depth > limits.max_xml_depth {
+                if self.depth >= limits.max_xml_depth {
                     return Err(OoxmlError::XmlDepthExceeded {
                         part: part.to_owned(),
                         limit: limits.max_xml_depth,
                     });
                 }
-                on_event(&event, node_depth, span)?;
+                let depth = self.depth + 1;
+                if matches!(event, Event::Start(_)) {
+                    self.depth = depth;
+                }
+                Ok(Some(depth))
             }
             Event::End(_) => {
-                if depth == 0 {
-                    return Err(OoxmlError::Xml {
-                        part: part.to_owned(),
-                        offset: raw_start as u64,
-                        detail: "unmatched end tag".to_owned(),
-                    });
-                }
-                on_event(&event, depth, span)?;
-                depth -= 1;
-                if depth == 0 {
-                    finished_root = true;
-                }
+                let depth = self.depth;
+                self.depth = depth
+                    .checked_sub(1)
+                    .ok_or_else(|| invalid("unmatched end tag"))?;
+                Ok(Some(depth))
             }
-            Event::Eof => break,
-            Event::Decl(_)
-            | Event::Comment(_)
-            | Event::PI(_)
-            | Event::Text(_)
-            | Event::CData(_)
-            | Event::GeneralRef(_) => {
-                on_event(&event, depth, span)?;
+            Event::Eof if !self.saw_root || self.depth != 0 => {
+                Err(invalid("document has no complete root element"))
             }
+            Event::Eof => Ok(None),
+            _ => Ok(Some(self.depth)),
         }
     }
-
-    if !saw_root || depth != 0 {
-        return Err(OoxmlError::Xml {
-            part: part.to_owned(),
-            offset: raw_offset_for_decoded(encoding, text, text.len()) as u64,
-            detail: "document has no complete root element".to_owned(),
-        });
-    }
-    Ok(())
 }
 
 /// Streams XML events with hardened configuration: DTDs rejected, depth
@@ -623,7 +589,18 @@ pub(crate) fn attribute_local_value(
     local_name: &str,
     position: u64,
 ) -> OoxmlResult<Option<String>> {
-    let mut found = None;
+    let [value] = local_attributes(part, element, [local_name], position)?;
+    Ok(value.map(std::borrow::Cow::into_owned))
+}
+
+/// Reads selected attributes in one pass. Borrow values that need no normalization.
+pub(crate) fn local_attributes<'a, const N: usize>(
+    part: &str,
+    element: &'a BytesStart<'_>,
+    names: [&str; N],
+    position: u64,
+) -> OoxmlResult<[Option<std::borrow::Cow<'a, str>>; N]> {
+    let mut found = [const { None }; N];
     for attribute in element.attributes() {
         let attribute = attribute.map_err(|error| OoxmlError::Xml {
             part: part.to_owned(),
@@ -632,12 +609,12 @@ pub(crate) fn attribute_local_value(
         })?;
         let raw_key = attribute.key.as_ref();
         let local = raw_key.rsplit_once(':').map_or(raw_key, |(_, local)| local);
-        if local == local_name {
-            if found.is_some() {
+        if let Some(i) = names.iter().position(|name| *name == local) {
+            if found[i].is_some() {
                 return Err(OoxmlError::Xml {
                     part: part.to_owned(),
                     offset: position,
-                    detail: format!("duplicate attribute with local name '{local_name}'"),
+                    detail: format!("duplicate attribute with local name '{local}'"),
                 });
             }
             let value = attribute
@@ -647,7 +624,7 @@ pub(crate) fn attribute_local_value(
                     offset: position,
                     detail: format!("invalid attribute '{raw_key}': {error}"),
                 })?;
-            found = Some(value.into_owned());
+            found[i] = Some(value);
         }
     }
     Ok(found)
@@ -757,4 +734,23 @@ pub(crate) fn root_element_and_namespace(
         offset: 0,
         detail: "missing root element".to_owned(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_utf32_parts_with_content_after_the_bom() {
+        for encode in [u32::to_le_bytes, u32::to_be_bytes] {
+            let xml: Vec<u8> = "\u{feff}<x/>"
+                .chars()
+                .flat_map(|c| encode(u32::from(c)))
+                .collect();
+            assert!(matches!(
+                DecodedXml::decode("workbook.xml", &xml),
+                Err(OoxmlError::UnsupportedXmlEncoding { .. })
+            ));
+        }
+    }
 }

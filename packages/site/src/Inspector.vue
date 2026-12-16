@@ -15,7 +15,7 @@ import {
 } from '@lucide/vue'
 import type { Command, Inspection } from './engine'
 import type { VbaExecutionReport } from '../../teburu-wasm'
-import demo from '../../../crates/teburu-wasm/tests/fixtures/macro.xlsm?url'
+import demo from './Stationery.xlsm?url'
 import Grid from './Grid.vue'
 import Sandbox from './Sandbox.vue'
 import SourceEditor from './SourceEditor.vue'
@@ -70,7 +70,9 @@ const matches = computed(() => {
     return sheetCells.value.filter(
         (c) =>
             (tab.value !== 'Formulas' || c.formula) &&
-            [c.address, c.value, c.formula].some((v) => v.toLowerCase().includes(term)),
+            [c.address, c.value, c.display, c.formula].some((v) =>
+                v?.toLowerCase().includes(term),
+            ),
     )
 })
 function cancelOpen() {
@@ -172,7 +174,7 @@ function open(file: File, sample = false) {
             error.value = 'The workbook engine stopped. Reopen your workbook.'
         }
     }
-    candidate.postMessage({ action: 'open', file, sample })
+    candidate.postMessage({ action: 'open', file })
 }
 function receive({ data }: MessageEvent) {
     const requested = runAfterCompile

@@ -1,10 +1,11 @@
+import { gridStyles } from './styles'
 import init, { Workbook } from '../../teburu-wasm'
 import type { VbaProject, VbaSession, VbaArgument, VbaHostOptions } from '../../teburu-wasm'
 import wasm from '../../teburu-wasm/pkg/teburu_wasm_bg.wasm?url'
 
 export type Command =
     | MacroCommand
-    | { action: 'open'; file: File; sample?: boolean }
+    | { action: 'open'; file: File }
     | { action: 'edit'; sheet: string; address: string; text: string }
     | { action: 'source'; module: string; password: string }
     | { action: 'compile'; module: string; source: string; password: string }
@@ -28,10 +29,13 @@ function describe(project: VbaProject) {
     }
 }
 
-function value(book: Workbook, sheet: string, address: string) {
+let styles: ReturnType<typeof gridStyles> = []
+let styleWarning = false
+
+function computedValue(book: Workbook, sheet: string, address: string) {
     const result = book.computedValue(sheet, address)
     if (result.kind === 'empty') return ''
-    return 'value' in result ? String(result.value) : JSON.stringify(result)
+    return 'value' in result ? result.value : JSON.stringify(result)
 }
 
 function inspect(book: Workbook) {
@@ -45,16 +49,25 @@ function inspect(book: Workbook) {
     const cells = book
         .nodes()
         .filter((n) => n.kind === 'cell')
-        .map(({ properties: p }) => ({
-            sheet: String(p.sheet_name),
-            address: String(p.address),
-            type: String(p.value_kind ?? p.content_kind),
-            value:
-                p.content_kind === 'formula'
-                    ? value(book, String(p.sheet_name), String(p.address))
-                    : String(p.value ?? ''),
-            formula: p.formula_raw == null ? '' : '=' + String(p.formula_raw).replace(/^=/, ''),
-        }))
+        .map(({ properties: p }) => {
+            const sheet = String(p.sheet_name)
+            const address = String(p.address)
+            const style = Number(p.style_index ?? 0)
+            const code = styles[style]?.code
+            const raw =
+                p.content_kind === 'formula' ? computedValue(book, sheet, address) : p.value
+            const value = String(raw ?? '')
+            return {
+                sheet,
+                address,
+                style,
+                value,
+                numeric: typeof raw === 'number',
+                type: String(p.value_kind ?? p.content_kind),
+                display: code && typeof raw === 'number' ? book.formatNumber(raw, code) : undefined,
+                formula: p.formula_raw == null ? '' : '=' + String(p.formula_raw).replace(/^=/, ''),
+            }
+        })
     const order = new Intl.Collator('en', { numeric: true })
     cells.sort((a, b) => order.compare(a.address, b.address))
     let vba, warning
@@ -67,7 +80,16 @@ function inspect(book: Workbook) {
             warning = 'Teburu could not read this VBA project.'
         }
     }
-    return { info, cells, vba, warning, calculation, calculationError }
+    return {
+        info,
+        cells,
+        styles: styles.map((s) => s.css),
+        styleWarning,
+        vba,
+        warning,
+        calculation,
+        calculationError,
+    }
 }
 export type Inspection = ReturnType<typeof inspect>
 
@@ -135,31 +157,10 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
                         maxCells: 100000,
                     },
                 })
-                if (data.sample) {
-                    const items = [
-                        ['Notebook', 3, 12],
-                        ['Pencil', 8, 2],
-                        ['Folder', 4, 5],
-                        ['Eraser', 6, 1],
-                        ['Ruler', 2, 4],
-                    ] as const
-                    for (const [i, label] of [
-                        'Item',
-                        'Quantity',
-                        'Unit price',
-                        'Amount',
-                    ].entries()) {
-                        book.setValue('Sheet1', 'ABCD'.charAt(i) + '1', label)
-                    }
-                    for (const [i, [item, quantity, price]] of items.entries()) {
-                        const row = i + 2
-                        book.setValue('Sheet1', 'A' + row, item)
-                        book.setValue('Sheet1', 'B' + row, quantity)
-                        book.setValue('Sheet1', 'C' + row, price)
-                        book.setFormula('Sheet1', 'D' + row, '=B' + row + '*C' + row)
-                    }
-                    book.setValue('Sheet1', 'A7', 'Total')
-                    book.setFormula('Sheet1', 'D7', '=SUM(D2:D6)')
+                try {
+                    styles = gridStyles(book.cellStyles())
+                } catch {
+                    styleWarning = true
                 }
                 break
             case 'source':

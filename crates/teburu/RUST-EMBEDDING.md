@@ -18,6 +18,29 @@ The code blocks in this guide are doctested by `cargo test -p teburu --doc`. The
 re-exports the underlying crates (`teburu_core`, `teburu_graph`, `teburu_calc`,
 `teburu_runtime`, `teburu_vba`, `teburu_wire`, `teburu_ooxml`).
 
+## Archive ownership
+
+Use `from_owned_bytes` to move a `Vec<u8>` into the workbook. Use
+`from_owned_bytes_with_limits` for explicit resource limits. The slice-based
+`from_bytes` methods retain a copy of the input.
+
+```rust,no_run
+use teburu::ImportedWorkbook;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let book = ImportedWorkbook::from_owned_bytes(std::fs::read("model.xlsx")?)?;
+    let output = book.emit_borrowed()?;
+    std::fs::write("output.xlsx", output.bytes.as_ref())?;
+    println!("{}", output.report.output_sha256);
+    Ok(())
+}
+```
+
+`emit_borrowed()` returns the full report and borrows the original bytes for
+pass-through. Use `output.into_owned()` if the result must outlive the workbook.
+For a document with committed edits, call `teburu_ooxml::emit_document_borrowed`.
+It returns the patched archive in an owned buffer.
+
 ## 1. Long-lived runtime service
 
 A runtime owns an immutable `WorkbookDocument` base snapshot, a validated

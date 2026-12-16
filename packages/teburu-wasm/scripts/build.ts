@@ -90,7 +90,9 @@ function compile(dir: string, features?: string) {
     '--enable-multivalue',
     '--enable-extended-const',
   ];
-  execFileSync(wasmOpt, [optFlag, ...featureFlags, wasmPath, '-o', wasmPath], { stdio: 'inherit' });
+  // Keep large single-caller functions separate to limit compressed code growth.
+  const inlineFlags = optFlag === '-O3' ? ['--one-caller-inline-max-function-size=50'] : [];
+  execFileSync(wasmOpt, [optFlag, ...featureFlags, ...inlineFlags, wasmPath, '-o', wasmPath], { stdio: 'inherit' });
 }
 
 function findWasmOpt() {

@@ -133,6 +133,7 @@ mod options;
 mod package;
 mod part_store;
 mod reader;
+pub mod styles;
 pub mod validate;
 mod worksheet;
 mod writer;
@@ -145,10 +146,10 @@ pub use detect::{
     OLE_CFB_MAGIC, OoxmlFormat, OoxmlWorkbookKind, detect_format,
 };
 pub use emit::{
-    ChangedCell, ChangedCellKind, EmissionReport, EmittedWorkbook, ModifiedPart,
-    PartModificationKind, WriteComputedEligibility, WriteComputedIssue,
-    check_write_computed_eligibility, emit_document, emit_document_with_default_options,
-    emit_package_only,
+    ChangedCell, ChangedCellKind, EmissionReport, EmittedWorkbook, EmittedWorkbookView,
+    ModifiedPart, PartModificationKind, WriteComputedEligibility, WriteComputedIssue,
+    check_write_computed_eligibility, emit_document, emit_document_borrowed,
+    emit_document_with_default_options, emit_package_only,
 };
 pub use error::{OoxmlError, OoxmlResult};
 pub use formula::{
@@ -167,7 +168,7 @@ pub use opc::{
 pub use options::{CachedValueMode, EmitOptions};
 pub use package::{OoxmlPackage, VbaProjectView, emit_original};
 pub use part_store::{PartEntry, PartStore};
-pub use reader::{read_package, read_package_owned};
+pub use reader::{read_document_owned, read_package, read_package_owned};
 pub use teburu_core::{VbaProjectMetadata, VbaProjectProtection};
 pub use worksheet::{CellPatch, WorksheetPatcher, patch_worksheet, patch_worksheet_part};
 pub use writer::emit_package;

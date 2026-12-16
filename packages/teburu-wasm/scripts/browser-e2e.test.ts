@@ -466,3 +466,54 @@ test('browser e2e: main thread API, worker demo, Bun bundle, wild fixtures', asy
     server.close();
   }
 });
+
+// Use a local copy of UCI Online Retail II. Keep the 44 MiB archive outside Git.
+const retail = process.env.TEBURU_RETAIL_XLSX;
+if (retail) test('browser e2e: read both ends of Online Retail II without a graph', async () => {
+  const { server, baseUrl } = await startServer();
+  const browser = await launchBrowser();
+  try {
+    if (browser.launchError) throw browser.launchError;
+    const page = await browser.newPage();
+    await page.goto(`${baseUrl}/packages/teburu-wasm/package.json`);
+    await page.setContent('<input type="file"><table></table>');
+    await page.locator('input').setInputFiles(retail);
+    const count = await page.evaluate(async () => {
+      const modulePath = '/packages/teburu-wasm/index.js';
+      const wasm: typeof import('../index.js') = await import(modulePath);
+      await wasm.default();
+      const bytes = await document.querySelector('input').files[0].arrayBuffer();
+      const book = new wasm.Workbook(new Uint8Array(bytes), {
+        limits: {
+          maxArchiveBytes: 48 * 1024 ** 2, maxEntryBytes: 160 * 1024 ** 2,
+          maxUncompressedBytes: 320 * 1024 ** 2, maxCells: 8300000,
+        },
+      });
+      try {
+        const styles = book.cellStyles();
+        const table = document.querySelector('table');
+        for (const [sheet, last] of [['Year 2009-2010', 525462], ['Year 2010-2011', 541911]] as const) {
+          for (const row of [2, last]) {
+            const tr = table.insertRow();
+            for (const col of 'ABCDEFGH') {
+              const { value, styleIndex } = book.cell(sheet, col + row);
+              const code = styles.formats[styleIndex ?? 0]?.number;
+              tr.insertCell().textContent = code === 22 && value.kind === 'number'
+                ? book.formatNumber(value.value, 'm/d/yy h:mm') : String(value.value ?? '');
+            }
+          }
+        }
+        return book.info().cellCount;
+      } finally {
+        book.free();
+      }
+    });
+    assert.equal(count, 8291595);
+    assert.deepEqual(await page.locator('td:nth-child(5)').allTextContents(),
+      ['12/1/09 7:45', '12/9/10 20:01', '12/1/10 8:26', '12/9/11 12:50']);
+  } finally {
+    if (!browser.launchError) await browser.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});

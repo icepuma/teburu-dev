@@ -3,13 +3,14 @@
 //!
 //! Directory entries are validated as part-name-like paths (rejecting
 //! traversal/backslashes) and skipped; they are not package parts and are not
-//! stored in the core [`Package`] model. All real parts are read eagerly into
-//! bounded in-memory payloads (the core package model owns `Vec<u8>` payloads)
-//! and the original archive bytes are retained for F0 pass-through, including
-//! any skipped directory entries.
+//! stored in the core [`Package`] model. Package reads are eager. Document
+//! reads extract worksheets individually in workbook order. Both paths verify
+//! every part and retain the original archive for F0 pass-through.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{Cursor, Read};
+use std::io::{self, Cursor, Read};
+use std::sync::Arc;
 
 use teburu_core::{CompressionMethod, Limits, Package, PackagePart, PartName, ZipEntryMetadata};
 use zip::ZipArchive;
@@ -28,15 +29,272 @@ use crate::opc::{
 };
 use crate::package::OoxmlPackage;
 
+#[derive(Clone)]
 struct RawEntry {
+    zip_index: usize,
     name: PartName,
-    payload: Vec<u8>,
+    payload: Option<Vec<u8>>,
+    preceding_bytes: u64,
     metadata: ZipEntryMetadata,
 }
 
+// Cursor needs AsRef<[u8]>. Share the caller's Vec without copying its buffer.
+#[derive(Clone)]
+struct ArchiveBytes(Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for ArchiveBytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+type Archive = ZipArchive<Cursor<ArchiveBytes>>;
+
 struct RawArchive {
+    archive: Archive,
+    bytes: Arc<Vec<u8>>,
     entries: Vec<RawEntry>,
     archive_comment: Option<Vec<u8>>,
+}
+
+impl RawEntry {
+    fn load(&mut self, archive: &Archive, limits: &Limits) -> OoxmlResult<&[u8]> {
+        if let Some(ref payload) = self.payload {
+            return Ok(payload);
+        }
+        let bytes = self.extract(archive, limits)?;
+        Ok(self.payload.insert(bytes))
+    }
+
+    fn extract(&self, archive: &Archive, limits: &Limits) -> OoxmlResult<Vec<u8>> {
+        let mut reader = archive.clone();
+        let mut file = reader
+            .by_index(self.zip_index)
+            .map_err(|error| map_zip_error(self.name.as_str(), error))?;
+        read_entry_payload(
+            &self.name,
+            &mut file,
+            self.metadata.uncompressed_size,
+            self.metadata.crc32,
+            limits,
+            self.preceding_bytes,
+        )
+    }
+
+    fn into_part(
+        mut self,
+        archive: &Archive,
+        info: &OoxmlPartInfo,
+        limits: &Limits,
+    ) -> OoxmlResult<PackagePart> {
+        let payload = match self.payload.take() {
+            Some(bytes) => bytes,
+            None => self.extract(archive, limits)?,
+        };
+        let mut part = PackagePart::new(self.name, payload);
+        if matches!(info.role(), Some(teburu_core::PartRole::Worksheet)) {
+            let len = part.payload_len();
+            part = part.with_payload_replay(replay(archive.clone(), self.zip_index, len));
+        }
+        Ok(attach_metadata(part, info, self.metadata))
+    }
+}
+
+fn attach_metadata(
+    mut part: PackagePart,
+    info: &OoxmlPartInfo,
+    metadata: ZipEntryMetadata,
+) -> PackagePart {
+    if let Some(content_type) = info.content_type() {
+        part = part.with_content_type(content_type);
+    }
+    if let Some(role) = info.role() {
+        part = part.with_role(role.clone());
+    }
+    part.with_metadata(metadata)
+}
+
+// Install replay only after size and CRC verification on this immutable entry.
+// Use the original ZIP index since the package omits directory records.
+fn replay(source: Archive, index: usize, len: usize) -> impl Fn() -> Vec<u8> {
+    move || {
+        let mut reader = source.clone();
+        let mut file = reader
+            .by_index(index)
+            .expect("previously opened immutable ZIP entry");
+        let mut xml = vec![0; len];
+        file.read_exact(&mut xml)
+            .expect("previously verified immutable worksheet");
+        xml
+    }
+}
+
+/// Preserve ZIP failures even when the XML parser wraps I/O errors.
+struct CheckedEntry<R> {
+    input: R,
+    crc: crc32fast::Hasher,
+    count: u64,
+    error: Option<String>,
+}
+
+impl<R: Read> Read for CheckedEntry<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.input.read(buf).inspect_err(|err| {
+            if err.kind() != io::ErrorKind::Interrupted {
+                self.error = Some(err.to_string());
+            }
+        })?;
+        self.crc.update(&buf[..n]);
+        self.count += n as u64;
+        Ok(n)
+    }
+}
+
+impl<R> CheckedEntry<R> {
+    fn verify<T>(self, entry: &RawEntry, parsed: OoxmlResult<T>) -> OoxmlResult<T> {
+        let actual = self.crc.finalize();
+        let expected = entry.metadata.crc32;
+        let declared = entry.metadata.uncompressed_size;
+        if let Some(detail) = self.error {
+            if detail.to_ascii_lowercase().contains("checksum") {
+                return Err(OoxmlError::CrcMismatch {
+                    part: entry.name.to_string(),
+                    expected,
+                    actual,
+                });
+            }
+            return Err(OoxmlError::InvalidArchive {
+                detail: format!("reading part '{}': {detail}", entry.name),
+            });
+        }
+        if self.count > declared || (parsed.is_ok() && self.count != declared) {
+            return Err(OoxmlError::SizeMismatch {
+                part: entry.name.to_string(),
+                declared,
+                actual: self.count,
+            });
+        }
+        if self.count == declared && actual != expected {
+            return Err(OoxmlError::CrcMismatch {
+                part: entry.name.to_string(),
+                expected,
+                actual,
+            });
+        }
+        parsed
+    }
+}
+
+/// ZIP directory checks have already bounded both individual and total sizes.
+pub(crate) struct WorksheetReader {
+    archive: Archive,
+    entries: BTreeMap<PartName, RawEntry>,
+    validated: BTreeMap<PartName, PackagePart>,
+}
+
+impl WorksheetReader {
+    pub(crate) fn read<T>(
+        &mut self,
+        package: &OoxmlPackage,
+        name: &PartName,
+        consume: impl FnOnce(&mut dyn Read) -> OoxmlResult<T>,
+    ) -> OoxmlResult<Option<T>> {
+        let Some(entry) = self.entries.get(name) else {
+            return Ok(None);
+        };
+        let info = package
+            .metadata()
+            .part(name)
+            .ok_or_else(|| OoxmlError::PartNotFound {
+                name: name.to_string(),
+            })?;
+        let size = entry.metadata.uncompressed_size;
+        let len = usize::try_from(size).map_err(|_| OoxmlError::AllocationFailed {
+            part: name.to_string(),
+            size,
+        })?;
+        let file = self
+            .archive
+            .by_index(entry.zip_index)
+            .map_err(|err| map_zip_error(name.as_str(), err))?;
+        let mut checked = CheckedEntry {
+            input: file.take(size.saturating_add(1)),
+            crc: crc32fast::Hasher::new(),
+            count: 0,
+            error: None,
+        };
+        let result = consume(&mut checked);
+        let parsed = checked.verify(entry, result)?;
+        let part = PackagePart::from_payload_replay(
+            name.clone(),
+            len,
+            replay(self.archive.clone(), entry.zip_index, len),
+        );
+        self.validated.insert(
+            name.clone(),
+            attach_metadata(part, info, entry.metadata.clone()),
+        );
+        Ok(Some(parsed))
+    }
+
+    fn finish(mut self, package: &OoxmlPackage) -> OoxmlResult<Vec<PackagePart>> {
+        // Validate orphan parts too, then restore the original ZIP part order.
+        let mut parts = Vec::with_capacity(package.metadata().parts().len());
+        for info in package.metadata().parts() {
+            let name = info.name();
+            if !self.validated.contains_key(name) && self.entries.contains_key(name) {
+                self.read(package, name, |source| {
+                    io::copy(source, &mut io::sink()).map_err(|e| OoxmlError::InvalidArchive {
+                        detail: e.to_string(),
+                    })
+                })?;
+            }
+            let part = self
+                .validated
+                .remove(name)
+                .or_else(|| package.package().part(name).cloned())
+                .ok_or_else(|| OoxmlError::PartNotFound {
+                    name: name.to_string(),
+                })?;
+            parts.push(part);
+        }
+        Ok(parts)
+    }
+}
+
+/// Imports a document from owned archive bytes, extracting one worksheet at
+/// a time. All entries, including unreferenced worksheets, are validated.
+///
+/// # Errors
+///
+/// Returns a typed error for invalid archives, invalid worksheet data or
+/// resource-limit violations.
+pub fn read_document_owned(
+    bytes: Vec<u8>,
+    limits: &Limits,
+) -> OoxmlResult<(OoxmlInfo, teburu_core::WorkbookDocument)> {
+    let raw = parse_archive(Cow::Owned(bytes), limits, true)?;
+    let archive = raw.archive.clone();
+    let bytes = Arc::clone(&raw.bytes);
+    let mut pending = BTreeMap::new();
+    let mut package = build_package(raw, limits, Some(&mut pending))?;
+    let mut reader = WorksheetReader {
+        archive,
+        entries: pending,
+        validated: BTreeMap::new(),
+    };
+    let workbook = crate::import::parse_workbook_model(
+        &mut Cow::Borrowed(&package),
+        limits,
+        Some(&mut reader),
+    )?;
+    let parts = reader.finish(&package)?;
+    *package.package_mut() = Package::from_parts(parts, None)?.with_shared_original_archive(bytes);
+    let info = package.info().clone();
+    Ok((
+        info,
+        crate::import::finish_document(package, workbook, limits)?,
+    ))
 }
 
 /// Reads and validates an OOXML/OPC package from borrowed bytes.
@@ -65,8 +323,11 @@ struct RawArchive {
 /// # Ok::<(), teburu_ooxml::OoxmlError>(())
 /// ```
 pub fn read_package(bytes: &[u8], limits: &Limits) -> OoxmlResult<OoxmlPackage> {
-    let raw = parse_archive(bytes, limits)?;
-    build_package(raw, bytes.to_vec(), limits)
+    build_package(
+        parse_archive(Cow::Borrowed(bytes), limits, false)?,
+        limits,
+        None,
+    )
 }
 
 /// Reads and validates an OOXML/OPC package, taking ownership of the original
@@ -77,8 +338,11 @@ pub fn read_package(bytes: &[u8], limits: &Limits) -> OoxmlResult<OoxmlPackage> 
 /// Returns a typed [`OoxmlError`] under the same conditions as
 /// [`read_package`].
 pub fn read_package_owned(bytes: Vec<u8>, limits: &Limits) -> OoxmlResult<OoxmlPackage> {
-    let raw = parse_archive(&bytes, limits)?;
-    build_package(raw, bytes, limits)
+    build_package(
+        parse_archive(Cow::Owned(bytes), limits, false)?,
+        limits,
+        None,
+    )
 }
 
 fn validate_limits(limits: &Limits) -> OoxmlResult<()> {
@@ -87,7 +351,11 @@ fn validate_limits(limits: &Limits) -> OoxmlResult<()> {
     })
 }
 
-fn parse_archive(bytes: &[u8], limits: &Limits) -> OoxmlResult<RawArchive> {
+fn parse_archive(
+    bytes: Cow<'_, [u8]>,
+    limits: &Limits,
+    defer_parts: bool,
+) -> OoxmlResult<RawArchive> {
     validate_limits(limits)?;
     let size = bytes.len() as u64;
     if size > limits.max_archive_bytes {
@@ -97,15 +365,18 @@ fn parse_archive(bytes: &[u8], limits: &Limits) -> OoxmlResult<RawArchive> {
         });
     }
 
-    match detect_format(bytes) {
+    match detect_format(&bytes) {
         FormatDetection::Ooxml => {}
         FormatDetection::OleOrEncrypted => return Err(OoxmlError::OleOrEncryptedContainer),
         FormatDetection::NotZip => return Err(OoxmlError::NotZip),
     }
 
+    let bytes = Arc::new(bytes.into_owned());
     let mut archive =
-        ZipArchive::new(Cursor::new(bytes)).map_err(|error| OoxmlError::InvalidArchive {
-            detail: format!("opening ZIP central directory: {error}"),
+        ZipArchive::new(Cursor::new(ArchiveBytes(Arc::clone(&bytes)))).map_err(|error| {
+            OoxmlError::InvalidArchive {
+                detail: format!("opening ZIP central directory: {error}"),
+            }
         })?;
 
     if archive.has_duplicate_names() {
@@ -277,18 +548,26 @@ fn parse_archive(bytes: &[u8], limits: &Limits) -> OoxmlResult<RawArchive> {
                 .by_index(index)
                 .map_err(|error| map_zip_error(part_name.as_str(), error))?;
             let extra = file.extra_data();
-            let payload = read_entry_payload(
-                &part_name,
-                &mut file,
-                declared_size,
-                expected_crc,
-                limits,
-                total_uncompressed,
-            )?;
+            let payload = if defer_parts
+                && part_name.as_str() != CONTENT_TYPES_STREAM
+                && source_for_relationships_part(&part_name).is_none()
+            {
+                None
+            } else {
+                Some(read_entry_payload(
+                    &part_name,
+                    &mut file,
+                    declared_size,
+                    expected_crc,
+                    limits,
+                    total_uncompressed,
+                )?)
+            };
             (extra, payload)
         };
 
-        total_uncompressed = total_uncompressed.saturating_add(payload.len() as u64);
+        let preceding_bytes = total_uncompressed;
+        total_uncompressed = declared_total;
         let (dos_time, dos_date) = modified_time.unwrap_or((0, 0));
         let metadata = ZipEntryMetadata {
             crc32: expected_crc,
@@ -306,6 +585,8 @@ fn parse_archive(bytes: &[u8], limits: &Limits) -> OoxmlResult<RawArchive> {
             extra,
         };
         entries.push(RawEntry {
+            zip_index: index,
+            preceding_bytes,
             name: part_name,
             payload,
             metadata,
@@ -317,6 +598,8 @@ fn parse_archive(bytes: &[u8], limits: &Limits) -> OoxmlResult<RawArchive> {
     }
 
     Ok(RawArchive {
+        archive,
+        bytes,
         entries,
         archive_comment,
     })
@@ -424,21 +707,26 @@ fn read_entry_payload<R: Read + ?Sized>(
 
 fn build_package(
     raw: RawArchive,
-    original_bytes: Vec<u8>,
     limits: &Limits,
+    mut pending: Option<&mut BTreeMap<PartName, RawEntry>>,
 ) -> OoxmlResult<OoxmlPackage> {
     let RawArchive {
-        entries,
+        archive,
+        bytes,
+        mut entries,
         archive_comment,
     } = raw;
     let entry_names: BTreeSet<PartName> = entries.iter().map(|entry| entry.name.clone()).collect();
 
     let content_types_entry = entries
-        .iter()
+        .iter_mut()
         .find(|entry| entry.name.as_str() == CONTENT_TYPES_STREAM)
         .ok_or(OoxmlError::MissingContentTypes)?;
-    let content_types =
-        parse_content_types(CONTENT_TYPES_STREAM, &content_types_entry.payload, limits)?;
+    let content_types = parse_content_types(
+        CONTENT_TYPES_STREAM,
+        content_types_entry.load(&archive, limits)?,
+        limits,
+    )?;
     for part in content_types.overrides().keys() {
         if !entry_names.contains(part) {
             return Err(OoxmlError::ContentTypeOverrideMissingPart {
@@ -448,11 +736,13 @@ fn build_package(
     }
 
     let mut relationships_map: BTreeMap<RelationshipSource, Relationships> = BTreeMap::new();
-    for entry in &entries {
+    for entry in &mut entries {
         let Some(source) = source_for_relationships_part(&entry.name) else {
             continue;
         };
-        let parsed = parse_relationships(&entry.name, source.clone(), &entry.payload, limits)?;
+        let name = entry.name.clone();
+        let parsed =
+            parse_relationships(&name, source.clone(), entry.load(&archive, limits)?, limits)?;
         for relationship in parsed.items() {
             if let RelationshipTarget::Internal(target) = relationship.target()
                 && !entry_names.contains(target)
@@ -554,11 +844,14 @@ fn build_package(
     })?;
 
     let workbook_entry = entries
-        .iter()
+        .iter_mut()
         .find(|entry| entry.name == workbook_part)
         .ok_or(OoxmlError::MissingWorkbookPart)?;
-    let (root_name, namespace) =
-        parse_workbook_namespace(workbook_part.as_str(), &workbook_entry.payload, limits)?;
+    let (root_name, namespace) = parse_workbook_namespace(
+        workbook_part.as_str(),
+        workbook_entry.load(&archive, limits)?,
+        limits,
+    )?;
     if root_name != "workbook" {
         return Err(OoxmlError::Xml {
             part: workbook_part.to_string(),
@@ -600,19 +893,18 @@ fn build_package(
             &workbook_part,
             is_relationships,
         );
-        let mut part =
-            PackagePart::new(entry.name.clone(), entry.payload).with_metadata(entry.metadata);
-        if let Some(content_type) = &content_type {
-            part = part.with_content_type(content_type.clone());
+        let info = OoxmlPartInfo::new(entry.name.clone(), content_type, role);
+        if matches!(info.role(), Some(teburu_core::PartRole::Worksheet))
+            && let Some(sheets) = pending.as_deref_mut()
+        {
+            sheets.insert(entry.name.clone(), entry);
+        } else {
+            package_parts.push(entry.into_part(&archive, &info, limits)?);
         }
-        if let Some(role) = &role {
-            part = part.with_role(role.clone());
-        }
-        package_parts.push(part);
-        part_infos.push(OoxmlPartInfo::new(entry.name, content_type, role));
+        part_infos.push(info);
     }
 
-    let package = Package::from_parts(package_parts, Some(original_bytes))?;
+    let package = Package::from_parts(package_parts, None)?.with_shared_original_archive(bytes);
     let metadata = OoxmlMetadata::new(content_types, relationships_map, part_infos);
     let capabilities = detect_capabilities(&package, &metadata);
     let info = OoxmlInfo::new(

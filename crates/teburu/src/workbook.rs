@@ -14,8 +14,8 @@ use teburu_core::package::Package;
 use teburu_core::workbook::Workbook;
 use teburu_graph::{GraphBuildResult, WorkbookGraph};
 use teburu_ooxml::{
-    EmitOptions, EmittedWorkbook, OoxmlCapabilities, OoxmlInfo, OoxmlPackage, emit_document,
-    read_package_owned,
+    EmitOptions, EmittedWorkbook, EmittedWorkbookView, OoxmlCapabilities, OoxmlInfo, OoxmlPackage,
+    emit_document, emit_document_borrowed, read_document_owned,
 };
 use teburu_runtime::{BindingManifest, RuntimeOptions, WorkbookRuntime};
 use teburu_vba::VbaProject;
@@ -55,8 +55,30 @@ impl ImportedWorkbook {
     /// Returns [`FacadeError::Ooxml`] for malformed/unsupported archives,
     /// format detection failures, limit exhaustion, or semantic import errors.
     pub fn from_bytes_with_limits(bytes: &[u8], limits: &Limits) -> Result<Self, FacadeError> {
-        let package = read_package_owned(bytes.to_vec(), limits)?;
-        Self::from_package(package, limits)
+        Self::from_owned_bytes_with_limits(bytes.to_vec(), limits)
+    }
+
+    /// Imports an archive with default limits and retains the input buffer
+    /// for lossless emission without copying it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::from_bytes`].
+    pub fn from_owned_bytes(bytes: Vec<u8>) -> Result<Self, FacadeError> {
+        Self::from_owned_bytes_with_limits(bytes, &Limits::default())
+    }
+
+    /// Imports an archive with explicit limits and retains the input buffer.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::from_bytes_with_limits`].
+    pub fn from_owned_bytes_with_limits(
+        bytes: Vec<u8>,
+        limits: &Limits,
+    ) -> Result<Self, FacadeError> {
+        let (info, document) = read_document_owned(bytes, limits)?;
+        Ok(Self { document, info })
     }
 
     /// Imports a workbook from an already validated [`OoxmlPackage`].
@@ -155,6 +177,20 @@ impl ImportedWorkbook {
     /// emission failures.
     pub fn emit(&self) -> Result<EmittedWorkbook, FacadeError> {
         Ok(emit_document(
+            &self.document,
+            EmitOptions::default(),
+            self.document.limits(),
+        )?)
+    }
+
+    /// Emits the workbook and its report without copying the original archive
+    /// for pass-through. Call [`EmittedWorkbookView::into_owned`] to detach it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::emit`].
+    pub fn emit_borrowed(&self) -> Result<EmittedWorkbookView<'_>, FacadeError> {
+        Ok(emit_document_borrowed(
             &self.document,
             EmitOptions::default(),
             self.document.limits(),

@@ -300,11 +300,11 @@ pub(crate) fn workbook_to_dto(workbook: &Workbook) -> Result<WorkbookDto, Bundle
         .map(|sheet| {
             let cells = sheet
                 .data()
-                .iter()
+                .iter_compact()
                 .map(|(addr, cell)| {
                     Ok(SheetCellDto {
                         address: addr.to_a1(),
-                        cell: cell_state_to_dto(cell, "workbook.cell")?,
+                        cell: cell_state_to_dto(&cell, "workbook.cell")?,
                     })
                 })
                 .collect::<Result<Vec<_>, BundleError>>()?;

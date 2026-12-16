@@ -1,6 +1,7 @@
 //! Workbook-part parsing (`xl/workbook.xml`) and semantic import
 //! orchestration into the core [`Workbook`] model.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use quick_xml::events::Event;
@@ -46,8 +47,9 @@ struct RawCalc {
 
 /// Parses a workbook package into the core semantic model.
 pub(crate) fn parse_workbook_model(
-    package: &OoxmlPackage,
+    package: &mut Cow<'_, OoxmlPackage>,
     limits: &Limits,
+    mut reader: Option<&mut crate::reader::WorksheetReader>,
 ) -> OoxmlResult<Workbook> {
     validate_limits(limits)?;
     let workbook_part = package.workbook_part().clone();
@@ -105,16 +107,27 @@ pub(crate) fn parse_workbook_model(
             Sheet::new(sheet_id.clone(), sheet_name, kind).with_visibility(raw.visibility);
 
         if kind == SheetKind::Worksheet {
-            let xml = payload_for(package, &target)?;
             let remaining = limits.max_cells.saturating_sub(total_cells);
-            let data = sheet::parse_worksheet(
-                target.as_str(),
-                xml,
-                &shared_strings,
-                date_system,
-                limits,
-                remaining,
-            )?;
+            let parse = |input: &mut dyn std::io::Read| {
+                sheet::parse_worksheet(
+                    target.as_str(),
+                    input,
+                    &shared_strings,
+                    date_system,
+                    limits,
+                    remaining,
+                )
+            };
+            let data = if let Some(source) = reader.as_deref_mut()
+                && let Some(data) = source.read(package, &target, parse)?
+            {
+                data
+            } else {
+                parse(&mut payload_for(package, &target)?)?
+            };
+            if let Cow::Owned(owned) = package {
+                owned.package_mut().release_part_payload(&target);
+            }
             total_cells = total_cells.saturating_add(data.len() as u64);
             sheet = sheet.with_data(data);
             worksheet_parts.push((sheet_id.clone(), target));

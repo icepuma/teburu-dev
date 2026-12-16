@@ -11,7 +11,7 @@ use teburu_core::{
 };
 use teburu_ooxml::{
     CONTENT_TYPE_WORKBOOK_XLSM, CONTENT_TYPE_WORKBOOK_XLSX, OoxmlError, OoxmlPackage,
-    import_document, import_workbook, read_package,
+    import_document, import_workbook, read_document_owned, read_package,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -842,6 +842,38 @@ fn shared_group_resolves_member_before_master() {
 }
 
 #[test]
+fn shared_and_immediate_cells_use_one_budget() {
+    let package = read_sheet_package(
+        r#"<sheetData><row r="1">
+<c r="A1" s="2" cm="3" vm="4"><f t="shared" si="7"/><v>5</v></c>
+<c r="B1"><v>9</v></c><c r="C1"/><c r="D1" s="1"/>
+<c r="E1"><f t="shared" si="7" ref="A1:E1">ROW()</f></c>
+</row></sheetData>"#,
+    );
+    for limit in 1..4 {
+        assert_eq!(
+            import_workbook(&package, &Limits::default().with_max_cells(limit)),
+            Err(OoxmlError::CellLimitExceeded { limit })
+        );
+    }
+    let workbook =
+        import_workbook(&package, &Limits::default().with_max_cells(4)).expect("exact budget");
+    assert_eq!(workbook.cell_count(), 4);
+    let sheet = workbook.sheet_at(0).expect("sheet");
+    let member = sheet.cell(a1("A1")).expect("member");
+    assert_eq!(member.style_index(), Some(2));
+    assert_eq!(member.metadata_cm(), Some(3));
+    assert_eq!(member.metadata_vm(), Some(4));
+    assert!(sheet.cell(a1("C1")).is_none());
+    assert_eq!(
+        sheet
+            .cell(a1("D1"))
+            .and_then(teburu_core::Cell::style_index),
+        Some(1)
+    );
+}
+
+#[test]
 fn rejects_shared_formula_without_si() {
     let error = invalid_worksheet_error(import_sheet(
         r#"<sheetData><row r="1"><c r="A1"><f t="shared">1+1</f><v>2</v></c></row></sheetData>"#,
@@ -948,6 +980,104 @@ fn enforces_max_cells_limit_across_sheets() {
     let limit_three = Limits::default().with_max_cells(3);
     let imported = import_workbook(&package, &limit_three).expect("import");
     assert_eq!(imported.cell_count(), 3);
+    assert!(matches!(
+        read_document_owned(bytes.clone(), &limit_two),
+        Err(OoxmlError::CellLimitExceeded { limit: 2 })
+    ));
+    let (info, doc) = read_document_owned(bytes, &limit_three).expect("one sheet at a time");
+    assert_eq!(&info, package.info());
+    assert_eq!(doc.workbook(), &imported);
+    for name in ["xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"] {
+        assert!(
+            !doc.package()
+                .part_by_name(name)
+                .expect("sheet")
+                .is_payload_resident()
+        );
+    }
+    assert_eq!(doc.package(), package.package());
+}
+
+#[test]
+fn sequential_import_uses_workbook_order_and_late_shared_strings() {
+    let bytes = build_xlsx(
+        r#"<sheets><sheet name="One" sheetId="1" r:id="rId1"/><sheet name="Two" sheetId="2" r:id="rId2"/></sheets>"#,
+        &[
+            ("rId1", "worksheet", "worksheets/sheet1.xml"),
+            ("rId2", "worksheet", "worksheets/sheet2.xml"),
+            ("rId3", "sharedStrings", "sharedStrings.xml"),
+        ],
+        &[
+            ("xl/worksheets/sheet2.xml", "<sheetData/>"),
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData>"#,
+            ),
+            (
+                "xl/sharedStrings.xml",
+                r#"<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>late</t></si></sst>"#,
+            ),
+        ],
+        &[
+            ("/xl/worksheets/sheet1.xml", WORKSHEET_CT),
+            ("/xl/worksheets/sheet2.xml", WORKSHEET_CT),
+            ("/xl/sharedStrings.xml", SHARED_STRINGS_CT),
+        ],
+    );
+    let limits = Limits::default();
+    let eager = read_package(&bytes, &limits).expect("package");
+    let (_, doc) = read_document_owned(bytes.clone(), &limits).expect("sequential");
+    assert_eq!(
+        doc.workbook(),
+        &import_workbook(&eager, &limits).expect("eager")
+    );
+    assert_eq!(
+        doc.workbook().sheets()[0]
+            .cell(a1("A1"))
+            .and_then(teburu_core::Cell::value),
+        Some(&CellValue::text("late"))
+    );
+    let out = teburu_ooxml::emit_document_with_default_options(&doc, &limits).expect("F0");
+    assert_eq!(out.bytes, bytes);
+    assert_eq!(doc.package(), eager.package());
+}
+
+#[test]
+fn sequential_import_checks_referenced_and_unreferenced_worksheet_crc() {
+    let bytes = build_xlsx(
+        r#"<sheets><sheet name="One" sheetId="1" r:id="rId1"/></sheets>"#,
+        &[("rId1", "worksheet", "worksheets/sheet1.xml")],
+        &[
+            ("xl/worksheets/unused.xml", "<sheetData/>"),
+            ("xl/worksheets/sheet1.xml", "<sheetData/>"),
+        ],
+        &[
+            ("/xl/worksheets/unused.xml", WORKSHEET_CT),
+            ("/xl/worksheets/sheet1.xml", WORKSHEET_CT),
+        ],
+    );
+    let limits = Limits::default();
+    let (_, doc) = read_document_owned(bytes.clone(), &limits).expect("valid archive");
+    let orphan = doc
+        .package()
+        .part_by_name("xl/worksheets/unused.xml")
+        .expect("unused");
+    assert!(!orphan.is_payload_resident());
+    let offset = bytes
+        .windows(4)
+        .position(|w| w == b"PK\x01\x02")
+        .expect("central directory");
+    for name in ["xl/worksheets/unused.xml", "xl/worksheets/sheet1.xml"] {
+        let mut corrupt = bytes.clone();
+        let name_at = corrupt[offset..]
+            .windows(name.len())
+            .position(|w| w == name.as_bytes())
+            .expect("directory entry");
+        corrupt[offset + name_at - 46 + 16] ^= 1;
+        assert!(
+            matches!(read_document_owned(corrupt, &limits), Err(OoxmlError::CrcMismatch { part, .. }) if part == name)
+        );
+    }
 }
 
 #[test]
@@ -1693,6 +1823,77 @@ fn imports_workbook_document_with_capabilities_fidelity_and_f0() {
         .expect("into");
     assert_eq!(consumed, document);
     assert!(consumed.is_f0_eligible());
+}
+
+#[test]
+fn document_releases_worksheet_until_raw_access_or_edit() {
+    const PATH: &str = "xl/worksheets/sheet1.xml";
+    let limits = Limits::default();
+    let bytes = single_sheet_xlsx(
+        r#"<sheetData><!--preserve--><row r="1"><c r="A1"><v>1</v></c></row></sheetData>"#,
+    );
+    let source = read_package(&bytes, &limits).expect("package");
+    let original = source.package().part_by_name(PATH).expect("source");
+    let document = import_document(&source, &limits).expect("document");
+    let part = document.package().part_by_name(PATH).expect("worksheet");
+    assert!(original.is_payload_resident());
+    assert!(!part.is_payload_resident());
+    assert_eq!(part.payload_len(), original.payload_len());
+    let output = teburu_ooxml::emit_document_with_default_options(&document, &limits).expect("F0");
+    assert_eq!(output.bytes, bytes);
+    assert!(!part.is_payload_resident());
+
+    let mut edited = document.clone();
+    let id = edited.workbook().sheets()[0].id().clone();
+    edited
+        .apply_edit(teburu_core::DocumentEdit::set_value(
+            id,
+            a1("A1"),
+            CellValue::Number(42.0),
+        ))
+        .expect("edit");
+    let result = teburu_ooxml::emit_document_with_default_options(&edited, &limits).expect("F1");
+    let reloaded = read_package(&result.bytes, &limits).expect("round trip");
+    let xml = reloaded
+        .package()
+        .part_by_name(PATH)
+        .expect("worksheet")
+        .payload();
+    assert!(
+        std::str::from_utf8(xml)
+            .expect("xml")
+            .contains("<!--preserve-->")
+    );
+    let workbook = import_workbook(&reloaded, &limits).expect("model");
+    assert_eq!(
+        workbook.sheets()[0]
+            .cell(a1("A1"))
+            .and_then(teburu_core::Cell::value),
+        Some(&CellValue::Number(42.0))
+    );
+    assert!(!part.is_payload_resident());
+    assert_eq!(part.payload(), original.payload());
+    assert!(part.is_payload_resident());
+    assert!(document.is_f0_eligible());
+}
+
+#[test]
+fn replacement_worksheet_is_never_reloaded_from_original_archive() {
+    const PATH: &str = "xl/worksheets/sheet1.xml";
+    let mut package = read_sheet_package("<sheetData/>");
+    let updated =
+        read_sheet_package(r#"<sheetData><row r="1"><c r="A1"><v>7</v></c></row></sheetData>"#);
+    let bytes = updated
+        .package()
+        .part_by_name(PATH)
+        .expect("worksheet")
+        .payload();
+    package.replace_part_payload(PATH, bytes).expect("replace");
+    let doc = package.into_document(&Limits::default()).expect("document");
+    let part = doc.package().part_by_name(PATH).expect("worksheet");
+    assert!(part.is_payload_resident());
+    assert_eq!(part.payload(), bytes);
+    assert!(!doc.is_f0_eligible());
 }
 
 #[test]

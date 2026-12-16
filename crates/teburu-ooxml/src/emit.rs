@@ -9,6 +9,7 @@
 //! its relationship/content-type override. Every operation is transactional:
 //! unsupported edits fail closed with typed errors and no bytes are emitted.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use teburu_core::{
@@ -154,6 +155,27 @@ impl EmittedWorkbook {
     #[must_use]
     pub const fn report(&self) -> &EmissionReport {
         &self.report
+    }
+}
+
+/// Archive and report from [`emit_document_borrowed`]. Pass-through bytes
+/// borrow the document's archive. Rebuilt archives own their bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmittedWorkbookView<'a> {
+    /// Original or rebuilt OOXML archive.
+    pub bytes: Cow<'a, [u8]>,
+    /// Full fidelity report, including both archive hashes.
+    pub report: EmissionReport,
+}
+
+impl EmittedWorkbookView<'_> {
+    /// Detaches the result from the document. Copies only borrowed bytes.
+    #[must_use]
+    pub fn into_owned(self) -> EmittedWorkbook {
+        EmittedWorkbook {
+            bytes: self.bytes.into_owned(),
+            report: self.report,
+        }
     }
 }
 
@@ -338,25 +360,42 @@ struct ReportFlags {
 /// Returns typed [`OoxmlError`] values for invalid limits, blocked fidelity,
 /// unsupported edits/layouts, malformed XML, missing sheet/workbook parts,
 /// cell-value encoding failures, or package writer/limit failures.
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "public API accepts owned EmitOptions for ergonomic callers"
-)]
 pub fn emit_document(
     document: &WorkbookDocument,
     options: EmitOptions,
     limits: &Limits,
 ) -> OoxmlResult<EmittedWorkbook> {
+    emit_document_borrowed(document, options, limits).map(EmittedWorkbookView::into_owned)
+}
+
+/// Emits the same bytes and report as [`emit_document`], borrowing the original
+/// archive for pass-through. Edits and package rewrites produce owned bytes.
+///
+/// # Errors
+///
+/// Returns the same validation, patching and writer errors as [`emit_document`].
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "matches the owned emission API"
+)]
+pub fn emit_document_borrowed<'a>(
+    document: &'a WorkbookDocument,
+    options: EmitOptions,
+    limits: &Limits,
+) -> OoxmlResult<EmittedWorkbookView<'a>> {
     let baseline = document.package();
 
     // F0: no committed changes and pristine package -> exact original bytes.
-    if document.changes().is_empty() && baseline.is_pristine() {
-        let bytes = emit_package(baseline, limits)?;
+    if document.changes().is_empty()
+        && baseline.is_pristine()
+        && let Some(bytes) = baseline.original_archive()
+    {
+        validate_limits(limits)?;
         let report = build_report(
             document,
             baseline,
             baseline,
-            &bytes,
+            bytes,
             &options,
             &[],
             ReportFlags {
@@ -364,7 +403,10 @@ pub fn emit_document(
                 ..ReportFlags::default()
             },
         );
-        return Ok(EmittedWorkbook { bytes, report });
+        return Ok(EmittedWorkbookView {
+            bytes: Cow::Borrowed(bytes),
+            report,
+        });
     }
 
     // No committed changes, but the package itself was mutated directly or has
@@ -403,7 +445,10 @@ pub fn emit_document(
             .iter()
             .map(ToString::to_string)
             .collect();
-        return Ok(EmittedWorkbook { bytes, report });
+        return Ok(EmittedWorkbookView {
+            bytes: Cow::Owned(bytes),
+            report,
+        });
     }
 
     validate_limits(limits)?;
@@ -588,7 +633,10 @@ pub fn emit_document(
             "sharedStrings.xml preserved byte-for-byte; new/edited strings are written as inlineStr cells".to_owned(),
         );
     }
-    Ok(EmittedWorkbook { bytes, report })
+    Ok(EmittedWorkbookView {
+        bytes: Cow::Owned(bytes),
+        report,
+    })
 }
 
 /// Convenience wrapper around [`emit_document`] using [`EmitOptions::default`].
@@ -668,7 +716,7 @@ fn workbook_has_formulas(document: &WorkbookDocument) -> bool {
     document.workbook().sheets().iter().any(|sheet| {
         sheet
             .data()
-            .iter()
+            .iter_compact()
             .any(|(_, cell)| cell.formula().is_some())
     })
 }
@@ -778,9 +826,14 @@ fn build_report(
     flags: ReportFlags,
 ) -> EmissionReport {
     let original_archive = baseline.original_archive();
-    let output_equals_original = original_archive.is_some_and(|original| original == bytes);
-    let original_archive_sha256 = original_archive.map(sha256_hex);
+    let output_equals_original =
+        original_archive.is_some_and(|original| std::ptr::eq(original, bytes) || original == bytes);
     let output_sha256 = sha256_hex(bytes);
+    let original_archive_sha256 = if output_equals_original {
+        Some(output_sha256.clone())
+    } else {
+        original_archive.map(sha256_hex)
+    };
 
     let mut preserved_opaque_features = Vec::new();
     for feature in document.fidelity().opaque_features() {

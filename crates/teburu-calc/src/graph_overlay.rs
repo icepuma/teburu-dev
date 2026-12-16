@@ -134,7 +134,7 @@ pub fn computation_overlay_from_evaluation(
     // Authored stored cells + formula results/markers.
     for sheet in workbook.sheets() {
         let sheet_id = sheet.id().clone();
-        for (addr, cell) in sheet.data().iter() {
+        for (addr, cell) in sheet.data().iter_compact() {
             let key = (sheet_id.clone(), addr);
             if let Some(formula) = cell.formula() {
                 let mut state = CellComputationState {
