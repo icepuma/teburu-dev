@@ -197,6 +197,9 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await page.getByText(/Unsaved edits/).waitFor()
         expect(await cell('D7').textContent()).toBe('$110.00')
         expect(await cell('D2').textContent()).toBe('$60.00')
+        await page.getByLabel('More views').selectOption('Performance')
+        await page.getByRole('heading', { name: 'Incremental calculation' }).waitFor()
+        await click('Sheet')
         page.once('dialog', (dialog) => dialog.accept())
         await file.setInputFiles({
             name: 'broken.xlsx',
@@ -218,6 +221,7 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await wait('Workbook sheets')
         await page.getByLabel('More views').selectOption('Performance')
         const panel = page.getByRole('region', { name: 'Performance' })
+        await panel.getByText('Full calculation').waitFor()
         await panel.getByText('First grid display').waitFor()
         expect(await panel.locator('dd').first().textContent()).toMatch(/^[0-9.]+ ms$/)
         expect(await panel.textContent()).not.toMatch(/Stationery|Notebook|SUM\(|Sheet1/)

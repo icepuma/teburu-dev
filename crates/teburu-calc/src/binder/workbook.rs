@@ -20,7 +20,7 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
 }
 
 // Reuse the bound instructions of a neighbouring formula only when every
-// changed byte belongs to a verified A1 row number. Equal widths preserve
+// changed byte belongs to a verified A1 coordinate. Equal widths preserve
 // source spans. Sheet qualifiers, absolute flags and all other tokens must match.
 fn instantiate(previous: &BoundCellFormula, raw: &str, address: CellAddr) -> Option<BindResult> {
     let old = &previous.effective_formula;
@@ -68,7 +68,12 @@ fn patch_refs(expr: &mut BoundExpr, old: &str, raw: &str, cursor: &mut usize) ->
                 || !before
                     .bytes()
                     .zip(after.bytes())
-                    .all(|(a, b)| a == b || (a.is_ascii_digit() && b.is_ascii_digit()))
+                    .all(|(a, b)| a == b
+                        || (a.is_ascii_digit() && b.is_ascii_digit())
+                        || (a.is_ascii_alphabetic() && b.is_ascii_alphabetic()))
+                // RC1 is a valid core address, but the formula lexer treats
+                // it as unsupported R1C1 syntax. Check both ends of a range.
+                || after.split(':').any(|cell| cell.get(..2).is_some_and(|s| s.eq_ignore_ascii_case("RC")))
                 || RangeRef::parse_a1(before).ok()? != reference.bounds
             {
                 return None;
@@ -127,14 +132,27 @@ pub(crate) fn bind_measured_workbook(
             let mut bind_member = |text: &str, cell_options: &BindOptions| {
                 // A table's current row and diagnostic locations depend on the anchor.
                 // Never reuse them, or skip a host resolver invocation.
-                let previous = columns.insert(address.col(), formulas.len());
+                let above = columns
+                    .insert(address.col(), formulas.len())
+                    .and_then(|id| formulas.get(id));
+                let left = formulas
+                    .last()
+                    .filter(|f| f.sheet_id == sheet_id && f.address.row() == address.row());
+                // Members of a horizontal group usually differ only in column letters.
+                let candidates = if matches!((formula_kind, left.map(|f| f.formula_kind)),
+                    (FormulaKind::Shared {index: a, ..}, Some(FormulaKind::Shared {index: b, ..})) if a == b)
+                {
+                    [left, above]
+                } else {
+                    [above, left]
+                };
                 if options.function_resolver.is_none()
                     && index.table_by_folded.is_empty()
                     && !text.contains('[')
-                    && let Some(prev) = previous
-                        .and_then(|id| formulas.get(id))
-                        .or_else(|| formulas.last().filter(|f| f.sheet_id == sheet_id))
-                    && let Some(copy) = instantiate(prev, text, address)
+                    && let Some(copy) = candidates
+                        .into_iter()
+                        .flatten()
+                        .find_map(|prev| instantiate(prev, text, address))
                 {
                     if let Some(p) = profile.as_mut() {
                         p.data.template_hits += 1;

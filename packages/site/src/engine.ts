@@ -133,7 +133,7 @@ function calculate() {
     const start = performance.now()
     let calculation, calculationError
     try {
-        calculation = book.recalculateProfiled()
+        calculation = book.recalculateProfiled({ incremental: true })
     } catch (error) {
         calculationError = (error as Error).message || 'Recalculation failed.'
     }

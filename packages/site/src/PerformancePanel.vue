@@ -101,10 +101,16 @@ async function copy() {
                 </dl>
             </div>
             <div v-if="book.calculation">
-                <h4>Full calculation</h4>
+                <h4>{{ book.calculation.profile.incremental ? 'Incremental calculation' : 'Full calculation' }}</h4>
                 <dl>
                     <dt>Formulas</dt>
                     <dd>{{ book.calculation.profile.formulas }}</dd>
+                    <dt>Formulas marked for calculation</dt>
+                    <dd>{{ book.calculation.profile.dirtyCells }}</dd>
+                    <dt>Formulas evaluated</dt>
+                    <dd>{{ book.calculation.profile.evaluatedFormulas }}</dd>
+                    <dt>Results reused from the previous calculation</dt>
+                    <dd>{{ book.calculation.profile.formulas - book.calculation.profile.evaluatedFormulas }}</dd>
                     <dt>Static dependencies</dt>
                     <dd>{{ book.calculation.profile.dependencies }}</dd>
                     <dt>Passes</dt>

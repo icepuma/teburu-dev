@@ -103,8 +103,36 @@ fn finance() -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(book.build()?)
 }
 
+fn horizontal() -> Result<Vec<u8>, Box<dyn Error>> {
+    use teburu::teburu_core::CellAddr;
+    let mut book =
+        WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional);
+    let sheet = book.sheet_mut(0).ok_or("missing sheet")?;
+    for col in 1..=96 {
+        sheet.set_value(
+            &CellAddr::new(1, col)?.to_string(),
+            CellValue::number(f64::from(col))?,
+        )?;
+    }
+    for row in 2..=129 {
+        let start = format!("A{row}");
+        let end = CellAddr::new(row, 96)?;
+        sheet.set_shared_formula_master(
+            &start,
+            row,
+            &format!("{start}:{end}"),
+            format!("IF(A$1>0,A$1*{row},0)"),
+        )?;
+        for col in 2..=96 {
+            sheet.set_shared_formula_member(&CellAddr::new(row, col)?.to_string(), row, None)?;
+        }
+    }
+    Ok(book.build()?)
+}
+
 fn generate(dir: &Path) -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(dir)?;
+    fs::write(dir.join("horizontal.xlsx"), horizontal()?)?;
     fs::write(dir.join("finance.xlsx"), finance()?)?;
     fs::write(dir.join("mixed.xlsx"), mixed()?)?;
     for (name, n) in [

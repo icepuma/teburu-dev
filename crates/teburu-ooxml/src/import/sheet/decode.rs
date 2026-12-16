@@ -1,8 +1,8 @@
 use super::{
-    Arc, BTreeMap, Cell, CellAddr, CellState, CellType, CellValue, CivilDate, CivilTime,
-    DateSystem, ExcelError, Formula, FormulaKind, OoxmlError, OoxmlResult, PendingSharedFormula,
-    RangeRef, Scalar, SharedGroup, SharedStrings, WorksheetCells, invalid_cell, parse_cell_address,
-    parse_xsd_bool,
+    Arc, BTreeMap, Cell, CellAddr, CellIndexes, CellState, CellType, CellValue, CivilDate,
+    CivilTime, DateSystem, ExcelError, Formula, FormulaKind, OoxmlError, OoxmlResult,
+    PendingSharedFormula, RangeRef, Scalar, SharedGroup, SharedStrings, WorksheetCells,
+    invalid_cell, parse_cell_address, parse_xsd_bool,
 };
 
 fn record_shared_group(
@@ -114,37 +114,37 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
     {
         return Some((reference, Scalar::StyledBlank(style), tail));
     }
-    if let Some(body) = input
-        .strip_prefix(b"><f>")
-        .or_else(|| input.strip_prefix(b" t=\"n\"><f>"))
+    if let Some(formula) = input
+        .strip_prefix(b"><f")
+        .or_else(|| input.strip_prefix(b" t=\"n\"><f"))
     {
-        let n = body.iter().position(|&b| b == b'<')?;
-        let expr = std::str::from_utf8(&body[..n]).ok()?;
-        if !expr.bytes().all(|b| (32..=126).contains(&b) && b != b'&') || expr.contains("]]>") {
-            return None;
-        }
-        let tail = body[n..].strip_prefix(b"</f>")?;
-        let (cached, tail) = if let Some(v) = tail.strip_prefix(b"<v>") {
-            let n = v.iter().take(64).position(|&b| b == b'<')?;
-            if !v[..n]
-                .iter()
-                .all(|b| matches!(b, b'0'..=b'9' | b'.' | b'-' | b'+' | b'e' | b'E'))
-            {
+        let (expr, index, tail) = if let Some(body) = formula.strip_prefix(b">") {
+            let n = body.iter().position(|&b| b == b'<')?;
+            let expr = std::str::from_utf8(&body[..n]).ok()?;
+            if !expr.bytes().all(|b| (32..=126).contains(&b) && b != b'&') || expr.contains("]]>") {
                 return None;
             }
-            let text = std::str::from_utf8(&v[..n]).ok()?;
-            (
-                (!text.is_empty()).then_some(text),
-                v[n..].strip_prefix(b"</v>")?,
-            )
+            (expr, None, body[n..].strip_prefix(b"</f>")?)
+        } else {
+            let raw = formula.strip_prefix(b" t=\"shared\" si=\"")?;
+            let end = raw.iter().take(11).position(|&b| b == b'"')?;
+            if !raw[..end].iter().all(u8::is_ascii_digit) {
+                return None;
+            }
+            let index = std::str::from_utf8(&raw[..end]).ok()?.parse().ok()?;
+            ("", Some(index), raw[end..].strip_prefix(b"\"/>")?)
+        };
+        let (cached, tail) = if let Some(v) = tail.strip_prefix(b"<v>") {
+            let (text, rest) = numeric_text(v)?;
+            ((!text.is_empty()).then_some(text), rest)
         } else {
             (None, tail)
         };
-        return Some((
-            reference,
-            Scalar::Formula(expr, cached, style),
-            tail.strip_prefix(b"</c>")?,
-        ));
+        let scalar = match index {
+            Some(id) => Scalar::SharedMember(id, cached, style),
+            None => Scalar::Formula(expr, cached, style),
+        };
+        return Some((reference, scalar, tail.strip_prefix(b"</c>")?));
     }
     let (raw, shared) = if let Some(raw) = input.strip_prefix(b" t=\"s\"><v>") {
         (raw, true)
@@ -156,16 +156,11 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
             false,
         )
     };
-    let end = raw.iter().take(64).position(|&b| b == b'<')?;
-    let tail = raw[end..].strip_prefix(b"</v></c>")?;
-    if end == 0
-        || !raw[..end]
-            .iter()
-            .all(|b| matches!(b, b'0'..=b'9' | b'.' | b'-' | b'+' | b'e' | b'E'))
-    {
+    let (text, tail) = numeric_text(raw)?;
+    let tail = tail.strip_prefix(b"</c>")?;
+    if text.is_empty() {
         return None;
     }
-    let text = std::str::from_utf8(&raw[..end]).ok()?;
     Some((
         reference,
         if shared {
@@ -177,6 +172,20 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
     ))
 }
 
+fn numeric_text(raw: &[u8]) -> Option<(&str, &[u8])> {
+    let end = raw.iter().take(64).position(|&b| b == b'<')?;
+    if !raw[..end]
+        .iter()
+        .all(|b| matches!(b, b'0'..=b'9' | b'.' | b'-' | b'+' | b'e' | b'E'))
+    {
+        return None;
+    }
+    Some((
+        std::str::from_utf8(&raw[..end]).ok()?,
+        raw[end..].strip_prefix(b"</v>")?,
+    ))
+}
+
 fn store_scalar(
     part: &str,
     addr: CellAddr,
@@ -185,6 +194,36 @@ fn store_scalar(
     cells: &mut WorksheetCells,
 ) -> OoxmlResult<()> {
     let ok = match scalar {
+        Scalar::SharedMember(index, cached, style) => {
+            let cached = cached
+                .map(|s| parse_number(part, addr, s).map(CellValue::Number))
+                .transpose()?;
+            cells.check_budget()?;
+            // The first master and range are final once both have been seen.
+            // Earlier members still wait for the end of the worksheet.
+            let indexes = CellIndexes {
+                style,
+                cm: None,
+                vm: None,
+            };
+            if let Some(group) = cells.groups.get(&index)
+                && group.master.is_some()
+                && group.range.is_some()
+            {
+                let kind = FormulaKind::shared(index, group.master, group.range);
+                let cell = Cell::from_formula(Formula::new("", kind).with_cached(cached));
+                cells.data.push(addr, indexes.apply(cell), None)
+            } else {
+                cells.pending.push(PendingSharedFormula {
+                    addr,
+                    index,
+                    cached,
+                    raw_text: String::new(),
+                    indexes,
+                });
+                return Ok(());
+            }
+        }
         Scalar::Formula(expr, cached, style) => {
             let value = cached
                 .map(|s| parse_number(part, addr, s).map(CellValue::Number))

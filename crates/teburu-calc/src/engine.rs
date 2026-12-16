@@ -66,7 +66,7 @@ use crate::registry::FunctionRegistry;
 use crate::spill::{SpillInfo, SpillState};
 use crate::trace::{CellTrace, CycleTrace, DynamicEdge, DynamicReferenceTrace, EvaluationTrace};
 use crate::value::Value;
-use crate::workbook_eval::WorkbookEvaluation;
+use crate::workbook_eval::{CalculationProfile, Profiler, WorkbookEvaluation};
 
 /// Default maximum spill/stabilization passes.
 pub const DEFAULT_MAX_STABILIZATION_PASSES: u32 = 8;
@@ -466,6 +466,12 @@ impl<'a> WorkbookSession<'a> {
         &self.evaluation
     }
 
+    /// Consume the session and retain only the last evaluation without copying it.
+    #[must_use]
+    pub fn into_evaluation(self) -> WorkbookEvaluation {
+        self.evaluation
+    }
+
     /// Returns computed cell values (formula anchors and spill children).
     #[must_use]
     pub fn values(&self) -> &BTreeMap<CellKey, Value> {
@@ -603,12 +609,36 @@ impl<'a> WorkbookSession<'a> {
     pub fn recalculate(&mut self) -> Result<RecalcResult, EvalError> {
         if !self.has_calculated {
             let changed_cells = self.pending_edits.len();
-            let result = self.run_full_internal(false, changed_cells)?;
+            self.run_full_internal(false, changed_cells, None)?;
             self.pending_edits.clear();
             self.pending_formula_change = false;
-            return Ok(result);
+        } else {
+            self.run_incremental(None)?;
         }
-        self.run_incremental()
+        Ok(self.snapshot())
+    }
+
+    /// Recalculate pending edits and return anonymous timings. Read the updated
+    /// values through [Self::evaluation] without copying the complete snapshot.
+    ///
+    /// # Errors
+    /// Returns an evaluation error if a resource limit is exceeded.
+    pub fn recalculate_profiled(
+        &mut self,
+        now: &dyn Fn() -> f64,
+    ) -> Result<CalculationProfile, EvalError> {
+        let mut profile = Profiler {
+            now,
+            data: CalculationProfile::default(),
+        };
+        if !self.has_calculated || self.pending_formula_change {
+            self.run_full_internal(true, self.pending_edits.len(), Some(&mut profile))?;
+            self.pending_edits.clear();
+            self.pending_formula_change = false;
+        } else {
+            self.run_incremental(Some(&mut profile))?;
+        }
+        Ok(profile.data)
     }
 
     /// Performs a full recalculation from scratch, replacing all cached state.
@@ -618,17 +648,18 @@ impl<'a> WorkbookSession<'a> {
     /// Returns [`EvalError`] when a resource limit is exhausted.
     pub fn recalculate_full(&mut self) -> Result<RecalcResult, EvalError> {
         let changed_cells = self.pending_edits.len();
-        let result = self.run_full_internal(true, changed_cells)?;
+        self.run_full_internal(true, changed_cells, None)?;
         self.pending_edits.clear();
         self.pending_formula_change = false;
-        Ok(result)
+        Ok(self.snapshot())
     }
 
     fn run_full_internal(
         &mut self,
         full: bool,
         changed_cells: usize,
-    ) -> Result<RecalcResult, EvalError> {
+        profile: Option<&mut Profiler<'_>>,
+    ) -> Result<(), EvalError> {
         let output = run_full_evaluation(
             &self.workbook,
             &self.registry,
@@ -636,7 +667,7 @@ impl<'a> WorkbookSession<'a> {
             &self.limits,
             &self.overlays,
             &self.options,
-            None,
+            profile,
         )?;
         self.bound = output.bound;
         self.prebound = output.prebound;
@@ -653,8 +684,13 @@ impl<'a> WorkbookSession<'a> {
             self.graph.node_count(),
             self.graph.node_count(),
         );
-        self.last_stats = stats.clone();
-        Ok(RecalcResult {
+        self.last_stats = stats;
+        Ok(())
+    }
+
+    fn snapshot(&self) -> RecalcResult {
+        let stats = &self.last_stats;
+        RecalcResult {
             full: stats.full,
             revision: stats.revision,
             epoch: stats.epoch,
@@ -668,7 +704,7 @@ impl<'a> WorkbookSession<'a> {
             iterative_converged: stats.iterative_converged,
             diagnostics: self.evaluation.diagnostics.clone(),
             evaluation: self.evaluation.clone(),
-        })
+        }
     }
 }
 

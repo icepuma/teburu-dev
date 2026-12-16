@@ -38,7 +38,7 @@ The table lists direct workspace dependencies in production builds.
 
 ### Worksheet storage
 
-The [worksheet importer](../crates/teburu-ooxml/src/import/sheet.rs) reads complete, simple UTF-8 numeric cells, shared strings, styled blanks and formulas with optional numeric cached values directly from the buffered row. The XML event reader handles other cells, UTF-16, and cells that cross buffer boundaries. Both paths check address order, numeric values, dictionary indexes, and the workbook cell limit. Direct reads require sufficient XML depth for both the cell and its value.
+The [worksheet importer](../crates/teburu-ooxml/src/import/sheet.rs) reads complete, simple UTF-8 numeric cells, shared strings, styled blanks and formulas with optional numeric cached values directly from the buffered row. For shared formulas, the importer reads simple members directly and defers storage until it knows the master and range or reaches the end of the sheet. The XML event reader handles masters, other cells, UTF-16, and cells that cross buffer boundaries. Both paths check address order, numeric values, dictionary indexes, and the workbook cell limit. Direct reads require sufficient XML depth for both the cell and its value.
 
 The [column builder](../crates/teburu-core/src/sheet/columns.rs) groups cells in bands of 256 rows. Each column has separate presence bitmaps for numbers and unstyled shared text. Each block has one common numeric style. Text uses `u32` indexes into a workbook dictionary. Blocks with fewer than eight values, style exceptions, formulas, cells with metadata, and edits use [sorted sparse blocks](../crates/teburu-core/src/sheet/blocks.rs). Both stores contribute to row-major iteration and bounds.
 
@@ -62,6 +62,13 @@ Internal worksheet scans use `SheetData::iter_compact()` for full sheets and `it
 `teburu-vba` parses CFB/MS-OVBA/project/dir/module source and builds AST/symbol index/interpreter. No auto-run; execution is explicit via `Program`/`VbaSession` or runtime/facade bridge. Interactions/capabilities suspend through typed requests with deterministic journal/snapshot replay; object model operates over `WorkbookHost` (in-memory/core/document-backed). V1–V3 language/runtime/object-model coverage is inventoried in checked-in JSON/dashboards with CI validation.
 
 ### Browser/WASM
+
+The viewer worker uses one optional `WorkbookSession` per open WASM workbook.
+The document owns the committed edits and the source package for export.
+After a successful scalar edit, the handle updates the session's workbook copy.
+It hides the old calculation while edits are pending. It discards the session
+if the edit changes a formula, clears a cell, or cannot be mirrored.
+See [incremental calculation](PERFORMANCE.md#incremental-calculation-in-the-browser).
 
 `teburu-wasm` wraps facade/runtime/VBA APIs as wasm-bindgen classes returning/accepting typed JS values/`Uint8Array`/JSON DTOs; errors map to `TeburuError` objects. Build script runs wasm-bindgen/wasm-opt with speed/size packs; npm package ships ESM glue/`.d.ts`/Worker helper; native/WASM golden vectors verify deterministic parity.
 

@@ -269,3 +269,53 @@ test('Workbook typed errors and lifecycle loops', () => {
     'teburu.ooxml',
   );
 });
+
+test('profiled scalar edits preserve full results and reset after structural changes', () => {
+  const book = Workbook.fromBytes(quoteBytes);
+  const reference = Workbook.fromBytes(quoteBytes);
+  function compare(incremental: boolean) {
+    const { profile, ...summary } = book.recalculateProfiled({ incremental: true });
+    assert.equal(profile.incremental, incremental);
+    assert.deepEqual(summary, reference.recalculate());
+    assert.deepEqual(book.readCells('Sheet1', 'A1:F10'), reference.readCells('Sheet1', 'A1:F10'));
+    assert.equal(profile.passStats.length, profile.passes);
+    assert.doesNotMatch(JSON.stringify(profile), /Sheet1|A3|high|low/);
+    return profile;
+  }
+  try {
+    compare(false);
+    assert.throws(() => book.setValue('Missing', 'A1', 42));
+    for (const n of [5, 6, 2]) {
+      for (const b of [book, reference]) b.setValue('Sheet1', 'A1', n);
+      assert.equal(book.snapshot().evaluated, false);
+      const profile = compare(true);
+      assert.ok(profile.evaluatedFormulas > 0 && profile.evaluatedFormulas < profile.formulas);
+      assert.equal(profile.prepareMs, 0);
+      assert.equal(profile.parseMs, 0);
+      assert.equal(profile.graphMs, 0);
+    }
+    for (const b of [book, reference]) {
+      b.setValue('Sheet1', 'A1', 3);
+      b.setValue('Sheet1', 'A2', 7);
+    }
+    compare(true);
+    for (const b of [book, reference]) b.setFormula('Sheet1', 'D1', '=A3+1');
+    compare(false);
+    for (const b of [book, reference]) b.setValue('Sheet1', 'D1', 22);
+    compare(false);
+    for (const b of [book, reference]) b.clearCell('Sheet1', 'D1');
+    compare(false);
+    assert.equal(book.recalculateProfiled({ incremental: true, environment: { year: 2020 } }).profile.incremental, false);
+    for (const b of [book, reference]) b.setValue('Sheet1', 'A1', 8);
+    compare(false);
+    for (const formula of ['=RAND()', '=SEQUENCE(2,1)']) {
+      for (const b of [book, reference]) b.setFormula('Sheet1', 'D1', formula);
+      compare(false);
+      for (const b of [book, reference]) b.setValue('Sheet1', 'A1', formula.length);
+      compare(false);
+    }
+  } finally {
+    reference.free();
+    book.free();
+  }
+});

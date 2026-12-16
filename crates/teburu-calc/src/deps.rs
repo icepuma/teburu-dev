@@ -468,7 +468,15 @@ impl<'a> Extractor<'a> {
                 self.collect_expr(operand, out);
             }
             BoundExprKind::Spill { operand, .. } => self.collect_expr(operand, out),
-            BoundExprKind::Binary { left, right, .. } => {
+            BoundExprKind::Binary { op, left, right } => {
+                // Simple ranges bind directly. Computed endpoints do not describe
+                // the interior cells that an edit can change.
+                if *op == teburu_formula::BinaryOp::Range {
+                    out.push(Dependency::Dynamic {
+                        function: ":".into(),
+                        call: ":".into(),
+                    });
+                }
                 self.collect_expr(left, out);
                 self.collect_expr(right, out);
             }

@@ -5,6 +5,7 @@
 //! adapts JavaScript values to the Rust API and converts results to
 //! JS/JSON-compatible objects.
 
+mod calculation;
 mod graph;
 mod metadata;
 
@@ -18,7 +19,7 @@ use teburu::bundle::{
     export_bundle_json, export_bundle_json_bytes, export_bundle_ndjson, export_bundle_zip_bytes,
     export_graph_only_json, import_bundle_json, import_bundle_zip_bytes,
 };
-use teburu::teburu_calc::{WorkbookEvaluation, WorkbookEvaluator};
+use teburu::teburu_calc::{WorkbookEvaluation, WorkbookSession};
 use teburu::teburu_core::address::{CellAddr, RangeRef};
 use teburu::teburu_core::diagnostic::Diagnostic;
 use teburu::teburu_core::document::{CellEdit, WorkbookDocument};
@@ -33,8 +34,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::error::{WasmError, map_facade};
 use crate::util::{
-    diagnostics_json, input_value_from_js, js_to_json, json_to_js, mock_environment_from_json,
-    output_value_json, parse_import_limits, scalar_cell_value,
+    diagnostics_json, input_value_from_js, js_to_json, json_to_js, output_value_json,
+    parse_import_limits, scalar_cell_value,
 };
 
 // Host timing is opt-in. The Rust calculation and import crates receive only a callback.
@@ -52,6 +53,7 @@ pub struct WorkbookHandle {
     graph: Option<WorkbookGraph>,
     graph_diagnostics: Vec<Diagnostic>,
     evaluation: Option<WorkbookEvaluation>,
+    session: Option<Box<WorkbookSession<'static>>>,
     import_profile: Option<teburu::teburu_ooxml::ImportProfile>,
     #[cfg(feature = "full-functions")]
     styles: Option<teburu::teburu_ooxml::styles::CellStyles>,
@@ -300,8 +302,8 @@ impl WorkbookHandle {
             "dirty": self.document.is_dirty(),
             "readiness": self.document.emission_readiness().as_str(),
             "hasVbaProject": self.document.package().vba_project_bytes().is_some(),
-            "evaluated": self.evaluation.is_some(),
-            "evaluatedCells": self.evaluation.as_ref().map_or(0, teburu::teburu_calc::WorkbookEvaluation::len),
+            "evaluated": self.current_evaluation().is_some(),
+            "evaluatedCells": self.current_evaluation().map_or(0, teburu::teburu_calc::WorkbookEvaluation::len),
         });
         json_to_js(value).map_err(|error| error.to_js())
     }
@@ -399,9 +401,18 @@ impl WorkbookHandle {
                 .clone();
             let outcome = self
                 .document
-                .apply_a1_edit(&sheet_id, cell, CellEdit::SetValue(cell_value))
+                .apply_a1_edit(&sheet_id, cell, CellEdit::SetValue(cell_value.clone()))
                 .map_err(|error| map_facade(teburu::FacadeError::Document(error)))?;
+            // The lossless document commits first. Only mirror scalar edits.
+            let mut session = self.session.take();
             self.invalidate_caches();
+            if let Some(active) = &mut session
+                && let Ok(addr) = CellAddr::parse_a1(cell)
+                && active.graph().node_id(&sheet_id, addr).is_none()
+                && active.set_cell_value(&sheet_id, addr, cell_value).is_ok()
+            {
+                self.session = session;
+            }
             Ok(json!({
                 "applied": outcome.is_applied(),
                 "unchanged": outcome.is_unchanged(),
@@ -488,7 +499,7 @@ impl WorkbookHandle {
         self.calculate(options, false)
     }
 
-    /// Recalculate every formula and collect anonymous counts and inclusive function times.
+    /// Collect anonymous timings. Set `incremental` to reuse a session after scalar edits.
     #[wasm_bindgen(js_name=recalculateProfiled)]
     pub fn recalculate_profiled(&mut self, options: Option<JsValue>) -> Result<JsValue, JsValue> {
         self.calculate(options, true)
@@ -609,56 +620,6 @@ impl WorkbookHandle {
 }
 
 impl WorkbookHandle {
-    fn calculate(&mut self, options: Option<JsValue>, profiled: bool) -> Result<JsValue, JsValue> {
-        let result = (|| -> Result<JsonValue, WasmError> {
-            let options_json = match options {
-                Some(value) if !value.is_undefined() && !value.is_null() => {
-                    Some(js_to_json(value)?)
-                }
-                _ => None,
-            };
-            let environment_json = options_json
-                .as_ref()
-                .and_then(|value| value.as_object())
-                .and_then(|object| object.get("environment"));
-            let mut environment = mock_environment_from_json(environment_json)?;
-            let registry = teburu::teburu_functions::builtin_registry();
-            let mut evaluator = WorkbookEvaluator::new(
-                self.document.workbook(),
-                &registry,
-                &mut environment,
-                self.document.limits(),
-            );
-            let map_error = |error| map_facade(teburu::FacadeError::Evaluation(error));
-            let (evaluation, profile) = if profiled {
-                let (out, p) = evaluator.evaluate_profiled(&now_ms).map_err(map_error)?;
-                (
-                    out,
-                    Some(
-                        json!({"formulas":p.formulas,"dependencies":p.dependencies,"passes":p.passes,
-                    "prepareMs":p.prepare_ms,"totalMs":p.total_ms,"functions":p.functions,
-                    "parseMs":p.parse_ms,"graphMs":p.graph_ms,"templateHits":p.template_hits,
-                    "lookupHits":p.lookup_hits,"lookupBuilds":p.lookup_builds,"sumHits":p.sum_hits,
-                    "arrayCells":p.array_cells,"passStats":p.pass_stats,"exclusiveMs":p.exclusive_ms}),
-                    ),
-                )
-            } else {
-                (evaluator.evaluate_all().map_err(map_error)?, None)
-            };
-            let diagnostics = diagnostics_json(&evaluation.diagnostics)?;
-            let mut summary = json!({
-                "evaluatedCells": evaluation.len(),
-                "spills": evaluation.spills.len(),
-                "diagnostics": diagnostics,
-            });
-            if let Some(p) = profile {
-                summary["profile"] = p;
-            }
-            self.evaluation = Some(evaluation);
-            Ok(summary)
-        })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
-    }
     fn import_internal(bytes: &[u8], options: Option<JsValue>) -> Result<Self, WasmError> {
         let limits = parse_import_limits(options)?;
         let imported =
@@ -691,6 +652,7 @@ impl WorkbookHandle {
             graph: None,
             graph_diagnostics: Vec::new(),
             evaluation: None,
+            session: None,
             import_profile: None,
             #[cfg(feature = "full-functions")]
             styles: None,
@@ -702,6 +664,7 @@ impl WorkbookHandle {
         self.graph = None;
         self.graph_diagnostics.clear();
         self.evaluation = None;
+        self.session = None;
         self.last_emit_report = None;
     }
 
@@ -846,7 +809,7 @@ fn cell_output(
     addr: CellAddr,
     cached: Option<&teburu::teburu_core::value::CellValue>,
 ) -> Result<JsonValue, WasmError> {
-    if let Some(evaluation) = &workbook.evaluation
+    if let Some(evaluation) = workbook.current_evaluation()
         && let Some(value) = evaluation.cell_value(sheet_id, addr)
     {
         let output = raw_output_from_calc(value)

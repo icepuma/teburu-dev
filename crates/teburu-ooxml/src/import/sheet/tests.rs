@@ -116,3 +116,57 @@ fn direct_styled_blanks_and_shared_strings_match_events() {
         Err(OoxmlError::SharedStringOutOfRange { .. })
     ));
 }
+
+#[test]
+fn shared_members_match_events_before_and_after_the_master() {
+    let xml = r#"<worksheet><sheetData><row r="1"><c r="A1" s="3"><f t="shared" si="9"/><v>-1.2e2</v></c><c r="B1"><f t="shared" ref="A1:C1" si="9">B2</f></c><c r="C1"><f t="shared" si="9"/></c></row></sheetData></worksheet>"#;
+    let data = compare(xml, 5, 3).unwrap();
+    let mut meter = crate::reader::Meter {
+        now: &|| 0.,
+        profile: Default::default(),
+    };
+    parse_worksheet(
+        "sheet",
+        &mut xml.as_bytes(),
+        &SharedStrings::empty(),
+        DateSystem::default(),
+        &Limits::default(),
+        3,
+        Some(&mut meter),
+    )
+    .unwrap();
+    assert_eq!(meter.profile.direct_cells, 2);
+    let a = data.get(CellAddr::parse_a1("A1").unwrap()).unwrap();
+    assert_eq!(a.style_index(), Some(3));
+    assert_eq!(a.cached_value(), Some(&CellValue::Number(-120.)));
+    for addr in ["A1", "C1"] {
+        let member = data
+            .get(CellAddr::parse_a1(addr).unwrap())
+            .unwrap()
+            .formula()
+            .unwrap();
+        assert_eq!(
+            member.kind(),
+            FormulaKind::shared(
+                9,
+                Some(CellAddr::parse_a1("B1").unwrap()),
+                Some(RangeRef::parse_a1("A1:C1").unwrap())
+            )
+        );
+    }
+    assert!(matches!(
+        compare(xml, 5, 2),
+        Err(OoxmlError::CellLimitExceeded { .. })
+    ));
+    assert!(matches!(
+        compare(xml, 4, 3),
+        Err(OoxmlError::XmlDepthExceeded { .. })
+    ));
+    for invalid in [
+        xml.replace("-1.2e2", "1e9999"),
+        xml.replace("si=\"9\"", "si=\"4294967296\""),
+        xml.replace("si=\"9\"", "si=\"9\" si=\"1\""),
+    ] {
+        assert!(compare(&invalid, 5, 3).is_err());
+    }
+}
