@@ -330,3 +330,71 @@ fn approximate_lookup_uses_last_eligible_position_across_gaps_and_types() {
     assert_eq!(p.array_cells, 0);
     assert_eq!(p.lookup_hits, 4);
 }
+
+#[test]
+fn cycle_only_excludes_its_own_chain_from_reuse() {
+    let mut f = Fixture::new(&["S"]);
+    f.set_formula("S", "A1", "=IF(FALSE,A1,7)");
+    f.set_formula("S", "A2", "=A1+1");
+    f.set_formula("S", "B1", "=INDIRECT(\"A1\")");
+    f.set_formula("S", "B2", "=B1+1");
+    f.set_formula("S", "C1", "=42");
+    f.set_formula("S", "C2", "=C1+1");
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let (result, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .with_options(teburu_calc::EngineOptions::default().with_tracing(false))
+        .evaluate_profiled(&|| 0.)
+        .unwrap();
+    let traced = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .evaluate_all()
+        .unwrap();
+    assert_eq!(result.values, traced.values);
+    assert_eq!(result.dynamic_edges, traced.dynamic_edges);
+    assert_eq!(result.diagnostics, traced.diagnostics);
+    assert_eq!(p.passes, 2);
+    assert_eq!(p.functions["IF"].0, 2);
+    assert_eq!(p.pass_stats[1].1, 2);
+}
+
+#[test]
+fn computed_lookup_column_reuses_completed_formula_table() {
+    let mut f = Fixture::new(&["S"]);
+    for i in 1..=20 {
+        f.set_number("S", &format!("A{i}"), f64::from(i));
+        f.set_formula("S", &format!("B{i}"), &format!("=A{i}*2"));
+        f.set_formula(
+            "S",
+            &format!("C{i}"),
+            &format!("=VLOOKUP(A{i},A1:B20,MATCH(4,B1:B20,0),FALSE)"),
+        );
+    }
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let (result, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .evaluate_profiled(&|| 0.)
+        .unwrap();
+    for row in 1..=20 {
+        assert_eq!(
+            result.cell_value(&f.sheet_id("S"), CellAddr::new(row, 3).unwrap()),
+            Some(&Value::Number(f64::from(row * 2)))
+        );
+    }
+    assert_eq!(p.array_cells, 40);
+    assert_eq!(p.lookup_hits, 19);
+    // An unrelated overlay forces ordinary reads of the same table.
+    let mut uncached = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits);
+    uncached.set_overlay(f.sheet_id("S"), CellAddr::new(1, 4).unwrap(), Value::Empty);
+    let (reference, profile) = uncached.evaluate_profiled(&|| 0.).unwrap();
+    assert_eq!(profile.array_cells, 800);
+    assert_eq!(result, reference);
+
+    // Just the table reads (1,600) and MATCH vectors (400) use this budget.
+    let low = limits.with_max_eval_steps(2000);
+    assert!(matches!(
+        evaluate_workbook(&f.workbook, &registry, &mut env, &low),
+        Err(teburu_calc::EvalError::FuelExhausted { .. })
+    ));
+}

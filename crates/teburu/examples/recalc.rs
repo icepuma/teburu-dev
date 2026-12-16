@@ -117,6 +117,7 @@ fn generate(dir: &Path) -> Result<(), Box<dyn Error>> {
         ("reverse-triangle", 1000),
         ("lookup", 1500),
         ("lookup-gaps", 1000),
+        ("calculated", 515),
         ("cross", 10000),
     ] {
         let mut book =
@@ -129,13 +130,18 @@ fn generate(dir: &Path) -> Result<(), Box<dyn Error>> {
             .ok_or("missing input")?;
         for i in 1..=n {
             input.set_value(&format!("A{i}"), CellValue::number(f64::from(i))?)?;
-            if name == "lookup-gaps" {
+            if matches!(name, "lookup-gaps" | "calculated") {
                 input.set_formula(&format!("B{i}"), format!("A{i}*2"))?;
             } else if name == "lookup" {
                 input.set_value(&format!("B{i}"), CellValue::number(f64::from(i * 2))?)?;
             }
         }
         let sheet = book.sheet_mut(0).ok_or("missing sheet")?;
+        if name == "calculated" {
+            // The unused branch adds a static cycle. INDIRECT triggers a second pass.
+            sheet.set_formula("D1", "IF(FALSE,D1,7)")?;
+            sheet.set_formula("E1", r#"INDIRECT("A1")"#)?;
+        }
         for i in 1..=n {
             let addr = format!("C{i}");
             let formula = match name {
@@ -152,6 +158,8 @@ fn generate(dir: &Path) -> Result<(), Box<dyn Error>> {
                     sheet.set_formula(&format!("D{i}"), format!("A{i}*2"))?;
                     format!("SUM(D$1:D{i})")
                 }
+                "calculated" if i > 352 => break,
+                "calculated" => format!("VLOOKUP(A{i},$A$1:$B${n},MATCH(4,$B$1:$B${n},0),FALSE)"),
                 "lookup" => format!("VLOOKUP(A{i},$A$1:$B${n},2,FALSE)"),
                 "lookup-gaps" => format!("VLOOKUP(A{i},$A$1:$B${},2,TRUE)", n + 10),
                 "shared" => {

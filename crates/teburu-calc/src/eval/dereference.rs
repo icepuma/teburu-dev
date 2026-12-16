@@ -3,8 +3,52 @@
 use super::{
     Array, ArrayError, CellAddr, CellContent, EvalError, Evaluator, ExcelError, Reference, Value,
 };
+use crate::value::Area;
+
+#[derive(Debug)]
+pub(super) struct CachedArray {
+    area: Area,
+    array: Array,
+    formulas: bool,
+}
 
 impl Evaluator<'_> {
+    fn cache_array(&mut self, area: &Area, array: &Array, formulas: bool) {
+        if !(16..=65536).contains(&array.len()) {
+            return;
+        }
+        // Only the scheduler writes scheduled_values. Never retain recursive
+        // reads or results from a partially evaluated circular group.
+        if formulas
+            && (self.scheduled_values.is_empty()
+                || !self.spill_child_values.is_empty()
+                || !self.trace_covers(area)
+                || !self.workbook.sheet(&area.sheet_id).is_some_and(|sheet| {
+                    sheet
+                        .data()
+                        .iter_range_compact(area.bounds)
+                        .all(|(addr, cell)| {
+                            cell.formula().is_none()
+                                || self
+                                    .scheduled_values
+                                    .contains_key(&(area.sheet_id.clone(), addr))
+                        })
+                }))
+        {
+            return;
+        }
+        while self.arrays.len() >= 8
+            || self.arrays.iter().map(|a| a.array.len()).sum::<usize>() + array.len() > 65536
+        {
+            self.arrays.remove(0);
+        }
+        self.arrays.push(CachedArray {
+            area: area.clone(),
+            array: array.clone(),
+            formulas,
+        });
+    }
+
     pub(super) fn deref_final(&mut self, value: Value) -> Result<Value, EvalError> {
         match value {
             Value::Reference(reference) => self.deref_reference(&reference),
@@ -24,7 +68,7 @@ impl Evaluator<'_> {
         Ok(Value::Array(array))
     }
 
-    pub(super) fn trace_covers(&self, area: &crate::value::Area) -> bool {
+    pub(super) fn trace_covers(&self, area: &Area) -> bool {
         !self.trace_enabled
             || self.max_trace_entries == 0
             || self
@@ -71,9 +115,15 @@ impl Evaluator<'_> {
             && self.spill_child_values.is_empty()
             && self.known_spill_owner.is_empty();
         if can_fast_path {
-            if let Some((_, array)) = self.arrays.iter().find(|(cached, _)| cached == area) {
+            if let Some(cached) = self.arrays.iter().find(|cached| &cached.area == area)
+                && (!cached.formulas || self.trace_covers(area))
+            {
+                // A formula range also pays for eval_cell_inner on every slot.
                 self.fuel.consume(cell_count)?;
-                return Ok(array.clone());
+                if cached.formulas {
+                    self.fuel.consume(cell_count)?;
+                }
+                return Ok(cached.array.clone());
             }
             let sheet = self.workbook.sheet(&area.sheet_id);
             let has_formula = sheet.is_some_and(|sheet| {
@@ -111,22 +161,7 @@ impl Evaluator<'_> {
                 }
                 return match Array::new_bounded(rows, cols, values, self.limits.max_array_cells) {
                     Ok(array) => {
-                        if cell_count >= 16 {
-                            // Bound retained range storage, even with alternating SUMPRODUCT arguments.
-                            while self.arrays.len() >= 8
-                                || self.arrays.iter().map(|(_, a)| a.len()).sum::<usize>()
-                                    + capacity
-                                    > 65536
-                            {
-                                if self.arrays.is_empty() {
-                                    break;
-                                }
-                                self.arrays.remove(0);
-                            }
-                            if capacity <= 65536 {
-                                self.arrays.push((area.clone(), array.clone()));
-                            }
-                        }
+                        self.cache_array(area, &array, false);
                         Ok(array)
                     }
                     Err(ArrayError::LimitExceeded { cells, limit }) => {
@@ -151,7 +186,12 @@ impl Evaluator<'_> {
             }
         }
         match Array::new_bounded(rows, cols, values, self.limits.max_array_cells) {
-            Ok(array) => Ok(array),
+            Ok(array) => {
+                if can_fast_path {
+                    self.cache_array(area, &array, true);
+                }
+                Ok(array)
+            }
             Err(ArrayError::LimitExceeded { cells, limit }) => {
                 Err(EvalError::ArrayLimitExceeded { cells, limit })
             }

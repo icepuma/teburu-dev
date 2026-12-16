@@ -201,7 +201,7 @@ impl Evaluator<'_> {
             tables.len() - 1
         };
         let table = &self.indexes.tables[pos];
-        if table.formulas && (!table_read || !self.trace_covers(area)) {
+        if table.formulas && !self.trace_covers(area) {
             return None;
         }
         let result = if approximate {
