@@ -13,8 +13,8 @@ use teburu::bundle::{
 };
 use teburu::runtime::Runtime;
 use teburu::teburu_calc::{
-    BindOptions, FunctionRegistry, MockEnvironment, bind_workbook, build_calc_graph,
-    evaluate_workbook, workbook_session_builder,
+    BindOptions, MockEnvironment, bind_workbook, build_calc_graph, evaluate_workbook,
+    workbook_session_builder,
 };
 use teburu::teburu_core::address::CellAddr;
 use teburu::teburu_core::document::WorkbookDocument;
@@ -74,7 +74,7 @@ fn bench_calc_dependency_graph(c: &mut Criterion) {
 
 fn bench_calc_full_recalc(c: &mut Criterion) {
     let workbook = linear_formula_workbook(500).expect("fixture");
-    let registry = FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let limits = Limits::default();
     c.bench_function("calc_full_recalc_500", |bencher| {
         bencher.iter(|| {
@@ -88,7 +88,7 @@ fn bench_calc_full_recalc(c: &mut Criterion) {
 
 fn bench_calc_lookup_criteria(c: &mut Criterion) {
     let workbook = lookup_criteria_workbook(500).expect("fixture");
-    let registry = FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let limits = Limits::default();
     c.bench_function("calc_lookup_criteria_500_rows", |bencher| {
         bencher.iter(|| {
@@ -101,7 +101,7 @@ fn bench_calc_lookup_criteria(c: &mut Criterion) {
 }
 
 fn bench_calc_spill_and_iterative(c: &mut Criterion) {
-    let registry = FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let limits = Limits::default();
     let spill = spill_workbook(16, 16).expect("fixture");
     c.bench_function("calc_spill_16x16", |bencher| {
@@ -131,7 +131,8 @@ fn bench_calc_incremental_edit(c: &mut Criterion) {
         .id()
         .clone();
     let addr = CellAddr::parse_a1("A1").expect("A1");
-    let mut session = workbook_session_builder(workbook).build();
+    let mut session =
+        workbook_session_builder(workbook, teburu::teburu_functions::builtin_registry()).build();
     session.recalculate_full().expect("initial recalc");
     let mut tick = 0u64;
     c.bench_function("calc_incremental_single_edit_1000", |bencher| {

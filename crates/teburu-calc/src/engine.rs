@@ -406,24 +406,16 @@ impl fmt::Debug for WorkbookSessionBuilder<'_> {
 }
 
 impl<'a> WorkbookSessionBuilder<'a> {
-    /// Creates a builder from a workbook with default registry/environment/
-    /// limits/options.
+    /// Creates a builder with an explicit function registry.
     #[must_use]
-    pub fn new(workbook: Workbook) -> Self {
+    pub fn new(workbook: Workbook, registry: FunctionRegistry) -> Self {
         Self {
             workbook,
-            registry: FunctionRegistry::default(),
+            registry,
             environment: None,
             limits: Limits::default(),
             options: EngineOptions::default(),
         }
-    }
-
-    /// Installs (a clone of) the function registry.
-    #[must_use]
-    pub fn with_registry(mut self, registry: &FunctionRegistry) -> Self {
-        self.registry = registry.clone();
-        self
     }
 
     /// Installs the injected calculation environment.
@@ -496,8 +488,11 @@ impl<'a> WorkbookSessionBuilder<'a> {
 
 /// Creates a [`WorkbookSessionBuilder`] for `workbook`.
 #[must_use]
-pub fn workbook_session_builder<'a>(workbook: Workbook) -> WorkbookSessionBuilder<'a> {
-    WorkbookSessionBuilder::new(workbook)
+pub fn workbook_session_builder<'a>(
+    workbook: Workbook,
+    registry: FunctionRegistry,
+) -> WorkbookSessionBuilder<'a> {
+    WorkbookSessionBuilder::new(workbook, registry)
 }
 
 /// Incremental workbook calculation session.
@@ -548,8 +543,7 @@ impl<'a> WorkbookSession<'a> {
         environment: &'a mut dyn CalcEnvironment,
         limits: &Limits,
     ) -> Self {
-        WorkbookSessionBuilder::new(workbook)
-            .with_registry(registry)
+        WorkbookSessionBuilder::new(workbook, registry.clone())
             .with_environment(environment)
             .with_limits(limits)
             .build()

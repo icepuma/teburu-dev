@@ -204,7 +204,7 @@ pub(super) fn prepare_dependency_graph(quick: bool) -> Result<Prepared, String> 
 pub(super) fn prepare_full_recalc(quick: bool) -> Result<Prepared, String> {
     let count = if quick { 600 } else { 4000 };
     let workbook = linear_formula_workbook(count).map_err(|error| error.to_string())?;
-    let registry = teburu::teburu_calc::FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let limits = Limits::default();
     let cells = count as u64;
     let memory = model_memory_bytes(&workbook);
@@ -231,7 +231,7 @@ pub(super) fn prepare_full_recalc(quick: bool) -> Result<Prepared, String> {
 pub(super) fn prepare_lookup_criteria(quick: bool) -> Result<Prepared, String> {
     let rows = if quick { 300 } else { 50_000 };
     let workbook = lookup_criteria_workbook(rows).map_err(|error| error.to_string())?;
-    let registry = teburu::teburu_calc::FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let limits = Limits::default();
     let memory = model_memory_bytes(&workbook);
     Ok(Prepared {
@@ -261,7 +261,7 @@ pub(super) fn prepare_lookup_criteria(quick: bool) -> Result<Prepared, String> {
 pub(super) fn prepare_spill(quick: bool) -> Result<Prepared, String> {
     let (rows, cols) = if quick { (8, 8) } else { (32, 32) };
     let workbook = spill_workbook(rows, cols).map_err(|error| error.to_string())?;
-    let registry = teburu::teburu_calc::FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let limits = Limits::default();
     let cells = u64::from(rows) * u64::from(cols);
     Ok(Prepared {
@@ -282,7 +282,7 @@ pub(super) fn prepare_spill(quick: bool) -> Result<Prepared, String> {
 pub(super) fn prepare_iterative(quick: bool) -> Result<Prepared, String> {
     let iterations = if quick { 40 } else { 120 };
     let workbook = iterative_workbook(iterations).map_err(|error| error.to_string())?;
-    let registry = teburu::teburu_calc::FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let limits = Limits::default();
     Ok(Prepared {
         step: Box::new(move || {
@@ -304,7 +304,7 @@ pub(super) fn prepare_iterative(quick: bool) -> Result<Prepared, String> {
 pub(super) fn prepare_dynamic_refs(quick: bool) -> Result<Prepared, String> {
     let _ = quick;
     let workbook = dynamic_ref_workbook().map_err(|error| error.to_string())?;
-    let registry = teburu::teburu_calc::FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let limits = Limits::default();
     Ok(Prepared {
         step: Box::new(move || {
@@ -329,7 +329,7 @@ pub(super) fn prepare_array_lambda(quick: bool) -> Result<Prepared, String> {
     let workbook = fixture
         .build_workbook()
         .map_err(|error| error.to_string())?;
-    let registry = teburu::teburu_calc::FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let limits = Limits::default();
     Ok(Prepared {
         step: Box::new(move || {
@@ -358,7 +358,11 @@ pub(super) fn prepare_incremental_edit(quick: bool) -> Result<Prepared, String> 
         .id()
         .clone();
     let addr = CellAddr::parse_a1("A1").map_err(|error| error.to_string())?;
-    let mut session = teburu::teburu_calc::workbook_session_builder(workbook).build();
+    let mut session = teburu::teburu_calc::workbook_session_builder(
+        workbook,
+        teburu::teburu_functions::builtin_registry(),
+    )
+    .build();
     session
         .recalculate_full()
         .map_err(|error| error.to_string())?;

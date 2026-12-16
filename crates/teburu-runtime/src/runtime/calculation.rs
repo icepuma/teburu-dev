@@ -17,8 +17,7 @@ impl WorkbookRuntime {
             })?;
         let registry = self.registry.clone();
         let limits = self.options.limits.clone();
-        let session = workbook_session_builder(self.base.workbook().clone())
-            .with_registry(&registry)
+        let session = workbook_session_builder(self.base.workbook().clone(), registry)
             .with_boxed_environment(environment)
             .with_limits(&limits)
             .build();

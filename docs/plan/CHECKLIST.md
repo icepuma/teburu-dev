@@ -12,12 +12,12 @@
 
 ## Follow-up verification
 
-On 2026-12-16, the [XML tests](../../crates/teburu-calc/tests/functions_capability.rs)
+On 2026-12-16, the [XML tests](../../crates/teburu-functions/tests/functions_capability.rs)
 reproduced invalid prefix acceptance and missing namespace predicates.
 The [VBA tests](../../crates/teburu-vba/tests/vba_object_model_v3.rs) reproduced
 unsupported line settings and patterned fills. They also check worksheet sort
 priority, field deletion and rejection of invalid sort settings before writes.
-The [nested total test](../../crates/teburu-calc/tests/functions_math_completion.rs)
+The [nested total test](../../crates/teburu-functions/tests/functions_math_completion.rs)
 reproduced a sum of 5 instead of 8 when a column name resembled a call.
 The [inventory](../CONFORMANCE.md#tests-for-open-cases)
 now lists 21 worksheet functions and 62 VBA entries as open.
@@ -47,8 +47,8 @@ original evidence below. Before the rebase, local checks passed for workflow gen
 actionlint, 2,198 workspace tests and all 210 tests in the combined nightly
 filter. Registry publishing was not tested.
 
-The [grouping tests](../../crates/teburu-calc/tests/functions_dynamic_completion.rs)
-reproduced errors for function and sort vectors. The [date tests](../../crates/teburu-calc/tests/functions_financial.rs)
+The [grouping tests](../../crates/teburu-functions/tests/functions_dynamic_completion.rs)
+reproduced errors for function and sort vectors. The [date tests](../../crates/teburu-functions/tests/functions_financial.rs)
 reproduced a 365.5-day denominator for a one-day interval across New Year.
 The [VBA tests](../../crates/teburu-vba/tests/vba_object_model_v3.rs) cover
 merge safety, note shapes and table column settings. **21 worksheet functions
@@ -94,7 +94,7 @@ as leaky. All six bundle tests and the second full run passed without that warni
 That review left 24 open worksheet functions and 79 open VBA entries. The scope of the six new supported entries is Unicode width conversion,
 session window properties and R1C1 address output.
 
-On 2026-12-15, the [lookup tests](../../crates/teburu-calc/tests/functions_more.rs) reproduced two failures before the fix.
+On 2026-12-15, the [lookup tests](../../crates/teburu-functions/tests/functions_more.rs) reproduced two failures before the fix.
 XLOOKUP rejected mode 2. XMATCH built an array of 1,024 cells.
 Both now search a sorted range of 1,024 cells with a budget of 64 evaluation steps and an array limit of 16 cells.
 The [stress report](../STRESS.md) covers seven more Calamine files (ds1-094 through ds1-100).
@@ -361,7 +361,7 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 - [x] **M5-20** Implement the function registry: duplicate detection, aliases/prefix mapping, category/feature-pack filtering, host/custom/VBA-UDF registration, unknown-function → `#NAME?` + diagnostic; static registration.
 - [x] **M5-21** Build the function authoring kit: helper macros/functions for arity, coercion, array lifting, criteria, reference handling, lambda invocation, and registration; add unit tests for helpers and a documented template.
 - [x] **M5-22** Implement capability traits and mocks for host services: external workbook links, HTTP/WEBSERVICE, RTD, STOCKHISTORY, cube/OLAP, linked data, images; define Excel-compatible unavailable results and diagnostics.
-- [x] **M5-23** Wire compile-time function-family Cargo features (additive) and verify the facade’s full registry plus trimmed builds; add a registry-vs-inventory consistency test.
+- [x] **M5-23** Wire compile-time function-family Cargo features (additive) and verify the facade’s full registry plus trimmed builds; add a registry-vs-inventory consistency test. The [built-in families](../../crates/teburu-functions/src/builtins/mod.rs) and [feature checks](../functions/README.md#registry-and-feature-packs-m5-23) now live with the registry composition API.
 - [x] **M5-24** Build the calc testkit: synthetic formula fixtures, value/array/error assertions with accuracy tolerances, fake clock/RNG/locale/host services, and a concise formula-test macro.
 - [x] **M5-25** Establish calc benchmarks: dependency build, large DAG eval, lookup-heavy sheets, array/lambda workloads, spills, iterative calc; record baselines and budgets.
 
@@ -375,8 +375,8 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 
 ### Exit gate — M5
 
-- [x] **G5-01** Engine passes dependency, incremental/full equality, dynamic-reference, spill, lambda, cycle, volatile, and limit test suites. Evidence: `crates/teburu-calc/tests/{engine,spills,dynamic,array_lambda,iterative,limits}.rs` (workspace nextest green) (audited in [docs/READINESS.md](../READINESS.md)).
-- [x] **G5-02** Pilot functions and semantic kernels pass spec-derived conformance fixtures; ambiguities are recorded in the unverified-parity register. Evidence: `docs/CONFORMANCE.md`, `crates/teburu-calc/tests`, `docs/UNVERIFIED-PARITY.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G5-01** Engine passes dependency, incremental/full equality, dynamic-reference, spill, lambda, cycle, volatile, and limit test suites. Evidence: `crates/teburu-functions/tests/{engine,spills,dynamic,incremental,iterative,graph_overlay}.rs` (workspace nextest green) (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G5-02** Pilot functions and semantic kernels pass spec-derived conformance fixtures; ambiguities are recorded in the unverified-parity register. Evidence: `docs/CONFORMANCE.md`, `crates/teburu-functions/tests`, `docs/UNVERIFIED-PARITY.md` (audited in [docs/READINESS.md](../READINESS.md)).
 - [x] **G5-03** Function ABI/registry and authoring kit are documented and stable enough to parallelize M6 waves. Evidence: `docs/functions/AUTHORING.md`, `docs/functions/README.md`, `teburu-calc` registry tests (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
@@ -409,7 +409,7 @@ Each wave requires the full per-function DoD; split wave items into per-function
 ### M6.3 Cross-cutting function quality
 
 - [x] **M6-16** Build and pass the locale/culture matrix: text↔number parsing, dates, separators, criteria, and case conversion across chosen locales via injected locale state; expected values derived from documented locale rules; no host-locale leakage.
-- [x] **M6-17** Verify numerical accuracy/determinism: per-function tolerances, pure deterministic math backend, extreme/overflow/underflow fixtures, and native-vs-WASM equality tests. Evidence: `crates/teburu-calc/tests/functions_accuracy.rs`, `functions_accuracy_completion.rs`, `functions_locale.rs`, `functions_locale_matrix.rs`, `docs/CONFORMANCE.md`, `docs/functions/PARITY-NOTES.md`, and native↔WASM kernel parity goldens (`crates/teburu-wasm/tests/parity_golden.rs`, `docs/benchmarks/REPORT.md`).
+- [x] **M6-17** Verify numerical accuracy/determinism: per-function tolerances, pure deterministic math backend, extreme/overflow/underflow fixtures, and native-vs-WASM equality tests. Evidence: `crates/teburu-functions/tests/functions_accuracy.rs`, `functions_accuracy_completion.rs`, `functions_locale.rs`, `functions_locale_matrix.rs`, `docs/CONFORMANCE.md`, `docs/functions/PARITY-NOTES.md`, and native↔WASM kernel parity goldens (`crates/teburu-wasm/tests/parity_golden.rs`, `docs/benchmarks/REPORT.md`).
 - [x] **M6-18** Design and document the host custom-function API (registration, namespacing, metadata, sync callback boundary, errors/limits); implement native tests and note WASM/VBA bridge implications.
 - [x] **M6-19** Profile and optimize hot paths (lookup indexes, criteria compilation, text/array operations, numeric kernels); record before/after benchmarks and avoid unsafe shortcuts. Evidence: before/after benchmarks and optimization log in `docs/benchmarks/REPORT.md`/`docs/PERFORMANCE.md` (4,000-formula full recalc 55.05 ms → 5.68 ms; 50k lookup/criteria 71.90 ms → 18.23 ms, target met), `crates/teburu-bench`/`xtask bench` gates, `forbid(unsafe_code)` preserved; remaining documented deviations accepted under owner waiver W1 in `docs/READINESS.md` and tracked in `docs/ROADMAP.md`/M12-08.
 - [x] **M6-20** Run the 1.0 coverage/semantics audit: every baseline function accounted for, exclusions ADR-approved, docs/spec audit and independent reference spot-checks complete, ambiguities listed in the unverified-Excel-parity register, dashboard linked from README.
@@ -417,7 +417,7 @@ Each wave requires the full per-function DoD; split wave items into per-function
 ### Exit gate — M6
 
 - [x] **G6-01** 100% of baseline functions are supported, capability-gated with verified behavior, or excluded by approved ADR; CI gate enforces it. Evidence: `docs/functions/dashboard.md`, `inventory.json` (526 entries, 0 not-started), `xtask functions check` CI (audited in [docs/READINESS.md](../READINESS.md)).
-- [x] **G6-02** Every supported function has spec-derived fixtures and passes edge/error/array/omitted/locale tests; accuracy and determinism suites are green. Evidence: `crates/teburu-calc/tests`, `docs/CONFORMANCE.md`, `docs/functions/PARITY-NOTES.md` (audited in [docs/READINESS.md](../READINESS.md)).
+- [x] **G6-02** Every supported function has spec-derived fixtures and passes edge/error/array/omitted/locale tests; accuracy and determinism suites are green. Evidence: `crates/teburu-functions/tests`, `docs/CONFORMANCE.md`, `docs/functions/PARITY-NOTES.md` (audited in [docs/READINESS.md](../READINESS.md)).
 - [x] **G6-03** Coverage dashboard and custom-function/refresh docs are published; unverified-parity items are recorded. Evidence: `docs/functions/dashboard.md`, `docs/functions/AUTHORING.md`, `docs/functions/README.md`, `docs/UNVERIFIED-PARITY.md` (audited in [docs/READINESS.md](../READINESS.md)).
 
 ---
@@ -515,7 +515,7 @@ Each wave requires the full per-function DoD; split wave items into per-function
 - [x] **M9-20** Implement runtime introspection: list bindings, current inputs/outputs, dirty/freshness state, input→output dependency mapping (which inputs affect which outputs), and error→affected-output mapping using the graph.
 - [x] **M9-21** Add runtime unit/property tests on synthetic workbooks: batch equals sequential, incremental equals full, reset restores base, atomic shape failures, stable output reads with freshness, spill/array outputs, date systems, no stale results after input changes.
 - [x] **M9-22** Build the error-detection fixture suite with synthetic workbooks covering `#REF!`, missing sheets/names, invalid table/structured refs, cycles, `#SPILL!`, `#DIV/0!`, `#VALUE!`, `#NAME?`, `#N/A`, type/shape mismatches, off-by-one/blank-cell consistency lints, and explain traces; tune rules against false positives.
-- [x] **M9-23** Benchmark repeated runtime flows (set inputs → recalc → read outputs, reset, large dependency chains, many sessions) and memory use; enforce budgets and optimize hot paths without unsafe hacks. Evidence: `runtime.input_loop`, `runtime.reset_loop`, and `runtime.many_sessions` workloads/results in `docs/benchmarks/REPORT.md`/`docs/PERFORMANCE.md` (input loop 0.086 ms quick/0.457 ms full median; p95 0.475 ms ≤25 ms target), memory proxies, incremental/full parity tests (`crates/teburu-calc/tests/incremental.rs`, `crates/teburu-runtime/tests`), CI `xtask bench --quick --check`; no `unsafe`.
+- [x] **M9-23** Benchmark repeated runtime flows (set inputs → recalc → read outputs, reset, large dependency chains, many sessions) and memory use; enforce budgets and optimize hot paths without unsafe hacks. Evidence: `runtime.input_loop`, `runtime.reset_loop`, and `runtime.many_sessions` workloads/results in `docs/benchmarks/REPORT.md`/`docs/PERFORMANCE.md` (input loop 0.086 ms quick/0.457 ms full median; p95 0.475 ms ≤25 ms target), memory proxies, incremental/full parity tests (`crates/teburu-functions/tests/incremental.rs`, `crates/teburu-runtime/tests`), CI `xtask bench --quick --check`; no `unsafe`.
 - [x] **M9-24** Fuzz/harden the runtime: arbitrary input values/shapes, malformed or hostile binding manifests, random edit sequences, limit exhaustion; no panics/hangs; deterministic errors.
 - [x] **M9-25** Write the runtime/binding/validation guide: manifest reference, all input kinds and the input-request/resume protocol, form/message schemas, type/date/shape conversion rules, diagnostic codes, lints, error attribution, what-if/reset semantics, performance/capacity guidance, and examples.
 - [x] **M9-26** Implement binding-manifest/session serialization helpers: persist manifests beside app data (outside workbook bundles), export session inputs/pending requests/results for reproducibility, version and migrate manifests; tests.

@@ -101,7 +101,7 @@ impl Evaluator<'_> {
                         && self.registry.builtin_only
                         && matches!(metadata.canonical_name.as_str(), "VLOOKUP" | "HLOOKUP")
                         && !matches!(call_args.first(), Some(CallArg::Value(Value::Error(_))))
-                        && matches!(args[2].kind, BoundExprKind::Number(n) if n >= 1. && n <= u32::MAX as f64)
+                        && args.get(2).is_some_and(|arg| matches!(arg.kind, BoundExprKind::Number(n) if n >= 1. && n <= u32::MAX as f64))
                         && args.get(3).is_none_or(|a| {
                             matches!(
                                 a.kind,

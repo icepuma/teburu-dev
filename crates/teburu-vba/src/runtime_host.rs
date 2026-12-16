@@ -27,8 +27,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use teburu_calc::{
-    Evaluator, FunctionRegistry, MockEnvironment, Value as CalcValue, WorkbookEvaluation,
-    WorkbookEvaluator,
+    Evaluator, MockEnvironment, Value as CalcValue, WorkbookEvaluation, WorkbookEvaluator,
 };
 use teburu_core::document::{DocumentError, WorkbookDocument};
 use teburu_core::{

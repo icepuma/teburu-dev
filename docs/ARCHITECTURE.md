@@ -4,31 +4,25 @@ Teburu is a layered Rust workspace with a browser/WASM facade, native CLI, and e
 
 ## Crate dependency layers
 
-```text
-             teburu-cli   teburu-webservice   teburu-wasm (cdylib/TS)
-                   \             |              /
-                    v            v             v
-                         teburu (facade: workbook/bundle/runtime/vba)
-        ┌──────────────┬──────────────┼───────────────┬───────────────┐
-        v              v              v               v               v
- teburu-ooxml    teburu-runtime   teburu-wire     teburu-vba      teburu-functions
-        │              │              │               │                │
-        │         ┌────┴────┐         │          ┌────┴────┐           │
-        │         v         v         │          v         v           │
-        │   teburu-graph  teburu-calc ┴──> teburu-graph  teburu-calc  │
-        │         │         │                        │         │      │
-        │         └────┬────┘                        └────┬────┘      │
-        │              v                                  v           │
-        │        teburu-formula <──────────────────── teburu-calc <──┘
-        │              │
-        └──────────────┴───────────────> teburu-core
-```
+The CLI, web service and WASM package use the `teburu` facade.
+The table lists direct workspace dependencies in production builds.
+
+| Crate | Depends on |
+|---|---|
+| `teburu-core`, `teburu-formula` | None |
+| `teburu-graph`, `teburu-ooxml` | `teburu-core`, `teburu-formula` |
+| `teburu-calc` | `teburu-core`, `teburu-formula`, `teburu-graph` |
+| `teburu-functions` | `teburu-core`, `teburu-calc` |
+| `teburu-runtime` | `teburu-core`, `teburu-graph`, `teburu-calc`, `teburu-functions` |
+| `teburu-vba` | `teburu-core`, `teburu-graph`, `teburu-calc`, `teburu-functions`, `teburu-runtime` |
+| `teburu-wire` | `teburu-core`, `teburu-graph`, `teburu-runtime`, `teburu-vba` |
+| `teburu` | All crates listed above |
 
 - **`teburu-core`** — primitive IDs/addresses/values/errors/dates/limits/diagnostics, sparse workbook/sheet/package/document models, `WorkbookDocument` transactional mutation/overlays/edit tracking/guardrails. No I/O or external engine coupling; owns SHA-256 helpers through `sha2`.
 - **`teburu-formula`** — lexer/parser/AST/structured references/canonical printer, shared function-name metadata (`_xlfn`/`_xlws`/`_xlpm`), AST translation and shared-formula expansion. R1C1 is explicitly rejected/unparsed per ADR-0016.
 - **`teburu-graph`** — deterministic projection to `teburu.graph.v1` nodes/edges, indexes, traversals (precedents/dependents/impact), SCC/cycles, topological order, invariants/validation.
-- **`teburu-calc`** — binder/resolved IR/dependency extraction; values/coercions/operators/criteria/locale/format engine/special functions/regex VM; metadata-driven function registry/ABI + built-in family modules; evaluator with lazy args, LET/LAMBDA, spills/dynamic refs/cycles/iterative calc/fuel; deterministic dependency graph/scheduler/incremental workbook sessions and traces. **Does not depend on `teburu-functions`**.
-- **`teburu-functions`** — function-family composition/forwarding features and extension surface over `teburu-calc` (built-ins currently live in `teburu-calc` modules; physical extraction remains a documented follow-up in `docs/functions/README.md`).
+- **`teburu-calc`** — binder/resolved IR/dependency extraction; values/coercions/operators/criteria/locale/format engine/special functions/regex VM; metadata-driven function registry/ABI; evaluator with lazy args, LET/LAMBDA, spills/dynamic refs/cycles/iterative calc/fuel; deterministic dependency graph/scheduler/incremental workbook sessions and traces. **Does not depend on `teburu-functions`**.
+- **`teburu-functions`** — built-in worksheet functions, family features and registry composition. The facade, runtime and VBA bridge use this crate to create their default registries.
 - **`teburu-ooxml`** — hardened OPC/ZIP detect/read/writer, lazy `PartStore` (metadata-only validation, on-demand decompression, borrowed/streaming access, memory accounting), semantic import (sheets/cells/shared strings/formulas/tables/names/external links), lossless raw-span XML patching/emission (calc metadata/calcChain, formula canonicalization), capability/fidelity/opaque-feature detection, own structural validators/semantic diffs/token diff whitelist, deterministic synthetic/adversarial fixture builders. Owns `zip`/`quick-xml`/CRC plumbing.
 - **`teburu-wire`** — `serde_json`/Base64/NDJSON/canonical JSON and versioned DTOs/codecs/migrations: lossless `WorkbookBundle` (`bundle-v1`), runtime manifests/protocol/session/reports (`runtime-v1`), VBA protocol/snapshots/reports/inventories (`vba-v1`). Owns serialization plumbing; domain types stay separate.
 - **`teburu-runtime`** — app-owned binding manifests, typed input/output conversions/date systems, normalized runtime sessions with immutable base + overlays, suspend/resume input/capability request protocols, deterministic `MockHost` capabilities, static validation/lints, post-calc error analysis/root-cause attribution/explanations.

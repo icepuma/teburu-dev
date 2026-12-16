@@ -18,7 +18,7 @@ use teburu::bundle::{
     export_bundle_json, export_bundle_json_bytes, export_bundle_ndjson, export_bundle_zip_bytes,
     export_graph_only_json, import_bundle_json, import_bundle_zip_bytes,
 };
-use teburu::teburu_calc::{FunctionRegistry, WorkbookEvaluation, WorkbookEvaluator};
+use teburu::teburu_calc::{WorkbookEvaluation, WorkbookEvaluator};
 use teburu::teburu_core::address::{CellAddr, RangeRef};
 use teburu::teburu_core::diagnostic::Diagnostic;
 use teburu::teburu_core::document::{CellEdit, WorkbookDocument};
@@ -622,7 +622,7 @@ impl WorkbookHandle {
                 .and_then(|value| value.as_object())
                 .and_then(|object| object.get("environment"));
             let mut environment = mock_environment_from_json(environment_json)?;
-            let registry = FunctionRegistry::with_builtins();
+            let registry = teburu::teburu_functions::builtin_registry();
             let mut evaluator = WorkbookEvaluator::new(
                 self.document.workbook(),
                 &registry,

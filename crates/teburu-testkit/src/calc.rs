@@ -24,9 +24,9 @@ use std::fmt;
 
 use teburu_calc::coerce::Locale;
 use teburu_calc::{
-    CalcEnvironment, CellKey, EngineOptions, EvalError, Evaluation, FunctionRegistry,
-    IterativeReport, MockEnvironment, SpillInfo, SpillStatus, Value, WorkbookEvaluation,
-    evaluate_formula, evaluate_workbook_with_options,
+    CalcEnvironment, CellKey, EngineOptions, EvalError, Evaluation, IterativeReport,
+    MockEnvironment, SpillInfo, SpillStatus, Value, WorkbookEvaluation, evaluate_formula,
+    evaluate_workbook_with_options,
 };
 use teburu_core::address::{AddressError, CellAddr, RangeRef, SheetName, SheetNameError};
 use teburu_core::ids::{SheetId, WorkbookId};
@@ -479,7 +479,7 @@ impl FormulaFixture {
             .ok_or_else(|| FormulaError::Invalid("fixture sheet missing".to_owned()))?
             .id()
             .clone();
-        let registry = FunctionRegistry::with_builtins();
+        let registry = teburu_functions::builtin_registry();
         let mut environment = self.environment.clone();
         let limits = self.limits.clone();
         evaluate_formula(
@@ -501,7 +501,7 @@ impl FormulaFixture {
     /// a resource limit.
     pub fn evaluate(&self) -> Result<FormulaOutcome, FormulaError> {
         let workbook = self.build_workbook()?;
-        let registry = FunctionRegistry::with_builtins();
+        let registry = teburu_functions::builtin_registry();
         let mut environment = self.environment.clone();
         let limits = self.limits.clone();
         let overlays = BTreeMap::new();

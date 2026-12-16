@@ -7,7 +7,7 @@ Teburu's calculation engine exposes a metadata-driven custom-function boundary i
 ```rust
 use teburu_calc::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionMetadata,
-    FunctionRegistry, FunctionResult, Value, Volatility,
+    FunctionResult, Value, Volatility,
 };
 use teburu_calc::helpers::{arg_number, number_value};
 
@@ -16,7 +16,7 @@ fn double(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult
     number_value(x * 2.0, "DOUBLE")
 }
 
-let mut registry = FunctionRegistry::with_builtins();
+let mut registry = teburu_functions::builtin_registry();
 let meta = FunctionMetadata::new("MYDOUBLE", 1, Some(1), FunctionCategory::Math)
     .with_arg_mode(ArgMode::Value)
     .with_array_behavior(ArrayBehavior::ArrayAware)
@@ -24,7 +24,7 @@ let meta = FunctionMetadata::new("MYDOUBLE", 1, Some(1), FunctionCategory::Math)
 registry.register_native(meta, "MYDOUBLE", double)?;
 ```
 
-- `FunctionRegistry::register_native(metadata, canonical_name, fn)` registers a static/native function; `register_closure`/`register_factory`/host custom closures/factories support captured or runtime-constructed functions (see `teburu-calc` engine test `custom_closure_factory_and_lazy_argument_registration_evaluate_end_to_end`).
+- `FunctionRegistry::register_native(metadata, canonical_name, fn)` registers a static/native function; `register_closure`/`register_factory`/host custom closures/factories support captured or runtime-constructed functions (see `teburu-functions` engine test `custom_closure_factory_and_lazy_argument_registration_evaluate_end_to_end`).
 - Duplicate names/alias collisions, invalid arity, or malformed metadata are rejected by the registry at registration.
 - Namespacing: use a stable canonical name; aliases/prefixes are metadata (`_xlfn`/`_xlws`, aliases). Host functions must not shadow built-ins unless explicitly intended; collisions fail closed.
 - Metadata includes canonical name, arity (including omitted arguments), category, volatility, argument modes (`Value`/`Reference`/`Lazy`/array-aware), array strategy, capability requirements, version/prefix/origin metadata, and docs.
@@ -45,7 +45,7 @@ registry.register_native(meta, "MYDOUBLE", double)?;
 
 ## Native, WASM/JS, and VBA bridges
 
-- **Native Rust:** register directly on `FunctionRegistry`/engine builder; tests exercise closure/factory/lazy/array/error behavior (`crates/teburu-calc/tests/engine.rs`).
+- **Native Rust:** register directly on `FunctionRegistry`/engine builder; tests exercise closure/factory/lazy/array/error behavior (`crates/teburu-functions/tests/engine.rs`).
 - **Browser/WASM:** JS host callbacks are synchronous at the wasm-bindgen boundary (no blocking promises); closure errors/limits map to typed JS errors/outputs, and capability-dependent functions use host bridge providers rather than ambient browser fetch. Results/values transfer as typed JSON/JS values; heavy arrays use batch boundaries (avoid JSON on calculation hot paths where APIs allow).
 - **VBA UDFs:** VBA `Function` procedures are callable through the function resolver/bridge with variant conversion and Excel error mapping (`CVErr` ↔ error values); they run under the VBA interpreter sandbox/capability/fuel rules, not as native callbacks.
 - **Doc/coverage gate:** custom functions are host-registered and not part of the built-in worksheet-function inventory; if a custom function mirrors a catalog name, inventory/registry consistency checks still apply to built-ins. Document metadata/tests for every shipped function per `docs/functions/DEFINITION-OF-DONE.md`.

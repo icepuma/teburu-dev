@@ -6,7 +6,7 @@
 //! `teburu-graph`, `teburu-calc`, `teburu-runtime`, `teburu-vba`, and
 //! `teburu-wire` crates; this module only composes them.
 
-use teburu_calc::{FunctionRegistry, MockEnvironment, WorkbookEvaluation, WorkbookEvaluator};
+use teburu_calc::{MockEnvironment, WorkbookEvaluation, WorkbookEvaluator};
 use teburu_core::diagnostic::Diagnostic;
 use teburu_core::document::{FidelityReport, WorkbookDocument};
 use teburu_core::limits::Limits;
@@ -426,7 +426,7 @@ pub fn manifest_from_json_with_limits(
 /// Returns [`FacadeError::Evaluation`] when an evaluation limit/fuel budget is
 /// exhausted.
 pub fn evaluate_document(document: &WorkbookDocument) -> Result<WorkbookEvaluation, FacadeError> {
-    let registry = FunctionRegistry::with_builtins();
+    let registry = teburu_functions::builtin_registry();
     let mut environment = MockEnvironment::default();
     let mut evaluator = WorkbookEvaluator::new(
         document.workbook(),

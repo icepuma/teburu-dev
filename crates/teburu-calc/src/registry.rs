@@ -4,7 +4,7 @@
 //! canonical name, aliases, arity (including optional/omitted arguments),
 //! category, volatility, argument evaluation mode, array behavior, capability
 //! requirements, prefixes, and version metadata. Built-in pilot functions are
-//! registered by [`FunctionRegistry::with_builtins`]; host/custom/VBA functions
+//! registered by `teburu_functions::builtin_registry`; host/custom/VBA functions
 //! register through the same API ([`FunctionRegistry::register`],
 //! [`FunctionRegistry::register_closure`], [`FunctionRegistry::register_arc`],
 //! and [`FunctionRegistry::register_factory`]).
@@ -44,7 +44,6 @@ use teburu_core::ids::SheetId;
 use teburu_core::value::ExcelError;
 use teburu_core::workbook::Workbook;
 
-use crate::builtins as builtins_module;
 use crate::coerce::Locale;
 use crate::env::CalcEnvironment;
 use crate::error::{EvalError, FunctionResult};
@@ -817,6 +816,10 @@ pub struct FunctionRegistry {
 
 impl FunctionRegistry {
     /// Creates an empty registry.
+    #[expect(
+        clippy::new_without_default,
+        reason = "Callers must explicitly select an empty or built-in registry"
+    )]
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -826,20 +829,21 @@ impl FunctionRegistry {
         }
     }
 
-    /// Creates a registry pre-populated with the pilot built-in function set.
+    /// Installs a trusted built-in table with calculation optimizations enabled.
     ///
-    /// # Panics
+    /// Only use this for deterministic built-ins with standard lookup semantics.
+    /// Register host functions afterwards to disable built-in optimizations.
     ///
-    /// Never panics for the checked-in built-in table; duplicate metadata is
-    /// covered by unit tests.
-    #[must_use]
-    pub fn with_builtins() -> Self {
+    /// # Errors
+    ///
+    /// Returns any error from the registration function.
+    pub fn from_builtins(
+        register: fn(&mut Self) -> Result<(), RegistryError>,
+    ) -> Result<Self, RegistryError> {
         let mut registry = Self::new();
-        if let Err(error) = builtins_module::register_all(&mut registry) {
-            panic!("built-in function metadata must be unique: {error}");
-        }
+        register(&mut registry)?;
         registry.builtin_only = true;
-        registry
+        Ok(registry)
     }
 
     /// Registers a metadata + `Arc<dyn Function>` pair.
@@ -1080,12 +1084,5 @@ impl FunctionRegistry {
     #[must_use]
     pub fn extra_function_names(&self) -> Vec<String> {
         self.function_names()
-    }
-}
-
-impl Default for FunctionRegistry {
-    /// Returns a registry pre-populated with the pilot built-in functions.
-    fn default() -> Self {
-        Self::with_builtins()
     }
 }

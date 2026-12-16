@@ -12,7 +12,8 @@ publish.workspace = true
 description = "Test helpers, synthetic fixture builders, and conformance harnesses for Teburu."
 
 [dependencies]
-teburu-calc = { workspace = true, features = ["family-all"] }
+teburu-calc = { workspace = true }
+teburu-functions = { workspace = true, features = ["family-all"] }
 teburu-core = { workspace = true }
 teburu-formula = { workspace = true }
 teburu-graph = { workspace = true }

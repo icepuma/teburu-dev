@@ -108,7 +108,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -126,7 +126,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -144,7 +144,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -162,7 +162,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -180,7 +180,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -198,7 +198,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -216,7 +216,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -234,7 +234,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -252,7 +252,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": "Imported hidden rows and injected visibility work. Filter criteria need host evaluation. Nested aggregate detection scans formula text (MATH-002).",
       "adr": null
     },
@@ -270,7 +270,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": "Basis 2 is rejected. Compare the last partial period and rounding at salvage with Excel (FIN-004).",
       "adr": null
     },
@@ -288,7 +288,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -306,7 +306,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -324,7 +324,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -342,7 +342,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -360,7 +360,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -378,7 +378,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -396,7 +396,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -414,7 +414,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -432,7 +432,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -450,7 +450,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -468,7 +468,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -486,7 +486,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -504,7 +504,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -522,7 +522,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -540,7 +540,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -558,7 +558,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -576,7 +576,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -594,7 +594,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -612,7 +612,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -630,7 +630,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -648,7 +648,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -666,7 +666,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -684,7 +684,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -702,7 +702,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -720,7 +720,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -738,7 +738,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -756,7 +756,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -774,7 +774,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -792,7 +792,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -810,7 +810,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -828,7 +828,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -846,7 +846,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -864,7 +864,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -882,7 +882,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -900,7 +900,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -918,7 +918,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -936,7 +936,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -954,7 +954,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -972,7 +972,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "module": "crates/teburu-functions/src/builtins/lambda.rs",
       "reason": null,
       "adr": null
     },
@@ -990,7 +990,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "module": "crates/teburu-functions/src/builtins/lambda.rs",
       "reason": null,
       "adr": null
     },
@@ -1026,7 +1026,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1044,7 +1044,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1062,7 +1062,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1082,7 +1082,7 @@
       ],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": "Implemented using injected capabilities and deterministic defaults for address/col/row/contents/type/filename/format/color/parentheses/prefix/protect/width; cell style/format/protection/column-width metadata is not modeled in the workbook, so those fields are documented approximations.",
       "adr": null
     },
@@ -1100,7 +1100,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -1118,7 +1118,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1136,7 +1136,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1154,7 +1154,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1172,7 +1172,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1190,7 +1190,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1208,7 +1208,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1226,7 +1226,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1244,7 +1244,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1262,7 +1262,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -1280,7 +1280,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -1298,7 +1298,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -1316,7 +1316,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -1334,7 +1334,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -1352,7 +1352,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1370,7 +1370,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1388,7 +1388,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1406,7 +1406,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1424,7 +1424,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -1444,7 +1444,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -1462,7 +1462,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1480,7 +1480,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1498,7 +1498,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1516,7 +1516,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -1534,7 +1534,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -1552,7 +1552,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1570,7 +1570,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1588,7 +1588,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1606,7 +1606,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1624,7 +1624,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -1642,7 +1642,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -1660,7 +1660,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -1678,7 +1678,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -1696,7 +1696,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -1714,7 +1714,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -1732,7 +1732,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -1750,7 +1750,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -1768,7 +1768,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -1786,7 +1786,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -1804,7 +1804,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -1822,7 +1822,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -1840,7 +1840,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -1858,7 +1858,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -1876,7 +1876,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -1894,7 +1894,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1912,7 +1912,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -1932,7 +1932,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_cube.rs",
       "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.",
       "adr": null
     },
@@ -1952,7 +1952,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_cube.rs",
       "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.",
       "adr": null
     },
@@ -1972,7 +1972,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_cube.rs",
       "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.",
       "adr": null
     },
@@ -1992,7 +1992,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_cube.rs",
       "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.",
       "adr": null
     },
@@ -2012,7 +2012,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_cube.rs",
       "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.",
       "adr": null
     },
@@ -2032,7 +2032,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_cube.rs",
       "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.",
       "adr": null
     },
@@ -2052,7 +2052,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_cube.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_cube.rs",
       "reason": "Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.",
       "adr": null
     },
@@ -2070,7 +2070,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -2088,7 +2088,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -2106,7 +2106,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -2124,7 +2124,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -2142,7 +2142,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -2160,7 +2160,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2178,7 +2178,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -2196,7 +2196,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -2214,7 +2214,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -2232,7 +2232,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -2250,7 +2250,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -2268,7 +2268,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2286,7 +2286,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2304,7 +2304,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -2322,7 +2322,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -2340,7 +2340,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -2358,7 +2358,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -2376,7 +2376,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -2394,7 +2394,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -2412,7 +2412,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -2432,7 +2432,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": "Microsoft 365 service-backed AI language-detection function; requires injected host capability 'ai' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007).",
       "adr": null
     },
@@ -2450,7 +2450,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -2468,7 +2468,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2486,7 +2486,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -2504,7 +2504,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2522,7 +2522,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2540,7 +2540,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -2558,7 +2558,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -2576,7 +2576,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -2594,7 +2594,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2612,7 +2612,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -2630,7 +2630,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2648,7 +2648,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2666,7 +2666,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2684,7 +2684,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -2702,7 +2702,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2720,7 +2720,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/database.rs",
+      "module": "crates/teburu-functions/src/builtins/database.rs",
       "reason": null,
       "adr": null
     },
@@ -2738,7 +2738,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -2756,7 +2756,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -2774,7 +2774,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": null,
       "adr": null
     },
@@ -2794,7 +2794,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": "Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.",
       "adr": null
     },
@@ -2812,7 +2812,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -2830,7 +2830,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -2848,7 +2848,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -2866,7 +2866,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -2884,7 +2884,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -2902,7 +2902,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -2938,7 +2938,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -2956,7 +2956,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -2974,7 +2974,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -2992,7 +2992,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -3010,7 +3010,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3028,7 +3028,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3046,7 +3046,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3064,7 +3064,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3082,7 +3082,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3100,7 +3100,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3118,7 +3118,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3136,7 +3136,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -3154,7 +3154,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -3172,7 +3172,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -3190,7 +3190,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3210,7 +3210,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": "Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.",
       "adr": null
     },
@@ -3228,7 +3228,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -3246,7 +3246,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": "Validates namespace bindings and supports name(), local-name(), namespace-uri(), prefix wildcards and normalize-space() in predicates. Namespace axes and general XPath expressions remain open (WEB-002).",
       "adr": null
     },
@@ -3264,7 +3264,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -3282,7 +3282,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -3300,7 +3300,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3318,7 +3318,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3336,7 +3336,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3354,7 +3354,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -3372,7 +3372,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -3390,7 +3390,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -3408,7 +3408,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -3426,7 +3426,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -3444,7 +3444,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/ets.rs",
+      "module": "crates/teburu-functions/src/builtins/ets.rs",
       "reason": "Deterministic additive Holt/Holt-Winters ETS approximation with bounded parameter-grid solver, automatic/explicit seasonality, missing-data completion, and duplicate aggregation; Excel private AAA solver details are not oracle-verified (PARITY-NOTES.md NEW-004).",
       "adr": null
     },
@@ -3462,7 +3462,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/ets.rs",
+      "module": "crates/teburu-functions/src/builtins/ets.rs",
       "reason": "Deterministic confidence radius from normal quantile and in-sample residual standard error around FORECAST.ETS; Excel confidence scaling and AAA residual conventions are not oracle-verified (PARITY-NOTES.md NEW-004).",
       "adr": null
     },
@@ -3480,7 +3480,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/ets.rs",
+      "module": "crates/teburu-functions/src/builtins/ets.rs",
       "reason": "Deterministic detrended-autocorrelation seasonality detection (periods 2-366; 0 when none detected) shared with FORECAST.ETS automatic seasonality; Excel detection heuristics are not oracle-verified (PARITY-NOTES.md NEW-004).",
       "adr": null
     },
@@ -3498,7 +3498,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/ets.rs",
+      "module": "crates/teburu-functions/src/builtins/ets.rs",
       "reason": "Deterministic statistics layout (1 alpha, 2 beta, 3 gamma, 4 MASE, 5 SMAPE %, 6 MAE, 7 RMSE, 8 step size) derived from the fitted ETS model; Excel AAA parameter/error conventions are not oracle-verified (PARITY-NOTES.md NEW-004).",
       "adr": null
     },
@@ -3516,7 +3516,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -3534,7 +3534,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": "Microsoft 365 function implemented as value-preserving validation through the shared format engine; per-cell preferred display-format metadata is not represented in calc values or OOXML emission (PARITY-NOTES.md NEW-006).",
       "adr": null
     },
@@ -3552,7 +3552,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -3570,7 +3570,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -3588,7 +3588,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3606,7 +3606,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -3624,7 +3624,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -3642,7 +3642,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3660,7 +3660,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3678,7 +3678,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3696,7 +3696,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3714,7 +3714,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3732,7 +3732,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3750,7 +3750,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3768,7 +3768,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -3786,7 +3786,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -3804,7 +3804,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -3822,7 +3822,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -3842,7 +3842,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": "Requires injected host pivot capability; returns #REF! with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.",
       "adr": null
     },
@@ -3860,7 +3860,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/grouping.rs",
+      "module": "crates/teburu-functions/src/builtins/grouping.rs",
       "reason": "Field sort vectors, HSTACK and VSTACK functions, hierarchy and table ordering, filtered subtotals and grand totals work. Automatic headers and exact vector captions remain open (NEW-002).",
       "adr": null
     },
@@ -3878,7 +3878,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -3896,7 +3896,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -3914,7 +3914,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -3932,7 +3932,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -3950,7 +3950,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -3968,7 +3968,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -3986,7 +3986,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -4004,7 +4004,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -4022,7 +4022,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": null,
       "adr": null
     },
@@ -4040,7 +4040,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -4058,7 +4058,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -4076,7 +4076,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4094,7 +4094,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4112,7 +4112,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4130,7 +4130,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4148,7 +4148,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4168,7 +4168,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": "Requires injected host image capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values (calc engine has no host image rendering).",
       "adr": null
     },
@@ -4186,7 +4186,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4204,7 +4204,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4222,7 +4222,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4240,7 +4240,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4258,7 +4258,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4276,7 +4276,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4294,7 +4294,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4312,7 +4312,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4330,7 +4330,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4348,7 +4348,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4366,7 +4366,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4384,7 +4384,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4402,7 +4402,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4420,7 +4420,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4438,7 +4438,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4456,7 +4456,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4474,7 +4474,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4492,7 +4492,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4510,7 +4510,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4528,7 +4528,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4546,7 +4546,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4564,7 +4564,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4582,7 +4582,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4600,7 +4600,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -4618,7 +4618,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -4636,7 +4636,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -4656,7 +4656,7 @@
       ],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": "Numeric worksheet count, obsolete memory errors and injected INFO.<TYPE> values work. Host-specific defaults are approximations.",
       "adr": null
     },
@@ -4674,7 +4674,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -4692,7 +4692,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -4710,7 +4710,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -4728,7 +4728,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -4746,7 +4746,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -4764,7 +4764,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4782,7 +4782,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4800,7 +4800,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4818,7 +4818,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4836,7 +4836,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4854,7 +4854,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4872,7 +4872,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4890,7 +4890,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4908,7 +4908,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4926,7 +4926,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -4944,7 +4944,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4962,7 +4962,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -4980,7 +4980,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -4998,7 +4998,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -5016,7 +5016,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -5034,7 +5034,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -5052,7 +5052,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -5070,7 +5070,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5106,7 +5106,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003.",
       "adr": null
     },
@@ -5124,7 +5124,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5142,7 +5142,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5160,7 +5160,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -5178,7 +5178,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -5196,7 +5196,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -5214,7 +5214,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -5250,7 +5250,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -5268,7 +5268,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5286,7 +5286,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5304,7 +5304,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5322,7 +5322,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -5340,7 +5340,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -5358,7 +5358,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003.",
       "adr": null
     },
@@ -5376,7 +5376,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -5394,7 +5394,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -5412,7 +5412,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -5430,7 +5430,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -5448,7 +5448,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -5466,7 +5466,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "module": "crates/teburu-functions/src/builtins/lambda.rs",
       "reason": null,
       "adr": null
     },
@@ -5484,7 +5484,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "module": "crates/teburu-functions/src/builtins/lambda.rs",
       "reason": null,
       "adr": null
     },
@@ -5502,7 +5502,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -5520,7 +5520,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5538,7 +5538,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5556,7 +5556,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5574,7 +5574,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5592,7 +5592,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -5610,7 +5610,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5628,7 +5628,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -5646,7 +5646,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -5664,7 +5664,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5682,7 +5682,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5700,7 +5700,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5718,7 +5718,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -5736,7 +5736,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5754,7 +5754,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -5772,7 +5772,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5790,7 +5790,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5808,7 +5808,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5826,7 +5826,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5844,7 +5844,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -5862,7 +5862,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -5880,7 +5880,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5898,7 +5898,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5916,7 +5916,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -5934,7 +5934,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -5952,7 +5952,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -5970,7 +5970,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -5988,7 +5988,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6006,7 +6006,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -6024,7 +6024,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -6042,7 +6042,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6060,7 +6060,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6078,7 +6078,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6096,7 +6096,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6114,7 +6114,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6132,7 +6132,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6150,7 +6150,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6168,7 +6168,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6186,7 +6186,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6204,7 +6204,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -6222,7 +6222,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -6240,7 +6240,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6258,7 +6258,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6276,7 +6276,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -6294,7 +6294,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -6312,7 +6312,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -6330,7 +6330,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/engineering.rs",
+      "module": "crates/teburu-functions/src/builtins/engineering.rs",
       "reason": null,
       "adr": null
     },
@@ -6348,7 +6348,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -6366,7 +6366,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": "Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).",
       "adr": null
     },
@@ -6384,7 +6384,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": "Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).",
       "adr": null
     },
@@ -6402,7 +6402,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": "Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).",
       "adr": null
     },
@@ -6420,7 +6420,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": "Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).",
       "adr": null
     },
@@ -6438,7 +6438,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -6456,7 +6456,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -6474,7 +6474,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6492,7 +6492,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -6510,7 +6510,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -6528,7 +6528,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -6546,7 +6546,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -6564,7 +6564,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -6582,7 +6582,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -6600,7 +6600,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -6618,7 +6618,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -6636,7 +6636,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -6654,7 +6654,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -6672,7 +6672,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6690,7 +6690,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -6708,7 +6708,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -6726,7 +6726,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/grouping.rs",
+      "module": "crates/teburu-functions/src/builtins/grouping.rs",
       "reason": "Both axes support field sort vectors and subtotals. Typed header rows and HSTACK and VSTACK functions work. Check captions and parent totals at crossed subtotals (NEW-003).",
       "adr": null
     },
@@ -6744,7 +6744,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6762,7 +6762,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6780,7 +6780,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6798,7 +6798,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -6816,7 +6816,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6834,7 +6834,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6852,7 +6852,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6870,7 +6870,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6888,7 +6888,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -6906,7 +6906,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -6924,7 +6924,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -6942,7 +6942,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -6960,7 +6960,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -6978,7 +6978,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -6996,7 +6996,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -7014,7 +7014,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7032,7 +7032,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7050,7 +7050,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7068,7 +7068,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -7086,7 +7086,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7104,7 +7104,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -7122,7 +7122,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -7140,7 +7140,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -7158,7 +7158,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -7176,7 +7176,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -7194,7 +7194,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "module": "crates/teburu-functions/src/builtins/lambda.rs",
       "reason": null,
       "adr": null
     },
@@ -7212,7 +7212,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7230,7 +7230,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7248,7 +7248,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7284,7 +7284,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7302,7 +7302,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7320,7 +7320,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7338,7 +7338,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7356,7 +7356,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7374,7 +7374,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7392,7 +7392,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7410,7 +7410,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7428,7 +7428,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7446,7 +7446,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7464,7 +7464,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7482,7 +7482,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -7500,7 +7500,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -7520,7 +7520,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": "Requires injected host rtd capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.",
       "adr": null
     },
@@ -7538,7 +7538,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lambda.rs",
+      "module": "crates/teburu-functions/src/builtins/lambda.rs",
       "reason": null,
       "adr": null
     },
@@ -7556,7 +7556,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7574,7 +7574,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -7592,7 +7592,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7610,7 +7610,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7628,7 +7628,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -7646,7 +7646,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -7664,7 +7664,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7682,7 +7682,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -7700,7 +7700,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -7718,7 +7718,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7736,7 +7736,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7754,7 +7754,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7772,7 +7772,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -7790,7 +7790,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -7808,7 +7808,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -7826,7 +7826,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -7844,7 +7844,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -7862,7 +7862,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -7880,7 +7880,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -7898,7 +7898,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7916,7 +7916,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -7934,7 +7934,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -7952,7 +7952,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -7970,7 +7970,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -7988,7 +7988,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -8006,7 +8006,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -8024,7 +8024,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -8042,7 +8042,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -8060,7 +8060,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -8081,7 +8081,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": "Requires injected host linked-data and network capabilities; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.",
       "adr": null
     },
@@ -8099,7 +8099,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8117,7 +8117,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": "Imported hidden rows and injected visibility work. Filter criteria need host evaluation. Nested aggregate detection scans formula text (MATH-002).",
       "adr": null
     },
@@ -8135,7 +8135,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8153,7 +8153,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8171,7 +8171,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8189,7 +8189,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8207,7 +8207,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8225,7 +8225,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8243,7 +8243,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8261,7 +8261,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8279,7 +8279,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -8297,7 +8297,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -8315,7 +8315,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8333,7 +8333,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -8351,7 +8351,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -8369,7 +8369,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -8387,7 +8387,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -8405,7 +8405,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -8423,7 +8423,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -8441,7 +8441,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -8459,7 +8459,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8477,7 +8477,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8495,7 +8495,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -8513,7 +8513,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -8531,7 +8531,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -8549,7 +8549,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -8567,7 +8567,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8585,7 +8585,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8603,7 +8603,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8621,7 +8621,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8639,7 +8639,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8657,7 +8657,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -8675,7 +8675,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -8693,7 +8693,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -8711,7 +8711,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -8729,7 +8729,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -8747,7 +8747,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -8767,7 +8767,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": "Microsoft 365 service-backed translation function; requires injected host capability 'transform' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007).",
       "adr": null
     },
@@ -8785,7 +8785,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -8803,7 +8803,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/regression.rs",
+      "module": "crates/teburu-functions/src/builtins/regression.rs",
       "reason": null,
       "adr": null
     },
@@ -8821,7 +8821,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8839,7 +8839,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -8857,7 +8857,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/grouping.rs",
+      "module": "crates/teburu-functions/src/builtins/grouping.rs",
       "reason": null,
       "adr": null
     },
@@ -8875,7 +8875,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -8893,7 +8893,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/math.rs",
+      "module": "crates/teburu-functions/src/builtins/math.rs",
       "reason": null,
       "adr": null
     },
@@ -8911,7 +8911,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -8929,7 +8929,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -8947,7 +8947,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8965,7 +8965,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -8983,7 +8983,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; x outside [min,max] maps to #NUM! and corners are documented in PARITY-NOTES STAT-003.",
       "adr": null
     },
@@ -9001,7 +9001,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -9019,7 +9019,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -9037,7 +9037,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -9055,7 +9055,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/text.rs",
+      "module": "crates/teburu-functions/src/builtins/text.rs",
       "reason": null,
       "adr": null
     },
@@ -9073,7 +9073,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -9091,7 +9091,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -9109,7 +9109,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -9127,7 +9127,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -9145,7 +9145,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -9163,7 +9163,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/statistical.rs",
+      "module": "crates/teburu-functions/src/builtins/statistical.rs",
       "reason": null,
       "adr": null
     },
@@ -9181,7 +9181,7 @@
       "capabilities": [],
       "state": "conformance_pending",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": "Tests cover fractional intervals around the straight-line switch, no_switch and published examples. Fractional asset lives still need comparison. Schedules stop at one million periods (FIN-004).",
       "adr": null
     },
@@ -9199,7 +9199,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -9217,7 +9217,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -9237,7 +9237,7 @@
       ],
       "state": "capability_gated",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/capability_web.rs",
+      "module": "crates/teburu-functions/src/builtins/capability_web.rs",
       "reason": "Requires injected host network capability with URL validation, optional network.allowlist, request/response size caps, and simulated latency/timeout; returns #N/A with diagnostic when absent, #GETTING_DATA while pending, #VALUE! for invalid/denied/timeout responses.",
       "adr": null
     },
@@ -9255,7 +9255,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -9273,7 +9273,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -9291,7 +9291,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -9309,7 +9309,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -9327,7 +9327,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -9345,7 +9345,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -9363,7 +9363,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -9381,7 +9381,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/array.rs",
+      "module": "crates/teburu-functions/src/builtins/array.rs",
       "reason": null,
       "adr": null
     },
@@ -9399,7 +9399,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -9417,7 +9417,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -9435,7 +9435,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/lookup.rs",
+      "module": "crates/teburu-functions/src/builtins/lookup.rs",
       "reason": null,
       "adr": null
     },
@@ -9453,7 +9453,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -9471,7 +9471,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/logical.rs",
+      "module": "crates/teburu-functions/src/builtins/logical.rs",
       "reason": null,
       "adr": null
     },
@@ -9489,7 +9489,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -9507,7 +9507,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/date.rs",
+      "module": "crates/teburu-functions/src/builtins/date.rs",
       "reason": null,
       "adr": null
     },
@@ -9525,7 +9525,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -9543,7 +9543,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -9561,7 +9561,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/financial.rs",
+      "module": "crates/teburu-functions/src/builtins/financial.rs",
       "reason": null,
       "adr": null
     },
@@ -9579,7 +9579,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     },
@@ -9597,7 +9597,7 @@
       "capabilities": [],
       "state": "supported",
       "implementation": "registry",
-      "module": "crates/teburu-calc/src/builtins/distributions.rs",
+      "module": "crates/teburu-functions/src/builtins/distributions.rs",
       "reason": null,
       "adr": null
     }

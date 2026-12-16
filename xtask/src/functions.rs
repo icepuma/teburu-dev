@@ -1,7 +1,7 @@
 //! Worksheet-function inventory, dashboard, scaffold, and CI consistency checks.
 //!
 //! The inventory is the checked-in M6 baseline snapshot
-//! (`docs/functions/inventory.json`). The registry built by `teburu-calc` is the
+//! (`docs/functions/inventory.json`). The registry built by `teburu-functions` is the
 //! implementation authority: every registered built-in must appear in the
 //! inventory with compatible metadata, and every inventory entry that claims a
 //! registry implementation must still be registered.
@@ -294,7 +294,7 @@ fn validate_inventory(inventory: &Inventory) -> Vec<String> {
 
 fn validate_registry(inventory: &Inventory) -> Vec<String> {
     let mut errors = Vec::new();
-    let registry = teburu_calc::FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     let mut registered = BTreeSet::new();
     for function in registry.functions() {
         let metadata = function.metadata();
@@ -638,7 +638,7 @@ pub(crate) fn check(root: &Path) -> ExitCode {
         }
     }
     if errors.is_empty() {
-        let registered = teburu_calc::FunctionRegistry::with_builtins().len();
+        let registered = teburu::teburu_functions::builtin_registry().len();
         let counts = counts_by_state(&inventory);
         println!(
             "function inventory: OK ({} entries; {} registered; supported={}, conformance_pending={}, capability_gated={}, excluded_by_adr={}, not_started={})",
@@ -772,7 +772,7 @@ pub(crate) fn scaffold(root: &Path, family: &str, name: &str, force: bool) -> Ex
          - [ ] State is `pilot` while the implementation lands; promote deliberately.\n\n\
          ## Implementation\n\n\
          ```rust\n\
-         // crates/teburu-calc/src/builtins/{family}.rs\n\
+         // crates/teburu-functions/src/builtins/{family}.rs\n\
          // register_native(\n\
          //     registry,\n\
          //     meta(\"{name}\", MIN_ARGS, Some(MAX_ARGS), FunctionCategory::...,)\n\

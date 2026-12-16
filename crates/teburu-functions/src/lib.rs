@@ -1,44 +1,19 @@
 //! Built-in Excel worksheet functions for Teburu.
 //!
-//! This crate is the composition layer for the built-in function registry. The
-//! implementations currently live in `teburu-calc::builtins` (the M5/M6
-//! migration keeps `teburu-calc` free of a dependency on this crate); this
-//! crate re-exports the registry composition helpers and forwards additive
-//! function-family Cargo features so hosts can depend on `teburu-functions`
-//! for function registration without changing `FunctionRegistry::with_builtins`.
+//! Use `builtin_registry` to install the families selected by Cargo features.
+//! Disable default features to select individual families.
 //!
 //! ```
-//! use teburu_functions::builtin_registry;
-//!
-//! let registry = builtin_registry();
-//! assert!(registry.contains("SUM"));
-//! assert!(registry.contains("XLOOKUP"));
+//! let registry = teburu_functions::builtin_registry();
+//! assert_eq!(registry.contains("SUM"), cfg!(feature = "math"));
 //! ```
-//!
-//! Additive family features (`logical`, `math`, `statistical`, `text`, `date`,
-//! `lookup`, `array`, `lambda`, `financial`, `engineering`, `database`, `cube`,
-//! `web`, `format`, and the `family-all` umbrella) forward to `teburu-calc`
-//! features. With default features all implemented families are registered.
-//! Because the workspace dependency inherits `teburu-calc` default features,
-//! truly trimmed builds currently require depending on `teburu-calc` directly
-//! (or adding a facade/functions dependency mapping outside this crate's
-//! manifest); see `docs/functions/README.md` M5-23 status.
 
 #![forbid(unsafe_code)]
 
-use teburu_calc::{FunctionRegistry, RegistryError};
-
+pub mod builtins;
+pub use builtins::{enabled_families, register_all as register_builtin_functions};
 pub use teburu_calc;
-
-/// Registers every built-in function family compiled into this build.
-///
-/// # Errors
-///
-/// Returns [`RegistryError`] if the built-in metadata table contains a
-/// duplicate name or alias collision (covered by unit tests).
-pub fn register_builtin_functions(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
-    teburu_calc::register_builtin_functions(registry)
-}
+use teburu_calc::FunctionRegistry;
 
 /// Returns a registry pre-populated with every built-in function compiled into
 /// this build.
@@ -49,7 +24,7 @@ pub fn register_builtin_functions(registry: &mut FunctionRegistry) -> Result<(),
 /// covered by unit tests.
 #[must_use]
 pub fn builtin_registry() -> FunctionRegistry {
-    FunctionRegistry::with_builtins()
+    FunctionRegistry::from_builtins(register_builtin_functions).expect("unique built-in metadata")
 }
 
 /// Returns the sorted canonical names and aliases registered by the built-in
@@ -59,16 +34,11 @@ pub fn builtin_function_names() -> Vec<String> {
     builtin_registry().function_names()
 }
 
-/// Returns the additive function-family features compiled into this build.
-#[must_use]
-pub fn enabled_families() -> Vec<&'static str> {
-    teburu_calc::builtins::enabled_families()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(feature = "family-all")]
     #[test]
     fn default_registry_exposes_pilot_and_wave_functions() {
         let registry = builtin_registry();
@@ -98,15 +68,35 @@ mod tests {
     }
 
     #[test]
-    fn enabled_families_are_deterministic() {
-        assert_eq!(enabled_families(), enabled_families());
-        assert!(enabled_families().contains(&"text"));
-        assert!(enabled_families().contains(&"math"));
-        assert!(enabled_families().contains(&"statistical"));
+    fn registry_matches_selected_families() {
+        let registry = builtin_registry();
+        let families = enabled_families();
+        for (family, function) in [
+            ("logical", "IF"),
+            ("math", "SUM"),
+            ("text", "TEXT"),
+            ("date", "DATE"),
+            ("lookup", "XLOOKUP"),
+            ("array", "SEQUENCE"),
+            ("lambda", "MAP"),
+            ("statistical", "AVERAGE"),
+            ("financial", "PMT"),
+            ("engineering", "IMSUM"),
+            ("database", "DSUM"),
+            ("cube", "CUBEMEMBER"),
+            ("web", "WEBSERVICE"),
+        ] {
+            assert_eq!(
+                registry.contains(function),
+                families.contains(&family),
+                "{family}"
+            );
+        }
+        assert_eq!(families.contains(&"format"), cfg!(feature = "format"));
     }
 
     #[test]
-    fn forwarding_registration_matches_with_builtins() {
+    fn registration_matches_builtin_registry() {
         let mut registry = FunctionRegistry::new();
         register_builtin_functions(&mut registry).expect("unique builtins");
         assert_eq!(

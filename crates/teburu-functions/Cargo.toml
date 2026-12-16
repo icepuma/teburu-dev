@@ -13,24 +13,29 @@ description = "Built-in Excel worksheet functions for Teburu."
 
 [features]
 default = ["family-all"]
-family-all = ["teburu-calc/family-all"]
-format = ["teburu-calc/format"]
-logical = ["teburu-calc/logical"]
-math = ["teburu-calc/math"]
-text = ["teburu-calc/text"]
-date = ["teburu-calc/date"]
-lookup = ["teburu-calc/lookup"]
-array = ["teburu-calc/array"]
-lambda = ["teburu-calc/lambda"]
-statistical = ["teburu-calc/statistical"]
-financial = ["teburu-calc/financial"]
-engineering = ["teburu-calc/engineering"]
-database = ["teburu-calc/database"]
-cube = ["teburu-calc/cube"]
-web = ["teburu-calc/web"]
+family-all = ["logical", "math", "statistical", "text", "date", "lookup", "array", "lambda", "financial", "engineering", "database", "cube", "web"]
+format = []
+logical = []
+math = []
+text = ["format"]
+date = []
+lookup = []
+array = []
+lambda = []
+statistical = []
+financial = []
+engineering = []
+database = []
+cube = []
+web = []
 
 [dependencies]
 teburu-calc = { workspace = true }
+teburu-core = { workspace = true }
+
+[dev-dependencies]
+teburu-graph = { workspace = true }
+teburu-formula = { workspace = true }
 
 [lints]
 workspace = true

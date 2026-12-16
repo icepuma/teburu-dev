@@ -53,565 +53,565 @@ reason/ADR fields.
 
 ### compatibility
 
-- **[BETADIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[BETAINV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[BINOMDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CEILING](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[CHIDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CHIINV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CHITEST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CONFIDENCE](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[COVAR](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[CRITBINOM](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[EXPONDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[FDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[FINV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[FLOOR](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[FTEST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[GAMMADIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[GAMMAINV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[HYPGEOMDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[LOGINV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[LOGNORMDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[MODE](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[NEGBINOMDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[NORM.INV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[NORMDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[NORMSDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[NORMSINV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[PERCENTILE](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[PERCENTRANK](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[POISSON](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[QUARTILE](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[RANK](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[STDEV](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[STDEVP](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[TDIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[TINV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[TTEST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[VAR](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[VARP](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[WEIBULL](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[ZTEST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
+- **[BETADIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[BETAINV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[BINOMDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CEILING](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[CHIDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CHIINV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CHITEST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CONFIDENCE](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[COVAR](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[CRITBINOM](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[EXPONDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[FDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[FINV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[FLOOR](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[FTEST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[GAMMADIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[GAMMAINV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[HYPGEOMDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[LOGINV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[LOGNORMDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[MODE](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[NEGBINOMDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[NORM.INV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[NORMDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[NORMSDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[NORMSINV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[PERCENTILE](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[PERCENTRANK](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[POISSON](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[QUARTILE](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[RANK](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[STDEV](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[STDEVP](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[TDIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[TINV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[TTEST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[VAR](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[VARP](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[WEIBULL](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[ZTEST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
 
 ### cube
 
-- **[CUBEKPIMEMBER](../../crates/teburu-calc/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
-- **[CUBEMEMBER](../../crates/teburu-calc/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
-- **[CUBEMEMBERPROPERTY](../../crates/teburu-calc/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
-- **[CUBERANKEDMEMBER](../../crates/teburu-calc/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
-- **[CUBESET](../../crates/teburu-calc/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
-- **[CUBESETCOUNT](../../crates/teburu-calc/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
-- **[CUBEVALUE](../../crates/teburu-calc/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
+- **[CUBEKPIMEMBER](../../crates/teburu-functions/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
+- **[CUBEMEMBER](../../crates/teburu-functions/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
+- **[CUBEMEMBERPROPERTY](../../crates/teburu-functions/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
+- **[CUBERANKEDMEMBER](../../crates/teburu-functions/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
+- **[CUBESET](../../crates/teburu-functions/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
+- **[CUBESETCOUNT](../../crates/teburu-functions/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
+- **[CUBEVALUE](../../crates/teburu-functions/src/builtins/capability_cube.rs)** — `capability_gated` — Capability-gated cube/OLAP function: requires host capability cube; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic injected mock payload values.
 
 ### database
 
-- **[DAVERAGE](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DCOUNT](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DCOUNTA](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DGET](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DMAX](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DMIN](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DPRODUCT](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DSTDEV](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DSTDEVP](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DSUM](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DVAR](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
-- **[DVARP](../../crates/teburu-calc/src/builtins/database.rs)** — `supported`
+- **[DAVERAGE](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DCOUNT](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DCOUNTA](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DGET](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DMAX](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DMIN](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DPRODUCT](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DSTDEV](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DSTDEVP](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DSUM](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DVAR](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
+- **[DVARP](../../crates/teburu-functions/src/builtins/database.rs)** — `supported`
 
 ### date
 
-- **[DATE](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[DATEDIF](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[DATEVALUE](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[DAY](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[DAYS](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[DAYS360](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[EDATE](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[EOMONTH](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[HOUR](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[ISOWEEKNUM](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[MINUTE](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[MONTH](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[NETWORKDAYS](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[NETWORKDAYS.INTL](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[NOW](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[SECOND](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[TIME](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[TIMEVALUE](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[TODAY](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[WEEKDAY](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[WEEKNUM](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[WORKDAY](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[WORKDAY.INTL](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[YEAR](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
-- **[YEARFRAC](../../crates/teburu-calc/src/builtins/date.rs)** — `supported`
+- **[DATE](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[DATEDIF](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[DATEVALUE](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[DAY](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[DAYS](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[DAYS360](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[EDATE](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[EOMONTH](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[HOUR](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[ISOWEEKNUM](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[MINUTE](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[MONTH](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[NETWORKDAYS](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[NETWORKDAYS.INTL](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[NOW](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[SECOND](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[TIME](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[TIMEVALUE](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[TODAY](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[WEEKDAY](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[WEEKNUM](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[WORKDAY](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[WORKDAY.INTL](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[YEAR](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
+- **[YEARFRAC](../../crates/teburu-functions/src/builtins/date.rs)** — `supported`
 
 ### engineering
 
-- **[BESSELI](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BESSELJ](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BESSELK](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BESSELY](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BIN2DEC](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BIN2HEX](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BIN2OCT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BITAND](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BITLSHIFT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BITOR](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BITRSHIFT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[BITXOR](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[COMPLEX](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[CONVERT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[DEC2BIN](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[DEC2HEX](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[DEC2OCT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[DELTA](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[ERF](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[ERF.PRECISE](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[ERFC](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[ERFC.PRECISE](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[GESTEP](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[HEX2BIN](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[HEX2DEC](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[HEX2OCT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMABS](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMAGINARY](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMARGUMENT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMCONJUGATE](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMCOS](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMCOSH](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMCOT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMCSC](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMCSCH](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMDIV](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMEXP](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMLN](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMLOG10](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMLOG2](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMPOWER](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMPRODUCT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMREAL](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMSEC](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMSECH](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMSIN](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMSINH](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMSQRT](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMSUB](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMSUM](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[IMTAN](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[OCT2BIN](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[OCT2DEC](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
-- **[OCT2HEX](../../crates/teburu-calc/src/builtins/engineering.rs)** — `supported`
+- **[BESSELI](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BESSELJ](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BESSELK](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BESSELY](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BIN2DEC](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BIN2HEX](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BIN2OCT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BITAND](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BITLSHIFT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BITOR](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BITRSHIFT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[BITXOR](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[COMPLEX](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[CONVERT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[DEC2BIN](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[DEC2HEX](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[DEC2OCT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[DELTA](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[ERF](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[ERF.PRECISE](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[ERFC](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[ERFC.PRECISE](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[GESTEP](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[HEX2BIN](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[HEX2DEC](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[HEX2OCT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMABS](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMAGINARY](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMARGUMENT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMCONJUGATE](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMCOS](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMCOSH](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMCOT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMCSC](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMCSCH](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMDIV](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMEXP](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMLN](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMLOG10](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMLOG2](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMPOWER](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMPRODUCT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMREAL](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMSEC](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMSECH](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMSIN](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMSINH](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMSQRT](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMSUB](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMSUM](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[IMTAN](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[OCT2BIN](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[OCT2DEC](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
+- **[OCT2HEX](../../crates/teburu-functions/src/builtins/engineering.rs)** — `supported`
 
 ### financial
 
-- **[ACCRINT](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[ACCRINTM](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[AMORDEGRC](../../crates/teburu-calc/src/builtins/financial.rs)** — `conformance_pending` — Basis 2 is rejected. Compare the last partial period and rounding at salvage with Excel (FIN-004).
-- **[AMORLINC](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[COUPDAYBS](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[COUPDAYS](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[COUPDAYSNC](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[COUPNCD](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[COUPNUM](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[COUPPCD](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[CUMIPMT](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[CUMPRINC](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[DB](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[DDB](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[DISC](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[DOLLARDE](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[DOLLARFR](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[DURATION](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[EFFECT](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[FV](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[FVSCHEDULE](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[INTRATE](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[IPMT](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[IRR](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[ISPMT](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[MDURATION](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[MIRR](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[NOMINAL](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[NPER](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[NPV](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[ODDFPRICE](../../crates/teburu-calc/src/builtins/financial.rs)** — `conformance_pending` — Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).
-- **[ODDFYIELD](../../crates/teburu-calc/src/builtins/financial.rs)** — `conformance_pending` — Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).
-- **[ODDLPRICE](../../crates/teburu-calc/src/builtins/financial.rs)** — `conformance_pending` — Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).
-- **[ODDLYIELD](../../crates/teburu-calc/src/builtins/financial.rs)** — `conformance_pending` — Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).
-- **[PDURATION](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[PMT](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[PPMT](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[PRICE](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[PRICEDISC](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[PRICEMAT](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[PV](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[RATE](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[RECEIVED](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[RRI](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[SLN](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[SYD](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[TBILLEQ](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[TBILLPRICE](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[TBILLYIELD](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[VDB](../../crates/teburu-calc/src/builtins/financial.rs)** — `conformance_pending` — Tests cover fractional intervals around the straight-line switch, no_switch and published examples. Fractional asset lives still need comparison. Schedules stop at one million periods (FIN-004).
-- **[XIRR](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[XNPV](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[YIELD](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[YIELDDISC](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
-- **[YIELDMAT](../../crates/teburu-calc/src/builtins/financial.rs)** — `supported`
+- **[ACCRINT](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[ACCRINTM](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[AMORDEGRC](../../crates/teburu-functions/src/builtins/financial.rs)** — `conformance_pending` — Basis 2 is rejected. Compare the last partial period and rounding at salvage with Excel (FIN-004).
+- **[AMORLINC](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[COUPDAYBS](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[COUPDAYS](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[COUPDAYSNC](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[COUPNCD](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[COUPNUM](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[COUPPCD](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[CUMIPMT](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[CUMPRINC](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[DB](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[DDB](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[DISC](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[DOLLARDE](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[DOLLARFR](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[DURATION](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[EFFECT](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[FV](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[FVSCHEDULE](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[INTRATE](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[IPMT](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[IRR](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[ISPMT](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[MDURATION](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[MIRR](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[NOMINAL](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[NPER](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[NPV](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[ODDFPRICE](../../crates/teburu-functions/src/builtins/financial.rs)** — `conformance_pending` — Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).
+- **[ODDFYIELD](../../crates/teburu-functions/src/builtins/financial.rs)** — `conformance_pending` — Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).
+- **[ODDLPRICE](../../crates/teburu-functions/src/builtins/financial.rs)** — `conformance_pending` — Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).
+- **[ODDLYIELD](../../crates/teburu-functions/src/builtins/financial.rs)** — `conformance_pending` — Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).
+- **[PDURATION](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[PMT](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[PPMT](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[PRICE](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[PRICEDISC](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[PRICEMAT](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[PV](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[RATE](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[RECEIVED](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[RRI](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[SLN](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[SYD](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[TBILLEQ](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[TBILLPRICE](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[TBILLYIELD](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[VDB](../../crates/teburu-functions/src/builtins/financial.rs)** — `conformance_pending` — Tests cover fractional intervals around the straight-line switch, no_switch and published examples. Fractional asset lives still need comparison. Schedules stop at one million periods (FIN-004).
+- **[XIRR](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[XNPV](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[YIELD](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[YIELDDISC](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
+- **[YIELDMAT](../../crates/teburu-functions/src/builtins/financial.rs)** — `supported`
 
 ### information
 
-- **[CELL](../../crates/teburu-calc/src/builtins/logical.rs)** — `conformance_pending` — Implemented using injected capabilities and deterministic defaults for address/col/row/contents/type/filename/format/color/parentheses/prefix/protect/width; cell style/format/protection/column-width metadata is not modeled in the workbook, so those fields are documented approximations.
-- **[ERROR.TYPE](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[INFO](../../crates/teburu-calc/src/builtins/logical.rs)** — `conformance_pending` — Numeric worksheet count, obsolete memory errors and injected INFO.<TYPE> values work. Host-specific defaults are approximations.
-- **[ISBLANK](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISERR](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISERROR](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISEVEN](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISFORMULA](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISLOGICAL](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISNA](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISNONTEXT](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISNUMBER](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISODD](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISOMITTED](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISREF](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[ISTEXT](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[N](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[NA](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[SHEET](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[SHEETS](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[STOCKHISTORY](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host linked-data and network capabilities; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
-- **[TYPE](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
+- **[CELL](../../crates/teburu-functions/src/builtins/logical.rs)** — `conformance_pending` — Implemented using injected capabilities and deterministic defaults for address/col/row/contents/type/filename/format/color/parentheses/prefix/protect/width; cell style/format/protection/column-width metadata is not modeled in the workbook, so those fields are documented approximations.
+- **[ERROR.TYPE](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[INFO](../../crates/teburu-functions/src/builtins/logical.rs)** — `conformance_pending` — Numeric worksheet count, obsolete memory errors and injected INFO.<TYPE> values work. Host-specific defaults are approximations.
+- **[ISBLANK](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISERR](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISERROR](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISEVEN](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISFORMULA](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISLOGICAL](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISNA](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISNONTEXT](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISNUMBER](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISODD](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISOMITTED](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISREF](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[ISTEXT](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[N](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[NA](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[SHEET](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[SHEETS](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[STOCKHISTORY](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host linked-data and network capabilities; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
+- **[TYPE](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
 
 ### logical
 
-- **[AND](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[BYCOL](../../crates/teburu-calc/src/builtins/lambda.rs)** — `supported`
-- **[BYROW](../../crates/teburu-calc/src/builtins/lambda.rs)** — `supported`
-- **[FALSE](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[IF](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[IFERROR](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[IFNA](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[IFS](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
+- **[AND](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[BYCOL](../../crates/teburu-functions/src/builtins/lambda.rs)** — `supported`
+- **[BYROW](../../crates/teburu-functions/src/builtins/lambda.rs)** — `supported`
+- **[FALSE](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[IF](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[IFERROR](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[IFNA](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[IFS](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
 - **[LAMBDA](../../crates/teburu-calc/src/eval.rs)** — `supported` — Bound as LET/LAMBDA IR special forms rather than registry functions (ADR-0004).
 - **[LET](../../crates/teburu-calc/src/eval.rs)** — `supported` — Bound as LET/LAMBDA IR special forms rather than registry functions (ADR-0004).
-- **[MAKEARRAY](../../crates/teburu-calc/src/builtins/lambda.rs)** — `supported`
-- **[MAP](../../crates/teburu-calc/src/builtins/lambda.rs)** — `supported`
-- **[NOT](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[OR](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[REDUCE](../../crates/teburu-calc/src/builtins/lambda.rs)** — `supported`
-- **[SCAN](../../crates/teburu-calc/src/builtins/lambda.rs)** — `supported`
-- **[SWITCH](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[TRUE](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
-- **[XOR](../../crates/teburu-calc/src/builtins/logical.rs)** — `supported`
+- **[MAKEARRAY](../../crates/teburu-functions/src/builtins/lambda.rs)** — `supported`
+- **[MAP](../../crates/teburu-functions/src/builtins/lambda.rs)** — `supported`
+- **[NOT](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[OR](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[REDUCE](../../crates/teburu-functions/src/builtins/lambda.rs)** — `supported`
+- **[SCAN](../../crates/teburu-functions/src/builtins/lambda.rs)** — `supported`
+- **[SWITCH](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[TRUE](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
+- **[XOR](../../crates/teburu-functions/src/builtins/logical.rs)** — `supported`
 
 ### lookup
 
-- **[ADDRESS](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[AREAS](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[CHOOSE](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[CHOOSECOLS](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[CHOOSEROWS](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[COLUMN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[COLUMNS](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[DROP](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[ENTITY](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
-- **[EXPAND](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[FIELDVALUE](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
-- **[FILTER](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[FORMULATEXT](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[GETPIVOTDATA](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host pivot capability; returns #REF! with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
-- **[GROUPBY](../../crates/teburu-calc/src/builtins/grouping.rs)** — `conformance_pending` — Field sort vectors, HSTACK and VSTACK functions, hierarchy and table ordering, filtered subtotals and grand totals work. Automatic headers and exact vector captions remain open (NEW-002).
-- **[HLOOKUP](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[HSTACK](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[HYPERLINK](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `supported`
-- **[IMAGE](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host image capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values (calc engine has no host image rendering).
-- **[INDEX](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[INDIRECT](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[LOOKUP](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[MATCH](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[OFFSET](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[PIVOTBY](../../crates/teburu-calc/src/builtins/grouping.rs)** — `conformance_pending` — Both axes support field sort vectors and subtotals. Typed header rows and HSTACK and VSTACK functions work. Check captions and parent totals at crossed subtotals (NEW-003).
-- **[ROW](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ROWS](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[RTD](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host rtd capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
-- **[SORT](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[SORTBY](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[TAKE](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[TOCOL](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[TOROW](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[TRANSPOSE](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[TRIMRANGE](../../crates/teburu-calc/src/builtins/grouping.rs)** — `supported`
-- **[UNIQUE](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[VLOOKUP](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[VSTACK](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[WRAPCOLS](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[WRAPROWS](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[XLOOKUP](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
-- **[XMATCH](../../crates/teburu-calc/src/builtins/lookup.rs)** — `supported`
+- **[ADDRESS](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[AREAS](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[CHOOSE](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[CHOOSECOLS](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[CHOOSEROWS](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[COLUMN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[COLUMNS](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[DROP](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[ENTITY](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
+- **[EXPAND](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[FIELDVALUE](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host linked-data capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
+- **[FILTER](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[FORMULATEXT](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[GETPIVOTDATA](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host pivot capability; returns #REF! with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
+- **[GROUPBY](../../crates/teburu-functions/src/builtins/grouping.rs)** — `conformance_pending` — Field sort vectors, HSTACK and VSTACK functions, hierarchy and table ordering, filtered subtotals and grand totals work. Automatic headers and exact vector captions remain open (NEW-002).
+- **[HLOOKUP](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[HSTACK](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[HYPERLINK](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `supported`
+- **[IMAGE](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host image capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values (calc engine has no host image rendering).
+- **[INDEX](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[INDIRECT](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[LOOKUP](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[MATCH](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[OFFSET](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[PIVOTBY](../../crates/teburu-functions/src/builtins/grouping.rs)** — `conformance_pending` — Both axes support field sort vectors and subtotals. Typed header rows and HSTACK and VSTACK functions work. Check captions and parent totals at crossed subtotals (NEW-003).
+- **[ROW](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ROWS](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[RTD](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host rtd capability; returns #N/A with a capability diagnostic when absent, #GETTING_DATA while pending, or deterministic mock payload values.
+- **[SORT](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[SORTBY](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[TAKE](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[TOCOL](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[TOROW](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[TRANSPOSE](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[TRIMRANGE](../../crates/teburu-functions/src/builtins/grouping.rs)** — `supported`
+- **[UNIQUE](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[VLOOKUP](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[VSTACK](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[WRAPCOLS](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[WRAPROWS](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[XLOOKUP](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
+- **[XMATCH](../../crates/teburu-functions/src/builtins/lookup.rs)** — `supported`
 
 ### math
 
-- **[ABS](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ACOS](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ACOSH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ACOT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ACOTH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[AGGREGATE](../../crates/teburu-calc/src/builtins/math.rs)** — `conformance_pending` — Imported hidden rows and injected visibility work. Filter criteria need host evaluation. Nested aggregate detection scans formula text (MATH-002).
-- **[ARABIC](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ASIN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ASINH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ATAN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ATAN2](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ATANH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[BASE](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[CEILING.MATH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[CEILING.PRECISE](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[COMBIN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[COMBINA](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[COS](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[COSH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[COT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[COTH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[CSC](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[CSCH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[DECIMAL](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[DEGREES](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[EVEN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[EXP](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[FACT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[FACTDOUBLE](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[FLOOR.MATH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[FLOOR.PRECISE](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[GCD](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[INT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ISO.CEILING](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[LCM](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[LN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[LOG](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[LOG10](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[MDETERM](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[MINVERSE](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[MMULT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[MOD](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[MROUND](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[MULTINOMIAL](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[MUNIT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ODD](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[PERCENTOF](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[PI](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[POWER](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[PRODUCT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[QUOTIENT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[RADIANS](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[RAND](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[RANDARRAY](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[RANDBETWEEN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ROMAN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ROUND](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ROUNDDOWN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[ROUNDUP](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SEC](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SECH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SEQUENCE](../../crates/teburu-calc/src/builtins/array.rs)** — `supported`
-- **[SERIESSUM](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SIGN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SIN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SINH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SQRT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SQRTPI](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SUBTOTAL](../../crates/teburu-calc/src/builtins/math.rs)** — `conformance_pending` — Imported hidden rows and injected visibility work. Filter criteria need host evaluation. Nested aggregate detection scans formula text (MATH-002).
-- **[SUM](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SUMIF](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SUMIFS](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SUMPRODUCT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SUMSQ](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SUMX2MY2](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SUMX2PY2](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[SUMXMY2](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[TAN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[TANH](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[TRUNC](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
+- **[ABS](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ACOS](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ACOSH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ACOT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ACOTH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[AGGREGATE](../../crates/teburu-functions/src/builtins/math.rs)** — `conformance_pending` — Imported hidden rows and injected visibility work. Filter criteria need host evaluation. Nested aggregate detection scans formula text (MATH-002).
+- **[ARABIC](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ASIN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ASINH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ATAN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ATAN2](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ATANH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[BASE](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[CEILING.MATH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[CEILING.PRECISE](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[COMBIN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[COMBINA](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[COS](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[COSH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[COT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[COTH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[CSC](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[CSCH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[DECIMAL](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[DEGREES](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[EVEN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[EXP](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[FACT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[FACTDOUBLE](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[FLOOR.MATH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[FLOOR.PRECISE](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[GCD](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[INT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ISO.CEILING](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[LCM](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[LN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[LOG](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[LOG10](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[MDETERM](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[MINVERSE](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[MMULT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[MOD](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[MROUND](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[MULTINOMIAL](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[MUNIT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ODD](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[PERCENTOF](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[PI](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[POWER](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[PRODUCT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[QUOTIENT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[RADIANS](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[RAND](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[RANDARRAY](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[RANDBETWEEN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ROMAN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ROUND](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ROUNDDOWN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[ROUNDUP](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SEC](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SECH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SEQUENCE](../../crates/teburu-functions/src/builtins/array.rs)** — `supported`
+- **[SERIESSUM](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SIGN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SIN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SINH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SQRT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SQRTPI](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SUBTOTAL](../../crates/teburu-functions/src/builtins/math.rs)** — `conformance_pending` — Imported hidden rows and injected visibility work. Filter criteria need host evaluation. Nested aggregate detection scans formula text (MATH-002).
+- **[SUM](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SUMIF](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SUMIFS](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SUMPRODUCT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SUMSQ](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SUMX2MY2](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SUMX2PY2](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[SUMXMY2](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[TAN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[TANH](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[TRUNC](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
 
 ### statistical
 
-- **[AVEDEV](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[AVERAGE](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[AVERAGEA](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[AVERAGEIF](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[AVERAGEIFS](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[BETA.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[BETA.INV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[BINOM.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[BINOM.DIST.RANGE](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[BINOM.INV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CHISQ.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CHISQ.DIST.RT](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CHISQ.INV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CHISQ.INV.RT](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CHISQ.TEST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CONFIDENCE.NORM](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CONFIDENCE.T](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[CORREL](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[COUNT](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[COUNTA](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[COUNTBLANK](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[COUNTIF](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[COUNTIFS](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[COVARIANCE.P](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[COVARIANCE.S](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[DEVSQ](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[EXPON.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[F.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[F.DIST.RT](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[F.INV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[F.INV.RT](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[F.TEST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[FISHER](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[FISHERINV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[FORECAST](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[FORECAST.ETS](../../crates/teburu-calc/src/builtins/ets.rs)** — `conformance_pending` — Deterministic additive Holt/Holt-Winters ETS approximation with bounded parameter-grid solver, automatic/explicit seasonality, missing-data completion, and duplicate aggregation; Excel private AAA solver details are not oracle-verified (PARITY-NOTES.md NEW-004).
-- **[FORECAST.ETS.CONFINT](../../crates/teburu-calc/src/builtins/ets.rs)** — `conformance_pending` — Deterministic confidence radius from normal quantile and in-sample residual standard error around FORECAST.ETS; Excel confidence scaling and AAA residual conventions are not oracle-verified (PARITY-NOTES.md NEW-004).
-- **[FORECAST.ETS.SEASONALITY](../../crates/teburu-calc/src/builtins/ets.rs)** — `conformance_pending` — Deterministic detrended-autocorrelation seasonality detection (periods 2-366; 0 when none detected) shared with FORECAST.ETS automatic seasonality; Excel detection heuristics are not oracle-verified (PARITY-NOTES.md NEW-004).
-- **[FORECAST.ETS.STAT](../../crates/teburu-calc/src/builtins/ets.rs)** — `conformance_pending` — Deterministic statistics layout (1 alpha, 2 beta, 3 gamma, 4 MASE, 5 SMAPE %, 6 MAE, 7 RMSE, 8 step size) derived from the fitted ETS model; Excel AAA parameter/error conventions are not oracle-verified (PARITY-NOTES.md NEW-004).
-- **[FORECAST.LINEAR](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[FREQUENCY](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[GAMMA](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[GAMMA.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[GAMMA.INV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[GAMMALN](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[GAMMALN.PRECISE](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[GAUSS](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[GEOMEAN](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[GROWTH](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[HARMEAN](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[HYPGEOM.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[INTERCEPT](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[KURT](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[LAPLACE.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `conformance_pending` — Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003.
-- **[LARGE](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[LINEST](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[LOGEST](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[LOGISTIC.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `conformance_pending` — Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003.
-- **[LOGNORM.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[LOGNORM.INV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[MAX](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[MAXA](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[MAXIFS](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[MEDIAN](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[MIN](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[MINA](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[MINIFS](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[MODE.MULT](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[MODE.SNGL](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[NEGBINOM.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[NORM.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[NORM.S.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[NORM.S.INV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[NORMINV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[PEARSON](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[PERCENTILE.EXC](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[PERCENTILE.INC](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[PERCENTRANK.EXC](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[PERCENTRANK.INC](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[PERMUT](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[PERMUTATIONA](../../crates/teburu-calc/src/builtins/math.rs)** — `supported`
-- **[PHI](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[POISSON.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[PROB](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[QUARTILE.EXC](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[QUARTILE.INC](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[RANK.AVG](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[RANK.EQ](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[RSQ](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[SKEW](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[SKEW.P](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[SLOPE](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[SMALL](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[STANDARDIZE](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[STDEV.P](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[STDEV.S](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[STDEVA](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[STDEVPA](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[STEYX](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[T.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[T.DIST.2T](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[T.DIST.RT](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[T.INV](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[T.INV.2T](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[T.TEST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[TREND](../../crates/teburu-calc/src/builtins/regression.rs)** — `supported`
-- **[TRIMMEAN](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[UNIFORM.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `conformance_pending` — Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; x outside [min,max] maps to #NUM! and corners are documented in PARITY-NOTES STAT-003.
-- **[VAR.P](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[VAR.S](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[VARA](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[VARPA](../../crates/teburu-calc/src/builtins/statistical.rs)** — `supported`
-- **[WEIBULL.DIST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
-- **[Z.TEST](../../crates/teburu-calc/src/builtins/distributions.rs)** — `supported`
+- **[AVEDEV](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[AVERAGE](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[AVERAGEA](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[AVERAGEIF](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[AVERAGEIFS](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[BETA.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[BETA.INV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[BINOM.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[BINOM.DIST.RANGE](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[BINOM.INV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CHISQ.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CHISQ.DIST.RT](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CHISQ.INV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CHISQ.INV.RT](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CHISQ.TEST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CONFIDENCE.NORM](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CONFIDENCE.T](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[CORREL](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[COUNT](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[COUNTA](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[COUNTBLANK](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[COUNTIF](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[COUNTIFS](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[COVARIANCE.P](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[COVARIANCE.S](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[DEVSQ](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[EXPON.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[F.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[F.DIST.RT](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[F.INV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[F.INV.RT](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[F.TEST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[FISHER](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[FISHERINV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[FORECAST](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[FORECAST.ETS](../../crates/teburu-functions/src/builtins/ets.rs)** — `conformance_pending` — Deterministic additive Holt/Holt-Winters ETS approximation with bounded parameter-grid solver, automatic/explicit seasonality, missing-data completion, and duplicate aggregation; Excel private AAA solver details are not oracle-verified (PARITY-NOTES.md NEW-004).
+- **[FORECAST.ETS.CONFINT](../../crates/teburu-functions/src/builtins/ets.rs)** — `conformance_pending` — Deterministic confidence radius from normal quantile and in-sample residual standard error around FORECAST.ETS; Excel confidence scaling and AAA residual conventions are not oracle-verified (PARITY-NOTES.md NEW-004).
+- **[FORECAST.ETS.SEASONALITY](../../crates/teburu-functions/src/builtins/ets.rs)** — `conformance_pending` — Deterministic detrended-autocorrelation seasonality detection (periods 2-366; 0 when none detected) shared with FORECAST.ETS automatic seasonality; Excel detection heuristics are not oracle-verified (PARITY-NOTES.md NEW-004).
+- **[FORECAST.ETS.STAT](../../crates/teburu-functions/src/builtins/ets.rs)** — `conformance_pending` — Deterministic statistics layout (1 alpha, 2 beta, 3 gamma, 4 MASE, 5 SMAPE %, 6 MAE, 7 RMSE, 8 step size) derived from the fitted ETS model; Excel AAA parameter/error conventions are not oracle-verified (PARITY-NOTES.md NEW-004).
+- **[FORECAST.LINEAR](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[FREQUENCY](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[GAMMA](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[GAMMA.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[GAMMA.INV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[GAMMALN](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[GAMMALN.PRECISE](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[GAUSS](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[GEOMEAN](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[GROWTH](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[HARMEAN](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[HYPGEOM.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[INTERCEPT](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[KURT](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[LAPLACE.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `conformance_pending` — Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003.
+- **[LARGE](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[LINEST](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[LOGEST](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[LOGISTIC.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `conformance_pending` — Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003.
+- **[LOGNORM.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[LOGNORM.INV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[MAX](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[MAXA](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[MAXIFS](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[MEDIAN](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[MIN](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[MINA](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[MINIFS](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[MODE.MULT](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[MODE.SNGL](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[NEGBINOM.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[NORM.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[NORM.S.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[NORM.S.INV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[NORMINV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[PEARSON](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[PERCENTILE.EXC](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[PERCENTILE.INC](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[PERCENTRANK.EXC](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[PERCENTRANK.INC](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[PERMUT](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[PERMUTATIONA](../../crates/teburu-functions/src/builtins/math.rs)** — `supported`
+- **[PHI](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[POISSON.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[PROB](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[QUARTILE.EXC](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[QUARTILE.INC](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[RANK.AVG](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[RANK.EQ](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[RSQ](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[SKEW](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[SKEW.P](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[SLOPE](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[SMALL](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[STANDARDIZE](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[STDEV.P](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[STDEV.S](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[STDEVA](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[STDEVPA](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[STEYX](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[T.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[T.DIST.2T](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[T.DIST.RT](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[T.INV](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[T.INV.2T](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[T.TEST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[TREND](../../crates/teburu-functions/src/builtins/regression.rs)** — `supported`
+- **[TRIMMEAN](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[UNIFORM.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `conformance_pending` — Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; x outside [min,max] maps to #NUM! and corners are documented in PARITY-NOTES STAT-003.
+- **[VAR.P](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[VAR.S](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[VARA](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[VARPA](../../crates/teburu-functions/src/builtins/statistical.rs)** — `supported`
+- **[WEIBULL.DIST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
+- **[Z.TEST](../../crates/teburu-functions/src/builtins/distributions.rs)** — `supported`
 
 ### text
 
-- **[ARRAYTOTEXT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[ASC](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[BAHTTEXT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[CHAR](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[CLEAN](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[CODE](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[CONCAT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[DBCS](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[DETECTLANGUAGE](../../crates/teburu-calc/src/builtins/text.rs)** — `capability_gated` — Microsoft 365 service-backed AI language-detection function; requires injected host capability 'ai' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007).
-- **[DOLLAR](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[EXACT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[FIND](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[FINDB](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[FIXED](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[FORMATNUMBER](../../crates/teburu-calc/src/builtins/text.rs)** — `conformance_pending` — Microsoft 365 function implemented as value-preserving validation through the shared format engine; per-cell preferred display-format metadata is not represented in calc values or OOXML emission (PARITY-NOTES.md NEW-006).
-- **[JIS](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[LEFT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[LEFTB](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[LEN](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[LENB](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[LOWER](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[MID](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[MIDB](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[NUMBERVALUE](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[PHONETIC](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[PROPER](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[REGEXEXTRACT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[REGEXREPLACE](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[REGEXTEST](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[REPLACE](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[REPLACEB](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[REPT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[RIGHT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[RIGHTB](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[SEARCH](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[SEARCHB](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[SUBSTITUTE](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[T](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[TEXT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[TEXTAFTER](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[TEXTBEFORE](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[TEXTJOIN](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[TEXTSPLIT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[TRANSLATE](../../crates/teburu-calc/src/builtins/text.rs)** — `capability_gated` — Microsoft 365 service-backed translation function; requires injected host capability 'transform' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007).
-- **[TRIM](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[UNICHAR](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[UNICODE](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[UPPER](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[VALUE](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
-- **[VALUETOTEXT](../../crates/teburu-calc/src/builtins/text.rs)** — `supported`
+- **[ARRAYTOTEXT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[ASC](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[BAHTTEXT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[CHAR](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[CLEAN](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[CODE](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[CONCAT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[DBCS](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[DETECTLANGUAGE](../../crates/teburu-functions/src/builtins/text.rs)** — `capability_gated` — Microsoft 365 service-backed AI language-detection function; requires injected host capability 'ai' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007).
+- **[DOLLAR](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[EXACT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[FIND](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[FINDB](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[FIXED](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[FORMATNUMBER](../../crates/teburu-functions/src/builtins/text.rs)** — `conformance_pending` — Microsoft 365 function implemented as value-preserving validation through the shared format engine; per-cell preferred display-format metadata is not represented in calc values or OOXML emission (PARITY-NOTES.md NEW-006).
+- **[JIS](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[LEFT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[LEFTB](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[LEN](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[LENB](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[LOWER](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[MID](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[MIDB](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[NUMBERVALUE](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[PHONETIC](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[PROPER](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[REGEXEXTRACT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[REGEXREPLACE](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[REGEXTEST](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[REPLACE](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[REPLACEB](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[REPT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[RIGHT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[RIGHTB](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[SEARCH](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[SEARCHB](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[SUBSTITUTE](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[T](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[TEXT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[TEXTAFTER](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[TEXTBEFORE](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[TEXTJOIN](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[TEXTSPLIT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[TRANSLATE](../../crates/teburu-functions/src/builtins/text.rs)** — `capability_gated` — Microsoft 365 service-backed translation function; requires injected host capability 'transform' with deterministic mock payloads; absent capability returns #N/A plus TB-CALC-CAPABILITY-UNAVAILABLE; no ambient network (ADR-0025, PARITY-NOTES.md NEW-007).
+- **[TRIM](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[UNICHAR](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[UNICODE](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[UPPER](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[VALUE](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
+- **[VALUETOTEXT](../../crates/teburu-functions/src/builtins/text.rs)** — `supported`
 
 ### web
 
-- **[ENCODEURL](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `supported`
-- **[FILTERXML](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `conformance_pending` — Validates namespace bindings and supports name(), local-name(), namespace-uri(), prefix wildcards and normalize-space() in predicates. Namespace axes and general XPath expressions remain open (WEB-002).
-- **[WEBSERVICE](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host network capability with URL validation, optional network.allowlist, request/response size caps, and simulated latency/timeout; returns #N/A with diagnostic when absent, #GETTING_DATA while pending, #VALUE! for invalid/denied/timeout responses.
+- **[ENCODEURL](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `supported`
+- **[FILTERXML](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `conformance_pending` — Validates namespace bindings and supports name(), local-name(), namespace-uri(), prefix wildcards and normalize-space() in predicates. Namespace axes and general XPath expressions remain open (WEB-002).
+- **[WEBSERVICE](../../crates/teburu-functions/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host network capability with URL validation, optional network.allowlist, request/response size caps, and simulated latency/timeout; returns #N/A with diagnostic when absent, #GETTING_DATA while pending, #VALUE! for invalid/denied/timeout responses.
 
 ## Review log
 

@@ -1,6 +1,6 @@
 use super::{
-    CellValue, Evaluator, FunctionRegistry, HostError, MockEnvironment, RuntimeWorkbookHost,
-    WorkbookEvaluator, calc_value_to_cell_value, formula_literal,
+    CellValue, Evaluator, HostError, MockEnvironment, RuntimeWorkbookHost, WorkbookEvaluator,
+    calc_value_to_cell_value, formula_literal,
 };
 
 impl RuntimeWorkbookHost {
@@ -12,7 +12,7 @@ impl RuntimeWorkbookHost {
     }
 
     pub(super) fn recalculate_internal(&mut self) -> Result<u64, HostError> {
-        let registry = FunctionRegistry::with_builtins();
+        let registry = teburu_functions::builtin_registry();
         let mut environment = MockEnvironment::default();
         let limits = self.document.limits().clone();
         let evaluation = {
@@ -45,7 +45,7 @@ impl RuntimeWorkbookHost {
         } else {
             format!("={trimmed}")
         };
-        let registry = FunctionRegistry::with_builtins();
+        let registry = teburu_functions::builtin_registry();
         let mut environment = MockEnvironment::default();
         let limits = self.document.limits().clone();
         let mut evaluator = Evaluator::new(
@@ -81,7 +81,7 @@ impl RuntimeWorkbookHost {
             )));
         }
         let upper = trimmed.to_ascii_uppercase();
-        if !FunctionRegistry::with_builtins().contains(&upper) {
+        if !teburu_functions::builtin_registry().contains(&upper) {
             return Err(HostError::Unsupported(format!(
                 "worksheet function '{name}' is not available in the deterministic bridge"
             )));

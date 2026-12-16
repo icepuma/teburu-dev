@@ -10075,9 +10075,6 @@ pub fn teburu_calc::binder::bind_formula(&teburu_core::workbook::Workbook, &tebu
 pub fn teburu_calc::binder::bind_formula_ast(&teburu_core::workbook::Workbook, &teburu_core::ids::SheetId, &str, &teburu_formula::ast::Expr, &teburu_calc::binder::BindOptions) -> teburu_calc::binder::BindResult
 pub fn teburu_calc::binder::bind_shared_formula_member(&teburu_core::workbook::Workbook, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, teburu_core::address::CellAddr, &str, &teburu_calc::binder::BindOptions) -> teburu_calc::binder::BindResult
 pub fn teburu_calc::binder::bind_workbook(&teburu_core::workbook::Workbook, &teburu_calc::binder::BindOptions) -> teburu_calc::binder::BoundWorkbook
-pub mod teburu_calc::builtins
-pub fn teburu_calc::builtins::enabled_families() -> alloc::vec::Vec<&'static str>
-pub fn teburu_calc::builtins::register_all(&mut teburu_calc::registry::FunctionRegistry) -> core::result::Result<(), teburu_calc::registry::RegistryError>
 pub mod teburu_calc::coerce
 pub enum teburu_calc::coerce::DateOrder
 pub teburu_calc::coerce::DateOrder::DayMonthYear
@@ -10630,12 +10627,11 @@ impl<'a> !core::panic::unwind_safe::UnwindSafe for teburu_calc::engine::Workbook
 pub struct teburu_calc::engine::WorkbookSessionBuilder<'a>
 impl<'a> teburu_calc::engine::WorkbookSessionBuilder<'a>
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::build(self) -> teburu_calc::engine::WorkbookSession<'a>
-pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::new(teburu_core::workbook::Workbook) -> Self
+pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::new(teburu_core::workbook::Workbook, teburu_calc::registry::FunctionRegistry) -> Self
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_boxed_environment(self, alloc::boxed::Box<(dyn teburu_calc::env::CalcEnvironment + 'a)>) -> Self
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_environment(self, &'a mut dyn teburu_calc::env::CalcEnvironment) -> Self
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_limits(self, &teburu_core::limits::Limits) -> Self
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_options(self, teburu_calc::engine::EngineOptions) -> Self
-pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_registry(self, &teburu_calc::registry::FunctionRegistry) -> Self
 impl core::fmt::Debug for teburu_calc::engine::WorkbookSessionBuilder<'_>
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_calc::engine::WorkbookSessionBuilder<'a>
@@ -10653,7 +10649,7 @@ pub const teburu_calc::engine::DEFAULT_MAX_SPILL_CELLS: u64
 pub const teburu_calc::engine::DEFAULT_MAX_STABILIZATION_PASSES: u32
 pub const teburu_calc::engine::DEFAULT_MAX_TRACE_ENTRIES: usize
 pub fn teburu_calc::engine::evaluate_workbook_with_options(&teburu_core::workbook::Workbook, &teburu_calc::registry::FunctionRegistry, &mut dyn teburu_calc::env::CalcEnvironment, &teburu_core::limits::Limits, &alloc::collections::btree::map::BTreeMap<teburu_calc::eval::CellKey, teburu_calc::value::Value>, &teburu_calc::engine::EngineOptions) -> core::result::Result<teburu_calc::workbook_eval::WorkbookEvaluation, teburu_calc::error::EvalError>
-pub fn teburu_calc::engine::workbook_session_builder<'a>(teburu_core::workbook::Workbook) -> teburu_calc::engine::WorkbookSessionBuilder<'a>
+pub fn teburu_calc::engine::workbook_session_builder<'a>(teburu_core::workbook::Workbook, teburu_calc::registry::FunctionRegistry) -> teburu_calc::engine::WorkbookSessionBuilder<'a>
 pub type teburu_calc::engine::IncrementalWorkbookEngine<'a> = teburu_calc::engine::WorkbookSession<'a>
 pub mod teburu_calc::env
 pub struct teburu_calc::env::Fuel
@@ -12175,6 +12171,7 @@ pub fn teburu_calc::registry::FunctionRegistry::by_category(&self, teburu_calc::
 pub fn teburu_calc::registry::FunctionRegistry::contains(&self, &str) -> bool
 pub fn teburu_calc::registry::FunctionRegistry::extra_function_names(&self) -> alloc::vec::Vec<alloc::string::String>
 pub fn teburu_calc::registry::FunctionRegistry::filter<F>(&self, F) -> Self where F: core::ops::function::Fn(&teburu_calc::registry::FunctionMetadata) -> bool
+pub fn teburu_calc::registry::FunctionRegistry::from_builtins(fn(&mut Self) -> core::result::Result<(), teburu_calc::registry::RegistryError>) -> core::result::Result<Self, teburu_calc::registry::RegistryError>
 pub fn teburu_calc::registry::FunctionRegistry::function_names(&self) -> alloc::vec::Vec<alloc::string::String>
 pub fn teburu_calc::registry::FunctionRegistry::functions(&self) -> impl core::iter::traits::iterator::Iterator<Item = &teburu_calc::registry::RegisteredFunction>
 pub fn teburu_calc::registry::FunctionRegistry::is_empty(&self) -> bool
@@ -12188,11 +12185,8 @@ pub fn teburu_calc::registry::FunctionRegistry::register_closure<F>(&mut self, t
 pub fn teburu_calc::registry::FunctionRegistry::register_factory(&mut self, &dyn teburu_calc::registry::FunctionFactory) -> core::result::Result<(), teburu_calc::registry::RegistryError>
 pub fn teburu_calc::registry::FunctionRegistry::register_native(&mut self, teburu_calc::registry::FunctionMetadata, &'static str, fn(&mut dyn teburu_calc::registry::FunctionContext, &[teburu_calc::registry::CallArg<'_>]) -> teburu_calc::error::FunctionResult<teburu_calc::value::Value>) -> core::result::Result<(), teburu_calc::registry::RegistryError>
 pub fn teburu_calc::registry::FunctionRegistry::resolve_canonical(&self, &str) -> core::option::Option<alloc::string::String>
-pub fn teburu_calc::registry::FunctionRegistry::with_builtins() -> Self
 impl core::clone::Clone for teburu_calc::registry::FunctionRegistry
 pub fn teburu_calc::registry::FunctionRegistry::clone(&self) -> Self
-impl core::default::Default for teburu_calc::registry::FunctionRegistry
-pub fn teburu_calc::registry::FunctionRegistry::default() -> Self
 impl core::fmt::Debug for teburu_calc::registry::FunctionRegistry
 pub fn teburu_calc::registry::FunctionRegistry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_calc::registry::FunctionRegistry
@@ -14937,6 +14931,7 @@ pub fn teburu_calc::registry::FunctionRegistry::by_category(&self, teburu_calc::
 pub fn teburu_calc::registry::FunctionRegistry::contains(&self, &str) -> bool
 pub fn teburu_calc::registry::FunctionRegistry::extra_function_names(&self) -> alloc::vec::Vec<alloc::string::String>
 pub fn teburu_calc::registry::FunctionRegistry::filter<F>(&self, F) -> Self where F: core::ops::function::Fn(&teburu_calc::registry::FunctionMetadata) -> bool
+pub fn teburu_calc::registry::FunctionRegistry::from_builtins(fn(&mut Self) -> core::result::Result<(), teburu_calc::registry::RegistryError>) -> core::result::Result<Self, teburu_calc::registry::RegistryError>
 pub fn teburu_calc::registry::FunctionRegistry::function_names(&self) -> alloc::vec::Vec<alloc::string::String>
 pub fn teburu_calc::registry::FunctionRegistry::functions(&self) -> impl core::iter::traits::iterator::Iterator<Item = &teburu_calc::registry::RegisteredFunction>
 pub fn teburu_calc::registry::FunctionRegistry::is_empty(&self) -> bool
@@ -14950,11 +14945,8 @@ pub fn teburu_calc::registry::FunctionRegistry::register_closure<F>(&mut self, t
 pub fn teburu_calc::registry::FunctionRegistry::register_factory(&mut self, &dyn teburu_calc::registry::FunctionFactory) -> core::result::Result<(), teburu_calc::registry::RegistryError>
 pub fn teburu_calc::registry::FunctionRegistry::register_native(&mut self, teburu_calc::registry::FunctionMetadata, &'static str, fn(&mut dyn teburu_calc::registry::FunctionContext, &[teburu_calc::registry::CallArg<'_>]) -> teburu_calc::error::FunctionResult<teburu_calc::value::Value>) -> core::result::Result<(), teburu_calc::registry::RegistryError>
 pub fn teburu_calc::registry::FunctionRegistry::resolve_canonical(&self, &str) -> core::option::Option<alloc::string::String>
-pub fn teburu_calc::registry::FunctionRegistry::with_builtins() -> Self
 impl core::clone::Clone for teburu_calc::registry::FunctionRegistry
 pub fn teburu_calc::registry::FunctionRegistry::clone(&self) -> Self
-impl core::default::Default for teburu_calc::registry::FunctionRegistry
-pub fn teburu_calc::registry::FunctionRegistry::default() -> Self
 impl core::fmt::Debug for teburu_calc::registry::FunctionRegistry
 pub fn teburu_calc::registry::FunctionRegistry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_calc::registry::FunctionRegistry
@@ -15586,12 +15578,11 @@ impl<'a> !core::panic::unwind_safe::UnwindSafe for teburu_calc::engine::Workbook
 pub struct teburu_calc::WorkbookSessionBuilder<'a>
 impl<'a> teburu_calc::engine::WorkbookSessionBuilder<'a>
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::build(self) -> teburu_calc::engine::WorkbookSession<'a>
-pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::new(teburu_core::workbook::Workbook) -> Self
+pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::new(teburu_core::workbook::Workbook, teburu_calc::registry::FunctionRegistry) -> Self
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_boxed_environment(self, alloc::boxed::Box<(dyn teburu_calc::env::CalcEnvironment + 'a)>) -> Self
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_environment(self, &'a mut dyn teburu_calc::env::CalcEnvironment) -> Self
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_limits(self, &teburu_core::limits::Limits) -> Self
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_options(self, teburu_calc::engine::EngineOptions) -> Self
-pub fn teburu_calc::engine::WorkbookSessionBuilder<'a>::with_registry(self, &teburu_calc::registry::FunctionRegistry) -> Self
 impl core::fmt::Debug for teburu_calc::engine::WorkbookSessionBuilder<'_>
 pub fn teburu_calc::engine::WorkbookSessionBuilder<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_calc::engine::WorkbookSessionBuilder<'a>
@@ -15760,14 +15751,13 @@ pub fn teburu_calc::is_known_builtin_function(&str) -> bool
 pub fn teburu_calc::is_volatile_function(&str) -> bool
 pub fn teburu_calc::parse_number_text(&str, &teburu_calc::coerce::Locale) -> core::result::Result<f64, teburu_core::value::ExcelError>
 pub fn teburu_calc::parse_number_text_with_separators(&str, char, core::option::Option<char>, char) -> core::result::Result<f64, teburu_core::value::ExcelError>
-pub fn teburu_calc::register_builtin_functions(&mut teburu_calc::registry::FunctionRegistry) -> core::result::Result<(), teburu_calc::registry::RegistryError>
 pub fn teburu_calc::scalar_from_calc_value(&teburu_calc::value::Value) -> teburu_graph::overlay::ScalarComputationValue
 pub fn teburu_calc::translate_ast(&teburu_formula::ast::Expr, i64, i64) -> core::result::Result<teburu_formula::ast::Expr, teburu_formula::translate::TranslationError>
 pub fn teburu_calc::translate_bound_expr(&teburu_calc::ir::BoundExpr, i64, i64) -> core::result::Result<teburu_calc::ir::BoundExpr, teburu_formula::translate::TranslationError>
 pub fn teburu_calc::translate_bound_formula(&teburu_calc::ir::BoundFormula, i64, i64) -> teburu_calc::translate::BoundTranslateResult
 pub fn teburu_calc::translate_formula(&str, i64, i64) -> teburu_calc::translate::TranslateResult
 pub fn teburu_calc::translate_formula_with_limits(&str, i64, i64, &teburu_formula::limits::Limits) -> teburu_calc::translate::TranslateResult
-pub fn teburu_calc::workbook_session_builder<'a>(teburu_core::workbook::Workbook) -> teburu_calc::engine::WorkbookSessionBuilder<'a>
+pub fn teburu_calc::workbook_session_builder<'a>(teburu_core::workbook::Workbook, teburu_calc::registry::FunctionRegistry) -> teburu_calc::engine::WorkbookSessionBuilder<'a>
 pub type teburu_calc::CalcNodeId = usize
 pub type teburu_calc::CellKey = (teburu_core::ids::SheetId, teburu_core::address::CellAddr)
 pub type teburu_calc::FunctionResult<T> = core::result::Result<T, teburu_calc::error::FunctionError>
@@ -15776,6 +15766,9 @@ pub type teburu_calc::LocalId = u32
 == teburu-functions ==
 pub mod teburu_functions
 pub use teburu_functions::teburu_calc
+pub mod teburu_functions::builtins
+pub fn teburu_functions::builtins::enabled_families() -> alloc::vec::Vec<&'static str>
+pub fn teburu_functions::builtins::register_all(&mut teburu_calc::registry::FunctionRegistry) -> core::result::Result<(), teburu_calc::registry::RegistryError>
 pub fn teburu_functions::builtin_function_names() -> alloc::vec::Vec<alloc::string::String>
 pub fn teburu_functions::builtin_registry() -> teburu_calc::registry::FunctionRegistry
 pub fn teburu_functions::enabled_families() -> alloc::vec::Vec<&'static str>

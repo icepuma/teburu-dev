@@ -775,7 +775,7 @@ impl WorkbookRuntime {
             })?;
         let graph_result = WorkbookGraph::from_document(&document);
         let bound = bind_workbook(document.workbook(), &BindOptions::new());
-        let registry = FunctionRegistry::with_builtins();
+        let registry = teburu_functions::builtin_registry();
         let base_revision = document.revision();
         let prefilled_inputs = options.prefilled_inputs.clone();
         let prefilled_capabilities = options.prefilled_capabilities.clone();

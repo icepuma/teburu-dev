@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use teburu_calc::{BindOptions, FunctionRegistry, MockEnvironment, bind_formula, evaluate_formula};
+use teburu_calc::{BindOptions, MockEnvironment, bind_formula, evaluate_formula};
 use teburu_core::{Limits, Sheet, SheetId, SheetKind, SheetName, Workbook, WorkbookId};
 
 fuzz_target!(|data: &[u8]| {
@@ -24,7 +24,7 @@ fuzz_target!(|data: &[u8]| {
     }
     let options = BindOptions::default();
     let _ = bind_formula(&workbook, &sheet_id, &text, &options);
-    let registry = FunctionRegistry::with_builtins();
+    let registry = teburu_functions::builtin_registry();
     let mut environment = MockEnvironment::default();
     let limits = Limits::default();
     let _ = evaluate_formula(

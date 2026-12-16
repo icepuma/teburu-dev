@@ -23,8 +23,7 @@
 //!   ([`mod@env`]);
 //! - metadata-driven function ABI and registry with built-ins plus host custom
 //!   function registration/factories ([`registry`]);
-//! - pilot built-in functions across logical/info, math, text, date,
-//!   lookup/reference, and lambda helper families ([`builtins`]);
+//! - explicit registration of worksheet functions from `teburu-functions` or the host;
 //! - bound-IR evaluator with lazy arguments, lexical `LET`/`LAMBDA` closures,
 //!   recursive cell evaluation, memoization, cycle detection/iterative
 //!   overrides, spill materialization, dynamic-reference resolution, and
@@ -65,9 +64,6 @@
 //! - [`criteria`] — reusable [`Criteria`] matching and wildcard helpers.
 //! - [`special`] — deterministic special-function kernels (gamma/log-gamma,
 //!   incomplete gamma/beta, `erf`/`erfc`, normal CDF/quantile).
-//! - [`builtins`] — built-in function family registration (logical,
-//!   information, math, statistical, text, date, lookup/reference, dynamic
-//!   arrays, lambdas).
 //! - [`eval`] — [`Evaluator`] for bound IR/formulas/cells.
 //! - [`spill`] — [`SpillInfo`], [`SpillStatus`], spill layout/ownership.
 //! - [`trace`] — bounded precedent/dynamic/spill/cycle trace records and
@@ -127,7 +123,7 @@
 //! are reported separately. Behavior is derived from public documentation and
 //! synthetic fixtures with no real Excel oracle; ambiguous corners are tracked
 //! as unverified Excel parity (see [`coerce`], [`mod@format`], [`operators`],
-//! [`spill`], [`engine`], and [`builtins`] docs, and `docs/functions/PARITY-NOTES.md`).
+//! [`spill`], [`engine`], and `teburu-functions` docs, and `docs/functions/PARITY-NOTES.md`).
 //!
 //! # Binding policy summary
 //!
@@ -185,7 +181,7 @@
 //! assert_eq!(translated.with_equals, "=B2+$B$2");
 //! ```
 //!
-//! # Example: incremental workbook session with a spill
+//! # Example: incremental workbook session with arithmetic
 //!
 //! ```
 //! use teburu_calc::value::Value;
@@ -216,30 +212,28 @@
 //!     .data_mut()
 //!     .insert(
 //!         addr("A1"),
-//!         teburu_core::sheet::Cell::from_formula(teburu_core::sheet::Formula::normal("=SEQUENCE(B1)")),
+//!         teburu_core::sheet::Cell::from_formula(teburu_core::sheet::Formula::normal("=B1+1")),
 //!     );
-//! let registry = FunctionRegistry::with_builtins();
+//! let registry = FunctionRegistry::new();
 //! let limits = Limits::default();
 //! let mut environment = MockEnvironment::default();
-//! let mut session = workbook_session_builder(workbook)
-//!     .with_registry(&registry)
+//! let mut session = workbook_session_builder(workbook, registry)
 //!     .with_environment(&mut environment)
 //!     .with_limits(&limits)
 //!     .with_options(EngineOptions::default())
 //!     .build();
 //! let first = session.recalculate().expect("recalc");
-//! assert_eq!(first.value(&sheet_id, addr("A3")), Some(&Value::Number(3.0)));
+//! assert_eq!(first.value(&sheet_id, addr("A1")), Some(&Value::Number(4.0)));
 //! session
 //!     .set_cell_value(&sheet_id, addr("B1"), CellValue::Number(1.0))
 //!     .expect("edit");
 //! let second = session.recalculate().expect("recalc");
-//! assert_eq!(second.value(&sheet_id, addr("A3")), None);
+//! assert_eq!(second.value(&sheet_id, addr("A1")), Some(&Value::Number(2.0)));
 //! ```
 
 #![forbid(unsafe_code)]
 
 pub mod binder;
-pub mod builtins;
 pub mod coerce;
 pub mod criteria;
 pub mod deps;
@@ -267,7 +261,6 @@ pub use binder::{
     BindFailure, BindOptions, BindResult, BindStatus, BoundCellFormula, BoundWorkbook,
     bind_document, bind_formula, bind_formula_ast, bind_shared_formula_member, bind_workbook,
 };
-pub use builtins::register_all as register_builtin_functions;
 pub use coerce::{
     DateOrder, Locale, LocaleId, MAX_SIGNIFICANT_DIGITS, coerce_to_bool, coerce_to_number,
     coerce_to_text, format_number_general, parse_number_text, parse_number_text_with_separators,

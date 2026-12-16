@@ -33,7 +33,7 @@ tasks: "miri": #Job & {
 
 tasks: "sanitizers": #Job & {
 	command: "cargo"
-	args:    ["+nightly", "test", "-Zbuild-std", "--target", "x86_64-unknown-linux-gnu", "--locked", "-p", "teburu-core", "-p", "teburu-formula", "-p", "teburu-graph", "-p", "teburu-calc", "-p", "teburu-runtime", "-p", "teburu-vba", "-p", "teburu-ooxml", "-p", "teburu-wire", "--lib", "--tests"]
+	args:    ["+nightly", "test", "-Zbuild-std", "--target", "x86_64-unknown-linux-gnu", "--locked", "-p", "teburu-core", "-p", "teburu-formula", "-p", "teburu-graph", "-p", "teburu-calc", "-p", "teburu-functions", "-p", "teburu-runtime", "-p", "teburu-vba", "-p", "teburu-ooxml", "-p", "teburu-wire", "--lib", "--tests"]
 	env:     {RUSTFLAGS: "-Zsanitizer=address -C overflow-checks=on", ASAN_OPTIONS: "detect_leaks=0:halt_on_error=1:abort_on_error=1:detect_stack_use_after_return=1"}
 	ci: github: {
 		jobName:        "sanitizer (ASan + overflow checks)"

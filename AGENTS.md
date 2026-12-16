@@ -75,7 +75,7 @@ bun run test:e2e    # Playwright e2e; requires local Chromium/Chrome
 | Formula lexer/parser/AST | `crates/teburu-formula` |
 | Graph projection, indexes, cycles, traversal | `crates/teburu-graph` |
 | Binder, evaluator, function registry, calc sessions | `crates/teburu-calc` |
-| Function-family composition/extension surface | `crates/teburu-functions` |
+| Built-in worksheet functions, family features and registry composition | `crates/teburu-functions` |
 | Runtime bindings, input/capability requests, validation | `crates/teburu-runtime` |
 | VBA parser, interpreter, object model, sandbox capabilities | `crates/teburu-vba`; inventories/dashboards in `crates/teburu-vba/data/` |
 | OPC/ZIP, semantic import, lossless XML patching, emission | `crates/teburu-ooxml` |

@@ -100,5 +100,5 @@ emulated globally; see `PARITY-NOTES.md` (`FMT-001`, `FMT-002`).
 Engine tests live in `crates/teburu-calc/src/format.rs` (sections, conditions,
 decimals, grouping/scaling, percentages, scientific, fractions, literals,
 dates/serials, elapsed, locale separators, malformed codes). Formula-level tests
-live in `crates/teburu-calc/tests/functions_wave.rs`. All expected values are
+live in `crates/teburu-functions/tests/functions_wave.rs`. All expected values are
 hand-authored from Microsoft documentation and date-system invariants.
