@@ -883,3 +883,67 @@ fn chain_closure_follows_branches_and_stops_at_a_gap() {
         (12..130).chain([131, 132]).collect()
     );
 }
+
+#[test]
+fn session_views_follow_full_recalculation_and_clear() {
+    let mut f = Fixture::new(&["S"]);
+    f.set_number("S", "A1", 2.);
+    f.set_formula("S", "B1", "=1/A1");
+    let id = f.sheet_id("S");
+    let limits = Limits::default();
+    let mut env = MockEnvironment::default();
+    let mut session = WorkbookSession::new(
+        f.workbook,
+        &teburu_functions::builtin_registry(),
+        &mut env,
+        &limits,
+    );
+    let initial = session.recalculate_full_with_limits(&limits).unwrap();
+    assert_eq!(initial.value(&id, addr("B1")), Some(&Value::Number(0.5)));
+    assert_eq!(session.last_stats(), &initial.stats());
+    assert_eq!(session.values(), &session.evaluation().values);
+    assert!(!session.evaluation().has_errors());
+    assert!(session.pending_edits_is_empty());
+    assert!(session.diagnostics().is_empty());
+    assert!(session.spills().is_empty());
+    assert!(session.dynamic_edges().is_empty());
+    assert!(session.iterative_reports().is_empty());
+    session
+        .apply_edits([CellEdit::clear(id.clone(), addr("A1"))])
+        .unwrap();
+    assert!(!session.pending_edits_is_empty());
+    session.recalculate_with_limits(&limits).unwrap();
+    assert_eq!(
+        session.evaluation().error_at(&id, addr("B1")),
+        Some(ExcelError::Div0)
+    );
+    assert!(session.pending_edits_is_empty());
+}
+
+#[test]
+fn trace_limit_is_independent_of_calculation_limits() {
+    let options = EngineOptions::new()
+        .with_max_stabilization_passes(5)
+        .with_max_dynamic_passes(6)
+        .with_max_spill_cells(10)
+        .with_max_dynamic_edges(7)
+        .with_tracing(true)
+        .with_max_trace_entries(1);
+    assert_eq!(options.max_stabilization_passes(), 5);
+    assert_eq!(options.max_dynamic_passes(), 6);
+    assert_eq!(options.max_spill_cells(), 10);
+    assert_eq!(options.max_dynamic_edges(), 7);
+    assert!(options.tracing());
+    assert_eq!(options.max_trace_entries(), 1);
+    let mut f = Fixture::new(&["S"]);
+    f.set_formula("S", "A1", "=2");
+    f.set_formula("S", "B1", "=A1+1");
+    let id = f.sheet_id("S");
+    let mut session = workbook_session_builder(f.workbook, teburu_functions::builtin_registry())
+        .with_options(options)
+        .build();
+    session.recalculate_full().unwrap();
+    assert_eq!(session.trace().cells.len(), 1);
+    assert!(session.trace().truncated);
+    assert_eq!(session.value(&id, addr("B1")), Some(&Value::Number(3.)));
+}

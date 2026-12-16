@@ -620,3 +620,81 @@ fn workbook_builder_sets_settings_and_metadata() {
         Err(WorkbookError::InvalidCalcSettings { .. })
     ));
 }
+
+#[test]
+fn validation_rechecks_duplicate_identities_in_an_assembled_workbook() {
+    let mut workbook = minimal_workbook();
+    workbook.sheets.push(sheet("Sheet1"));
+    let error = workbook.validate().unwrap_err();
+    assert!(matches!(error, WorkbookError::DuplicateSheetId { .. }));
+    assert!(error.to_string().contains("duplicate sheet id"));
+    workbook.sheets[1] = sheet("SHEET1");
+    let error = workbook.validate().unwrap_err();
+    assert!(matches!(error, WorkbookError::DuplicateSheetName { .. }));
+    assert!(error.to_string().contains("SHEET1"));
+
+    let mut workbook = minimal_workbook();
+    let book = ExternalBookRef::new("other.xlsx").unwrap();
+    let link = ExternalLink::new(3, book).unwrap();
+    workbook.external_links = vec![link.clone(), link];
+    let error = workbook.validate().unwrap_err();
+    assert_eq!(
+        error,
+        WorkbookError::DuplicateExternalLinkIndex { index: 3 }
+    );
+    assert!(error.to_string().contains("index 3"));
+}
+
+#[test]
+fn validation_rechecks_scoped_names_and_table_ownership() {
+    for scope in [
+        DefinedNameScope::Workbook,
+        DefinedNameScope::Sheet(sheet_id("Sheet1")),
+    ] {
+        let mut workbook = minimal_workbook();
+        for name in ["Rate", "RATE"] {
+            workbook
+                .defined_names
+                .push(DefinedName::new(name, scope.clone(), "=1").unwrap());
+        }
+        let err = workbook.validate().unwrap_err();
+        assert!(matches!(err, WorkbookError::DuplicateDefinedName { .. }));
+        assert!(err.to_string().contains("RATE"));
+    }
+    let mut workbook = minimal_workbook();
+    let missing = sheet_id("Missing");
+    workbook
+        .defined_names
+        .push(DefinedName::new("Rate", DefinedNameScope::Sheet(missing.clone()), "=1").unwrap());
+    assert_eq!(
+        workbook.validate(),
+        Err(WorkbookError::MissingSheet {
+            sheet: missing.clone()
+        })
+    );
+    workbook.defined_names.clear();
+    let table = |id, name, sheet| {
+        let area = range("A1:B4");
+        Table::new(id, name, sheet, area, columns(area)).unwrap()
+    };
+    workbook.tables.push(table(1, "Orders", missing.clone()));
+    let err = workbook.validate().unwrap_err();
+    assert_eq!(err, WorkbookError::MissingSheet { sheet: missing });
+    assert!(err.to_string().contains("does not exist"));
+    workbook.tables[0] = table(1, "Orders", sheet_id("Sheet1"));
+    workbook.tables.push(table(2, "orders", sheet_id("Sheet1")));
+    let err = workbook.validate().unwrap_err();
+    assert!(matches!(err, WorkbookError::DuplicateTableName { .. }));
+    assert!(err.to_string().contains("orders"));
+    workbook.tables[1] = table(1, "Items", sheet_id("Sheet1"));
+    let err = workbook.validate().unwrap_err();
+    assert_eq!(err, WorkbookError::DuplicateTableId { id: 1 });
+    assert!(err.to_string().contains("id 1"));
+    workbook.tables.pop();
+    workbook
+        .defined_names
+        .push(DefinedName::new("ORDERS", DefinedNameScope::Workbook, "=1").unwrap());
+    let err = workbook.validate().unwrap_err();
+    assert!(matches!(err, WorkbookError::InvalidTable { .. }));
+    assert!(err.to_string().contains("conflicts"));
+}

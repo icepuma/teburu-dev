@@ -751,3 +751,42 @@ fn error_display_is_informative() {
             .contains("empty")
     );
 }
+
+#[test]
+fn parse_traits_preserve_absolute_markers_and_report_overflow() {
+    assert_eq!(
+        "XFD1048576".parse::<CellAddr>().unwrap(),
+        addr("XFD1048576")
+    );
+    assert_eq!("$A1".parse::<CellRef>().unwrap().to_string(), "$A1");
+    assert_eq!("$AB".parse::<ColumnRef>().unwrap().to_string(), "$AB");
+    assert_eq!("42".parse::<RowRef>().unwrap().to_string(), "42");
+    assert_eq!(
+        "A1:$B$3".parse::<RangeRef>().unwrap().to_string(),
+        "A1:$B$3"
+    );
+    assert_eq!(
+        "'Tax rate'!A1"
+            .parse::<QualifiedCellRef>()
+            .unwrap()
+            .to_string(),
+        "'Tax rate'!A1"
+    );
+    assert_eq!(
+        "Data!A1:B2"
+            .parse::<QualifiedRangeRef>()
+            .unwrap()
+            .to_string(),
+        "Data!A1:B2"
+    );
+    assert_eq!("".parse::<ColumnRef>(), Err(AddressError::Empty));
+    assert_eq!("".parse::<RowRef>(), Err(AddressError::Empty));
+    for error in [
+        "A4294967296".parse::<CellAddr>().unwrap_err(),
+        "$A$4294967296".parse::<CellRef>().unwrap_err(),
+        "4294967296".parse::<RowRef>().unwrap_err(),
+    ] {
+        assert_eq!(error, AddressError::NumericOverflow);
+        assert!(error.to_string().contains("u32"));
+    }
+}

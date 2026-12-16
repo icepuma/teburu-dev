@@ -7,6 +7,8 @@ mod dependencies;
 mod edge_cases;
 #[path = "binder/functions.rs"]
 mod functions;
+#[path = "binder/geometry.rs"]
+mod geometry;
 #[path = "binder/names.rs"]
 mod names;
 #[path = "binder/references.rs"]

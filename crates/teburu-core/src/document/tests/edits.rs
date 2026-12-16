@@ -497,3 +497,110 @@ fn structural_changes_are_rejected_without_mutation() {
         assert_eq!(doc, before);
     }
 }
+
+fn formula_document(kind: FormulaKind, child: Cell) -> WorkbookDocument {
+    let mut workbook = workbook_with_sheet();
+    let data = workbook.sheet_mut(&sheet_id("Sheet1")).unwrap().data_mut();
+    data.insert(addr("A1"), Cell::from_formula(Formula::new("=B1", kind)));
+    data.insert(addr("A2"), child);
+    WorkbookDocument::new(package_with_archive(), workbook, Limits::default()).unwrap()
+}
+
+#[test]
+fn spill_children_cannot_be_cached_or_silently_discard_complex_formulas() {
+    let id = sheet_id("Sheet1");
+    let range = RangeRef::parse_a1("A1:A2").unwrap();
+    let kind = FormulaKind::dynamic_array(Some(range));
+    let mut doc = formula_document(
+        kind,
+        Cell::from_formula(Formula::new("=B2", FormulaKind::array(Some(range)))),
+    );
+    let before = doc.revision();
+    assert!(matches!(
+        doc.set_formula_cached_value(&id, addr("A2"), None),
+        Err(DocumentError::SpillOwnedCell { .. })
+    ));
+    assert!(matches!(
+        doc.set_formula_cached_value(&id, addr("A1"), None),
+        Err(DocumentError::UnsupportedEdit { .. })
+    ));
+    for edit in [
+        CellEdit::Clear,
+        CellEdit::SetFormula(Formula::new("=B1", kind)),
+    ] {
+        assert!(matches!(
+            doc.apply_spill_anchor_edit(&id, addr("A1"), edit),
+            Err(DocumentError::UnsupportedEdit { .. })
+        ));
+    }
+    assert_eq!(doc.revision(), before);
+    assert!(!doc.has_committed_edits());
+}
+
+#[test]
+fn spill_replacement_rolls_back_when_anchor_revision_overflows() {
+    let id = sheet_id("Sheet1");
+    let kind = FormulaKind::dynamic_array(Some(RangeRef::parse_a1("A1:A2").unwrap()));
+    let mut doc = formula_document(kind, Cell::from_value(CellValue::Number(2.0)));
+    let baseline = doc.revision();
+    doc = doc.with_revision_preserving_baseline(Revision::new(u64::MAX - 1));
+    assert_eq!(doc.baseline_revision(), baseline);
+    assert!(matches!(
+        doc.apply_spill_anchor_edit(&id, addr("A1"), CellEdit::Clear),
+        Err(DocumentError::RevisionOverflow)
+    ));
+    assert_eq!(doc.revision(), Revision::new(u64::MAX - 1));
+    assert_eq!(
+        doc.workbook()
+            .sheet(&id)
+            .unwrap()
+            .cell(addr("A2"))
+            .unwrap()
+            .value(),
+        Some(&CellValue::Number(2.0))
+    );
+    assert!(!doc.has_committed_edits());
+}
+
+#[test]
+fn cache_and_spill_edits_obey_document_guards() {
+    use crate::document::EditProtection;
+    let id = sheet_id("Sheet1");
+    let mut doc = document();
+    let outcome = doc
+        .apply_edit(DocumentEdit::set_formula_text(id.clone(), addr("A1"), "=1"))
+        .unwrap();
+    assert!(outcome.is_applied());
+    let before = doc.revision();
+    let missing = sheet_id("Missing");
+    assert!(doc.spill_ranges(&missing).is_empty());
+    assert!(matches!(
+        doc.set_formula_cached_value(&missing, addr("A1"), None),
+        Err(DocumentError::UnknownSheet { .. })
+    ));
+    assert!(matches!(
+        doc.apply_spill_anchor_edit(&missing, addr("A1"), CellEdit::Clear),
+        Err(DocumentError::UnknownSheet { .. })
+    ));
+    assert!(matches!(
+        doc.apply_spill_anchor_edit(&id, addr("A1"), CellEdit::Clear),
+        Err(DocumentError::SharedFormulaConflict { .. })
+    ));
+    doc.set_edit_protection(EditProtection::Encrypted);
+    assert!(matches!(
+        doc.set_formula_cached_value(&id, addr("A1"), None),
+        Err(DocumentError::WorkbookProtected { .. })
+    ));
+    let mut fidelity = FidelityReport::new();
+    fidelity.add_edit_blocker("signed");
+    doc = doc.with_fidelity(fidelity);
+    assert!(matches!(
+        doc.set_formula_cached_value(&id, addr("A1"), None),
+        Err(DocumentError::UnsupportedEdit { .. })
+    ));
+    assert!(matches!(
+        doc.apply_spill_anchor_edit(&id, addr("A1"), CellEdit::Clear),
+        Err(DocumentError::UnsupportedEdit { .. })
+    ));
+    assert_eq!(doc.revision(), before);
+}

@@ -488,3 +488,29 @@ fn replace_part_replaces_exact_name_and_insert_rejects_case_conflict() {
         })
     );
 }
+
+#[test]
+fn replayed_payload_is_lazy_and_edits_do_not_mutate_a_clone() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let reads = Arc::new(AtomicUsize::new(0));
+    let counter = reads.clone();
+    let mut entry = PackagePart::from_payload_replay(name("xl/test.xml"), 3, move || {
+        counter.fetch_add(1, Ordering::Relaxed);
+        b"abc".to_vec()
+    });
+    assert_eq!(entry.payload_len(), 3);
+    assert!(!entry.is_payload_resident());
+    assert_eq!(reads.load(Ordering::Relaxed), 0);
+    assert_eq!(entry.payload(), b"abc");
+    assert!(entry.is_payload_resident());
+    let original = entry.clone();
+    entry.payload_mut().push(b'd');
+    assert_eq!(entry.payload(), b"abcd");
+    assert_eq!(original.payload(), b"abc");
+    assert_eq!(reads.load(Ordering::Relaxed), 1);
+    assert!(entry.is_dirty());
+    assert!(!original.is_dirty());
+}
