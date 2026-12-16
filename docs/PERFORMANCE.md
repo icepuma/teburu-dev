@@ -170,6 +170,10 @@ conditional expressions, running sums, array operations and dynamic references.
 Its values, ranges and formula layouts are synthetic. Counts alone cannot
 predict the time to calculate another workbook.
 
+The `lookup-gaps.xlsx` fixture has 1,000 approximate VLOOKUP calls. The table
+has 1,000 calculated results followed by ten blank rows. This tests whether
+a blank at the end of the key column causes repeated copies of the table.
+
 The two triangle fixtures each have 1,000 calculated inputs and 1,000 running
 totals. Each total reads all calculated inputs up to that row. This gives
 500,500 formula dependencies. In `reverse-triangle.xlsx` the consumers appear
@@ -188,7 +192,8 @@ The viewer includes the time to load style tables in the first page read.
 
 Each full calculation starts from the workbook. It needs no previous session.
 The binder can copy a bound formula in the same column when the only changes
-are verified row digits in A1 references. It parses the formula again if the
+are verified row digits in A1 references. This check also applies to the
+translated text of shared formulas. The binder parses the formula again if the
 source spans change or the formula needs a different binding context.
 
 Each pass can index up to eight lookup tables with a combined limit of 65,536
@@ -197,14 +202,20 @@ of up to 524,288 steps or the configured evaluation limit, whichever is lower.
 Each attempt reserves one step per table cell and one per key before it starts.
 A failed attempt keeps that charge. If the budget is insufficient, the engine
 can still use an existing index or scan the range. Exact searches keep the first match.
-Ascending approximate searches use the last eligible position in a sorted
-vector of one type. Other searches can use the existing scan. The evaluator
+For ascending approximate searches, the index keeps separate lists for numbers,
+text and Boolean values. A later key replaces earlier keys of the same type
+that are greater than or equal to it. A binary search then returns the last
+eligible position in the original range, even with gaps or unordered keys.
+Building the lists takes linear time. Other searches can use the existing scan. The evaluator
 also retains up to 32 running sums and eight constant arrays. These paths
 keep the evaluation limits and the order of floating-point additions.
 
 If dynamic references change, the second pass can reuse scalar results outside
 the dynamic and volatile dependency chains. This requires the built-in registry
-and a first pass without spills, diagnostics or truncated dynamic edges.
+and a first pass without spills or truncated dynamic edges. The engine copies
+binding diagnostics into each pass. It runs formulas that produced runtime
+diagnostics again, including errors caught by IFERROR. Unrelated numeric,
+Boolean, text and empty results remain eligible for reuse.
 Reuse still consumes the original evaluation budget. Inspect the pass counts
 and reused results to see how much work remains.
 

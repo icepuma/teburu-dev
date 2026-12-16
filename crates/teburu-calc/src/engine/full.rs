@@ -94,6 +94,7 @@ pub(crate) fn run_full_evaluation(
                         };
                         let key = node.cell_key();
                         let before = evaluator.remaining_fuel();
+                        let diagnostic_count = evaluator.diagnostic_count();
                         let value = if !previous.is_empty()
                             && costs[node_id] != 0
                             && let Some(value) = previous.remove(&key)
@@ -110,7 +111,10 @@ pub(crate) fn run_full_evaluation(
                         };
                         if pass_count == 1
                             && !costs.is_empty()
-                            && matches!(value, Value::Number(_) | Value::Bool(_) | Value::Empty)
+                            // Binding diagnostics are copied every pass. Re-run any
+                            // formula that produced a runtime diagnostic, even inside IFERROR.
+                            && evaluator.diagnostic_count() == diagnostic_count
+                            && matches!(value, Value::Number(_) | Value::Bool(_) | Value::Empty | Value::Text(_))
                         {
                             costs[node_id] = before - evaluator.remaining_fuel();
                         }
@@ -269,7 +273,6 @@ pub(crate) fn run_full_evaluation(
             && dyn_changed
             && !dynamic_truncated
             && current_evaluation.spills.is_empty()
-            && current_evaluation.diagnostics.is_empty()
         {
             let seeds = graph
                 .nodes()

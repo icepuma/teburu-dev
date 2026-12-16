@@ -104,6 +104,19 @@ fn workbook_batch_binds_normal_shared_array_dynamic_and_data_table_formulas() {
         )
         .expect("B3 bound");
     assert_eq!(b3.effective_formula, "A3*$C$1");
+    let options = BindOptions {
+        anchor: Some(b3.address),
+        ..BindOptions::default()
+    };
+    assert_eq!(
+        b3.result,
+        bind_formula(
+            &fixture.workbook,
+            &b3.sheet_id,
+            &b3.effective_formula,
+            &options
+        )
+    );
 
     let c1 = bound
         .formula(

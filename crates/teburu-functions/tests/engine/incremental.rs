@@ -265,3 +265,68 @@ fn failed_index_builds_exhaust_only_the_index_budget() {
         }
     }
 }
+
+#[test]
+fn stabilization_keeps_diagnostics_without_repeating_unrelated_work() {
+    let mut f = Fixture::new(&["S"]);
+    f.set_number("S", "A1", 7.);
+    f.set_formula("S", "B1", "=INDIRECT(\"A1\")");
+    f.set_formula("S", "B2", "=B1+1");
+    f.set_formula("S", "C1", "=A1+1");
+    f.set_formula("S", "C2", "=IFERROR(ABS(1,2),42)");
+    f.set_formula("S", "C3", "=UnknownFunction(A1)");
+    f.set_formula("S", "C4", "=CONCATENATE(A1,A1)");
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let (result, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .with_options(teburu_calc::EngineOptions::default().with_tracing(false))
+        .evaluate_profiled(&|| 0.)
+        .unwrap();
+    let traced = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .evaluate_all()
+        .unwrap();
+    assert_eq!(p.pass_stats[1].1, 2);
+    assert_eq!(p.functions["CONCATENATE"].0, 1);
+    assert_eq!(p.functions["IFERROR"].0, 2);
+    assert!(!traced.diagnostics.is_empty());
+    assert_eq!(result.diagnostics, traced.diagnostics);
+    assert_eq!(result.values, traced.values);
+    assert_eq!(result.dynamic_edges, traced.dynamic_edges);
+}
+
+#[test]
+fn approximate_lookup_uses_last_eligible_position_across_gaps_and_types() {
+    let mut f = Fixture::new(&["S"]);
+    for i in 1..=20 {
+        f.set_formula("S", &format!("B{i}"), &format!("={i}"));
+    }
+    f.set_number("S", "A1", 3.);
+    f.set_text("S", "A2", "Alpha");
+    f.set_number("S", "A5", 8.);
+    f.set_number("S", "A7", 3.);
+    f.set_text("S", "A8", "Beta");
+    f.set_number("S", "A9", 6.);
+    f.set_number("S", "A10", 5.);
+    for (i, key) in ["4", "8", "\"ALPHA\"", "\"bETA\"", "2"].iter().enumerate() {
+        f.set_formula(
+            "S",
+            &format!("C{}", i + 1),
+            &format!("=IFERROR(VLOOKUP({key},A1:B20,2,TRUE),0)"),
+        );
+    }
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let (result, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .evaluate_profiled(&|| 0.)
+        .unwrap();
+    for (i, want) in [7., 10., 2., 8., 0.].into_iter().enumerate() {
+        assert_eq!(
+            result.cell_value(&f.sheet_id("S"), CellAddr::new(i as u32 + 1, 3).unwrap()),
+            Some(&Value::Number(want))
+        );
+    }
+    assert_eq!(p.array_cells, 0);
+    assert_eq!(p.lookup_hits, 4);
+}

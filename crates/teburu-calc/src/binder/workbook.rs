@@ -23,9 +23,11 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
 // changed byte belongs to a verified A1 row number. Equal widths preserve
 // source spans. Sheet qualifiers, absolute flags and all other tokens must match.
 fn instantiate(previous: &BoundCellFormula, raw: &str, address: CellAddr) -> Option<BindResult> {
-    let old = &previous.raw_formula;
-    if previous.formula_kind != FormulaKind::Normal
-        || !previous.result.diagnostics.is_empty()
+    let old = &previous.effective_formula;
+    if !matches!(
+        previous.formula_kind,
+        FormulaKind::Normal | FormulaKind::Shared { .. }
+    ) || !previous.result.diagnostics.is_empty()
         || previous.result.bound.is_none()
         || old.len() != raw.len()
     {
@@ -122,6 +124,32 @@ pub(crate) fn bind_measured_workbook(
             cell_options.formula_context = options.formula_context;
             cell_options.array_formula_range = options.array_formula_range;
             cell_options.spill_range = options.spill_range;
+            let mut bind_member = |text: &str, cell_options: &BindOptions| {
+                // A table's current row and diagnostic locations depend on the anchor.
+                // Never reuse them, or skip a host resolver invocation.
+                let previous = columns.insert(address.col(), formulas.len());
+                if options.function_resolver.is_none()
+                    && index.table_by_folded.is_empty()
+                    && !text.contains('[')
+                    && let Some(prev) = previous
+                        .and_then(|id| formulas.get(id))
+                        .or_else(|| formulas.last().filter(|f| f.sheet_id == sheet_id))
+                    && let Some(copy) = instantiate(prev, text, address)
+                {
+                    if let Some(p) = profile.as_mut() {
+                        p.data.template_hits += 1;
+                    }
+                    copy
+                } else {
+                    bind_measured(
+                        &index,
+                        &sheet_id,
+                        text,
+                        cell_options,
+                        profile.as_deref_mut(),
+                    )
+                }
+            };
             let (effective_formula, result) = match formula_kind {
                 FormulaKind::DataTable { .. } => {
                     let diagnostic = Diagnostic::error(
@@ -157,13 +185,7 @@ pub(crate) fn bind_measured_workbook(
                         match masters.translate(master_addr, &master_raw, address, &options.limits)
                         {
                             Ok(canonical) => {
-                                // Rebind canonical text for the member's own spans and row context.
-                                let result = bind_formula_in_index(
-                                    &index,
-                                    &sheet_id,
-                                    &canonical,
-                                    &cell_options,
-                                );
+                                let result = bind_member(&canonical, &cell_options);
                                 (canonical, result)
                             }
                             Err(mut diagnostics) => {
@@ -231,30 +253,7 @@ pub(crate) fn bind_measured_workbook(
                     (raw_formula.clone(), result)
                 }
                 FormulaKind::Normal => {
-                    // A table's current row and diagnostic locations depend on the anchor.
-                    // Never reuse them, or skip a host resolver invocation.
-                    let previous = columns.insert(address.col(), formulas.len());
-                    let result = if options.function_resolver.is_none()
-                        && index.table_by_folded.is_empty()
-                        && !raw_formula.contains('[')
-                        && let Some(prev) = previous
-                            .and_then(|id| formulas.get(id))
-                            .or_else(|| formulas.last().filter(|f| f.sheet_id == sheet_id))
-                        && let Some(copy) = instantiate(prev, &raw_formula, address)
-                    {
-                        if let Some(p) = profile.as_mut() {
-                            p.data.template_hits += 1;
-                        }
-                        copy
-                    } else {
-                        bind_measured(
-                            &index,
-                            &sheet_id,
-                            &raw_formula,
-                            &cell_options,
-                            profile.as_deref_mut(),
-                        )
-                    };
+                    let result = bind_member(&raw_formula, &cell_options);
                     (raw_formula.clone(), result)
                 }
             };

@@ -116,6 +116,7 @@ fn generate(dir: &Path) -> Result<(), Box<dyn Error>> {
         ("triangle", 1000),
         ("reverse-triangle", 1000),
         ("lookup", 1500),
+        ("lookup-gaps", 1000),
         ("cross", 10000),
     ] {
         let mut book =
@@ -128,7 +129,9 @@ fn generate(dir: &Path) -> Result<(), Box<dyn Error>> {
             .ok_or("missing input")?;
         for i in 1..=n {
             input.set_value(&format!("A{i}"), CellValue::number(f64::from(i))?)?;
-            if name == "lookup" {
+            if name == "lookup-gaps" {
+                input.set_formula(&format!("B{i}"), format!("A{i}*2"))?;
+            } else if name == "lookup" {
                 input.set_value(&format!("B{i}"), CellValue::number(f64::from(i * 2))?)?;
             }
         }
@@ -150,6 +153,7 @@ fn generate(dir: &Path) -> Result<(), Box<dyn Error>> {
                     format!("SUM(D$1:D{i})")
                 }
                 "lookup" => format!("VLOOKUP(A{i},$A$1:$B${n},2,FALSE)"),
+                "lookup-gaps" => format!("VLOOKUP(A{i},$A$1:$B${},2,TRUE)", n + 10),
                 "shared" => {
                     if i == 1 {
                         sheet.set_shared_formula_master("C1", 1, &format!("C1:C{n}"), "A1*2")?;
