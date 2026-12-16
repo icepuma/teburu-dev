@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import {
     Moon,
     Sun,
@@ -13,7 +13,10 @@ import {
     Table2,
     Play,
 } from '@lucide/vue'
-import type { Command, Inspection } from './engine'
+import PerformancePanel, { type Timings } from './PerformancePanel.vue'
+import { viewport } from './viewport'
+import wasm from '../../teburu-wasm/pkg/teburu_wasm_bg.wasm?url'
+import type { Command, Inspection, SearchResult } from './engine'
 import type { VbaExecutionReport } from '../../teburu-wasm'
 import demo from './Stationery.xlsm?url'
 import Grid from './Grid.vue'
@@ -63,18 +66,65 @@ const search = ref<HTMLInputElement>()
 const grid = ref<InstanceType<typeof Grid>>()
 const views = { Sheet: Table2, Macros: Play }
 const result = ref(-1)
-const sheetCells = computed(() => book.value?.cells.filter((c) => c.sheet === sheet.value) ?? [])
-const matches = computed(() => {
-    const term = query.value.toLowerCase()
-    if (!term && tab.value !== 'Formulas') return sheetCells.value
-    return sheetCells.value.filter(
-        (c) =>
-            (tab.value !== 'Formulas' || c.formula) &&
-            [c.address, c.value, c.display, c.formula].some((v) =>
-                v?.toLowerCase().includes(term),
-            ),
-    )
+const matches = shallowRef<SearchResult['rows']>([])
+const matchCount = ref(0)
+const searching = ref(false)
+const calculating = ref(false)
+const timings = ref<Timings>()
+let searchId = 0
+let navigateOnResult = false
+let searchTimer: number
+let preload: Promise<WebAssembly.Module | undefined>
+let preloadMs: number | undefined
+let requestedRange = viewport()
+let requestedSheet = ''
+
+function requestView(range: string) {
+    requestedSheet = sheet.value
+    requestedRange = range
+    worker?.postMessage({ action: 'view', sheet: sheet.value, range })
+}
+watch(sheet, () => {
+    if (book.value && requestedSheet !== sheet.value) requestView(viewport())
 })
+
+function lookup(index?: number) {
+    clearTimeout(searchTimer)
+    if (!worker || !book.value || (!query.value && inGrid.value)) return
+    searching.value = true
+    navigateOnResult = index != null
+    worker.postMessage({
+        action: 'search',
+        id: ++searchId,
+        sheet: sheet.value,
+        term: query.value.toLowerCase(),
+        formulas: tab.value === 'Formulas',
+        page: inGrid.value ? undefined : page.value,
+        index,
+    } satisfies Command)
+}
+function refreshSearch() {
+    clearTimeout(searchTimer)
+    searchId++
+    matches.value = []
+    matchCount.value = 0
+    searching.value = false
+    if (!book.value || tab.value === 'Details' || tab.value === 'Performance') return
+    if (query.value) {
+        searching.value = true
+        searchTimer = window.setTimeout(lookup, 150)
+    } else if (!inGrid.value) lookup()
+}
+watch([sheet, query, tab, page], refreshSearch)
+function acceptSearch(data: SearchResult) {
+    if (data.id !== searchId) return
+    searching.value = false
+    matches.value = data.rows
+    matchCount.value = data.count
+    result.value = navigateOnResult ? data.selected : -1
+    if (data.searchMs != null && timings.value) timings.value.searchMs = data.searchMs
+    if (navigateOnResult && data.address) grid.value?.go(data.address, false)
+}
 function cancelOpen() {
     clearTimeout(timer)
     sampleRequest?.abort()
@@ -89,6 +139,11 @@ function cancelOpen() {
 }
 function close() {
     cancelOpen()
+    clearTimeout(searchTimer)
+    searchId++
+    calculating.value = false
+    timings.value = undefined
+    requestedRange = viewport()
     edited.value = editing = false
     if (worker) {
         worker.onmessage = worker.onerror = null
@@ -138,7 +193,9 @@ function open(file: File, sample = false) {
     if (!allowDiscard()) return
     error.value = ''
     busy.value = true
+    const start = performance.now()
     opening.value = file.name
+    let waitMs = 0
     function fail(message: string) {
         cancelOpen()
         error.value = message
@@ -167,16 +224,64 @@ function open(file: File, sample = false) {
         name.value = file.name
         example.value = sample
         sheet.value = data.book.info.sheets[0]?.name ?? ''
+        requestedSheet = sheet.value
         book.value = data.book
+        timings.value = { ...data.timings, preloadMs, waitMs, initialPageMs: data.book.pageMs }
+        calculating.value = true
         worker.onmessage = receive
+        // Let the browser paint cached results before starting calculation.
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+                if (worker !== candidate || !timings.value) return
+                timings.value.paintMs = performance.now() - start
+                candidate.postMessage({ action: 'background' })
+            }),
+        )
         worker.onerror = () => {
             close()
             error.value = 'The workbook engine stopped. Reopen your workbook.'
         }
     }
-    candidate.postMessage({ action: 'open', file })
+    preload
+        .then((module) => {
+            if (pending !== candidate) return
+            waitMs = performance.now() - start
+            try {
+                candidate.postMessage({ action: 'open', file, module })
+            } catch (error) {
+                if (!module || !(error instanceof DOMException) || error.name !== 'DataCloneError')
+                    throw error
+                candidate.postMessage({ action: 'open', file })
+            }
+        })
+        .catch(() => {
+            if (pending === candidate) fail('Could not initialize the workbook engine.')
+        })
 }
 function receive({ data }: MessageEvent) {
+    // These worker responses are independent of edits, downloads and macro commands.
+    if (data.search) return acceptSearch(data.search)
+    if (data.view && book.value) {
+        if (data.background) {
+            calculating.value = false
+            book.value = { ...book.value, ...data.background }
+            // The worker replies in order. A pending search will use the new values.
+            if (!searching.value) refreshSearch()
+        }
+        if (data.view.sheet === sheet.value && data.view.range === requestedRange) {
+            book.value = { ...book.value, ...data.view }
+        }
+        return
+    }
+    if (data.error && ['search', 'view', 'background'].includes(data.action)) {
+        if (data.action === 'search') {
+            if (data.id !== searchId) return
+            searching.value = false
+        }
+        if (data.action === 'background') calculating.value = false
+        error.value = data.error
+        return
+    }
     const requested = runAfterCompile
     runAfterCompile = undefined
     const wasEditing = editing
@@ -209,10 +314,11 @@ function receive({ data }: MessageEvent) {
                 }
             }
         }
-    } else if (data.book) {
+    } else if (data.update && book.value) {
         if (wasEditing) edited.value = true
         resetSearch()
-        book.value = data.book
+        book.value = { ...book.value, ...data.update }
+        refreshSearch()
     } else if (data.bytes) {
         const link = document.createElement('a')
         link.href = URL.createObjectURL(new Blob([data.bytes]))
@@ -267,6 +373,15 @@ function toggleTheme() {
     }
 }
 onMounted(() => {
+    const start = performance.now()
+    // A module is shareable. Each workbook still has its own memory and worker.
+    preload = Promise.resolve()
+        .then(() => WebAssembly.compileStreaming(fetch(wasm)))
+        .then((module) => {
+            preloadMs = performance.now() - start
+            return module
+        })
+        .catch(() => undefined)
     systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
     syncTheme()
     systemTheme.addEventListener('change', syncTheme)
@@ -290,10 +405,7 @@ function resetSearch() {
     result.value = -1
 }
 function find(step: number) {
-    const count = matches.value.length
-    if (!query.value || !count) return
-    result.value = result.value < 0 && step < 0 ? count - 1 : (result.value + step + count) % count
-    grid.value?.go(matches.value[result.value]!.address, false)
+    if (query.value) lookup(result.value < 0 ? (step < 0 ? -1 : 0) : result.value + step)
 }
 function showSheet(name: string) {
     sheet.value = name
@@ -434,7 +546,7 @@ async function sample() {
                 </template>
                 <select
                     aria-label="More views"
-                    title="All cells, formulas and file details"
+                    title="All cells, formulas, file details and performance"
                     :value="tab in views ? '' : tab"
                     @change="chooseTab(($event.target as HTMLSelectElement).value)"
                 >
@@ -442,8 +554,14 @@ async function sample() {
                     <option value="Cells">All cells</option>
                     <option value="Formulas">Formulas</option>
                     <option value="Details">File details</option>
+                    <option value="Performance">Performance</option>
                 </select>
             </nav>
+            <PerformancePanel
+                v-if="tab === 'Performance' && timings"
+                :timings="timings"
+                :book="book"
+            />
             <div v-if="tab === 'Details'">
                 <h3>Workbook sheets</h3>
                 <div class="scroll">
@@ -490,19 +608,23 @@ async function sample() {
                     :password="password"
                     @send="send"
                 />
-                <div class="worksheet" v-show="tab !== 'Details' && (!macros || showCells)">
+                <div
+                    class="worksheet"
+                    v-show="tab !== 'Details' && tab !== 'Performance' && (!macros || showCells)"
+                >
                     <div class="sheet-tools">
                         <select aria-label="Sheet" v-model="sheet" @change="resetSearch">
                             <option v-for="s in book.info.sheets" :value="s.name" :key="s.id">
                                 {{ s.name }}
                             </option>
                         </select>
-                        <span class="tip" v-if="inGrid">{{
+                        <span v-if="calculating" role="status">Updating saved results…</span>
+                        <span class="tip" v-else-if="inGrid">{{
                             example && !edited
                                 ? 'Double-click B2 to change the quantity. Press Enter to update the total.'
                                 : 'Double-click a cell to edit it.'
                         }}</span>
-                        <span v-else>{{ matches.length }} matches</span>
+                        <span v-else>{{ matchCount }} matches</span>
                         <div class="find">
                             <Search :size="16" />
                             <input
@@ -515,20 +637,23 @@ async function sample() {
                                 @keydown.enter.prevent="inGrid && find($event.shiftKey ? -1 : 1)"
                             />
                             <template v-if="query && inGrid">
-                                <span role="status"
-                                    >{{ result >= 0 ? result + 1 + ' / ' : '' }}{{ matches.length
-                                    }}{{ result < 0 ? ' found' : '' }}</span
-                                >
+                                <span role="status">{{
+                                    searching
+                                        ? 'Searching…'
+                                        : result >= 0
+                                          ? result + 1 + ' / ' + matchCount
+                                          : matchCount + ' found'
+                                }}</span>
                                 <button
                                     aria-label="Previous match"
-                                    :disabled="!matches.length"
+                                    :disabled="!searching && !matchCount"
                                     @click="find(-1)"
                                 >
                                     <ChevronUp :size="16" />
                                 </button>
                                 <button
                                     aria-label="Next match"
-                                    :disabled="!matches.length"
+                                    :disabled="!searching && !matchCount"
                                     @click="find(1)"
                                 >
                                     <ChevronDown :size="16" />
@@ -546,6 +671,8 @@ async function sample() {
                     >
                         <Grid
                             ref="grid"
+                            @view="requestView"
+                            @interact="navigateOnResult = false"
                             :key="sheet"
                             :sheet="sheet"
                             :book="book"
@@ -565,10 +692,7 @@ async function sample() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr
-                                        v-for="c in matches.slice(page * 50, page * 50 + 50)"
-                                        :key="c.address"
-                                    >
+                                    <tr v-for="c in matches" :key="c.address">
                                         <td>
                                             <button class="cell-link" @click="showCell(c.address)">
                                                 {{ c.address }}
@@ -584,16 +708,16 @@ async function sample() {
                         <div class="spread">
                             <button :disabled="!page" @click="page--">Previous</button>
                             <span>{{
-                                matches.length
+                                matchCount
                                     ? page * 50 +
                                       1 +
                                       '–' +
-                                      Math.min(page * 50 + 50, matches.length) +
+                                      Math.min(page * 50 + 50, matchCount) +
                                       ' of ' +
-                                      matches.length
+                                      matchCount
                                     : 'No matching cells'
                             }}</span>
-                            <button :disabled="(page + 1) * 50 >= matches.length" @click="page++">
+                            <button :disabled="(page + 1) * 50 >= matchCount" @click="page++">
                                 Next
                             </button>
                         </div>

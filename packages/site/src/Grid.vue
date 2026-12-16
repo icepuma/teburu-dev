@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { RotateCw, ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
+import { viewport, letter, pageRows, pageColumns } from './viewport'
 import type { Command, Inspection } from './engine'
 const props = defineProps<{ book: Inspection; sheet: string; busy: boolean }>()
-const emit = defineEmits<{ send: [command: Command] }>()
-const cells = computed(
-    () =>
-        new Map(props.book.cells.filter((c) => c.sheet === props.sheet).map((c) => [c.address, c])),
-)
+const emit = defineEmits<{ send: [command: Command]; view: [range: string]; interact: [] }>()
 const address = ref('A1')
 const entry = ref('A1')
 const text = ref('')
@@ -16,23 +13,44 @@ const table = ref<HTMLTableElement>()
 const invalid = ref(false)
 const row = ref(1)
 const column = ref(1)
-function letter(n: number): string {
-    return n > 0 ? letter(Math.floor((n - 1) / 26)) + String.fromCharCode(65 + ((n - 1) % 26)) : ''
-}
+const range = computed(() => viewport(row.value, column.value))
+const loading = computed(() => props.sheet !== props.book.sheet || range.value !== props.book.range)
+const cells = computed(
+    () => new Map((loading.value ? [] : props.book.cells).map((c) => [c.address, c])),
+)
+watch(range, (next) => emit('view', next))
 const columns = computed(() =>
-    Array.from({ length: Math.min(12, 16385 - column.value) }, (_, i) => letter(i + column.value)),
+    Array.from({ length: Math.min(pageColumns, 16385 - column.value) }, (_, i) =>
+        letter(i + column.value),
+    ),
 )
 const rows = computed(() =>
-    Array.from({ length: Math.min(30, 1048577 - row.value) }, (_, i) => i + row.value),
+    Array.from({ length: Math.min(pageRows, 1048577 - row.value) }, (_, i) => i + row.value),
 )
 function select(key: string) {
+    emit('interact')
     inline.value = false
     invalid.value = false
     address.value = entry.value = key
     const cell = cells.value.get(key)
     text.value = cell?.formula || cell?.value || ''
 }
-watch(cells, () => select(address.value), { immediate: true })
+// Show the stored value after an edit, including any input conversion.
+watch(
+    () => props.book.info.revision,
+    () => select(address.value),
+)
+watch(
+    cells,
+    (current, previous) => {
+        // Background calculation must not discard a draft or close the editor.
+        const before = previous?.get(address.value)
+        if (inline.value || text.value !== (before?.formula || before?.value || '')) return
+        const active = current.get(address.value)
+        text.value = active?.formula || active?.value || ''
+    },
+    { immediate: true },
+)
 function coordinates(key: string) {
     const parts = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(key.toUpperCase().trim())
     if (!parts) return
@@ -43,8 +61,9 @@ function coordinates(key: string) {
 const position = computed(() => coordinates(address.value)!)
 async function move(x: number, y: number, focus = true) {
     if (x < 1 || x > 16384 || y < 1 || y > 1048576) return
-    if (x < column.value || x >= column.value + 12) column.value = x - ((x - 1) % 12)
-    if (y < row.value || y >= row.value + 30) row.value = y - ((y - 1) % 30)
+    if (x < column.value || x >= column.value + pageColumns)
+        column.value = x - ((x - 1) % pageColumns)
+    if (y < row.value || y >= row.value + pageRows) row.value = y - ((y - 1) % pageRows)
     select(letter(x) + y)
     await nextTick()
     const active = table.value?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
@@ -70,7 +89,8 @@ function copyCell(event: ClipboardEvent) {
     event.clipboardData.setData('text/plain', cells.value.get(address.value)?.value ?? '')
 }
 async function editHere(replacement?: string) {
-    if (props.busy) return
+    if (props.busy || loading.value) return
+    emit('interact')
     inline.value = true
     if (replacement !== undefined) text.value = replacement
     await nextTick()
@@ -85,7 +105,7 @@ function finishInline(event: FocusEvent) {
     apply(false)
 }
 function typeInCell(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey || props.busy) return
+    if (event.ctrlKey || event.metaKey || event.altKey || props.busy || loading.value) return
     const delta = directions[event.key]
     if (Array.isArray(delta)) {
         event.preventDefault()
@@ -109,7 +129,7 @@ function apply(focus = true) {
         if (focus) go(address.value)
         return
     }
-    if (!props.busy)
+    if (!props.busy && !loading.value)
         emit('send', {
             action: 'edit',
             sheet: props.sheet,
@@ -138,14 +158,15 @@ function apply(focus = true) {
         <input
             aria-label="Cell value or formula"
             v-model="text"
-            :disabled="busy"
+            :disabled="busy || loading"
+            @input="emit('interact')"
             placeholder="Value or =formula"
             @keydown.esc="go(address)"
         />
         <button
             v-if="text !== (selection?.formula || selection?.value || '')"
             class="apply"
-            :disabled="busy"
+            :disabled="busy || loading"
         >
             Apply
         </button>
@@ -153,7 +174,7 @@ function apply(focus = true) {
             type="button"
             aria-label="Recalculate"
             title="Recalculate"
-            :disabled="busy"
+            :disabled="busy || loading"
             @click="emit('send', { action: 'calculate' })"
         >
             <RotateCw :size="15" />
@@ -214,15 +235,15 @@ function apply(focus = true) {
             <button
                 aria-label="Previous columns"
                 :disabled="column === 1"
-                @click="move(column - 12, position.y, false)"
+                @click="move(column - pageColumns, position.y, false)"
             >
                 <ChevronLeft :size="16" />
             </button>
             {{ columns[0] }}–{{ columns.at(-1) }}
             <button
                 aria-label="Next columns"
-                :disabled="column + 12 > 16384"
-                @click="move(column + 12, position.y, false)"
+                :disabled="column + pageColumns > 16384"
+                @click="move(column + pageColumns, position.y, false)"
             >
                 <ChevronRight :size="16" />
             </button>
@@ -231,21 +252,25 @@ function apply(focus = true) {
             <button
                 aria-label="Previous rows"
                 :disabled="row === 1"
-                @click="move(position.x, row - 30, false)"
+                @click="move(position.x, row - pageRows, false)"
             >
                 <ChevronUp :size="16" />
             </button>
             {{ row }}–{{ rows.at(-1) }}
             <button
                 aria-label="Next rows"
-                :disabled="row + 30 > 1048576"
-                @click="move(position.x, row + 30, false)"
+                :disabled="row + pageRows > 1048576"
+                @click="move(position.x, row + pageRows, false)"
             >
                 <ChevronDown :size="16" />
             </button>
         </div>
         <span role="status">{{
-            busy ? 'Working…' : 'Press Enter to apply an edit or Esc to cancel.'
+            loading
+                ? 'Reading cells…'
+                : busy
+                  ? 'Working…'
+                  : 'Press Enter to apply an edit or Esc to cancel.'
         }}</span>
     </div>
     <p v-if="book.calculation?.diagnostics.length" role="status">

@@ -117,10 +117,11 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await page.unroute(sampleUrl)
         await click('Try the sample workbook')
         await cell('D2').waitFor()
-        const header = () => cell('B1').evaluate((el) => {
-            const css = getComputedStyle(el)
-            return [css.backgroundColor, css.color, css.fontWeight, css.textAlign]
-        })
+        const header = () =>
+            cell('B1').evaluate((el) => {
+                const css = getComputedStyle(el)
+                return [css.backgroundColor, css.color, css.fontWeight, css.textAlign]
+            })
         const expectedHeader = ['rgb(22, 90, 96)', 'rgb(255, 255, 255)', '700', 'center']
         expect(await header()).toEqual(expectedHeader)
         expect(await cell('C7').evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('2px')
@@ -150,6 +151,8 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await page.setViewportSize({ width: 1280, height: 800 })
         const address = page.getByLabel('Go to cell')
         const search = page.getByLabel('Search cells')
+        const selected = (key: string) =>
+            page.locator('.grid button[aria-pressed=true][aria-label="' + key + '"]').waitFor()
         await click('C2')
         expect(await cell('C2').textContent()).toBe('$12.00')
         expect(await page.getByLabel('Cell value or formula').inputValue()).toBe('12')
@@ -158,14 +161,18 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         expect(await search.evaluate((el) => el === document.activeElement)).toBe(true)
         await search.fill('$36.00')
         await search.press('Enter')
+        await selected('D2')
         expect(await address.inputValue()).toBe('D2')
         await search.fill('pencil')
         await search.press('Enter')
+        await selected('A3')
         expect(await address.inputValue()).toBe('A3')
         await search.fill('=B')
         await click('Previous match')
+        await selected('D6')
         expect(await address.inputValue()).toBe('D6')
         await click('Next match')
+        await selected('D2')
         expect(await address.inputValue()).toBe('D2')
         await search.clear()
         await address.fill('XFE1')
@@ -209,6 +216,18 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         expect(await editor.inputValue()).toBe('=SUM(D2:D6)')
         await page.getByLabel('More views').selectOption('Details')
         await wait('Workbook sheets')
+        await page.getByLabel('More views').selectOption('Performance')
+        const panel = page.getByRole('region', { name: 'Performance' })
+        await panel.getByText('First grid display').waitFor()
+        expect(await panel.locator('dd').first().textContent()).toMatch(/^[0-9.]+ ms$/)
+        expect(await panel.textContent()).not.toMatch(/Stationery|Notebook|SUM\(|Sheet1/)
+        await page.context().grantPermissions(['clipboard-write', 'clipboard-read'])
+        await click('Copy measurements')
+        const copied = await page.evaluate(() => navigator.clipboard.readText())
+        expect(copied).toContain('First grid display')
+        expect(copied).not.toMatch(/Stationery|Notebook|SUM\(|Sheet1/)
+        if (process.env.SITE_SCREENSHOTS)
+            await page.screenshot({ path: '/tmp/teburu-performance.png' })
         await click('Sheet')
         expect(await address.inputValue()).toBe('D7')
         await click('Macros')
@@ -352,8 +371,12 @@ x = &HFF`
             mimeType: 'application/octet-stream',
             buffer: Buffer.from(bytes),
         })
+        await cell('D2')
+            .filter({ hasText: /^\$60\.00$/ })
+            .waitFor()
         expect(await cell('D2').textContent()).toBe('$60.00')
         expect(await header()).toEqual(expectedHeader)
+        await cell('E2').filter({ hasText: /^61$/ }).waitFor()
         expect(await cell('E2').textContent()).toBe('61')
         await click('Macros')
         expect(await source.inputValue()).toBe(original)
@@ -367,6 +390,21 @@ x = &HFF`
             window.dispatchEvent(new DragEvent('drop', { dataTransfer }))
         })
         await wait('Choose one workbook at a time.')
+        // Hold the first calculation until the cached grid is visible and an edit has started.
+        await page.evaluate(() => {
+            const post = Worker.prototype.postMessage
+            Worker.prototype.postMessage = function (message: any) {
+                if (message.action === 'background') {
+                    Worker.prototype.postMessage = post
+                    document.documentElement.dataset.held = 'true'
+                    window.addEventListener(
+                        'release-calculation',
+                        () => this.postMessage(message),
+                        { once: true },
+                    )
+                } else post.call(this, message)
+            }
+        })
         const transfer = await page.evaluateHandle((bytes) => {
             const data = new DataTransfer()
             data.items.add(new File([new Uint8Array(bytes)], 'quote.xlsx'))
@@ -375,9 +413,75 @@ x = &HFF`
         await page.locator('header').dispatchEvent('dragover', { dataTransfer: transfer })
         await wait('Drop to open')
         await page.locator('header').dispatchEvent('drop', { dataTransfer: transfer })
+        expect(await cell('A3').textContent()).toBe('')
+        await cell('A1').dblclick()
+        const draftCell = page.getByLabel('Edit A1')
+        await draftCell.fill('123')
+        await page.waitForFunction(() => document.documentElement.dataset.held === 'true')
+        await page.evaluate(() => window.dispatchEvent(new Event('release-calculation')))
+        await cell('A3').filter({ hasText: /^19$/ }).waitFor()
+        expect(await draftCell.inputValue()).toBe('123')
+        await draftCell.press('Escape')
         expect(await cell('A3').textContent()).toBe('19')
         expect(await page.getByRole('button', { name: 'Macros', exact: true }).count()).toBe(0)
         expect(await page.getByRole('button', { name: 'VBA code', exact: true }).count()).toBe(0)
+        // Queue Enter immediately behind calculation. Hold the next navigation until editing.
+        await page.evaluate(() => {
+            const post = Worker.prototype.postMessage
+            let calculate: (() => void) | undefined
+            Worker.prototype.postMessage = function (message: any) {
+                if (message.action === 'background') {
+                    calculate = () => post.call(this, message)
+                    document.documentElement.dataset.queued = 'true'
+                } else if (message.action === 'search' && message.index != null) {
+                    if (calculate) {
+                        calculate()
+                        calculate = undefined
+                        post.call(this, message)
+                    } else {
+                        Worker.prototype.postMessage = post
+                        window.addEventListener('release-search', () => this.postMessage(message), {
+                            once: true,
+                        })
+                    }
+                } else post.call(this, message)
+            }
+        })
+        await page.locator('header').dispatchEvent('drop', { dataTransfer: transfer })
+        await page.waitForFunction(() => document.documentElement.dataset.queued === 'true')
+        await search.fill('19')
+        await search.press('Enter')
+        await selected('A3')
+        await search.fill('B1')
+        await search.press('Enter')
+        await cell('A1').dblclick()
+        await draftCell.fill('456')
+        await page.evaluate(() => window.dispatchEvent(new Event('release-search')))
+        await wait('1 found')
+        await selected('A1')
+        expect(await draftCell.inputValue()).toBe('456')
+        await draftCell.press('Escape')
+        await search.clear()
+        await address.fill('M1035')
+        await address.press('Enter')
+        await cell('M1035').waitFor()
+        await page.waitForFunction(
+            () =>
+                !document.querySelector<HTMLInputElement>('[aria-label="Cell value or formula"]')
+                    ?.disabled,
+        )
+        await editor.fill('Far away')
+        await click('Apply')
+        await wait('Far away')
+        await address.fill('A1')
+        await address.press('Enter')
+        await cell('A1').filter({ hasText: /^2$/ }).waitFor()
+        await search.fill('Far away')
+        await search.press('Enter')
+        await selected('M1035')
+        await cell('M1035').filter({ hasText: 'Far away' }).waitFor()
+        expect(await editor.inputValue()).toBe('Far away')
+        page.once('dialog', (dialog) => dialog.accept())
         await click('Close workbook')
         await file.setInputFiles({
             name: 'invalid.xlsx',

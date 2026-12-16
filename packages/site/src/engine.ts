@@ -1,11 +1,30 @@
+import { viewport } from './viewport'
 import { gridStyles } from './styles'
 import init, { Workbook } from '../../teburu-wasm'
-import type { VbaProject, VbaSession, VbaArgument, VbaHostOptions } from '../../teburu-wasm'
+import type {
+    RangeCell,
+    VbaProject,
+    VbaSession,
+    VbaArgument,
+    VbaHostOptions,
+} from '../../teburu-wasm'
 import wasm from '../../teburu-wasm/pkg/teburu_wasm_bg.wasm?url'
 
+type Search = {
+    action: 'search'
+    id: number
+    sheet: string
+    term: string
+    formulas: boolean
+    page?: number
+    index?: number
+}
 export type Command =
+    | Search
+    | { action: 'view'; sheet: string; range: string }
+    | { action: 'background' }
     | MacroCommand
-    | { action: 'open'; file: File }
+    | { action: 'open'; file: File; module?: WebAssembly.Module }
     | { action: 'edit'; sheet: string; address: string; text: string }
     | { action: 'source'; module: string; password: string }
     | { action: 'compile'; module: string; source: string; password: string }
@@ -31,49 +50,37 @@ function describe(project: VbaProject) {
 
 let styles: ReturnType<typeof gridStyles> = []
 let styleWarning = false
+let view = { sheet: '', range: viewport() }
+let memory: WebAssembly.Memory
 
-function computedValue(book: Workbook, sheet: string, address: string) {
-    const result = book.computedValue(sheet, address)
-    if (result.kind === 'empty') return ''
-    return 'value' in result ? result.value : JSON.stringify(result)
+function display([address, value, rawFormula, styleIndex]: RangeCell) {
+    const style = styleIndex ?? 0
+    const code = styles[style]?.code
+    const raw = value.kind === 'empty' ? '' : 'value' in value ? value.value : JSON.stringify(value)
+    return {
+        address,
+        style,
+        value: String(raw),
+        numeric: typeof raw === 'number',
+        type: rawFormula != null ? 'formula' : value.kind,
+        display: code && typeof raw === 'number' ? book.formatNumber(raw, code) : undefined,
+        formula: rawFormula == null ? '' : '=' + rawFormula.replace(/^=/, ''),
+    }
 }
 
-function inspect(book: Workbook) {
-    let calculation, calculationError
-    try {
-        calculation = book.recalculate()
-    } catch (error) {
-        calculationError = (error as Error).message || 'Recalculation failed.'
-    }
+function readView() {
+    const start = performance.now()
+    const cells = view.sheet ? book.readCells(view.sheet, view.range).map(display) : []
+    return { ...view, cells, pageMs: performance.now() - start, memory: memory.buffer.byteLength }
+}
+
+function inspect() {
     const info = book.info()
-    const cells = book
-        .nodes()
-        .filter((n) => n.kind === 'cell')
-        .map(({ properties: p }) => {
-            const sheet = String(p.sheet_name)
-            const address = String(p.address)
-            const style = Number(p.style_index ?? 0)
-            const code = styles[style]?.code
-            const raw =
-                p.content_kind === 'formula' ? computedValue(book, sheet, address) : p.value
-            const value = String(raw ?? '')
-            return {
-                sheet,
-                address,
-                style,
-                value,
-                numeric: typeof raw === 'number',
-                type: String(p.value_kind ?? p.content_kind),
-                display: code && typeof raw === 'number' ? book.formatNumber(raw, code) : undefined,
-                formula: p.formula_raw == null ? '' : '=' + String(p.formula_raw).replace(/^=/, ''),
-            }
-        })
-    const order = new Intl.Collator('en', { numeric: true })
-    cells.sort((a, b) => order.compare(a.address, b.address))
+    view = { sheet: info.sheets[0]?.name ?? '', range: viewport() }
     let vba, warning
     if (info.hasVbaProject) {
         try {
-            project ??= book.vbaProject()
+            project = book.vbaProject()
             if (project) vba = describe(project)
             else warning = 'The VBA project is unavailable.'
         } catch {
@@ -82,16 +89,78 @@ function inspect(book: Workbook) {
     }
     return {
         info,
-        cells,
+        ...readView(),
         styles: styles.map((s) => s.css),
         styleWarning,
         vba,
         warning,
-        calculation,
-        calculationError,
     }
 }
-export type Inspection = ReturnType<typeof inspect>
+
+function calculate() {
+    results = undefined
+    const start = performance.now()
+    let calculation, calculationError
+    try {
+        calculation = book.recalculate()
+    } catch (error) {
+        calculationError = (error as Error).message || 'Recalculation failed.'
+    }
+    return { calculation, calculationError, calculationMs: performance.now() - start }
+}
+
+export type Inspection = ReturnType<typeof inspect> & Partial<ReturnType<typeof calculate>>
+
+// Cache only addresses for one search. Never transfer the entire sheet to Vue.
+let results: { key: string; addresses: string[] } | undefined
+function search(request: Search) {
+    const { sheet, term, formulas, page, index, id } = request
+    const key = JSON.stringify([sheet, term, formulas])
+    const start = performance.now()
+    const fresh = results?.key !== key
+    if (!results || fresh) {
+        const addresses: string[] = []
+        let after: string | undefined
+        while (sheet) {
+            const batch = book.readCells(sheet, 'A1:XFD1048576', after)
+            for (const row of batch) {
+                if (formulas && row[2] == null) continue
+                if (term) {
+                    const cell = display(row)
+                    if (
+                        ![cell.address, cell.value, cell.display, cell.formula].some((v) =>
+                            v?.toLowerCase().includes(term),
+                        )
+                    )
+                        continue
+                }
+                addresses.push(row[0])
+            }
+            if (batch.length < 1024) break
+            after = batch.at(-1)![0]
+        }
+        results = { key, addresses }
+    }
+    const { addresses } = results
+    const count = addresses.length
+    const selected = index == null || !count ? -1 : ((index % count) + count) % count
+    const rows =
+        page == null
+            ? []
+            : addresses.slice(page * 50, page * 50 + 50).map((address) => {
+                  const cell = book.cell(sheet, address)
+                  return display([address, cell.value, cell.formula, cell.styleIndex])
+              })
+    return {
+        id,
+        count,
+        rows,
+        selected,
+        address: addresses[selected],
+        searchMs: fresh ? performance.now() - start : undefined,
+    }
+}
+export type SearchResult = ReturnType<typeof search>
 
 let project: VbaProject | undefined
 let session: VbaSession | undefined
@@ -148,21 +217,47 @@ let book: Workbook
 self.onmessage = async ({ data }: MessageEvent<Command>) => {
     try {
         switch (data.action) {
-            case 'open':
-                await init({ module_or_path: wasm })
-                book = new Workbook(new Uint8Array(await data.file.arrayBuffer()), {
+            case 'open': {
+                const start = performance.now()
+                memory = (await init({ module_or_path: data.module ?? wasm })).memory
+                const ready = performance.now()
+                const bytes = new Uint8Array(await data.file.arrayBuffer())
+                const loaded = performance.now()
+                book = new Workbook(bytes, {
                     limits: {
                         maxArchiveBytes: 25 * 1024 * 1024,
                         maxUncompressedBytes: 128 * 1024 * 1024,
                         maxCells: 100000,
                     },
                 })
+                const imported = performance.now()
                 try {
                     styles = gridStyles(book.cellStyles())
                 } catch {
                     styleWarning = true
                 }
-                break
+                const initial = inspect()
+                self.postMessage({
+                    book: initial,
+                    timings: {
+                        initMs: ready - start,
+                        fileMs: loaded - ready,
+                        importMs: imported - loaded,
+                        metadataMs: performance.now() - imported - initial.pageMs,
+                    },
+                })
+                return
+            }
+            case 'view':
+                view = { sheet: data.sheet, range: data.range }
+                self.postMessage({ view: readView() })
+                return
+            case 'search':
+                self.postMessage({ search: search(data) })
+                return
+            case 'background':
+                self.postMessage({ background: calculate(), view: readView() })
+                return
             case 'source':
                 if (!project) throw Error('No VBA project.')
                 self.postMessage({
@@ -199,9 +294,13 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
                 self.postMessage({ report: execute(data) })
                 return
         }
-        self.postMessage({ book: inspect(book) })
+        self.postMessage({ update: { ...calculate(), ...readView(), info: book.info() } })
     } catch (error) {
         const message = (error as Error)?.message
-        self.postMessage({ error: message || 'Teburu could not complete this operation.' })
+        self.postMessage({
+            action: data.action,
+            id: data.action === 'search' ? data.id : undefined,
+            error: message || 'Teburu could not complete this operation.',
+        })
     }
 }
