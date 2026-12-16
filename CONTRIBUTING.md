@@ -39,11 +39,41 @@ run `bun install --frozen-lockfile` and `bunx playwright install chromium --only
 
 To publish, run **Deploy teburu.dev** in GitHub Actions on `main`. The workflow builds and checks the site, then publishes the tested directory with `cf`. Only the last step uses the Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Pull requests do not publish.
 
+The **Browser playground** demonstrates the workbook engine. For application integration,
+see the [Rust guide](crates/teburu/RUST-EMBEDDING.md) or the [TypeScript guide](docs/WASM.md).
+
+The viewer uses the system color scheme by default. Select the moon or sun in the header
+to change the theme. The browser saves your choice when local storage is available.
+
+Select **Choose file**, drop a workbook anywhere on the page, or select **Try the sample workbook**.
+Files stay in the browser. If you cancel a replacement or the new file fails to open,
+the current workbook and its edits stay open.
+
 The viewer accepts one workbook at a time (25 MiB compressed, 128 MiB expanded,
-100,000 cells). Select a cell and press Enter in the formula bar to apply an edit.
+100,000 cells). Double-click a cell to edit its value or use the formula bar. Press Enter to apply the edit.
+Use the arrow keys to move. Enter a cell address in the box to the left of the formula bar
+and press Enter to jump to it. In the grid, use Ctrl+F or Command+F to search the sheet.
+Press Enter or Shift+Enter in the search box to move between matches. Select an address
+in **More → All cells** or **More → Formulas** to go to that cell in the grid.
+
 Use a leading apostrophe for literal text and an equals sign for a formula.
 Download a copy before closing. The grid shows cell data, without Excel formatting.
-VBA sessions use a simulated host. Their effects stay separate from grid edits.
+
+Select **Macros** and choose a macro. The editor opens its module and highlights the
+declaration. Syntax colors change as you type. Select **Apply changes** to check the code.
+For a protected project, enter the project password and select **Load source**.
+Enter values or select **Use sheet values** to copy a selected cell into an input.
+For arrays or explicit types, select **Advanced options → JSON arguments**.
+
+Select **Run macro** to start a new sandbox session. After editing code, select
+**Apply and run** to compile and run it, or **Apply changes** to compile only.
+If the macro or its inputs change, check your selection and values before running.
+A failed compile keeps the draft. Select **Discard draft** to undo pending edits.
+Answer prompts in the panel. Inspect simulated effects under **Run details**.
+Macro effects stay separate from grid edits.
+
+Use **Download code** to save the current module as UTF-8 text. The workbook download
+preserves the original VBA project. Closing the workbook removes source edits.
 
 ## cuenv tasks
 

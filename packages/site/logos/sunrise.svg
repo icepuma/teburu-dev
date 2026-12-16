@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Teburu — Sunrise</title>
+  <path fill="#ed4934" d="M12 22a20 20 0 0 1 40 0z"/>
+  <path fill="#162e52" d="M2 26h60v9H2zM2 39h16v9H2zM22 39h18v9H22zM44 39h18v9H44z
+    M2 52h16v9h-8a8 8 0 0 1-8-8zM22 52h18v9H22zM44 52h18v1a8 8 0 0 1-8 8H44z"/>
+</svg>

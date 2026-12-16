@@ -309,12 +309,61 @@ impl VbaProject {
     /// case-insensitive.
     #[must_use]
     pub fn module(&self, name: &str) -> Option<&ModuleMetadata> {
-        if let Some(module) = self.modules.iter().find(|module| module.name == name) {
-            return Some(module);
-        }
+        self.module_index(name).and_then(|i| self.modules.get(i))
+    }
+
+    fn module_index(&self, name: &str) -> Option<usize> {
         self.modules
             .iter()
-            .find(|module| module.name.eq_ignore_ascii_case(name))
+            .position(|m| m.name == name)
+            .or_else(|| {
+                self.modules
+                    .iter()
+                    .position(|m| m.name.eq_ignore_ascii_case(name))
+            })
+    }
+
+    /// Returns a sandbox copy with new decoded text for an existing module.
+    /// The module identity, kind and original container bytes stay unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a locked project, missing module or excessive source size.
+    pub fn with_module_source(
+        &self,
+        name: &str,
+        source: String,
+        password: Option<&str>,
+    ) -> VbaResult<Self> {
+        self.ensure_executable_with_password(password)?;
+        let index = self
+            .module_index(name)
+            .ok_or_else(|| VbaError::MissingStream {
+                name: format!("VBA/{name}"),
+            })?;
+        let limit = crate::ParserLimits::default().max_source_bytes;
+        if source.len() > limit {
+            return Err(VbaError::StreamTooLarge {
+                name: name.to_owned(),
+                size: source.len() as u64,
+                limit: limit as u64,
+            });
+        }
+        let total = self
+            .modules
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != index)
+            .fold(source.len() as u64, |sum, (_, m)| {
+                sum.saturating_add(m.source.len() as u64)
+            });
+        check_total(total, &Limits::default())?;
+        let mut copy = self.clone();
+        let module = &mut copy.modules[index];
+        module.header = parse_module_header(&source);
+        module.procedures = parse_procedure_declarations(&source);
+        module.source = source;
+        Ok(copy)
     }
 
     /// Returns MBCS/UTF-16 module name mappings from `PROJECTwm`.

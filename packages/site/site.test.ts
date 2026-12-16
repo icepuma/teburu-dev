@@ -11,7 +11,7 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
             return new Response(Bun.file('dist' + (path === '/' ? '/index.html' : path)))
         },
     })
-    const page = await browser.newPage()
+    const page = await browser.newPage({ colorScheme: 'light' })
     page.setDefaultTimeout(6000)
     const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
     const file = page.locator('input[type=file]')
@@ -21,12 +21,91 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
     try {
         await page.goto(server.url.href)
         await page.waitForSelector('astro-island:not([ssr])')
-        await cell('D2').waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        if (process.env.SITE_SCREENSHOTS) {
+            await page.screenshot({ path: '/tmp/teburu-open.png' })
+            await page.setViewportSize({ width: 390, height: 844 })
+            await page.screenshot({ path: '/tmp/teburu-open-phone.png' })
+            await page.setViewportSize({ width: 1280, height: 800 })
+        }
+        for (const [width, height] of [
+            [1024, 640],
+            [1280, 720],
+            [1440, 900],
+        ] as const) {
+            await page.setViewportSize({ width, height })
+            expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height)
+        }
         expect(
             await page
-                .locator('body')
-                .evaluate((el) => getComputedStyle(el).getPropertyValue('--colors-ink')),
-        ).toBe('#1c2026')
+                .getByRole('link')
+                .evaluateAll(
+                    (links) =>
+                        links.length > 0 &&
+                        links.every(
+                            (link) =>
+                                !link.textContent?.includes('↗') &&
+                                getComputedStyle(link).textDecorationLine === 'underline',
+                        ),
+                ),
+        ).toBe(true)
+        const playground = page.getByRole('region', { name: 'Browser playground' })
+        expect(await playground.getByRole('button', { name: 'Choose file' }).isVisible()).toBe(true)
+        expect(
+            await playground.getByRole('button', { name: 'Try the sample workbook' }).isVisible(),
+        ).toBe(true)
+        expect(await page.locator('.uses dt').count()).toBe(4)
+        expect(await page.locator('.landing pre').count()).toBe(0)
+        expect(
+            await page.locator('.hero img').evaluate((el: HTMLImageElement) => el.naturalWidth),
+        ).toBeGreaterThan(0)
+        await page.setViewportSize({ width: 390, height: 844 })
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+        await page.setViewportSize({ width: 1280, height: 800 })
+        const theme = page.getByRole('button', { name: 'Dark mode' })
+        const colors = () =>
+            page.locator('body').evaluate((el) => {
+                const style = getComputedStyle(el)
+                return [style.backgroundColor, style.color]
+            })
+        const paper = ['rgb(244, 239, 223)', 'rgb(32, 44, 51)']
+        const indigo = ['rgb(16, 30, 43)', 'rgb(243, 237, 223)']
+        expect(await colors()).toEqual(paper)
+        await page.emulateMedia({ colorScheme: 'dark' })
+        expect(await colors()).toEqual(indigo)
+        await page.emulateMedia({ colorScheme: 'light' })
+        await page.locator('.theme[aria-pressed=false]').waitFor()
+        await theme.click()
+        expect(await colors()).toEqual(indigo)
+        await page.reload()
+        await page.waitForSelector('astro-island:not([ssr])')
+        expect(await colors()).toEqual(indigo)
+        if (process.env.SITE_SCREENSHOTS) await page.screenshot({ path: '/tmp/teburu-night.png' })
+        const chooser = page.waitForEvent('filechooser')
+        await click('Choose file')
+        await (
+            await chooser
+        ).setFiles({ name: 'empty.xlsx', mimeType: '', buffer: Buffer.alloc(0) })
+        await wait('This file is empty. Choose another workbook.')
+        await file.setInputFiles({
+            name: 'notes.txt',
+            mimeType: 'text/plain',
+            buffer: Buffer.from('hi'),
+        })
+        await wait('Choose an .xlsx, .xlsm, .xltx or .xltm file.')
+        const sampleUrl = '**/*macro*.xlsm'
+        await page.route(sampleUrl, () => {})
+        await click('Try the sample workbook')
+        await click('Cancel')
+        expect(await page.getByRole('button', { name: 'Choose file' }).isEnabled()).toBe(true)
+        await page.unroute(sampleUrl)
+        await click('Try the sample workbook')
+        await cell('D2').waitFor()
+        expect(await colors()).toEqual(indigo)
+        if (process.env.SITE_SCREENSHOTS)
+            await page.screenshot({ path: '/tmp/teburu-night-grid.png' })
+        await theme.click()
+        expect(await colors()).toEqual(paper)
         if (process.env.SITE_SCREENSHOTS) {
             await page.screenshot({ path: '/tmp/teburu-desktop.png' })
             await page.setViewportSize({ width: 390, height: 844 })
@@ -36,37 +115,199 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
 
         expect(await cell('D2').textContent()).toBe('36')
         await page.setViewportSize({ width: 390, height: 844 })
+        const filename = await page.locator('.filename strong').boundingBox()
+        const open = await page.locator('.open-file').boundingBox()
+        expect(filename!.x + filename!.width).toBeLessThan(open!.x)
         const amount = await cell('D2').boundingBox()
         expect(amount!.x + amount!.width).toBeLessThan(375)
         await page.setViewportSize({ width: 1280, height: 800 })
-        await click('B2')
+        const address = page.getByLabel('Go to cell')
+        const search = page.getByLabel('Search cells')
+        await click('D2')
+        await page.keyboard.press('Control+f')
+        expect(await search.evaluate((el) => el === document.activeElement)).toBe(true)
+        await search.fill('pencil')
+        await search.press('Enter')
+        expect(await address.inputValue()).toBe('A3')
+        await search.fill('=B')
+        await click('Previous match')
+        expect(await address.inputValue()).toBe('D6')
+        await click('Next match')
+        expect(await address.inputValue()).toBe('D2')
+        await search.clear()
+        await address.fill('XFE1')
+        await address.press('Enter')
+        await page.getByRole('alert').waitFor()
+        await address.fill('l30')
+        await address.press('Enter')
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.press('ArrowDown')
+        expect(await address.inputValue()).toBe('M31')
+        await click('Previous rows')
+        await click('Previous columns')
+        await cell('B2').dblclick()
+        const inline = page.getByLabel('Edit B2')
+        await inline.fill('99')
+        await inline.press('Escape')
+        expect(await cell('B2').textContent()).toBe('3')
+        await cell('B2').press('5')
+        await inline.press('Enter')
         const editor = page.getByLabel('Cell value or formula')
-        await editor.fill('5')
-        await editor.press('Enter')
         await wait('60')
+        await page.getByText(/Unsaved edits/).waitFor()
         expect(await cell('D7').textContent()).toBe('110')
+        expect(await cell('D2').textContent()).toBe('60')
+        page.once('dialog', (dialog) => dialog.accept())
+        await file.setInputFiles({
+            name: 'broken.xlsx',
+            mimeType: 'application/octet-stream',
+            buffer: Buffer.from('broken'),
+        })
+        await page.getByText(/Could not open broken/).waitFor()
         expect(await cell('D2').textContent()).toBe('60')
         await click('E2')
         await editor.fill('=D2+1')
         await click('Apply')
         await wait('61')
-        await click('Formulas')
+        await page.getByLabel('More views').selectOption('Formulas')
         await wait('=D2+1')
-        await click('VBA')
+        await click('D7')
+        expect(await address.inputValue()).toBe('D7')
+        expect(await editor.inputValue()).toBe('=SUM(D2:D6)')
+        await page.getByLabel('More views').selectOption('Details')
+        await wait('Workbook sheets')
+        await click('Sheet')
+        expect(await address.inputValue()).toBe('D7')
+        await click('Macros')
+        const macro = page.getByRole('combobox', { name: 'Macro', exact: true })
+        const source = page.getByLabel('VBA source', { exact: true })
+        const original = await source.inputValue()
+        await theme.click()
+        expect(await colors()).toEqual(indigo)
+        expect(await source.inputValue()).toBe(original)
+        if (process.env.SITE_SCREENSHOTS)
+            await page.screenshot({ path: '/tmp/teburu-night-macros.png' })
+        await theme.click()
+        expect(original).toContain('Add = a + b')
+        expect(await macro.evaluate((el) => getComputedStyle(el).appearance)).toBe('none')
         expect(await page.locator('h3').count()).toBe(0)
-        await page.getByLabel('Arguments').fill('[2, 3]')
         await click('Run macro')
-        await wait('Result (Long) 5')
-        await page.locator('fieldset select').selectOption({ label: 'Module1.Ask' })
+        await wait('Result 5')
+        await page.getByLabel('Use sheet values').check()
+        const useCell = page.getByRole('button', { name: /Use selected cell for/ })
+        await click('B2')
+        await useCell.first().click()
+        await click('C2')
+        await useCell.nth(1).click()
+        await click('Run macro')
+        await wait('Result 17')
+        await page.getByLabel('Use sheet values').uncheck()
+        if (process.env.SITE_SCREENSHOTS) {
+            await page.screenshot({ path: '/tmp/teburu-vba.png' })
+        }
+        await page.setViewportSize({ width: 390, height: 844 })
+        if (process.env.SITE_SCREENSHOTS)
+            await page.screenshot({ path: '/tmp/teburu-vba-phone.png' })
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page.getByText('Advanced options').click()
+        await page.getByLabel('JSON arguments').check()
+        await page.getByLabel('Arguments as a JSON array').fill('[2, 3]')
+        await click('Run macro')
+        await wait('Result 5')
+        await page.getByLabel('JSON arguments').uncheck()
+        await page.getByText('Advanced options').click()
+        const syntax = page.locator('.syntax')
+        expect(await syntax.textContent()).toBe(original)
+        expect(await syntax.locator('.procedure').first().textContent()).toBe('Add')
+        const draft = `dIm x As String
+\tx = "日本 ""<img>"" ' text" ' note
+Rem comment
+x = &HFF`
+        await source.fill(draft)
+        expect(await syntax.textContent()).toBe(draft)
+        expect(await syntax.locator('.keyword').first().textContent()).toBe('dIm')
+        expect(await syntax.locator('.string').textContent()).toContain('<img>')
+        expect(await syntax.locator('.comment').allTextContents()).toEqual([
+            "' note",
+            'Rem comment',
+        ])
+        expect(await syntax.locator('.literal').textContent()).toBe('&HFF')
+        await source.fill('\n'.repeat(60) + ' '.repeat(240) + draft)
+        await source.evaluate((el) => {
+            el.scrollTop = el.scrollHeight
+            el.scrollLeft = 120
+        })
+        await syntax.locator('.literal').waitFor()
+        await page.waitForFunction(() =>
+            document.querySelector<HTMLElement>('.syntax')?.style.transform.includes('-120px'),
+        )
+        expect(await syntax.textContent()).toMatch(/dIm x As String/)
+        await source.fill('Function Bad(')
+        await click('Apply and run')
+        await page.getByRole('alert').waitFor()
+        expect(await page.locator('.report').count()).toBe(0)
+        expect(await macro.isDisabled()).toBe(true)
+        await click('Discard draft')
+        expect(await source.inputValue()).toBe(original)
+        await source.fill(original.replace('Add = a + b', 'Add = a * b'))
+        await click('Apply and run')
+        await page.getByText(/· Changes applied/).waitFor()
+        await wait('Result 60')
+        const line = page.getByLabel('Go to line')
+        await line.fill('4')
+        await line.press('Enter')
+        expect(await source.evaluate((el) => el.scrollTop)).toBe(0)
+        expect(
+            await source.evaluate((el: HTMLTextAreaElement) =>
+                el.value.slice(el.selectionStart).trimStart().startsWith('Add = a * b'),
+            ),
+        ).toBe(true)
+        if (process.env.SITE_SCREENSHOTS) {
+            await page.screenshot({ path: '/tmp/teburu-source.png' })
+        }
+        await page.setViewportSize({ width: 390, height: 844 })
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+        await page.setViewportSize({ width: 1280, height: 800 })
+        const exported = page.waitForEvent('download')
+        await click('Download code')
+        const moduleFile = await exported
+        expect(moduleFile.suggestedFilename()).toBe('Module1.bas')
+        expect(await Bun.file(await moduleFile.path()).text()).toContain('Add = a * b')
+        await source.fill(
+            (await source.inputValue()) +
+                '\nPublic Function Answer() As Long\nAnswer = 42\nEnd Function\n',
+        )
+        await click('Apply changes')
+        await macro.selectOption({ label: 'Module1.Answer' })
+        expect(await source.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+        await click('Run macro')
+        await wait('Result 42')
+        await source.fill(
+            (await source.inputValue()).replace('Answer()', 'Answer(ByVal n As Long)'),
+        )
+        await click('Apply and run')
+        await page.getByText(/The macro or its inputs changed/).waitFor()
+        expect(await page.locator('.report').count()).toBe(0)
+        await page.getByLabel('n', { exact: true }).fill('3')
+        await click('Run macro')
+        await wait('Result 42')
+        await macro.selectOption({ label: 'Module1.Ask' })
+        expect(
+            await source.evaluate((el: HTMLTextAreaElement) =>
+                el.value.slice(el.selectionStart).startsWith('Public Function Ask'),
+            ),
+        ).toBe(true)
         await click('Run macro')
         await page.getByLabel('Your reply').fill('Ada')
         await click('Resume')
         await page.getByText(/Result .*Hello Ada/).waitFor()
-        await click('Grid')
+        await click('Sheet')
         const download = page.waitForEvent('download')
         await click('Download copy')
         const copy = await download
         const bytes = await Bun.file(await copy.path()).bytes()
+        page.once('dialog', (dialog) => dialog.accept())
         await click('Close workbook')
         await file.setInputFiles({
             name: copy.suggestedFilename(),
@@ -75,9 +316,29 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         })
         expect(await cell('D2').textContent()).toBe('60')
         expect(await cell('E2').textContent()).toBe('61')
+        await click('Macros')
+        expect(await source.inputValue()).toBe(original)
         await click('Close workbook')
-        await file.setInputFiles('../../crates/teburu-wasm/tests/fixtures/quote.xlsx')
+        const quote = await Bun.file('../../crates/teburu-wasm/tests/fixtures/quote.xlsx').bytes()
+        await page.evaluate(() => {
+            const dataTransfer = new DataTransfer()
+            for (const name of ['one.xlsx', 'two.xlsx']) {
+                dataTransfer.items.add(new File(['test'], name))
+            }
+            window.dispatchEvent(new DragEvent('drop', { dataTransfer }))
+        })
+        await wait('Choose one workbook at a time.')
+        const transfer = await page.evaluateHandle((bytes) => {
+            const data = new DataTransfer()
+            data.items.add(new File([new Uint8Array(bytes)], 'quote.xlsx'))
+            return data
+        }, Array.from(quote))
+        await page.locator('header').dispatchEvent('dragover', { dataTransfer: transfer })
+        await wait('Drop to open')
+        await page.locator('header').dispatchEvent('drop', { dataTransfer: transfer })
         expect(await cell('A3').textContent()).toBe('19')
+        expect(await page.getByRole('button', { name: 'Macros', exact: true }).count()).toBe(0)
+        expect(await page.getByRole('button', { name: 'VBA code', exact: true }).count()).toBe(0)
         await click('Close workbook')
         await file.setInputFiles({
             name: 'invalid.xlsx',

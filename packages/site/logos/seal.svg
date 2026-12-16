@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Teburu</title>
+  <rect width="64" height="64" rx="12" fill="#d63b26"/>
+  <path fill="#fff" d="M14 10h22v10H14zM42 10h10v10H42z
+    M8 26h48v10H39C38 46 32 53 21 57l-7-8c9-3 13-7 14-13H8z"/>
+</svg>

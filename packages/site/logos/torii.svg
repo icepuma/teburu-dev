@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Teburu — Torii</title>
+  <path fill="#ed4934" d="M19 13a13 13 0 0 1 26 0q-13 3-26 0z"/>
+  <path fill="#162e52" d="M1 12Q32 22 63 12l-4 10Q32 29 5 22z
+    M15 23h9l-3 37H10zM40 23h9l5 37H43zM6 32h52v8H6zM29 24h6v10h-6z"/>
+</svg>

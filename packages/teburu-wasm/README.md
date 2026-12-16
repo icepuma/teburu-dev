@@ -12,6 +12,33 @@ interpreter.
 - **Design/API guide:** [`docs/WASM.md`](https://github.com/icepuma/teburu-dev/blob/main/docs/WASM.md)
 - **Target matrix ADR:** [`docs/adr/0024-wasm-ts-facade-and-target-matrix.md`](https://github.com/icepuma/teburu-dev/blob/main/docs/adr/0024-wasm-ts-facade-and-target-matrix.md)
 
+## Edit VBA in memory
+
+Use the full pack and an open workbook with a VBA project. This example assumes
+an unlocked module named `Module1` with an `Add` function.
+
+```ts
+const project = workbook.vbaProject()
+if (project) {
+  try {
+    const source = project.moduleSource('Module1')
+    const edited = project.withModuleSource('Module1', source.replace('a + b', 'a * b'))
+    try {
+      console.log(edited.runMacro('Module1.Add', [2, 3]).result)
+    } finally {
+      edited.free()
+    }
+  } finally {
+    project.free()
+  }
+}
+```
+
+Each entry from `project.procedures()` includes the module name and the one-based
+`startLine` of the declaration. Use this location to navigate the decoded source.
+The two source methods accept a project password as the last argument.
+Only an explicit invocation runs code. Workbook downloads retain the original VBA.
+
 ## Install / build
 
 The published package contains the generated ESM glue, `.d.ts`, and wasm

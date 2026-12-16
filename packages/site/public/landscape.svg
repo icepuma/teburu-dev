@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 360" fill="none">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --sun: #ffb073;
+        --grid: #647b8d;
+        --hills: #40596a;
+        --snow: #e7e7d8;
+        --rock: #304858;
+        --ridge: #8faab0;
+        --valley: #263e50;
+        --shore: #091724;
+        --birds: #ede3c9;
+        --selection: #ff9076;
+      }
+    }
+  </style>
+  <defs>
+    <pattern id="cells" width="36" height="22" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0V22" stroke="var(--grid, #bab5a6)" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="ink" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <path d="M0 0V4" stroke="#263137" stroke-width="2.4"/>
+    </pattern>
+    <path id="peak" d="M0 298Q126 273 196 223L251 174 290 129 304 123 322 125 332 122 355 152Q415 231 540 264V330H0Z"/>
+    <mask id="haze">
+      <path fill="white" d="M0 0H540V360H0Z"/>
+      <path stroke="black" stroke-width="6" stroke-linecap="round" d="M315 78H462M360 92H486M106 162H245M348 202H488"/>
+    </mask>
+  </defs>
+  <g mask="url(#haze)">
+    <circle cx="338" cy="127" r="104" fill="var(--sun, #d63b26)"/>
+    <path fill="url(#cells)" d="M72 44H468V66H504V132H540V330H0V110H36V66H72Z"/>
+    <path fill="var(--hills, #d6d5ca)" d="M0 228 68 197 98 206 148 179 226 227 378 218 456 170 491 190 540 178V330H0Z"/>
+    <use href="#peak" fill="var(--snow, #f9f8f2)"/>
+    <path fill="var(--rock, #344047)" d="M304 123L322 125 332 122 355 152Q415 231 540 264V330H0L124 297 220 243 266 201 237 218 287 168 275 193 310 144 303 175 320 137 337 158 329 131Z"/>
+    <path fill="url(#ink)" d="M0 298Q126 273 196 223L251 174 290 129 267 168 279 158 232 209 249 202 171 266 249 227 186 293 0 330Z"/>
+    <path d="M350 168 414 232 386 216 445 257 381 227 398 233Z M326 161 355 221 338 200 371 252Z" fill="var(--ridge, #a5a9a2)"/>
+    <path fill="var(--valley, #888f8c)" d="M0 241Q74 211 151 257T312 291L540 264V330H0Z"/>
+    <path fill="var(--shore, #1e292f)" d="M0 266Q91 235 214 285T436 269L540 231V330H0Z"/>
+    <path fill="url(#cells)" d="M0 198H540V330H0Z" opacity=".65"/>
+  </g>
+  <g stroke="var(--birds, #222c32)" stroke-linecap="round" stroke-width="2.5">
+    <path d="M96 112q10-2 17 6 3-10 14-13M147 87q7 1 11 7 4-6 12-6M148 126q6-1 10 4 2-6 9-8"/>
+  </g>
+  <path stroke="var(--selection, #db422c)" stroke-width="3" fill="#ef5136" fill-opacity=".26" d="M396 264h72v44h-72z"/>
+  <path fill="#e9452d" stroke="#fff" d="M463 303h10v10h-10z"/>
+</svg>
