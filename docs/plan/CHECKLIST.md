@@ -669,6 +669,45 @@ Each wave requires the full per-function DoD; split wave items into per-function
 - [x] **M12-06** Stress-test with generated large/feature-rich synthetic workbooks/macro projects **and the curated wild corpus from [demo-set-1](../../fixtures/wild/demo-set-1/README.md)** (provenance/license/terms/PII/malware checks in the manifest; parse-only for wild macros unless explicitly sandbox-tested): import, graph, runtime, VBA, lossless export/import, emit, re-import via own validators; fix or fail closed; no open P0/P1. Evidence: `docs/STRESS.md` campaign scope + 2026-12-15 run (generated dense `dense_xlsx(320,32)` 10,240 cells/320 formulas and feature-rich `.xlsm` with 24 VBA modules/500-iteration macro through validator→import→graph→evaluate/runtime→VBA→JSON/NDJSON/ZIP bundle round-trip→emit→re-import; curated `demo-set-1` 100 files/2,093,248 bytes: 99 packages → 83 imported + 16 typed fail-closed, 82 evaluation/runtime ok + 1 typed failure, 12 VBA parts → 10 parsed read-only + 2 typed parse failures, raw `vbaProject.bin` parsed read-only, wild macros never executed; all 83 imported packages passed own validator, deterministic graph rebuild, bundle round-trips, F0 emit and re-import), `crates/teburu/tests/stress_campaign.rs`, `scripts/stress_campaign.sh`, `xtask stress check` (manifest count/report/harness/README gate wired into CI `fmt` and nightly `conformance-wild`), no open P0/P1 findings.
 - [x] **M12-07** Finalize the deferred Excel/VBA acceptance packs: synthetic + selected wild fixture sets, step-by-step checklists, and optional Office.js/COM harness scripts for when real Excel becomes available; mark unexecuted status and residual risk explicitly in release notes. Evidence: `crates/teburu-testkit/testdata/excel_acceptance_pack.json` (synthetic + selected wild cases, all unexecuted), `docs/EXCEL-ACCEPTANCE.md` + `docs/vba/excel-acceptance-vba.md` step-by-step checklists, optional non-CI-gating harnesses `scripts/office-js/open_and_check.ts` + `scripts/com/open_and_check.ps1` (existence/unexecuted validated by `crates/teburu-testkit/tests/acceptance_pack.rs`), and explicit unexecuted/residual-risk disclosure in `CHANGELOG.md` and `docs/RELEASE.md`.
 - [x] **M12-08** Optimize remaining hot spots until M0 performance SLOs are met (**performance is a release gate**): enforce stable native + WASM latency/throughput/memory gates, keep CI benchmark noise under control, publish benchmark report including prior-art baselines (Formualizer/IronCalc/calamine/Elixcee where comparable), and retain optional size profiles. Evidence: native `xtask bench --quick --check`/nightly full checks, browser/WASM latency+size gates (`xtask wasm size --check`, `browser-baseline.json` noise-aware thresholds), external memory RSS profiling (`scripts/memory_profile.sh`), updated benchmark report with prior-art external-context table and comparability caveats (`docs/benchmarks/REPORT.md`), optional `-Oz`/feature size profiles (`TEBURU_WASM_SIZE=1`), and 50k lookup/1M-cell RSS targets met; remaining documented performance deviations (100k recalc projection, graph/large-dense throughput, 1–5 MB/10 MB scale workloads) are explicitly accepted for 1.0 under owner waiver W1 in [docs/READINESS.md](../READINESS.md) and tracked in [docs/ROADMAP.md](../ROADMAP.md)/M6-19.
+  - 2026-12-16 — [Full recalculation harness](../PERFORMANCE.md#full-recalculation-on-native-rust-and-chromium). Local Apple M4 Pro, macOS 27.2.1, Rust 1.100.1 release, Chromium 160.0.8195.19 with full WASM speed build. Compared `8c33d47` with the optimized engine. Each time is the median of five full passes after one warm-up, in milliseconds. Each pass binds formulas and builds the graph again. No persistent session, import, rendering or profiler costs are included.
+
+    | Input | Rust before | Rust after | WASM before | WASM after |
+    |---|---:|---:|---:|---:|
+    | 10,000 chained formulas | 16.27 | 11.56 | 17.2 | 11.7 |
+    | 10,000 cross-sheet references | 13.11 | 11.34 | 12.2 | 10.7 |
+    | 800 INDIRECT calls | 151.54 | 2.71 | 116.6 | 3.6 |
+    | 1,500 exact VLOOKUP calls | 148.86 | 5.92 | 287.2 | 8.1 |
+    | Nine synthetic sheets, 31,918 cells, 3,918 formulas | 189.10 | 11.22 | 161.6 | 13.1 |
+    | 2,500 cumulative sums | 141.33 | 4.43 | 204.5 | 5.0 |
+    | 10,000 identical formulas | 30.48 | 10.68 | 30.5 | 9.9 |
+    | 5,000 shared formulas | 7.90 | 5.84 | 8.2 | 6.3 |
+    | Earlier 470,495-byte numeric file, 76,000 cells | 0.71 | 0.70 | 1.3 | 1.3 |
+    | Earlier 518,508-byte file, 7,400 formulas | 20.24 | 14.96 | 22.1 | 17.0 |
+
+    All four runs agreed on counts and numeric totals for each file. A separate Chromium comparison matched every formula address and numeric value across the original, optimized and profiled builds. In that run, the nine-sheet case took 13.2 ms without profiling and 15.6 ms with profiling. The fixture shares the private file's cell and sheet counts only. No private workbook was available.
+
+  - 2026-12-16 — TACO-style run compression and reuse of completed numeric formula results. The baseline here is the optimized engine immediately before compression. The same [full recalculation harness](../PERFORMANCE.md#full-recalculation-on-native-rust-and-chromium) and machine were used for both builds. Times are medians in milliseconds.
+
+    | Input | Rust before | Rust after | WASM before | WASM after |
+    |---|---:|---:|---:|---:|
+    | 1,000 running totals over formulas | 90.63 | 2.65 | 110.8 | 3.2 |
+    | Same totals with providers to the right | 118.14 | 3.42 | 145.0 | 3.8 |
+    | 10,000 chained formulas | 11.94 | 10.86 | 12.0 | 11.4 |
+    | 10,000 cross-sheet references | 11.24 | 11.10 | 10.9 | 10.6 |
+    | 800 INDIRECT calls | 2.78 | 2.76 | 3.6 | 3.6 |
+    | 1,500 exact VLOOKUP calls | 5.79 | 5.60 | 8.4 | 8.1 |
+    | Nine synthetic sheets, 31,918 cells | 10.67 | 11.24 | 13.6 | 13.6 |
+    | 2,500 cumulative sums over constants | 4.35 | 4.62 | 5.1 | 5.1 |
+    | 10,000 identical formulas | 10.87 | 10.51 | 10.0 | 9.5 |
+    | 5,000 shared formulas | 5.89 | 5.18 | 6.3 | 5.9 |
+    | 470,495-byte numeric file | 0.73 | 0.70 | 1.3 | 1.3 |
+    | 518,508-byte file with 7,400 formulas | 15.51 | 14.65 | 16.8 | 16.8 |
+
+    Counts and numeric totals matched on both targets. Every Chromium formula address and value matched across builds. Five additional alternating native runs gave median times of 11.10 to 11.14 ms for nine sheets and 4.39 to 4.33 ms for sums over constants. Small differences varied between runs.
+
+    Native peak process RSS from separate `/usr/bin/time -l` runs fell from 32.5 to 9.6 MiB for running totals and from 41.8 to 11.3 MiB in reverse order. Chromium WASM linear memory after six passes in a fresh page per file fell from 15.5 to 5.25 MiB and from 20.375 to 5.6875 MiB respectively. The graph unit test covers 8,390,656 logical links with one growing run and at most 12,288 routing links. The workspace CI, WASM package CI, size checks and both Chromium end-to-end tests passed.
+
+
 
 ### M12.2 API and documentation
 

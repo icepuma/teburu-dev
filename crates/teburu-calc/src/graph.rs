@@ -17,6 +17,9 @@
 //! Hash-map iteration is never used in outputs; all collections are ordered
 //! maps/sets and all returned node/cell lists are deterministic.
 
+mod taco;
+use taco::{Routing, Runs};
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use teburu_core::address::{CellAddr, MAX_COLS, MAX_ROWS, RangeRef};
@@ -101,12 +104,12 @@ impl RectangleIndex {
         }
     }
 
-    fn query(&self, rect: Rect, out: &mut BTreeSet<CalcNodeId>) {
+    fn query(&self, rect: Rect, visit: &mut dyn FnMut(usize)) {
         let mut consider = |index: usize| {
             if let Some((node, entry)) = self.entries.get(index)
                 && entry.intersects(rect)
             {
-                out.insert(*node);
+                visit(*node);
             }
         };
         for index in &self.large {
@@ -114,18 +117,13 @@ impl RectangleIndex {
         }
         let start_block = (rect.top_row.saturating_sub(1)) / ROW_BLOCK_SIZE;
         let end_block = (rect.bottom_row.saturating_sub(1)) / ROW_BLOCK_SIZE;
-        if end_block.saturating_sub(start_block) > 4096 {
-            for entries in self.blocks.values() {
-                for index in entries {
-                    consider(*index);
-                }
-            }
-        } else {
-            for block in start_block..=end_block {
-                if let Some(entries) = self.blocks.get(&block) {
-                    for index in entries {
-                        consider(*index);
-                    }
+        for (&block, entries) in self.blocks.range(start_block..=end_block) {
+            for &index in entries {
+                // A query can span many blocks. Report each entry only on its first overlap.
+                if block == start_block
+                    || self.entries[index].1.top_row.saturating_sub(1) / ROW_BLOCK_SIZE == block
+                {
+                    consider(index);
                 }
             }
         }
@@ -136,10 +134,15 @@ impl RectangleIndex {
 #[derive(Debug, Clone, Default)]
 struct AnchorIndex {
     by_sheet: BTreeMap<SheetId, BTreeMap<u32, BTreeMap<u32, CalcNodeId>>>,
+    columns: BTreeMap<SheetId, BTreeSet<u32>>,
 }
 
 impl AnchorIndex {
     fn insert(&mut self, sheet_id: SheetId, addr: CellAddr, node: CalcNodeId) {
+        self.columns
+            .entry(sheet_id.clone())
+            .or_default()
+            .insert(addr.col());
         self.by_sheet
             .entry(sheet_id)
             .or_default()
@@ -148,13 +151,22 @@ impl AnchorIndex {
             .insert(addr.col(), node);
     }
 
-    fn query(&self, sheet_id: &SheetId, rect: Rect, out: &mut BTreeSet<CalcNodeId>) {
+    fn query(&self, sheet_id: &SheetId, rect: Rect, visit: &mut dyn FnMut(usize)) {
         let Some(rows) = self.by_sheet.get(sheet_id) else {
             return;
         };
+        // Tall input ranges often contain no formula columns at all.
+        if rect.bottom_row > rect.top_row
+            && self
+                .columns
+                .get(sheet_id)
+                .is_none_or(|cols| cols.range(rect.left_col..=rect.right_col).next().is_none())
+        {
+            return;
+        }
         for (_, columns) in rows.range(rect.top_row..=rect.bottom_row) {
             for (_, node) in columns.range(rect.left_col..=rect.right_col) {
-                out.insert(*node);
+                visit(*node);
             }
         }
     }
@@ -246,15 +258,12 @@ pub struct CalcGraph {
     nodes: Vec<CalcNode>,
     node_by_cell: BTreeMap<CellKey, CalcNodeId>,
     dependency_lists: Vec<Vec<Dependency>>,
-    static_rects: Vec<Vec<(SheetId, Rect)>>,
-    dynamic_rects: Vec<Vec<(SheetId, Rect)>>,
     dynamic_refs: Vec<BTreeSet<DynamicReferenceTrace>>,
     spill_bounds: BTreeMap<CalcNodeId, RangeRef>,
     anchor_index: AnchorIndex,
-    static_index: BTreeMap<SheetId, RectangleIndex>,
-    dynamic_index: BTreeMap<SheetId, RectangleIndex>,
-    node_dependencies: Vec<BTreeSet<CalcNodeId>>,
-    dependents: Vec<BTreeSet<CalcNodeId>>,
+    static_index: Runs,
+    dynamic_index: Runs,
+    spill_index: BTreeMap<SheetId, RectangleIndex>,
     volatile_nodes: BTreeSet<CalcNodeId>,
     dynamic_nodes: BTreeSet<CalcNodeId>,
 }
@@ -267,11 +276,8 @@ impl CalcGraph {
         let mut nodes = Vec::with_capacity(bound.formulas.len());
         let mut node_by_cell = BTreeMap::new();
         let mut dependency_lists = Vec::with_capacity(bound.formulas.len());
-        let mut static_rects = Vec::with_capacity(bound.formulas.len());
-        let mut dynamic_rects = Vec::with_capacity(bound.formulas.len());
         let mut dynamic_refs = Vec::with_capacity(bound.formulas.len());
         let mut anchor_index = AnchorIndex::default();
-        let mut static_index: BTreeMap<SheetId, RectangleIndex> = BTreeMap::new();
         let mut volatile_nodes = BTreeSet::new();
         let mut dynamic_nodes = BTreeSet::new();
 
@@ -286,76 +292,12 @@ impl CalcGraph {
                 } else {
                     (true, false, false, Vec::new())
                 };
-            let mut rects: BTreeSet<(SheetId, Rect)> = BTreeSet::new();
             for dependency in &dependencies {
                 match dependency {
                     Dependency::Volatile { .. } => volatile = true,
                     Dependency::Dynamic { .. } => dynamic = true,
                     _ => {}
                 }
-                let mut add = |sheet_id: &SheetId, rect: Rect| {
-                    rects.insert((sheet_id.clone(), rect));
-                };
-                match dependency {
-                    Dependency::Cell {
-                        sheet_id, address, ..
-                    } => add(sheet_id, Rect::single(*address)),
-                    Dependency::Range {
-                        sheet_id, bounds, ..
-                    }
-                    | Dependency::Structured {
-                        sheet_id, bounds, ..
-                    } => add(sheet_id, Rect::from_bounds(*bounds)),
-                    Dependency::WholeColumns {
-                        sheet_id,
-                        first_col,
-                        last_col,
-                        ..
-                    } => add(
-                        sheet_id,
-                        Rect {
-                            top_row: 1,
-                            bottom_row: MAX_ROWS,
-                            left_col: *first_col,
-                            right_col: *last_col,
-                        },
-                    ),
-                    Dependency::WholeRows {
-                        sheet_id,
-                        first_row,
-                        last_row,
-                        ..
-                    } => add(
-                        sheet_id,
-                        Rect {
-                            top_row: *first_row,
-                            bottom_row: *last_row,
-                            left_col: 1,
-                            right_col: MAX_COLS,
-                        },
-                    ),
-                    Dependency::ThreeD {
-                        sheet_ids, bounds, ..
-                    } => {
-                        let rect = Rect::from_bounds(*bounds);
-                        for sheet_id in sheet_ids {
-                            add(sheet_id, rect);
-                        }
-                    }
-                    Dependency::Name { .. }
-                    | Dependency::External { .. }
-                    | Dependency::Capability { .. }
-                    | Dependency::Host { .. }
-                    | Dependency::Dynamic { .. }
-                    | Dependency::Volatile { .. } => {}
-                }
-            }
-            let node_rects: Vec<(SheetId, Rect)> = rects.into_iter().collect();
-            for (sheet_id, rect) in &node_rects {
-                static_index
-                    .entry(sheet_id.clone())
-                    .or_default()
-                    .insert(node_id, *rect);
             }
             nodes.push(CalcNode {
                 sheet_id: entry.sheet_id.clone(),
@@ -372,29 +314,24 @@ impl CalcGraph {
                 dynamic_nodes.insert(node_id);
             }
             dependency_lists.push(dependencies);
-            static_rects.push(node_rects);
-            dynamic_rects.push(Vec::new());
             dynamic_refs.push(BTreeSet::new());
         }
 
-        let mut graph = Self {
+        let static_index =
+            Runs::build(&nodes, dependency_lists.iter().map(|deps| rectangles(deps)));
+        Self {
             nodes,
             node_by_cell,
             dependency_lists,
-            static_rects,
-            dynamic_rects,
             dynamic_refs,
             spill_bounds: BTreeMap::new(),
             anchor_index,
             static_index,
-            dynamic_index: BTreeMap::new(),
-            node_dependencies: Vec::new(),
-            dependents: Vec::new(),
+            dynamic_index: Runs::default(),
+            spill_index: BTreeMap::new(),
             volatile_nodes,
             dynamic_nodes,
-        };
-        graph.recompute_edges();
-        graph
+        }
     }
 
     /// Returns the number of formula nodes.
@@ -444,19 +381,60 @@ impl CalcGraph {
     /// Returns direct provider node ids that `node_id` depends on.
     #[must_use]
     pub fn providers_of(&self, node_id: CalcNodeId) -> Vec<CalcNodeId> {
-        self.node_dependencies
-            .get(node_id)
-            .map(|deps| deps.iter().copied().collect())
-            .unwrap_or_default()
+        let mut ids = BTreeSet::new();
+        for index in [&self.static_index, &self.dynamic_index] {
+            for (sheet, rect) in index.sources(node_id) {
+                self.visit_providers(sheet, rect, &mut |id| {
+                    ids.insert(id);
+                });
+            }
+        }
+        ids.into_iter().collect()
+    }
+
+    fn visit_providers(&self, sheet: &SheetId, rect: Rect, visit: &mut dyn FnMut(usize)) {
+        self.anchor_index.query(sheet, rect, visit);
+        if let Some(spills) = self.spill_index.get(sheet) {
+            spills.query(rect, visit);
+        }
+    }
+
+    fn visit_consumers(
+        &self,
+        sheet: &SheetId,
+        rect: Rect,
+        mut visit: impl FnMut(usize, &taco::Run, u32, u32),
+    ) {
+        self.static_index.visit(sheet, rect, &mut visit);
+        let offset = self.static_index.runs.len();
+        self.dynamic_index
+            .visit(sheet, rect, &mut |i, r, a, b| visit(offset + i, r, a, b));
+    }
+
+    fn consumers(&self, sheet: &SheetId, rect: Rect) -> Vec<usize> {
+        let mut ids = Vec::new();
+        self.visit_consumers(sheet, rect, |_, run, a, b| {
+            ids.extend((a..=b).map(|k| run.node(k)));
+        });
+        ids.sort_unstable();
+        ids.dedup();
+        ids
     }
 
     /// Returns direct dependent node ids of `node_id`.
     #[must_use]
     pub fn direct_dependents(&self, node_id: CalcNodeId) -> Vec<CalcNodeId> {
-        self.dependents
-            .get(node_id)
-            .map(|deps| deps.iter().copied().collect())
-            .unwrap_or_default()
+        let Some(node) = self.node(node_id) else {
+            return Vec::new();
+        };
+        self.consumers(&node.sheet_id, self.output(node_id))
+    }
+
+    fn output(&self, id: usize) -> Rect {
+        self.spill_bounds.get(&id).map_or_else(
+            || Rect::single(self.nodes[id].address),
+            |b| Rect::from_bounds(*b),
+        )
     }
 
     /// Returns volatile node ids in deterministic order.
@@ -475,15 +453,8 @@ impl CalcGraph {
     /// rectangles contain `addr`.
     #[must_use]
     pub fn dependents_of_cell(&self, sheet_id: &SheetId, addr: CellAddr) -> Vec<CellKey> {
-        let rect = Rect::single(addr);
-        let mut ids = BTreeSet::new();
-        if let Some(index) = self.static_index.get(sheet_id) {
-            index.query(rect, &mut ids);
-        }
-        if let Some(index) = self.dynamic_index.get(sheet_id) {
-            index.query(rect, &mut ids);
-        }
-        ids.into_iter()
+        self.consumers(sheet_id, Rect::single(addr))
+            .into_iter()
             .filter_map(|node| self.node_key(node))
             .collect()
     }
@@ -492,15 +463,8 @@ impl CalcGraph {
     /// `bounds`.
     #[must_use]
     pub fn dependents_of_range(&self, sheet_id: &SheetId, bounds: RangeRef) -> Vec<CellKey> {
-        let rect = Rect::from_bounds(bounds);
-        let mut ids = BTreeSet::new();
-        if let Some(index) = self.static_index.get(sheet_id) {
-            index.query(rect, &mut ids);
-        }
-        if let Some(index) = self.dynamic_index.get(sheet_id) {
-            index.query(rect, &mut ids);
-        }
-        ids.into_iter()
+        self.consumers(sheet_id, Rect::from_bounds(bounds))
+            .into_iter()
             .filter_map(|node| self.node_key(node))
             .collect()
     }
@@ -510,15 +474,69 @@ impl CalcGraph {
     #[must_use]
     pub fn dependent_closure(&self, seeds: &BTreeSet<CalcNodeId>) -> BTreeSet<CalcNodeId> {
         let mut closure = seeds.clone();
-        let mut queue: VecDeque<CalcNodeId> = seeds.iter().copied().collect();
-        while let Some(node) = queue.pop_front() {
-            if let Some(deps) = self.dependents.get(node) {
-                for &dependent in deps {
-                    if closure.insert(dependent) {
-                        queue.push_back(dependent);
+        let mut queue: VecDeque<_> = seeds
+            .iter()
+            .filter(|&&id| id < self.nodes.len())
+            .map(|&id| (id, self.output(id)))
+            .collect();
+        // Growing and shrinking ranges repeatedly touch the same suffix or prefix.
+        // Skip the part of each run that has already entered the queue.
+        let mut covered = Vec::new();
+        while let Some((id, output)) = queue.pop_front() {
+            self.visit_consumers(
+                &self.nodes[id].sheet_id,
+                output,
+                |index, run, mut lo, mut hi| {
+                    hi = run.chain_end(&self.nodes, hi);
+                    if lo != hi {
+                        if covered.is_empty() {
+                            covered.resize(
+                                self.static_index.runs.len() + self.dynamic_index.runs.len(),
+                                (1, 0),
+                            );
+                        }
+                        let previous = &mut covered[index];
+                        let (a, b) = *previous;
+                        if a <= b && lo <= b && hi >= a {
+                            if lo >= a && hi <= b {
+                                return;
+                            }
+                            *previous = (a.min(lo), b.max(hi));
+                            if lo >= a {
+                                lo = b + 1;
+                            } else if hi <= b {
+                                hi = a - 1;
+                            }
+                        } else {
+                            *previous = (lo, hi);
+                        }
                     }
-                }
-            }
+                    let mut changed = false;
+                    for offset in lo..=hi {
+                        let dependent = run.node(offset);
+                        if closure.insert(dependent) {
+                            changed = true;
+                            if self.has_spill_layout() {
+                                queue.push_back((dependent, self.output(dependent)));
+                            }
+                        }
+                    }
+                    // Consumers are contiguous on one axis. Follow the entire
+                    // interval in one index lookup when each output is scalar.
+                    if changed && !self.has_spill_layout() {
+                        let first = run.node(lo);
+                        let last = self.nodes[run.node(hi)].address;
+                        queue.push_back((
+                            first,
+                            Rect {
+                                bottom_row: last.row(),
+                                right_col: last.col(),
+                                ..Rect::single(self.nodes[first].address)
+                            },
+                        ));
+                    }
+                },
+            );
         }
         closure
     }
@@ -531,6 +549,40 @@ impl CalcGraph {
         node_id: CalcNodeId,
         references: BTreeSet<DynamicReferenceTrace>,
     ) -> bool {
+        let changed = self.set_references(node_id, references);
+        if changed {
+            self.rebuild_dynamic_index();
+        }
+        changed
+    }
+
+    // Rebuild dynamic runs only once after the pass. No formula reads a half-updated graph.
+    pub(crate) fn update_pass(
+        &mut self,
+        mut references: BTreeMap<CellKey, BTreeSet<DynamicReferenceTrace>>,
+        dirty: Option<&BTreeSet<CellKey>>,
+    ) -> bool {
+        if references.is_empty() && !self.has_dynamic_references() {
+            return false;
+        }
+        let mut changed = false;
+        for id in 0..self.nodes.len() {
+            let key = self.nodes[id].cell_key();
+            if dirty.is_none_or(|keys| keys.contains(&key)) {
+                changed |= self.set_references(id, references.remove(&key).unwrap_or_default());
+            }
+        }
+        if changed {
+            self.rebuild_dynamic_index();
+        }
+        changed
+    }
+
+    fn set_references(
+        &mut self,
+        node_id: CalcNodeId,
+        references: BTreeSet<DynamicReferenceTrace>,
+    ) -> bool {
         let Some(existing) = self.dynamic_refs.get_mut(node_id) else {
             return false;
         };
@@ -538,27 +590,9 @@ impl CalcGraph {
             return false;
         }
         *existing = references;
-        let rects: Vec<(SheetId, Rect)> = existing
-            .iter()
-            .map(|reference| {
-                (
-                    reference.sheet_id.clone(),
-                    Rect::from_bounds(reference.bounds),
-                )
-            })
-            .collect();
-        if let Some(slot) = self.dynamic_rects.get_mut(node_id) {
-            *slot = rects;
-        }
-        if !self
-            .dynamic_refs
-            .get(node_id)
-            .is_some_and(std::collections::BTreeSet::is_empty)
-        {
+        if !existing.is_empty() {
             self.dynamic_nodes.insert(node_id);
         }
-        self.rebuild_dynamic_index();
-        self.recompute_edges();
         true
     }
 
@@ -579,7 +613,13 @@ impl CalcGraph {
             return false;
         }
         self.spill_bounds = next;
-        self.recompute_edges();
+        self.spill_index.clear();
+        for (&id, bounds) in &self.spill_bounds {
+            self.spill_index
+                .entry(self.nodes[id].sheet_id.clone())
+                .or_default()
+                .insert(id, Rect::from_bounds(*bounds));
+        }
         true
     }
 
@@ -624,6 +664,22 @@ impl CalcGraph {
         if count == 0 {
             return CalcSchedule::default();
         }
+        // When each provider precedes its consumer, stable Kahn order is node order.
+        if self.in_order() {
+            return CalcSchedule {
+                order: (0..count).collect(),
+                groups: (0..count)
+                    .map(|id| ScheduleGroup {
+                        nodes: vec![id],
+                        cyclic: false,
+                    })
+                    .collect(),
+                cycles: Vec::new(),
+            };
+        }
+        let routing = self.route(count);
+        let real_count = count;
+        let count = routing.providers.len();
         // First Kosaraju pass: finish order over edges node -> provider.
         let mut visited = vec![false; count];
         let mut finish = Vec::with_capacity(count);
@@ -642,7 +698,7 @@ impl CalcGraph {
                 }
                 visited[node] = true;
                 stack.push((node, true));
-                if let Some(deps) = self.node_dependencies.get(node) {
+                if let Some(deps) = routing.providers.get(node) {
                     for &next in deps.iter().rev() {
                         if !visited[next] {
                             stack.push((next, false));
@@ -664,7 +720,7 @@ impl CalcGraph {
             component[start] = id;
             while let Some(node) = stack.pop() {
                 members.push(node);
-                if let Some(deps) = self.dependents.get(node) {
+                if let Some(deps) = routing.dependents.get(node) {
                     for &next in deps.iter().rev() {
                         if component[next] == usize::MAX {
                             component[next] = id;
@@ -673,6 +729,7 @@ impl CalcGraph {
                     }
                 }
             }
+            members.retain(|&id| id < real_count);
             members.sort_unstable();
             components.push(members);
         }
@@ -680,7 +737,7 @@ impl CalcGraph {
         let comp_count = components.len();
         let mut comp_edges: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); comp_count];
         let mut indegree = vec![0usize; comp_count];
-        for (node, deps) in self.node_dependencies.iter().enumerate() {
+        for (node, deps) in routing.providers.iter().enumerate() {
             let to = component[node];
             for provider in deps {
                 let from = component[*provider];
@@ -694,7 +751,7 @@ impl CalcGraph {
                 .get(comp)
                 .and_then(|members| members.first())
                 .copied()
-                .unwrap_or(usize::MAX)
+                .map_or(0, |id| id + 1)
         };
         let mut ready: BTreeSet<(CalcNodeId, usize)> = BTreeSet::new();
         for (comp, degree) in indegree.iter().enumerate() {
@@ -723,13 +780,15 @@ impl CalcGraph {
             let Some(members) = components.get(comp) else {
                 continue;
             };
+            if members.is_empty() {
+                continue;
+            }
             let cyclic = if members.len() > 1 {
                 true
             } else {
-                members
-                    .first()
-                    .and_then(|node| self.node_dependencies.get(*node))
-                    .is_some_and(|deps| members.first().is_some_and(|node| deps.contains(node)))
+                routing.providers[members[0]]
+                    .iter()
+                    .any(|&id| component[id] == comp)
             };
             if cyclic {
                 cycles.push(CycleScc {
@@ -751,51 +810,108 @@ impl CalcGraph {
     }
 
     fn rebuild_dynamic_index(&mut self) {
-        let mut index: BTreeMap<SheetId, RectangleIndex> = BTreeMap::new();
-        for (node, rects) in self.dynamic_rects.iter().enumerate() {
-            for (sheet_id, rect) in rects {
-                index
-                    .entry(sheet_id.clone())
-                    .or_default()
-                    .insert(node, *rect);
-            }
-        }
-        self.dynamic_index = index;
+        self.dynamic_index = Runs::build(
+            &self.nodes,
+            self.dynamic_refs.iter().map(|refs| {
+                refs.iter()
+                    .map(|r| (r.sheet_id.clone(), Rect::from_bounds(r.bounds)))
+                    .collect()
+            }),
+        );
     }
 
-    fn recompute_edges(&mut self) {
-        let count = self.nodes.len();
-        let mut node_dependencies: Vec<BTreeSet<CalcNodeId>> = vec![BTreeSet::new(); count];
-        for (node, node_deps) in node_dependencies.iter_mut().enumerate().take(count) {
-            let mut providers = BTreeSet::new();
-            let static_iter = self.static_rects.get(node).map_or(&[][..], Vec::as_slice);
-            let dynamic_iter = self.dynamic_rects.get(node).map_or(&[][..], Vec::as_slice);
-            for (sheet_id, rect) in static_iter.iter().chain(dynamic_iter.iter()) {
-                self.anchor_index.query(sheet_id, *rect, &mut providers);
-                for (&provider, bounds) in &self.spill_bounds {
-                    let Some(provider_node) = self.nodes.get(provider) else {
-                        continue;
-                    };
-                    if provider_node.sheet_id == *sheet_id
-                        && Rect::from_bounds(*bounds).intersects(*rect)
-                    {
-                        providers.insert(provider);
-                    }
-                }
-            }
-            *node_deps = providers;
-        }
-        let mut dependents: Vec<BTreeSet<CalcNodeId>> = vec![BTreeSet::new(); count];
-        for (node, deps) in node_dependencies.iter().enumerate() {
-            for provider in deps {
-                if let Some(entry) = dependents.get_mut(*provider) {
-                    entry.insert(node);
-                }
-            }
-        }
-        self.node_dependencies = node_dependencies;
-        self.dependents = dependents;
+    fn runs(&self) -> impl Iterator<Item = &taco::Run> {
+        self.static_index
+            .runs
+            .iter()
+            .chain(&self.dynamic_index.runs)
     }
+
+    fn in_order(&self) -> bool {
+        self.runs().all(|run| {
+            let mut ordered = true;
+            self.visit_providers(&run.sheet, run.envelope(), &mut |id| {
+                let (first, _) = run.offsets(self.output(id));
+                ordered &= id < run.node(first);
+            });
+            ordered
+        })
+    }
+
+    fn route(&self, count: usize) -> Routing {
+        let mut routing = Routing::new(count);
+        for run in self.runs() {
+            let mut tree = Vec::new();
+            self.visit_providers(&run.sheet, run.envelope(), &mut |id| {
+                let (lo, hi) = run.offsets(self.output(id));
+                routing.connect(run, &mut tree, id, lo, hi);
+            });
+        }
+        routing
+    }
+}
+
+fn rectangles(dependencies: &[Dependency]) -> BTreeSet<(SheetId, Rect)> {
+    let mut rects = BTreeSet::new();
+    for dependency in dependencies {
+        let mut add = |sheet_id: &SheetId, rect: Rect| {
+            rects.insert((sheet_id.clone(), rect));
+        };
+        match dependency {
+            Dependency::Cell {
+                sheet_id, address, ..
+            } => add(sheet_id, Rect::single(*address)),
+            Dependency::Range {
+                sheet_id, bounds, ..
+            }
+            | Dependency::Structured {
+                sheet_id, bounds, ..
+            } => add(sheet_id, Rect::from_bounds(*bounds)),
+            Dependency::WholeColumns {
+                sheet_id,
+                first_col,
+                last_col,
+                ..
+            } => add(
+                sheet_id,
+                Rect {
+                    top_row: 1,
+                    bottom_row: MAX_ROWS,
+                    left_col: *first_col,
+                    right_col: *last_col,
+                },
+            ),
+            Dependency::WholeRows {
+                sheet_id,
+                first_row,
+                last_row,
+                ..
+            } => add(
+                sheet_id,
+                Rect {
+                    top_row: *first_row,
+                    bottom_row: *last_row,
+                    left_col: 1,
+                    right_col: MAX_COLS,
+                },
+            ),
+            Dependency::ThreeD {
+                sheet_ids, bounds, ..
+            } => {
+                let rect = Rect::from_bounds(*bounds);
+                for sheet_id in sheet_ids {
+                    add(sheet_id, rect);
+                }
+            }
+            Dependency::Name { .. }
+            | Dependency::External { .. }
+            | Dependency::Capability { .. }
+            | Dependency::Host { .. }
+            | Dependency::Dynamic { .. }
+            | Dependency::Volatile { .. } => {}
+        }
+    }
+    rects
 }
 
 /// Builds a dependency graph for all formula cells in a bound workbook.

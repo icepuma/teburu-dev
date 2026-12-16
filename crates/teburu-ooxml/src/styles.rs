@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use teburu_core::{Limits, Package, PartRole};
 
 /// Shared tables indexed by the cell's style index and the component IDs in each format.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct CellStyles {
     /// Cell XFs in document order.
     pub formats: Vec<CellFormat>,
@@ -26,7 +26,7 @@ pub struct CellStyles {
 }
 
 /// Direct cell formatting.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CellFormat {
     /// Font ID.
     pub font: u32,
@@ -45,7 +45,7 @@ pub struct CellFormat {
 }
 
 /// Cell font properties.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Font {
     /// Typeface name.
     pub name: Option<String>,
@@ -64,7 +64,7 @@ pub struct Font {
 }
 
 /// Border edge.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Edge {
     /// Line style token.
     pub style: Option<String>,
@@ -73,7 +73,7 @@ pub struct Edge {
 }
 
 /// Spreadsheet color reference.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Color {
     /// Direct RGB value without alpha.
     pub rgb: Option<u32>,
@@ -109,6 +109,48 @@ pub fn read_cell_styles(package: &Package, limits: &Limits) -> OoxmlResult<CellS
 }
 
 impl CellStyles {
+    /// Resolve only the requested formats in input order. Component IDs refer
+    /// to the returned tables. Missing IDs have no style components.
+    #[must_use]
+    pub fn select(&self, indices: &[u32]) -> Self {
+        fn component<T: Clone>(source: &[T], output: &mut Vec<T>, id: u32) -> u32 {
+            let Some(value) = source.get(id as usize) else {
+                return u32::MAX;
+            };
+            let index = u32::try_from(output.len()).unwrap_or(u32::MAX);
+            output.push(value.clone());
+            index
+        }
+        let mut out = Self {
+            theme: self.theme,
+            ..Self::default()
+        };
+        if self.formats.is_empty() {
+            return out;
+        }
+        for &idx in indices {
+            let Some(format) = self.formats.get(idx as usize) else {
+                out.formats.push(CellFormat {
+                    font: u32::MAX,
+                    fill: u32::MAX,
+                    border: u32::MAX,
+                    number: u32::MAX,
+                    ..Default::default()
+                });
+                continue;
+            };
+            let mut f = format.clone();
+            f.font = component(&self.fonts, &mut out.fonts, f.font);
+            f.fill = component(&self.fills, &mut out.fills, f.fill);
+            f.border = component(&self.borders, &mut out.borders, f.border);
+            if let Some(code) = self.numbers.get(&f.number) {
+                out.numbers.entry(f.number).or_insert_with(|| code.clone());
+            }
+            out.formats.push(f);
+        }
+        out
+    }
+
     fn parse_theme(&mut self, part: &str, bytes: &[u8], limits: &Limits) -> OoxmlResult<()> {
         const KEYS: [&str; 12] = [
             "lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5",
@@ -295,6 +337,13 @@ mod tests {
         assert_eq!(styles.theme[1], Some(0x112233));
         assert_eq!(styles.theme[4], Some(0xaabbcc));
         assert_eq!(styles.formats.len(), 2);
+        let subset = styles.select(&[1, u32::MAX]);
+        assert_eq!(subset.formats.len(), 2);
+        assert_eq!(subset.formats[0].font, 0);
+        assert_eq!(subset.fonts, [styles.fonts[1].clone()]);
+        assert_eq!(subset.fills, [styles.fills[1].clone()]);
+        assert_eq!(subset.numbers, styles.numbers);
+        assert_eq!(subset.formats[1].font, u32::MAX);
         let xf = &styles.formats[1];
         assert_eq!(xf.font, 1);
         assert!(xf.wrap);

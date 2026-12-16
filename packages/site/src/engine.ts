@@ -48,14 +48,28 @@ function describe(project: VbaProject) {
     }
 }
 
-let styles: ReturnType<typeof gridStyles> = []
+type GridStyle = ReturnType<typeof gridStyles>[number]
+const styles = new Map<number, GridStyle | undefined>()
 let styleWarning = false
 let view = { sheet: '', range: viewport() }
 let memory: WebAssembly.Memory
 
+// Read each used format once. Never allocate a sparse array indexed by an input ID.
+function resolveStyles(ids: number[]) {
+    if (styleWarning) return
+    const missing = ids.filter((id) => !styles.has(id))
+    if (!missing.length) return
+    try {
+        const batch = gridStyles(book.cellStylesFor(Uint32Array.from(missing)))
+        missing.forEach((id, i) => styles.set(id, batch[i]))
+    } catch {
+        styleWarning = true
+    }
+}
+
 function display([address, value, rawFormula, styleIndex]: RangeCell) {
     const style = styleIndex ?? 0
-    const code = styles[style]?.code
+    const code = styles.get(style)?.code
     const raw = value.kind === 'empty' ? '' : 'value' in value ? value.value : JSON.stringify(value)
     return {
         address,
@@ -70,8 +84,26 @@ function display([address, value, rawFormula, styleIndex]: RangeCell) {
 
 function readView() {
     const start = performance.now()
-    const cells = view.sheet ? book.readCells(view.sheet, view.range).map(display) : []
-    return { ...view, cells, pageMs: performance.now() - start, memory: memory.buffer.byteLength }
+    const rows = view.sheet ? book.readCells(view.sheet, view.range) : []
+    const ids = [...new Set([0, ...rows.map((row) => row[3] ?? 0)])]
+    const beforeStyles = performance.now()
+    resolveStyles(ids)
+    const css: Record<number, GridStyle['css']> = {}
+    for (const id of ids) {
+        const style = styles.get(id)
+        if (style) css[id] = style.css
+    }
+    const stylesMs = performance.now() - beforeStyles
+    const cells = rows.map(display)
+    return {
+        ...view,
+        cells,
+        styles: css,
+        styleWarning,
+        stylesMs,
+        pageMs: performance.now() - start,
+        memory: memory.buffer.byteLength,
+    }
 }
 
 function inspect() {
@@ -90,8 +122,7 @@ function inspect() {
     return {
         info,
         ...readView(),
-        styles: styles.map((s) => s.css),
-        styleWarning,
+        importProfile: book.importProfile(),
         vba,
         warning,
     }
@@ -102,7 +133,7 @@ function calculate() {
     const start = performance.now()
     let calculation, calculationError
     try {
-        calculation = book.recalculate()
+        calculation = book.recalculateProfiled()
     } catch (error) {
         calculationError = (error as Error).message || 'Recalculation failed.'
     }
@@ -123,6 +154,7 @@ function search(request: Search) {
         let after: string | undefined
         while (sheet) {
             const batch = book.readCells(sheet, 'A1:XFD1048576', after)
+            if (term) resolveStyles([...new Set(batch.map((row) => row[3] ?? 0))])
             for (const row of batch) {
                 if (formulas && row[2] == null) continue
                 if (term) {
@@ -149,6 +181,7 @@ function search(request: Search) {
             ? []
             : addresses.slice(page * 50, page * 50 + 50).map((address) => {
                   const cell = book.cell(sheet, address)
+                  resolveStyles([cell.styleIndex ?? 0])
                   return display([address, cell.value, cell.formula, cell.styleIndex])
               })
     return {
@@ -223,7 +256,7 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
                 const ready = performance.now()
                 const bytes = new Uint8Array(await data.file.arrayBuffer())
                 const loaded = performance.now()
-                book = new Workbook(bytes, {
+                book = Workbook.importProfiled(bytes, {
                     limits: {
                         maxArchiveBytes: 25 * 1024 * 1024,
                         maxUncompressedBytes: 128 * 1024 * 1024,
@@ -231,15 +264,11 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
                     },
                 })
                 const imported = performance.now()
-                try {
-                    styles = gridStyles(book.cellStyles())
-                } catch {
-                    styleWarning = true
-                }
                 const initial = inspect()
                 self.postMessage({
                     book: initial,
                     timings: {
+                        initialStylesMs: initial.stylesMs,
                         initMs: ready - start,
                         fileMs: loaded - ready,
                         importMs: imported - loaded,

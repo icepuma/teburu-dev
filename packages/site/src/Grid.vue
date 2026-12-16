@@ -205,7 +205,7 @@ function apply(focus = true) {
                             :title="cells.get(c + r)?.formula || cells.get(c + r)?.value"
                             :style="book.styles[cells.get(c + r)?.style ?? 0]"
                             :class="{
-                                formula: cells.get(c + r)?.formula && !book.styles.length,
+                                formula: cells.get(c + r)?.formula && !book.styles[0],
                                 number: cells.get(c + r)?.numeric,
                             }"
                             @focus="select(c + r)"

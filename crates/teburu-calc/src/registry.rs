@@ -590,6 +590,14 @@ pub trait FunctionContext {
             .is_some_and(|text| crate::functions::formula_mentions_function(&text, function_names))
     }
 
+    /// Optional fast path for SUM over stored numbers. Return None to use ordinary evaluation.
+    ///
+    /// # Errors
+    /// Returns a fuel error when the equivalent cell reads exceed the budget.
+    fn stored_sum(&mut self, _reference: &Reference) -> Result<Option<f64>, EvalError> {
+        Ok(None)
+    }
+
     /// Returns populated cell coordinates inside `reference` in deterministic
     /// sheet/row-major order.
     ///

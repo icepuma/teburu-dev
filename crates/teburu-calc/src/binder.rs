@@ -408,7 +408,7 @@ struct SheetMeta {
     tab_index: usize,
 }
 
-struct ModelIndex<'a> {
+pub(crate) struct ModelIndex<'a> {
     workbook: &'a Workbook,
     sheets: Vec<SheetMeta>,
     sheet_by_id: BTreeMap<SheetId, usize>,
@@ -424,7 +424,7 @@ enum NameLookup<'a> {
 }
 
 impl<'a> ModelIndex<'a> {
-    fn new(workbook: &'a Workbook) -> Self {
+    pub(crate) fn new(workbook: &'a Workbook) -> Self {
         let mut sheets = Vec::with_capacity(workbook.sheets().len());
         let mut sheet_by_id = BTreeMap::new();
         let mut sheet_by_folded = BTreeMap::new();
@@ -2487,7 +2487,7 @@ fn opaque_result(
     }
 }
 
-fn bind_formula_in_index(
+pub(crate) fn bind_formula_in_index(
     index: &ModelIndex<'_>,
     sheet_id: &SheetId,
     raw_formula: &str,
@@ -2662,37 +2662,67 @@ pub fn bind_formula_ast(
     }
 }
 
-fn find_shared_master(
-    sheet: &Sheet,
-    shared_index: u32,
-    master_hint: Option<CellAddr>,
-) -> Option<(CellAddr, String)> {
-    if let Some(addr) = master_hint
-        && let Some(cell) = sheet.data().get_compact(addr)
-        && let Some(formula) = cell.formula()
-        && !formula.is_empty_text()
-        && matches!(
-            formula.kind(),
-            FormulaKind::Shared { index, .. } if index == shared_index
-        )
-    {
-        return Some((addr, formula.raw_text().to_owned()));
-    }
-    for (addr, cell) in sheet.data().iter_compact() {
-        let Some(formula) = cell.formula() else {
-            continue;
+// A missing master hint must not trigger a scan of the sheet for every member.
+#[derive(Default)]
+struct SharedMasters {
+    addresses: Option<BTreeMap<u32, CellAddr>>,
+    parsed: BTreeMap<CellAddr, Expr>,
+}
+
+impl SharedMasters {
+    fn find(
+        &mut self,
+        sheet: &Sheet,
+        index: u32,
+        hint: Option<CellAddr>,
+    ) -> Option<(CellAddr, String)> {
+        let master = |addr| {
+            let cell = sheet.data().get_compact(addr)?;
+            let formula = cell.formula()?;
+            (!formula.is_empty_text()
+                && matches!(formula.kind(),FormulaKind::Shared{index:i,..} if i == index))
+            .then(|| (addr, formula.raw_text().to_owned()))
         };
-        if formula.is_empty_text() {
-            continue;
+        if let Some(found) = hint.and_then(master) {
+            return Some(found);
         }
-        if matches!(
-            formula.kind(),
-            FormulaKind::Shared { index, .. } if index == shared_index
-        ) {
-            return Some((addr, formula.raw_text().to_owned()));
-        }
+        let addresses = self.addresses.get_or_insert_with(|| {
+            let mut first = BTreeMap::new();
+            for (addr, cell) in sheet.data().iter_compact() {
+                if let Some(f) = cell.formula()
+                    && !f.is_empty_text()
+                    && let FormulaKind::Shared { index, .. } = f.kind()
+                {
+                    first.entry(index).or_insert(addr);
+                }
+            }
+            first
+        });
+        addresses.get(&index).copied().and_then(master)
     }
-    None
+
+    fn translate(
+        &mut self,
+        master: CellAddr,
+        raw: &str,
+        address: CellAddr,
+        limits: &teburu_formula::Limits,
+    ) -> Result<String, Vec<Diagnostic>> {
+        let rows = i64::from(address.row()) - i64::from(master.row());
+        let cols = i64::from(address.col()) - i64::from(master.col());
+        if let std::collections::btree_map::Entry::Vacant(slot) = self.parsed.entry(master)
+            && let Ok(parsed) = parse_formula_with_limits(raw, limits)
+        {
+            slot.insert(parsed.expr().clone());
+        }
+        if let Some(expr) = self.parsed.get(&master)
+            && let Ok(shifted) = teburu_formula::translate_ast(expr, rows, cols)
+        {
+            return Ok(teburu_formula::print_expr(&shifted));
+        }
+        // Keep the original error spans and diagnostic codes for invalid input.
+        Err(crate::translate::translate_formula_with_limits(raw, rows, cols, limits).diagnostics)
+    }
 }
 
 /// Expands and binds a shared-formula member using explicit master text and
@@ -2798,12 +2828,13 @@ pub fn bind_shared_formula_member(
 #[must_use]
 pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkbook {
     let index = ModelIndex::new(workbook);
-    let mut formulas = Vec::new();
+    let mut formulas: Vec<BoundCellFormula> = Vec::new();
     let mut all_diagnostics = Vec::new();
     let mut cell_options = options.clone();
     for sheet in workbook.sheets() {
         let sheet_id = sheet.id().clone();
         let sheet_name = sheet.name().as_str().to_owned();
+        let mut masters = SharedMasters::default();
         for (address, cell) in sheet.data().iter_compact() {
             let Some(formula) = cell.formula() else {
                 continue;
@@ -2844,33 +2875,22 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                             bind_formula_in_index(&index, &sheet_id, &raw_formula, &cell_options);
                         (raw_formula.clone(), result)
                     } else if let Some((master_addr, master_raw)) =
-                        find_shared_master(sheet, shared_index, master)
+                        masters.find(sheet, shared_index, master)
                     {
-                        let row_delta = i64::from(address.row()) - i64::from(master_addr.row());
-                        let col_delta = i64::from(address.col()) - i64::from(master_addr.col());
-                        let translated = crate::translate::translate_formula_with_limits(
-                            &master_raw,
-                            row_delta,
-                            col_delta,
-                            &options.limits,
-                        );
-                        let translated_diagnostics = translated.diagnostics.clone();
-                        if let Some(translated) = translated.translated {
-                            let mut result = bind_formula_in_index(
-                                &index,
-                                &sheet_id,
-                                &translated.canonical,
-                                &cell_options,
-                            );
-                            if !translated_diagnostics.is_empty() {
-                                result.diagnostics.extend(translated_diagnostics);
-                                result.diagnostics.sort();
-                                result.diagnostics.dedup();
+                        match masters.translate(master_addr, &master_raw, address, &options.limits)
+                        {
+                            Ok(canonical) => {
+                                // Rebind canonical text for the member's own spans and row context.
+                                let result = bind_formula_in_index(
+                                    &index,
+                                    &sheet_id,
+                                    &canonical,
+                                    &cell_options,
+                                );
+                                (canonical, result)
                             }
-                            (translated.canonical, result)
-                        } else {
-                            let mut diagnostics = translated.diagnostics;
-                            diagnostics.push(Diagnostic::error(
+                            Err(mut diagnostics) => {
+                                diagnostics.push(Diagnostic::error(
                                 DIAG_SHARED_TRANSLATION,
                                 DiagnosticCategory::Formula,
                                 "shared formula master could not be translated to the member cell",
@@ -2881,14 +2901,15 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                                     span_end_u32(master_raw.len()),
                                 ),
                             ));
-                            let result = opaque_result(
-                                String::new(),
-                                BindFailure::SharedFormulaTranslation {
-                                    message: "shared formula translation failed".to_owned(),
-                                },
-                                diagnostics,
-                            );
-                            (String::new(), result)
+                                let result = opaque_result(
+                                    String::new(),
+                                    BindFailure::SharedFormulaTranslation {
+                                        message: "shared formula translation failed".to_owned(),
+                                    },
+                                    diagnostics,
+                                );
+                                (String::new(), result)
+                            }
                         }
                     } else {
                         let diagnostic = Diagnostic::error(
@@ -2933,8 +2954,26 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                     (raw_formula.clone(), result)
                 }
                 FormulaKind::Normal => {
-                    let result =
-                        bind_formula_in_index(&index, &sheet_id, &raw_formula, &cell_options);
+                    // A table's current row and diagnostic locations depend on the anchor.
+                    // Never reuse them, or skip a host resolver invocation.
+                    let result = if let Some(previous) = formulas.last()
+                        && previous.sheet_id == sheet_id
+                        && previous.formula_kind == FormulaKind::Normal
+                        && previous.raw_formula == raw_formula
+                        && previous.result.diagnostics.is_empty()
+                        && previous.result.bound.is_some()
+                        && options.function_resolver.is_none()
+                        && index.table_by_folded.is_empty()
+                        && !raw_formula.contains('[')
+                    {
+                        let mut result = previous.result.clone();
+                        if let Some(bound) = result.bound.as_mut() {
+                            bound.anchor = Some(address);
+                        }
+                        result
+                    } else {
+                        bind_formula_in_index(&index, &sheet_id, &raw_formula, &cell_options)
+                    };
                     (raw_formula.clone(), result)
                 }
             };

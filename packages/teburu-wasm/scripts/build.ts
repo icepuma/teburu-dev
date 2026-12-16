@@ -90,8 +90,12 @@ function compile(dir: string, features?: string) {
     '--enable-multivalue',
     '--enable-extended-const',
   ];
-  // Keep large single-caller functions separate to limit compressed code growth.
-  const speedFlags = optFlag === '-O3' ? ['--one-caller-inline-max-function-size=50', '--merge-similar-functions'] : [];
+  // Limit inlining of both single-caller and lightweight functions in the speed build.
+  const speedFlags = optFlag === '-O3' ? [
+    '--one-caller-inline-max-function-size=10',
+    '--flexible-inline-max-function-size=10',
+    '--merge-similar-functions',
+  ] : [];
   execFileSync(wasmOpt, [optFlag, ...featureFlags, ...speedFlags, wasmPath, '-o', wasmPath], { stdio: 'inherit' });
 }
 

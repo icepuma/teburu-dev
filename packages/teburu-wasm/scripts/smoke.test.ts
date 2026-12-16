@@ -124,6 +124,25 @@ test('facade metadata and manifest helpers', () => {
   assertTeburuError(() => parseManifest('{"bad": true}'), 'teburu.runtime_wire');
 });
 
+test('anonymous import and full calculation profiles preserve results', () => {
+  const book = Workbook.importProfiled(quoteBytes);
+  try {
+    const timings = book.importProfile();
+    assert.equal(timings.worksheetsMs.length, 1);
+    assert.ok(timings.zipMs >= 0 && timings.totalMs >= timings.zipMs);
+    assert.throws(() => book.cellStylesFor(new Uint32Array(1025)));
+    book.cellStylesFor(new Uint32Array(1024));
+    const { profile, ...summary } = book.recalculateProfiled();
+    assert.equal(profile.formulas, 4);
+    assert.equal(profile.functions.IF[0], 1);
+    assert.ok(profile.dependencies > 0);
+    assert.deepEqual(summary, book.recalculate());
+    assert.doesNotMatch(JSON.stringify([profile, timings]), /Sheet1|A3|high|low/);
+  } finally {
+    book.free();
+  }
+});
+
 test('Workbook import, info, graph, recalc, edit, emit, and bundle parity', () => {
   const expected = golden.workbook;
   const workbook = Workbook.fromBytes(new Uint8Array(quoteBytes));

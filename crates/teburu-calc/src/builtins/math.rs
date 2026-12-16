@@ -503,6 +503,11 @@ fn collect_aggregate_numbers(
 }
 
 fn fn_sum(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    if let [CallArg::Value(Value::Reference(reference))] = args
+        && let Some(sum) = ctx.stored_sum(reference)?
+    {
+        return Ok(number_value(sum));
+    }
     let numbers = collect_aggregate_numbers(ctx, args)?;
     let sum = numbers.into_iter().sum::<f64>();
     Ok(number_value(sum))

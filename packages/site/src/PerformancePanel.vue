@@ -9,6 +9,7 @@ export interface Timings {
     importMs: number
     metadataMs: number
     initialPageMs: number
+    initialStylesMs: number
     paintMs?: number
     searchMs?: number
 }
@@ -55,9 +56,11 @@ async function copy() {
                     <dd>{{ ms(timings.fileMs) }}</dd>
                     <dt>Workbook import</dt>
                     <dd>{{ ms(timings.importMs) }}</dd>
-                    <dt>Styles and metadata</dt>
+                    <dt>Metadata</dt>
                     <dd>{{ ms(timings.metadataMs) }}</dd>
-                    <dt>First page read</dt>
+                    <dt>First page styles</dt>
+                    <dd>{{ ms(timings.initialStylesMs) }}</dd>
+                    <dt>First page with styles</dt>
                     <dd>{{ ms(timings.initialPageMs) }}</dd>
                 </dl>
             </div>
@@ -80,7 +83,44 @@ async function copy() {
                     <dd>{{ ms(timings.preloadMs) }}</dd>
                 </dl>
             </div>
+            <div v-if="book.importProfile">
+                <h4>Import</h4>
+                <dl>
+                    <dt>ZIP reads and checks</dt>
+                    <dd>{{ ms(book.importProfile.zipMs) }}</dd>
+                    <dt>Shared strings</dt>
+                    <dd>{{ ms(book.importProfile.sharedStringsMs) }}</dd>
+                    <template v-for="(elapsed, i) in book.importProfile.worksheetsMs" :key="i">
+                        <dt>Worksheet {{ i + 1 }} XML</dt>
+                        <dd>{{ ms(elapsed) }}</dd>
+                    </template>
+                </dl>
+            </div>
+            <div v-if="book.calculation">
+                <h4>Full calculation</h4>
+                <dl>
+                    <dt>Formulas</dt>
+                    <dd>{{ book.calculation.profile.formulas }}</dd>
+                    <dt>Static dependencies</dt>
+                    <dd>{{ book.calculation.profile.dependencies }}</dd>
+                    <dt>Passes</dt>
+                    <dd>{{ book.calculation.profile.passes }}</dd>
+                    <dt>Binding and graph</dt>
+                    <dd>{{ ms(book.calculation.profile.prepareMs) }}</dd>
+                    <template
+                        v-for="([calls, elapsed], name) in book.calculation.profile.functions"
+                        :key="name"
+                    >
+                        <dt>{{ name }} × {{ calls }}</dt>
+                        <dd>{{ ms(elapsed) }}</dd>
+                    </template>
+                </dl>
+            </div>
         </div>
+        <p>
+            Worksheet times exclude ZIP reads. Function times include nested calls. A range counts
+            as one dependency.
+        </p>
         <button class="primary" @click="copy">Copy measurements</button>
         <span role="status">{{ copyStatus }}</span>
         <p>

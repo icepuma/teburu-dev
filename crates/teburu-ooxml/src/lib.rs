@@ -168,7 +168,9 @@ pub use opc::{
 pub use options::{CachedValueMode, EmitOptions};
 pub use package::{OoxmlPackage, VbaProjectView, emit_original};
 pub use part_store::{PartEntry, PartStore};
-pub use reader::{read_document_owned, read_package, read_package_owned};
+pub use reader::{
+    ImportProfile, read_document_owned, read_document_profiled, read_package, read_package_owned,
+};
 pub use teburu_core::{VbaProjectMetadata, VbaProjectProtection};
 pub use worksheet::{CellPatch, WorksheetPatcher, patch_worksheet, patch_worksheet_part};
 pub use writer::emit_package;

@@ -335,4 +335,6 @@ pub use value::{
     Area, Array as RuntimeArray, ArrayError, LambdaClosure, Reference, Value,
     excel_error_from_literal,
 };
-pub use workbook_eval::{WorkbookEvaluation, WorkbookEvaluator, evaluate_workbook};
+pub use workbook_eval::{
+    CalculationProfile, WorkbookEvaluation, WorkbookEvaluator, evaluate_workbook,
+};

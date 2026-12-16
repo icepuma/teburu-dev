@@ -33,6 +33,28 @@ use crate::spill::SpillInfo;
 use crate::trace::{DynamicEdge, EvaluationTrace};
 use crate::value::Value;
 
+/// Anonymous totals for one complete calculation, including stabilization passes.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct CalculationProfile {
+    /// Number of formula anchors.
+    pub formulas: usize,
+    /// Static dependency descriptors. Each range counts once.
+    pub dependencies: usize,
+    /// Completed evaluation passes.
+    pub passes: u32,
+    /// Parsing, binding and graph construction time.
+    pub prepare_ms: f64,
+    /// Complete engine time in milliseconds.
+    pub total_ms: f64,
+    /// Built-in function names with actual calls and inclusive milliseconds.
+    pub functions: BTreeMap<String, (u64, f64)>,
+}
+
+pub(crate) struct Profiler<'a> {
+    pub(crate) now: &'a dyn Fn() -> f64,
+    pub(crate) data: CalculationProfile,
+}
+
 /// Results of evaluating all formula cells in a workbook.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct WorkbookEvaluation {
@@ -201,6 +223,31 @@ impl<'a> WorkbookEvaluator<'a> {
             &self.overlays,
             &self.options,
         )
+    }
+
+    /// Recalculate every formula with an injected monotonic millisecond clock.
+    /// Function times include argument evaluation and can overlap for nested calls.
+    ///
+    /// # Errors
+    /// Returns the same resource errors as [`Self::evaluate_all`].
+    pub fn evaluate_profiled(
+        &mut self,
+        now: &dyn Fn() -> f64,
+    ) -> Result<(WorkbookEvaluation, CalculationProfile), EvalError> {
+        let mut profile = Profiler {
+            now,
+            data: CalculationProfile::default(),
+        };
+        let output = crate::engine::run_full_evaluation(
+            self.workbook,
+            self.registry,
+            &mut *self.environment,
+            self.limits,
+            &self.overlays,
+            &self.options,
+            Some(&mut profile),
+        )?;
+        Ok((output.evaluation, profile.data))
     }
 
     /// Evaluates one cell (value, overlay, formula anchor, or spill child)
