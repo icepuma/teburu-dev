@@ -398,3 +398,102 @@ fn computed_lookup_column_reuses_completed_formula_table() {
         Err(teburu_calc::EvalError::FuelExhausted { .. })
     ));
 }
+
+#[test]
+fn horizontal_bindings_match_fresh_parsing_and_keep_sheet_qualifiers() {
+    let mut f = Fixture::new(&["S", "Input", "Other"]);
+    for (col, source) in [("A", "AA"), ("B", "AB"), ("C", "AC"), ("D", "AD")] {
+        f.set_formula("S", &format!("{col}1"), &format!("=Input!{source}1+1"));
+        f.set_formula(
+            "S",
+            &format!("{col}2"),
+            &format!("=SUM(Input!$A2:{source}$3)"),
+        );
+    }
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let (_, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .evaluate_profiled(&|| 0.)
+        .unwrap();
+    assert_eq!(p.template_hits, 6);
+    for (addr, text) in [
+        ("E1", "=Other!AE1+1"),
+        ("F1", "=Other!RC1+1"),
+        ("E2", "=SUM(Input!$A2:rc3)"),
+        ("A3", "=RA1+1"),
+        ("B3", "=RC1+1"),
+        ("C3", "=AA1+1"),
+        ("D3", "=AB1+2"),
+        ("E3", "=ZZ1+2"),
+        ("F3", "=AAA1+2"),
+        ("G3", "=XFE1+2"),
+    ] {
+        f.set_formula("S", addr, text);
+    }
+    let options = teburu_calc::BindOptions::default();
+    for entry in teburu_calc::bind_workbook(&f.workbook, &options).formulas {
+        let local = teburu_calc::BindOptions {
+            anchor: Some(entry.address),
+            ..options.clone()
+        };
+        assert_eq!(
+            entry.result,
+            teburu_calc::bind_formula(&f.workbook, &entry.sheet_id, &entry.raw_formula, &local),
+            "{}",
+            entry.raw_formula
+        );
+    }
+}
+
+#[test]
+fn profiled_session_reuses_clean_cells_and_updates_indirect_names_and_ranges() {
+    let mut fixture = Fixture::new(&["Data"]);
+    let id = fixture.sheet_id("Data");
+    fixture.set_number("Data", "A1", 1.);
+    fixture.set_number("Data", "B2", 2.);
+    fixture.set_number("Data", "C3", 3.);
+    fixture.add_name("Amount", "Data!$B$2");
+    fixture.set_formula("Data", "D1", "=SUM(A1:INDEX(C1:C3,3))");
+    fixture.set_formula("Data", "D2", "=Amount+1");
+    fixture.set_formula("Data", "D3", "=INDIRECT(IF(A1=1,\"B2\",\"C3\"))");
+    fixture.set_formula("Data", "D4", "=D1+D2+D3");
+    fixture.set_formula("Data", "E1", "=SUM(C3,42)");
+    fixture.set_formula("Data", "E2", "=IF(TRUE,E1,E2)");
+    let registry = teburu_functions::builtin_registry();
+    let (mut session, first) =
+        teburu_calc::WorkbookSessionBuilder::new(fixture.workbook, registry.clone())
+            .build_profiled(&|| 0.)
+            .expect("initial calculation");
+    assert_eq!(first.formulas, 6);
+    assert!(session.last_stats().full);
+    for (addr, value) in [("B2", 5.), ("A1", 2.), ("B2", 7.), ("A1", 1.)] {
+        session
+            .set_cell_value(
+                &id,
+                CellAddr::parse_a1(addr).expect("address"),
+                CellValue::Number(value),
+            )
+            .expect("edit");
+        let p = session
+            .recalculate_profiled(&|| 0.)
+            .expect("edit calculation");
+        let reference = evaluate_workbook(
+            session.workbook(),
+            &registry,
+            &mut MockEnvironment::default(),
+            &Limits::default(),
+        )
+        .expect("full calculation");
+        assert_eq!(session.evaluation().values, reference.values);
+        assert_eq!(session.evaluation().diagnostics, reference.diagnostics);
+        assert_eq!(session.evaluation().dynamic_edges, reference.dynamic_edges);
+        assert!(!session.last_stats().full);
+        assert_eq!(session.last_stats().evaluated_cells, 4);
+        assert_eq!(p.formulas, first.formulas);
+        assert_eq!(p.pass_stats.len(), 1);
+        assert_eq!(p.pass_stats[0].1, 2);
+        assert_eq!(p.functions["INDIRECT"].0, 1);
+        assert_eq!(p.prepare_ms, 0.);
+    }
+}

@@ -572,6 +572,7 @@ enum Scalar<'a> {
     Text(&'a str, Option<u32>),
     StyledBlank(u32),
     Formula(&'a str, Option<&'a str>, Option<u32>),
+    SharedMember(u32, Option<&'a str>, Option<u32>),
 }
 
 #[cfg(test)]

@@ -179,6 +179,10 @@ MATCH computes the column number from calculated keys. A reference to the
 same cell in an unused IF branch creates a cycle in the graph. INDIRECT
 causes a second pass. This tests both range copies and result reuse.
 
+The `horizontal.xlsx` fixture has 128 rows of shared formulas, each with
+96 columns. Each row has a different multiplier. The test measures import
+of shared members and reuse across columns.
+
 The two triangle fixtures each have 1,000 calculated inputs and 1,000 running
 totals. Each total reads all calculated inputs up to that row. This gives
 500,500 formula dependencies. In `reverse-triangle.xlsx` the consumers appear
@@ -193,11 +197,41 @@ Use `CellStyles::select` on a parsed table to resolve just the requested
 formats. The browser exposes the same data in [the WASM API](WASM.md#31-workbook).
 The viewer includes the time to load style tables in the first page read.
 
+### Incremental calculation in the browser
+
+The viewer calls `recalculateProfiled({ incremental: true })` after opening a
+workbook and after each edit. Keep the same handle. The first call calculates
+all formulas and retains a copy of the workbook model, bound formulas, graph
+and results. One or more `setValue` calls can then invalidate only the affected
+formulas and their dependents. The engine also checks volatile functions,
+dynamic references, computed ranges and defined names.
+
+In the Performance panel, check the calculation heading. The profile field
+`incremental` identifies the path used. Compare `dirtyCells` (initial formula
+count marked for calculation) and `evaluatedFormulas` (unique formulas
+evaluated) with `formulas`. The top-level `evaluatedCells` still counts all
+stored results, including spill children. The worker time includes the WASM
+call and result conversion. The engine time excludes cloning the model.
+
+A call without pending edits runs a full calculation. Replacing a formula,
+clearing a cell or using a custom environment also requires a full calculation.
+The viewer uses full calculation for iterative workbooks and when it detects
+spills, random functions or incomplete dynamic reference tracking. The
+ordinary `recalculate()` and `recalculateProfiled()` calls discard the session.
+Close the handle with `free()` to release its state.
+
+To compare paths, open two copies of the generated `finance.xlsx`. Use the
+option on one copy only. Set `Data6!A1` to each integer from 111 through 120,
+then repeat on `Data1!A1`. Recalculate after each edit and compare all results
+on `Sheet1` and the diagnostics. Time the calculation separately from the edit
+and result reads. Discard the first sample for each input and take the median.
+
 ### Reuse during a full calculation
 
 Each full calculation starts from the workbook. It needs no previous session.
-The binder can copy a bound formula in the same column when the only changes
-are verified row digits in A1 references. This check also applies to the
+The binder can copy a bound formula from the same row or column when only
+the column letters or row digits of verified A1 references change. It checks
+the left neighbour first for members of the same shared group. This check also applies to the
 translated text of shared formulas. The binder parses the formula again if the
 source spans change or the formula needs a different binding context.
 

@@ -10599,6 +10599,7 @@ pub fn teburu_calc::engine::WorkbookSession<'a>::evaluation(&self) -> &teburu_ca
 pub fn teburu_calc::engine::WorkbookSession<'a>::graph(&self) -> &teburu_calc::graph::CalcGraph
 pub fn teburu_calc::engine::WorkbookSession<'a>::has_overlays(&self) -> bool
 pub fn teburu_calc::engine::WorkbookSession<'a>::into_environment(self) -> alloc::boxed::Box<(dyn teburu_calc::env::CalcEnvironment + 'a)>
+pub fn teburu_calc::engine::WorkbookSession<'a>::into_evaluation(self) -> teburu_calc::workbook_eval::WorkbookEvaluation
 pub fn teburu_calc::engine::WorkbookSession<'a>::iterative_reports(&self) -> &[teburu_calc::engine::IterativeReport]
 pub fn teburu_calc::engine::WorkbookSession<'a>::last_stats(&self) -> &teburu_calc::engine::RecalcStats
 pub fn teburu_calc::engine::WorkbookSession<'a>::new(teburu_core::workbook::Workbook, &teburu_calc::registry::FunctionRegistry, &'a mut dyn teburu_calc::env::CalcEnvironment, &teburu_core::limits::Limits) -> Self
@@ -10606,6 +10607,7 @@ pub fn teburu_calc::engine::WorkbookSession<'a>::pending_edits_is_empty(&self) -
 pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate(&mut self) -> core::result::Result<teburu_calc::engine::RecalcResult, teburu_calc::error::EvalError>
 pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate_full(&mut self) -> core::result::Result<teburu_calc::engine::RecalcResult, teburu_calc::error::EvalError>
 pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate_full_with_limits(&mut self, &teburu_core::limits::Limits) -> core::result::Result<teburu_calc::engine::RecalcResult, teburu_calc::error::EvalError>
+pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate_profiled(&mut self, &dyn core::ops::function::Fn() -> f64) -> core::result::Result<teburu_calc::workbook_eval::CalculationProfile, teburu_calc::error::EvalError>
 pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate_with_limits(&mut self, &teburu_core::limits::Limits) -> core::result::Result<teburu_calc::engine::RecalcResult, teburu_calc::error::EvalError>
 pub const fn teburu_calc::engine::WorkbookSession<'a>::revision(&self) -> u64
 pub fn teburu_calc::engine::WorkbookSession<'a>::schedule(&self) -> teburu_calc::graph::CalcSchedule
@@ -10628,6 +10630,7 @@ impl<'a> !core::panic::unwind_safe::UnwindSafe for teburu_calc::engine::Workbook
 pub struct teburu_calc::engine::WorkbookSessionBuilder<'a>
 impl<'a> teburu_calc::WorkbookSessionBuilder<'a>
 pub fn teburu_calc::WorkbookSessionBuilder<'a>::build(self) -> teburu_calc::engine::WorkbookSession<'a>
+pub fn teburu_calc::WorkbookSessionBuilder<'a>::build_profiled(self, &dyn core::ops::function::Fn() -> f64) -> core::result::Result<(teburu_calc::engine::WorkbookSession<'a>, teburu_calc::workbook_eval::CalculationProfile), teburu_calc::error::EvalError>
 pub fn teburu_calc::WorkbookSessionBuilder<'a>::new(teburu_core::workbook::Workbook, teburu_calc::registry::FunctionRegistry) -> Self
 pub fn teburu_calc::WorkbookSessionBuilder<'a>::with_boxed_environment(self, alloc::boxed::Box<(dyn teburu_calc::env::CalcEnvironment + 'a)>) -> Self
 pub fn teburu_calc::WorkbookSessionBuilder<'a>::with_environment(self, &'a mut dyn teburu_calc::env::CalcEnvironment) -> Self
@@ -15551,6 +15554,7 @@ pub fn teburu_calc::engine::WorkbookSession<'a>::evaluation(&self) -> &teburu_ca
 pub fn teburu_calc::engine::WorkbookSession<'a>::graph(&self) -> &teburu_calc::graph::CalcGraph
 pub fn teburu_calc::engine::WorkbookSession<'a>::has_overlays(&self) -> bool
 pub fn teburu_calc::engine::WorkbookSession<'a>::into_environment(self) -> alloc::boxed::Box<(dyn teburu_calc::env::CalcEnvironment + 'a)>
+pub fn teburu_calc::engine::WorkbookSession<'a>::into_evaluation(self) -> teburu_calc::workbook_eval::WorkbookEvaluation
 pub fn teburu_calc::engine::WorkbookSession<'a>::iterative_reports(&self) -> &[teburu_calc::engine::IterativeReport]
 pub fn teburu_calc::engine::WorkbookSession<'a>::last_stats(&self) -> &teburu_calc::engine::RecalcStats
 pub fn teburu_calc::engine::WorkbookSession<'a>::new(teburu_core::workbook::Workbook, &teburu_calc::registry::FunctionRegistry, &'a mut dyn teburu_calc::env::CalcEnvironment, &teburu_core::limits::Limits) -> Self
@@ -15558,6 +15562,7 @@ pub fn teburu_calc::engine::WorkbookSession<'a>::pending_edits_is_empty(&self) -
 pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate(&mut self) -> core::result::Result<teburu_calc::engine::RecalcResult, teburu_calc::error::EvalError>
 pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate_full(&mut self) -> core::result::Result<teburu_calc::engine::RecalcResult, teburu_calc::error::EvalError>
 pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate_full_with_limits(&mut self, &teburu_core::limits::Limits) -> core::result::Result<teburu_calc::engine::RecalcResult, teburu_calc::error::EvalError>
+pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate_profiled(&mut self, &dyn core::ops::function::Fn() -> f64) -> core::result::Result<teburu_calc::workbook_eval::CalculationProfile, teburu_calc::error::EvalError>
 pub fn teburu_calc::engine::WorkbookSession<'a>::recalculate_with_limits(&mut self, &teburu_core::limits::Limits) -> core::result::Result<teburu_calc::engine::RecalcResult, teburu_calc::error::EvalError>
 pub const fn teburu_calc::engine::WorkbookSession<'a>::revision(&self) -> u64
 pub fn teburu_calc::engine::WorkbookSession<'a>::schedule(&self) -> teburu_calc::graph::CalcSchedule
@@ -15580,6 +15585,7 @@ impl<'a> !core::panic::unwind_safe::UnwindSafe for teburu_calc::engine::Workbook
 pub struct teburu_calc::WorkbookSessionBuilder<'a>
 impl<'a> teburu_calc::WorkbookSessionBuilder<'a>
 pub fn teburu_calc::WorkbookSessionBuilder<'a>::build(self) -> teburu_calc::engine::WorkbookSession<'a>
+pub fn teburu_calc::WorkbookSessionBuilder<'a>::build_profiled(self, &dyn core::ops::function::Fn() -> f64) -> core::result::Result<(teburu_calc::engine::WorkbookSession<'a>, teburu_calc::workbook_eval::CalculationProfile), teburu_calc::error::EvalError>
 pub fn teburu_calc::WorkbookSessionBuilder<'a>::new(teburu_core::workbook::Workbook, teburu_calc::registry::FunctionRegistry) -> Self
 pub fn teburu_calc::WorkbookSessionBuilder<'a>::with_boxed_environment(self, alloc::boxed::Box<(dyn teburu_calc::env::CalcEnvironment + 'a)>) -> Self
 pub fn teburu_calc::WorkbookSessionBuilder<'a>::with_environment(self, &'a mut dyn teburu_calc::env::CalcEnvironment) -> Self

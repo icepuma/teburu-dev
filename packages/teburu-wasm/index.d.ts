@@ -544,6 +544,9 @@ export interface ImportProfile {
 }
 
 export interface CalculationProfile {
+  incremental: boolean;
+  dirtyCells: number;
+  evaluatedFormulas: number;
   formulas: number;
   dependencies: number;
   passes: number;
@@ -594,7 +597,7 @@ export declare class Workbook {
   setFormula(sheet: string, cell: string, formula: string): CellEditOutcome;
   clearCell(sheet: string, cell: string): CellEditOutcome;
   recalculate(options?: { environment?: CalcEnvironmentOptions } | null): { evaluatedCells: number; spills: number; diagnostics: DiagnosticDto[] };
-  recalculateProfiled(options?: { environment?: CalcEnvironmentOptions } | null): ReturnType<Workbook['recalculate']> & { profile: CalculationProfile };
+  recalculateProfiled(options?: { incremental?: boolean; environment?: CalcEnvironmentOptions } | null): ReturnType<Workbook['recalculate']> & { profile: CalculationProfile };
   computedValue(sheet: string, cell: string): OutputValueDto;
   graph(): GraphSnapshot;
   nodes(): GraphNode[];

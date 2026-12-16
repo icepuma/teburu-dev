@@ -1,6 +1,6 @@
 use super::{
     BTreeMap, BTreeSet, CalcNodeId, CellKey, DIAG_DYNAMIC_PASS_LIMIT, DIAG_STABILIZATION_LIMIT,
-    Diagnostic, EvalError, Evaluator, RecalcResult, RoundOutput, Severity, SpillState, Value,
+    Diagnostic, EvalError, Evaluator, Profiler, RoundOutput, Severity, SpillState, Value,
     WorkbookSession, attach_spill_trace, bind_state, build_trace, engine_diagnostic,
     expand_changed_with_spills, filter_diagnostics_at, filter_iterative_reports, run_iterative_scc,
     stats_from_evaluation,
@@ -14,7 +14,17 @@ struct PassCounts {
 }
 
 impl WorkbookSession<'_> {
-    pub(super) fn run_incremental(&mut self) -> Result<RecalcResult, EvalError> {
+    pub(super) fn run_incremental(
+        &mut self,
+        mut profile: Option<&mut Profiler<'_>>,
+    ) -> Result<(), EvalError> {
+        let start = profile.as_ref().map_or(0., |p| (p.now)());
+        if let Some(p) = profile.as_mut() {
+            p.data.formulas = self.graph.node_count();
+            p.data.dependencies = (0..p.data.formulas)
+                .map(|id| self.graph.dependencies_of(id).len())
+                .sum();
+        }
         let expanded_changed = expand_changed_with_spills(
             &self.pending_edits,
             &self.evaluation.spills,
@@ -42,6 +52,7 @@ impl WorkbookSession<'_> {
             if dirty_nodes.is_empty() {
                 break;
             }
+            let pass_start = profile.as_ref().map_or(0., |p| (p.now)());
             passes.total = passes.total.saturating_add(1);
             let dirty_keys: BTreeSet<CellKey> = dirty_nodes
                 .iter()
@@ -132,12 +143,22 @@ impl WorkbookSession<'_> {
                     &self.limits,
                 )
                 .with_prebound(&self.prebound, &self.bound);
+                evaluator.profile = profile.as_mut().map(|p| (p.now, &mut p.data));
                 evaluator.set_overlays(self.overlays.clone());
                 evaluator.set_spill_enabled(true);
                 evaluator.set_spill_budget(self.options.max_spill_cells);
                 evaluator.set_tracing(self.options.tracing, self.options.max_trace_entries);
                 evaluator.set_max_dynamic_edges(self.options.max_dynamic_edges);
-                evaluator.seed_cache(seed_cache);
+                // Only completed, clean formula results can back lookup indexes.
+                if !settings.iterate()
+                    && self.overlays.is_empty()
+                    && old_children_of_dirty.is_empty()
+                    && seeded_spill.anchors.is_empty()
+                {
+                    evaluator.scheduled_values = seed_cache;
+                } else {
+                    evaluator.seed_cache(seed_cache);
+                }
                 evaluator.seed_spill_state(seeded_spill);
                 evaluator.set_known_spill_owners(known_owners);
                 let mut round_values: BTreeMap<CellKey, Value> = BTreeMap::new();
@@ -175,7 +196,7 @@ impl WorkbookSession<'_> {
                 let trace_cells = evaluator.take_trace_cells();
                 let trace_truncated = evaluator.trace_truncated();
                 RoundOutput {
-                    values: round_values.clone(),
+                    values: round_values,
                     iterative_reports: round_iterative_reports,
                     spills: evaluator.spill_anchors().clone(),
                     child_values: evaluator.spill_child_values().clone(),
@@ -330,6 +351,14 @@ impl WorkbookSession<'_> {
                 passes.stabilization = passes.stabilization.saturating_add(1);
             }
 
+            if let Some(p) = profile.as_mut() {
+                p.data.pass_stats.push((
+                    (p.now)() - pass_start,
+                    p.data.formulas.saturating_sub(round_evaluated.len()),
+                    dyn_changed,
+                    !changed_spill_cells.is_empty(),
+                ));
+            }
             if !self.should_continue(
                 !next_dirty.is_empty(),
                 dyn_changed,
@@ -378,28 +407,12 @@ impl WorkbookSession<'_> {
             initial_dirty_count,
             evaluated_formula_cells_total.len(),
         );
-        self.last_stats = stats.clone();
-        let mut result = RecalcResult {
-            full: stats.full,
-            revision: stats.revision,
-            epoch: stats.epoch,
-            evaluated_cells: stats.evaluated_cells,
-            dirty_cells: stats.dirty_cells,
-            changed_cells: stats.changed_cells,
-            stabilization_passes: stats.stabilization_passes,
-            dynamic_passes: stats.dynamic_passes,
-            spill_count: stats.spill_count,
-            iterative_sccs: stats.iterative_sccs,
-            iterative_converged: stats.iterative_converged,
-            diagnostics: self.evaluation.diagnostics.clone(),
-            evaluation: self.evaluation.clone(),
-        };
-        // Keep fields consistent with the evaluation trace pass counters.
-        result.stabilization_passes = self.evaluation.trace.stabilization_passes;
-        result.dynamic_passes = self.evaluation.trace.dynamic_passes;
-        self.last_stats.stabilization_passes = result.stabilization_passes;
-        self.last_stats.dynamic_passes = result.dynamic_passes;
-        Ok(result)
+        self.last_stats = stats;
+        if let Some(p) = profile {
+            p.data.passes = passes.total;
+            p.data.total_ms = (p.now)() - start;
+        }
+        Ok(())
     }
     fn initial_dirty_nodes(
         &mut self,
@@ -442,6 +455,16 @@ impl WorkbookSession<'_> {
             }
         }
         seed_nodes.extend(self.graph.volatile_nodes());
+        // A defined name can hide a reference that is absent from the static index.
+        if !expanded_changed.is_empty() {
+            seed_nodes.extend(self.graph.dynamic_nodes());
+            seed_nodes.extend((0..self.graph.node_count()).filter(|&id| {
+                self.graph
+                    .dependencies_of(id)
+                    .iter()
+                    .any(|d| matches!(d, crate::deps::Dependency::Name { .. }))
+            }));
+        }
         self.graph.dependent_closure(&seed_nodes)
     }
     fn should_continue(

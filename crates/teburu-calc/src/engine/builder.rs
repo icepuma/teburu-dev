@@ -2,8 +2,9 @@
 
 use super::{
     BTreeMap, BTreeSet, CalcEnvironment, EngineOptions, FunctionRegistry, Limits, MockEnvironment,
-    RecalcStats, Workbook, WorkbookEvaluation, WorkbookSession, bind_state, fmt,
+    Workbook, WorkbookEvaluation, WorkbookSession, bind_state, fmt,
 };
+use crate::workbook_eval::{CalculationProfile, Profiler};
 
 /// Builder for [`WorkbookSession`] / [`super::IncrementalWorkbookEngine`].
 pub struct WorkbookSessionBuilder<'a> {
@@ -70,10 +71,59 @@ impl<'a> WorkbookSessionBuilder<'a> {
     /// Builds the session.
     #[must_use]
     pub fn build(self) -> WorkbookSession<'a> {
+        let (bound, prebound, graph) = bind_state(&self.workbook, &self.registry, &self.limits);
+        self.finish(
+            super::FullEvaluationOutput {
+                bound,
+                prebound,
+                graph,
+                evaluation: WorkbookEvaluation::default(),
+            },
+            false,
+        )
+    }
+
+    /// Build and calculate once, retaining the graph and results for subsequent edits.
+    ///
+    /// # Errors
+    /// Returns an evaluation error if a resource limit is exceeded.
+    pub fn build_profiled(
+        mut self,
+        now: &dyn Fn() -> f64,
+    ) -> Result<(WorkbookSession<'a>, CalculationProfile), super::EvalError> {
+        let mut profile = Profiler {
+            now,
+            data: CalculationProfile::default(),
+        };
+        let environment = self
+            .environment
+            .get_or_insert_with(|| Box::new(MockEnvironment::default()));
+        let output = super::run_full_evaluation(
+            &self.workbook,
+            &self.registry,
+            environment.as_mut(),
+            &self.limits,
+            &BTreeMap::new(),
+            &self.options,
+            Some(&mut profile),
+        )?;
+        Ok((self.finish(output, true), profile.data))
+    }
+
+    fn finish(self, output: super::FullEvaluationOutput, calculated: bool) -> WorkbookSession<'a> {
+        let super::FullEvaluationOutput {
+            bound,
+            prebound,
+            graph,
+            evaluation,
+        } = output;
         let environment = self
             .environment
             .unwrap_or_else(|| Box::new(MockEnvironment::default()));
-        let (bound, prebound, graph) = bind_state(&self.workbook, &self.registry, &self.limits);
+        let count = if calculated { graph.node_count() } else { 0 };
+        let epoch = u64::from(calculated);
+        let last_stats =
+            super::stats_from_evaluation(calculated, 0, epoch, 0, &evaluation, count, count);
         WorkbookSession {
             workbook: self.workbook,
             registry: self.registry,
@@ -84,25 +134,13 @@ impl<'a> WorkbookSessionBuilder<'a> {
             prebound,
             graph,
             overlays: BTreeMap::new(),
-            evaluation: WorkbookEvaluation::default(),
+            evaluation,
             revision: 0,
-            epoch: 0,
+            epoch,
             pending_edits: BTreeSet::new(),
             pending_formula_change: false,
-            has_calculated: false,
-            last_stats: RecalcStats {
-                full: false,
-                revision: 0,
-                epoch: 0,
-                evaluated_cells: 0,
-                dirty_cells: 0,
-                changed_cells: 0,
-                stabilization_passes: 0,
-                dynamic_passes: 0,
-                spill_count: 0,
-                iterative_sccs: 0,
-                iterative_converged: true,
-            },
+            has_calculated: calculated,
+            last_stats,
         }
     }
 }

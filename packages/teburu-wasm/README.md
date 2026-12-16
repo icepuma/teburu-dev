@@ -108,6 +108,28 @@ data (`{kind:"error", value:"#DIV/0!"}`), never thrown.
 
 All release packs use Rust optimization level 2 and `wasm-opt -O2` by default.
 
+## Recalculate after a value edit
+
+Use the same workbook handle for each edit. The first call prepares the
+dependency graph. The second call can reuse results from the first call.
+
+```ts
+const book = Workbook.fromBytes(bytes)
+try {
+  book.recalculateProfiled({ incremental: true })
+  book.setValue('Sheet1', 'A1', 5)
+  const { profile } = book.recalculateProfiled({ incremental: true })
+  console.log(profile.incremental, profile.evaluatedFormulas, profile.formulas)
+} finally {
+  book.free()
+}
+```
+
+The session uses extra memory for a workbook copy and the graph. Use
+`recalculate()` for an explicit full calculation. Formula changes, cleared
+cells, custom environments, iterative calculation, spills, random functions
+and incomplete dynamic reference tracking require a full calculation.
+
 ## Profile a full calculation
 
 ```ts
