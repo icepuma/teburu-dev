@@ -320,6 +320,24 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         let len = rows.saturating_mul(cols);
         ctx.consume_fuel(u64::try_from(len).unwrap_or(u64::MAX))?;
         let horizontal = rows == 1;
+        if !wildcard
+            && matches!(match_type, 0 | 1)
+            && let Some(i) =
+                ctx.indexed_position(area, horizontal, &lookup_value, match_type == 1, false)
+        {
+            ctx.consume_fuel(
+                2 * if match_type == 1 {
+                    len
+                } else {
+                    (i + 1).min(len)
+                } as u64,
+            )?;
+            return if i < len {
+                Ok(Value::Number((i + 1) as f64))
+            } else {
+                Err(ExcelError::Na.into())
+            };
+        }
         let top = area.bounds.top_left();
         let sheet_id = area.sheet_id.clone();
         let mut best: Option<usize> = None;
@@ -535,6 +553,14 @@ fn search_area(
     if rows != 1 && cols != 1 {
         return Err(ExcelError::Value.into());
     }
+    if options.search_mode == 1
+        && options.match_mode == 0
+        && let Some(i) = ctx.indexed_position(area, rows == 1, lookup_value, false, false)
+    {
+        let len = rows.max(cols) as usize;
+        ctx.consume_fuel(2 * (i + 1).min(len) as u64)?;
+        return Ok((i < len).then_some(i));
+    }
     xlookup_find_index(
         ctx,
         lookup_value,
@@ -713,6 +739,13 @@ fn fn_hlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     table_lookup(ctx, args, true)
 }
 
+fn table_offset(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<usize> {
+    let number = trunc_i64(arg_number(ctx, args, 2)?)
+        .filter(|n| *n >= 1)
+        .ok_or(ExcelError::Value)?;
+    Ok(usize::try_from(number - 1).map_err(|_| ExcelError::Ref)?)
+}
+
 fn table_lookup(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
@@ -722,12 +755,36 @@ fn table_lookup(
     if let Value::Error(error) = lookup {
         return Err(error.into());
     }
-    let raw = arg_value(ctx, args, 1)?;
+    let raw = arg_raw(ctx, args, 1)?;
+    if let Value::Reference(reference) = &raw
+        && let Some(area) = reference.single_area()
+        && !area.is_single_cell()
+        && let Ok(offset) = table_offset(ctx, args)
+        && let Ok(approximate) = arg_bool_or(ctx, args, 3, true)
+        && (approximate || !matches!(&lookup,Value::Text(s) if s.contains(['*','?','~'])))
+    {
+        let rows = area.bounds.row_count() as usize;
+        let cols = area.bounds.col_count() as usize;
+        let (len, width) = if horizontal {
+            (cols, rows)
+        } else {
+            (rows, cols)
+        };
+        if offset < width
+            && let Some(i) = ctx.indexed_position(area, horizontal, &lookup, approximate, true)
+        {
+            let scanned = if approximate { len } else { (i + 1).min(len) };
+            // The final cell read charges one step. Include the rest of the table budget here.
+            ctx.consume_fuel(area.bounds.cell_count() + scanned as u64 - u64::from(i < len))?;
+            if i == len {
+                return Err(ExcelError::Na.into());
+            }
+            let (r, c) = if horizontal { (offset, i) } else { (i, offset) };
+            return xlookup_reference_value(ctx, area, r as u32, c as u32);
+        }
+    }
     let table = value_into_array(ctx, raw)?;
-    let number = trunc_i64(arg_number(ctx, args, 2)?)
-        .filter(|n| *n >= 1)
-        .ok_or(ExcelError::Value)?;
-    let offset = usize::try_from(number - 1).map_err(|_| ExcelError::Ref)?;
+    let offset = table_offset(ctx, args)?;
     if offset
         >= if horizontal {
             table.rows()

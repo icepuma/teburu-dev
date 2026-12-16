@@ -2493,6 +2493,16 @@ pub(crate) fn bind_formula_in_index(
     raw_formula: &str,
     options: &BindOptions,
 ) -> BindResult {
+    bind_measured(index, sheet_id, raw_formula, options, None)
+}
+
+fn bind_measured(
+    index: &ModelIndex<'_>,
+    sheet_id: &SheetId,
+    raw_formula: &str,
+    options: &BindOptions,
+    profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
+) -> BindResult {
     let Some(sheet_meta) = index.sheet_meta_by_id(sheet_id).cloned() else {
         let diagnostic = Diagnostic::error(
             DIAG_SHEET_MISSING,
@@ -2531,7 +2541,12 @@ pub(crate) fn bind_formula_in_index(
             vec![diagnostic],
         );
     }
-    let formula = match parse_formula_with_limits(raw_formula, &options.limits) {
+    let start = profile.as_ref().map_or(0., |p| (p.now)());
+    let parsed = parse_formula_with_limits(raw_formula, &options.limits);
+    if let Some(p) = profile {
+        p.data.parse_ms += (p.now)() - start;
+    }
+    let formula = match parsed {
         Ok(formula) => formula,
         Err(error) => {
             let diagnostic = Diagnostic::error(
@@ -2827,6 +2842,93 @@ pub fn bind_shared_formula_member(
 /// Data-table formulas are classified opaque.
 #[must_use]
 pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkbook {
+    bind_measured_workbook(workbook, options, None)
+}
+
+// Reuse the bound instructions of a neighbouring formula only when every
+// changed byte belongs to a verified A1 row number. Equal widths preserve
+// source spans. Sheet qualifiers, absolute flags and all other tokens must match.
+fn instantiate(previous: &BoundCellFormula, raw: &str, address: CellAddr) -> Option<BindResult> {
+    let old = &previous.raw_formula;
+    if previous.formula_kind != FormulaKind::Normal
+        || !previous.result.diagnostics.is_empty()
+        || previous.result.bound.is_none()
+        || old.len() != raw.len()
+    {
+        return None;
+    }
+    let mut result = previous.result.clone();
+    let bound = result.bound.as_mut()?;
+    if old != raw {
+        let mut cursor = 0;
+        patch_refs(&mut bound.root, old, raw, &mut cursor)?;
+        if old.get(cursor..)? != raw.get(cursor..)? {
+            return None;
+        }
+        raw.clone_into(&mut result.raw_formula);
+        raw.clone_into(&mut bound.raw);
+    }
+    bound.anchor = Some(address);
+    Some(result)
+}
+
+fn patch_refs(expr: &mut BoundExpr, old: &str, raw: &str, cursor: &mut usize) -> Option<()> {
+    match &mut expr.kind {
+        BoundExprKind::Reference(reference) => {
+            let span = expr.span.start..expr.span.end;
+            let source = old.get(span.clone())?;
+            if source == raw.get(span.clone())? {
+                return Some(());
+            }
+            let start = span.start + source.rfind('!').map_or(0, |i| i + 1);
+            let before = old.get(start..span.end)?;
+            let after = raw.get(start..span.end)?;
+            if old.get(*cursor..start)? != raw.get(*cursor..start)?
+                || !matches!(
+                    reference.resolution,
+                    ReferenceResolution::Local(SheetTarget::Single { .. })
+                )
+                || !matches!(reference.form, ReferenceForm::Cell | ReferenceForm::Range)
+                || !before
+                    .bytes()
+                    .zip(after.bytes())
+                    .all(|(a, b)| a == b || (a.is_ascii_digit() && b.is_ascii_digit()))
+                || RangeRef::parse_a1(before).ok()? != reference.bounds
+            {
+                return None;
+            }
+            reference.bounds = RangeRef::parse_a1(after).ok()?;
+            reference.form = form_for_bounds(reference.bounds, false, false);
+            *cursor = span.end;
+        }
+        BoundExprKind::Binary { left, right, .. } => {
+            patch_refs(left, old, raw, cursor)?;
+            patch_refs(right, old, raw, cursor)?;
+        }
+        BoundExprKind::Unary { operand, .. } | BoundExprKind::Percent(operand) => {
+            patch_refs(operand, old, raw, cursor)?;
+        }
+        BoundExprKind::Call {
+            callee: None, args, ..
+        } => {
+            for arg in args {
+                patch_refs(arg, old, raw, cursor)?;
+            }
+        }
+        BoundExprKind::Number(_)
+        | BoundExprKind::Boolean(_)
+        | BoundExprKind::Text(_)
+        | BoundExprKind::Missing => {}
+        _ => return None,
+    }
+    Some(())
+}
+
+pub(crate) fn bind_measured_workbook(
+    workbook: &Workbook,
+    options: &BindOptions,
+    mut profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
+) -> BoundWorkbook {
     let index = ModelIndex::new(workbook);
     let mut formulas: Vec<BoundCellFormula> = Vec::new();
     let mut all_diagnostics = Vec::new();
@@ -2835,6 +2937,7 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
         let sheet_id = sheet.id().clone();
         let sheet_name = sheet.name().as_str().to_owned();
         let mut masters = SharedMasters::default();
+        let mut columns = BTreeMap::<u32, usize>::new();
         for (address, cell) in sheet.data().iter_compact() {
             let Some(formula) = cell.formula() else {
                 continue;
@@ -2956,23 +3059,27 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
                 FormulaKind::Normal => {
                     // A table's current row and diagnostic locations depend on the anchor.
                     // Never reuse them, or skip a host resolver invocation.
-                    let result = if let Some(previous) = formulas.last()
-                        && previous.sheet_id == sheet_id
-                        && previous.formula_kind == FormulaKind::Normal
-                        && previous.raw_formula == raw_formula
-                        && previous.result.diagnostics.is_empty()
-                        && previous.result.bound.is_some()
-                        && options.function_resolver.is_none()
+                    let previous = columns.insert(address.col(), formulas.len());
+                    let result = if options.function_resolver.is_none()
                         && index.table_by_folded.is_empty()
                         && !raw_formula.contains('[')
+                        && let Some(prev) = previous
+                            .and_then(|id| formulas.get(id))
+                            .or_else(|| formulas.last().filter(|f| f.sheet_id == sheet_id))
+                        && let Some(copy) = instantiate(prev, &raw_formula, address)
                     {
-                        let mut result = previous.result.clone();
-                        if let Some(bound) = result.bound.as_mut() {
-                            bound.anchor = Some(address);
+                        if let Some(p) = profile.as_mut() {
+                            p.data.template_hits += 1;
                         }
-                        result
+                        copy
                     } else {
-                        bind_formula_in_index(&index, &sheet_id, &raw_formula, &cell_options)
+                        bind_measured(
+                            &index,
+                            &sheet_id,
+                            &raw_formula,
+                            &cell_options,
+                            profile.as_deref_mut(),
+                        )
                     };
                     (raw_formula.clone(), result)
                 }

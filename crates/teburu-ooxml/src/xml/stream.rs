@@ -69,13 +69,13 @@ pub(crate) fn read_xml_stream(
         let Some(depth) = state.accept(part, limits, &event, encoding, offset)? else {
             return Ok(());
         };
-        // Only offer buffered UTF-8 bytes after a complete start tag. A handler
-        // may consume complete, balanced scalar cells (two additional levels).
+        // Only offer buffered UTF-8 bytes after a row start or cell end. A handler
+        // may consume complete, balanced worksheet cells (two additional levels).
         // BinaryStream keeps quick-xml's byte position in sync.
-        if depth == 3
+        if ((depth == 3 && matches!(event, Event::Start(_)))
+            || (depth == 4 && matches!(event, Event::End(_))))
             && limits.max_xml_depth >= 5
             && !encoding.is_utf16()
-            && matches!(event, Event::Start(_))
         {
             let mut rest = reader.get_ref().buffer();
             let available = rest.len();

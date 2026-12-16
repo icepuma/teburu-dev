@@ -36,6 +36,14 @@ use crate::value::Value;
 /// Anonymous totals for one complete calculation, including stabilization passes.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct CalculationProfile {
+    /// Time spent parsing ordinary formula text during binding, in milliseconds.
+    pub parse_ms: f64,
+    /// Time constructing the calculation graph, in milliseconds.
+    pub graph_ms: f64,
+    /// Number of bindings instantiated from a neighbouring formula.
+    pub template_hits: usize,
+    /// Elapsed milliseconds, reused formulas, dynamic changes and spill changes for each pass.
+    pub pass_stats: Vec<(f64, usize, bool, bool)>,
     /// Number of formula anchors.
     pub formulas: usize,
     /// Static dependency descriptors. Each range counts once.
@@ -46,6 +54,16 @@ pub struct CalculationProfile {
     pub prepare_ms: f64,
     /// Complete engine time in milliseconds.
     pub total_ms: f64,
+    /// Time in each built-in excluding nested built-in calls, in milliseconds.
+    pub exclusive_ms: BTreeMap<String, f64>,
+    /// Number of numeric prefix cache hits.
+    pub sum_hits: u64,
+    /// Number of lookup indexes constructed.
+    pub lookup_builds: u64,
+    /// Number of probes of previously constructed indexes.
+    pub lookup_hits: u64,
+    /// Number of slots materialized for reference arrays.
+    pub array_cells: u64,
     /// Built-in function names with actual calls and inclusive milliseconds.
     pub functions: BTreeMap<String, (u64, f64)>,
 }

@@ -590,6 +590,20 @@ pub trait FunctionContext {
             .is_some_and(|text| crate::functions::formula_mentions_function(&text, function_names))
     }
 
+    /// Search a stable first row or column. Return the axis length for a miss,
+    /// or None when the caller must use ordinary evaluation. A table read
+    /// accounts for extra fuel if its formula cells require individual reads.
+    fn indexed_position(
+        &mut self,
+        _area: &crate::value::Area,
+        _horizontal: bool,
+        _key: &Value,
+        _approximate: bool,
+        _table_read: bool,
+    ) -> Option<usize> {
+        None
+    }
+
     /// Optional fast path for SUM over stored numbers. Return None to use ordinary evaluation.
     ///
     /// # Errors
@@ -796,6 +810,7 @@ impl std::error::Error for RegistryError {}
 /// Iteration is ordered by canonical name (no hash-map iteration in outputs).
 #[derive(Debug, Clone)]
 pub struct FunctionRegistry {
+    pub(crate) builtin_only: bool,
     entries: BTreeMap<String, RegisteredFunction>,
     aliases: BTreeMap<String, String>,
 }
@@ -805,6 +820,7 @@ impl FunctionRegistry {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            builtin_only: false,
             entries: BTreeMap::new(),
             aliases: BTreeMap::new(),
         }
@@ -822,6 +838,7 @@ impl FunctionRegistry {
         if let Err(error) = builtins_module::register_all(&mut registry) {
             panic!("built-in function metadata must be unique: {error}");
         }
+        registry.builtin_only = true;
         registry
     }
 
@@ -875,6 +892,7 @@ impl FunctionRegistry {
                 self.aliases.insert(alias.clone(), canonical.clone());
             }
         }
+        self.builtin_only = false;
         self.entries
             .insert(canonical, RegisteredFunction { metadata, function });
         Ok(())

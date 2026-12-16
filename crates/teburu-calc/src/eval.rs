@@ -28,6 +28,8 @@
 //!   references evaluate the anchor cell value (spill range materialization is
 //!   a documented follow-up).
 
+mod index;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -134,9 +136,10 @@ pub struct Evaluator<'a> {
         &'a dyn Fn() -> f64,
         &'a mut crate::workbook_eval::CalculationProfile,
     )>,
-    // One entry per evaluator. Both caches contain only immutable worksheet values.
-    last_array: Option<(crate::value::Area, Array)>,
-    last_sum: Option<(crate::value::Area, f64, u64)>,
+    indexes: index::Indexes,
+    child_ms: f64,
+    arrays: Vec<(crate::value::Area, Array)>,
+    sums: Vec<(crate::value::Area, f64, u64)>,
     prebound: Option<&'a BTreeMap<CellKey, PreboundCell>>,
     bound_workbook: Option<&'a BoundWorkbook>,
     diagnostics: Vec<Diagnostic>,
@@ -213,8 +216,10 @@ impl<'a> Evaluator<'a> {
             cell_cache: BTreeMap::new(),
             overlays: BTreeMap::new(),
             profile: None,
-            last_array: None,
-            last_sum: None,
+            indexes: index::Indexes::new(limits.max_eval_steps),
+            child_ms: 0.,
+            arrays: Vec::new(),
+            sums: Vec::new(),
             prebound: None,
             bound_workbook: None,
             diagnostics: Vec::new(),
@@ -1193,6 +1198,26 @@ impl<'a> Evaluator<'a> {
         Ok(Value::Array(array))
     }
 
+    fn trace_covers(&self, area: &crate::value::Area) -> bool {
+        !self.trace_enabled
+            || self.max_trace_entries == 0
+            || self
+                .trace_stack
+                .last()
+                .is_none_or(|caller| match self.trace_cells.get(caller) {
+                    None => {
+                        self.trace_truncated && self.trace_cells.len() >= self.max_trace_entries
+                    }
+                    Some(trace) => {
+                        trace.precedents.len() < self.max_trace_entries
+                            && trace
+                                .precedents
+                                .iter()
+                                .any(|p| p.sheet_id == area.sheet_id && p.bounds == area.bounds)
+                    }
+                })
+    }
+
     fn reference_to_array_inner(&mut self, reference: &Reference) -> Result<Array, EvalError> {
         let Some(area) = reference.single_area() else {
             return Ok(Array::single(Value::Error(ExcelError::Value)));
@@ -1217,9 +1242,7 @@ impl<'a> Evaluator<'a> {
             && self.spill_child_values.is_empty()
             && self.known_spill_owner.is_empty();
         if can_fast_path {
-            if let Some((cached, array)) = &self.last_array
-                && cached == area
-            {
+            if let Some((_, array)) = self.arrays.iter().find(|(cached, _)| cached == area) {
                 self.fuel.consume(cell_count)?;
                 return Ok(array.clone());
             }
@@ -1232,6 +1255,9 @@ impl<'a> Evaluator<'a> {
             });
             if !has_formula {
                 self.fuel.consume(cell_count)?;
+                if let Some((_, p)) = &mut self.profile {
+                    p.array_cells += cell_count;
+                }
                 let mut values = vec![Value::Empty; capacity];
                 if let Some(sheet) = sheet {
                     for (addr, cell) in sheet.data().iter_range_compact(area.bounds) {
@@ -1257,7 +1283,20 @@ impl<'a> Evaluator<'a> {
                 return match Array::new_bounded(rows, cols, values, self.limits.max_array_cells) {
                     Ok(array) => {
                         if cell_count >= 16 {
-                            self.last_array = Some((area.clone(), array.clone()));
+                            // Bound retained range storage, even with alternating SUMPRODUCT arguments.
+                            while self.arrays.len() >= 8
+                                || self.arrays.iter().map(|(_, a)| a.len()).sum::<usize>()
+                                    + capacity
+                                    > 65536
+                            {
+                                if self.arrays.is_empty() {
+                                    break;
+                                }
+                                self.arrays.remove(0);
+                            }
+                            if capacity <= 65536 {
+                                self.arrays.push((area.clone(), array.clone()));
+                            }
                         }
                         Ok(array)
                     }
@@ -1267,6 +1306,9 @@ impl<'a> Evaluator<'a> {
                     Err(_) => Ok(Array::single(Value::Error(ExcelError::Value))),
                 };
             }
+        }
+        if let Some((_, p)) = &mut self.profile {
+            p.array_cells += cell_count;
         }
         let mut values = Vec::with_capacity(capacity);
         for row in top.row()..=bottom.row() {
@@ -1349,6 +1391,23 @@ impl<'a> Evaluator<'a> {
         }
         let value = self.eval_expr(expr)?;
         self.deref_final(value)
+    }
+
+    // A replay must neither hide trace records nor bypass resource limits.
+    pub(crate) fn replay(&mut self, key: &CellKey, cost: u64) -> Result<bool, EvalError> {
+        if cost == 0
+            || self.cell_cache.contains_key(key)
+            || !self.spill_anchors.is_empty()
+            || (self.trace_enabled
+                && self.max_trace_entries != 0
+                && (!self.trace_truncated
+                    || self.trace_cells.len() < self.max_trace_entries
+                    || self.trace_cells.contains_key(key)))
+        {
+            return Ok(false);
+        }
+        self.fuel.consume(cost)?;
+        Ok(true)
     }
 
     pub(crate) fn evaluate_prebound_formula(
@@ -2024,7 +2083,7 @@ impl<'a> Evaluator<'a> {
             .profile
             .as_ref()
             .filter(|_| symbol.origin == crate::functions::FunctionOrigin::Builtin)
-            .map(|(now, _)| now());
+            .map(|(now, _)| (now(), self.child_ms));
         let call_args: Vec<CallArg<'_>> = match metadata.arg_mode {
             crate::registry::ArgMode::Value => {
                 let mut call_args = Vec::with_capacity(args.len());
@@ -2034,7 +2093,27 @@ impl<'a> Evaluator<'a> {
                         continue;
                     }
                     let value = self.eval_expr(arg)?;
-                    let value = self.deref_final(value)?;
+                    // Defer only the table read when the remaining arguments
+                    // are literals. Keep eager evaluation and error order otherwise.
+                    let defer = call_args.len() == 1
+                        && self.registry.builtin_only
+                        && matches!(metadata.canonical_name.as_str(), "VLOOKUP" | "HLOOKUP")
+                        && !matches!(call_args.first(), Some(CallArg::Value(Value::Error(_))))
+                        && matches!(args[2].kind, BoundExprKind::Number(n) if n >= 1. && n <= u32::MAX as f64)
+                        && args.get(3).is_none_or(|a| {
+                            matches!(
+                                a.kind,
+                                BoundExprKind::Boolean(_)
+                                    | BoundExprKind::Missing
+                                    | BoundExprKind::Number(_)
+                            )
+                        })
+                        && matches!(&value, Value::Reference(r) if r.single_area().is_some_and(|a| !a.is_single_cell()));
+                    let value = if defer {
+                        value
+                    } else {
+                        self.deref_final(value)?
+                    };
                     call_args.push(CallArg::Value(value));
                 }
                 call_args
@@ -2064,10 +2143,16 @@ impl<'a> Evaluator<'a> {
             }
         };
         let result = function.call(self, &call_args);
-        if let Some(start) = start
+        if let Some((start, previous)) = start
             && let Some((now, profile)) = self.profile.as_mut()
         {
             let elapsed = now() - start;
+            let own = (elapsed - (self.child_ms - previous)).max(0.);
+            self.child_ms = previous + elapsed;
+            *profile
+                .exclusive_ms
+                .entry(symbol.canonical_name.clone())
+                .or_default() += own;
             let stat = profile
                 .functions
                 .entry(symbol.canonical_name.clone())
@@ -2521,6 +2606,17 @@ impl FunctionContext for Evaluator<'_> {
         self.resolve_reference_text_inner(text)
     }
 
+    fn indexed_position(
+        &mut self,
+        area: &crate::value::Area,
+        horizontal: bool,
+        key: &Value,
+        approximate: bool,
+        table_read: bool,
+    ) -> Option<usize> {
+        self.find_key(area, horizontal, key, approximate, table_read)
+    }
+
     fn stored_sum(&mut self, reference: &Reference) -> Result<Option<f64>, EvalError> {
         let Some(area) = reference.single_area() else {
             return Ok(None);
@@ -2535,35 +2631,25 @@ impl FunctionContext for Evaluator<'_> {
         let Some(sheet) = self.workbook.sheet(&area.sheet_id) else {
             return Ok(None);
         };
-        // Skipping individual reads is safe only when the range is already in
-        // the trace and no read would trigger the trace truncation marker.
-        if self.trace_enabled
-            && self.max_trace_entries > 0
-            && let Some(caller) = self.trace_stack.last()
-            && match self.trace_cells.get(caller) {
-                // Once the global trace is full, reads cannot add another caller.
-                None => !self.trace_truncated || self.trace_cells.len() < self.max_trace_entries,
-                Some(trace) => {
-                    trace.precedents.len() >= self.max_trace_entries
-                        || !trace
-                            .precedents
-                            .iter()
-                            .any(|p| p.sheet_id == area.sheet_id && p.bounds == area.bounds)
-                }
-            }
-        {
+        if !self.trace_covers(area) {
             return Ok(None);
         }
         let mut bounds = area.bounds;
         let mut sum = -0.0;
         let mut count = 0u64;
         // Only append complete rows. This preserves the order of floating point additions.
-        if let Some((old, total, cells)) = &self.last_sum
-            && old.sheet_id == area.sheet_id
-            && old.bounds.top_left() == bounds.top_left()
-            && old.bounds.bottom_right().col() == bounds.bottom_right().col()
+        // Keep independent ordered prefixes for interleaved subtotal columns.
+        let slot = self.sums.iter().position(|(old, _, _)| {
+            old.sheet_id == area.sheet_id
+                && old.bounds.top_left() == bounds.top_left()
+                && old.bounds.bottom_right().col() == bounds.bottom_right().col()
+        });
+        if let Some((old, total, cells)) = slot.and_then(|i| self.sums.get(i))
             && old.bounds.bottom_right().row() <= bounds.bottom_right().row()
         {
+            if let Some((_, p)) = &mut self.profile {
+                p.sum_hits += 1;
+            }
             if old.bounds == bounds {
                 self.fuel.consume(2 * cells)?;
                 return Ok(Some(*total));
@@ -2596,7 +2682,14 @@ impl FunctionContext for Evaluator<'_> {
         }
         // The slow path charges once for each populated coordinate and once for its value.
         self.fuel.consume(2 * count)?;
-        self.last_sum = Some((area.clone(), sum, count));
+        if let Some(i) = slot {
+            self.sums[i] = (area.clone(), sum, count);
+        } else {
+            if self.sums.len() == 32 {
+                self.sums.remove(0);
+            }
+            self.sums.push((area.clone(), sum, count));
+        }
         Ok(Some(sum))
     }
 

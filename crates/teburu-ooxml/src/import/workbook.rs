@@ -113,7 +113,11 @@ pub(crate) fn parse_workbook_model(
 
         if kind == SheetKind::Worksheet {
             let remaining = limits.max_cells.saturating_sub(total_cells);
-            let parse = |input: &mut dyn std::io::Read| {
+            let mut packing = reader.as_ref().map(|r| crate::reader::Meter {
+                now: r.meter.now,
+                profile: Default::default(),
+            });
+            let mut parse = |input: &mut dyn std::io::Read| {
                 sheet::parse_worksheet(
                     target.as_str(),
                     input,
@@ -121,13 +125,14 @@ pub(crate) fn parse_workbook_model(
                     date_system,
                     limits,
                     remaining,
+                    packing.as_mut(),
                 )
             };
             let start = reader
                 .as_ref()
                 .map(|r| ((r.meter.now)(), r.meter.profile.zip_ms));
             let data = if let Some(source) = reader.as_deref_mut()
-                && let Some(data) = source.read(package, &target, parse)?
+                && let Some(data) = source.read(package, &target, &mut parse)?
             {
                 data
             } else {
@@ -136,6 +141,10 @@ pub(crate) fn parse_workbook_model(
             if let (Some(r), Some((start, zip))) = (reader.as_mut(), start) {
                 let elapsed = (r.meter.now)() - start - (r.meter.profile.zip_ms - zip);
                 r.meter.profile.worksheets_ms.push(elapsed.max(0.));
+                if let Some(m) = packing {
+                    r.meter.profile.direct_cells += m.profile.direct_cells;
+                    r.meter.profile.compact_ms += m.profile.compact_ms;
+                }
             }
             if let Cow::Owned(owned) = package {
                 owned.package_mut().release_part_payload(&target);

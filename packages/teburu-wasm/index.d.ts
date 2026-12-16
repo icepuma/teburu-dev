@@ -538,6 +538,8 @@ export interface ImportProfile {
   zipMs: number;
   sharedStringsMs: number;
   worksheetsMs: number[];
+  directCells: number;
+  compactMs: number;
   totalMs: number;
 }
 
@@ -546,6 +548,15 @@ export interface CalculationProfile {
   dependencies: number;
   passes: number;
   prepareMs: number;
+  parseMs: number;
+  graphMs: number;
+  templateHits: number;
+  lookupHits: number;
+  lookupBuilds: number;
+  sumHits: number;
+  arrayCells: number;
+  passStats: Array<[elapsedMs: number, reused: number, dynamicChanged: boolean, spillChanged: boolean]>;
+  exclusiveMs: Record<string, number>;
   totalMs: number;
   functions: Record<string, [calls: number, inclusiveMs: number]>;
 }
