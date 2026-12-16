@@ -140,6 +140,8 @@ pub struct Evaluator<'a> {
     name_stack: Vec<NameKey>,
     // Also serves as the full pass output. Never retain these results across passes.
     pub(crate) scheduled_values: BTreeMap<CellKey, Value>,
+    previous: Option<&'a BTreeMap<CellKey, Value>>,
+    invalidated: Option<&'a BTreeSet<CellKey>>,
     cell_cache: BTreeMap<CellKey, Value>,
     overlays: BTreeMap<CellKey, Value>,
     pub(crate) profile: Option<(
@@ -223,6 +225,8 @@ impl<'a> Evaluator<'a> {
             cell_stack_set: BTreeSet::new(),
             name_stack: Vec::new(),
             scheduled_values: BTreeMap::new(),
+            previous: None,
+            invalidated: None,
             cell_cache: BTreeMap::new(),
             overlays: BTreeMap::new(),
             profile: None,
@@ -271,6 +275,28 @@ impl<'a> Evaluator<'a> {
 
     pub(crate) fn set_max_dynamic_edges(&mut self, max_edges: usize) {
         self.max_dynamic_edges = max_edges;
+    }
+
+    // The session keeps ownership until this pass succeeds. Never expose a
+    // stale value while its provider is pending or part of a circular group.
+    pub(crate) fn reuse_clean(
+        &mut self,
+        values: &'a BTreeMap<CellKey, Value>,
+        dirty: &'a BTreeSet<CellKey>,
+    ) {
+        self.previous = Some(values);
+        self.invalidated = Some(dirty);
+    }
+
+    fn scheduled_value(&self, key: &CellKey) -> Option<&Value> {
+        self.scheduled_values.get(key).or_else(|| {
+            let previous = self.previous?;
+            if self.invalidated?.contains(key) {
+                None
+            } else {
+                previous.get(key)
+            }
+        })
     }
 
     pub(crate) fn seed_cache(&mut self, values: BTreeMap<CellKey, Value>) {

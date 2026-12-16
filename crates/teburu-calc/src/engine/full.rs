@@ -20,9 +20,7 @@ pub(crate) fn run_full_evaluation(
     if let Some(p) = profile.as_mut() {
         p.data.prepare_ms = (p.now)() - start;
         p.data.formulas = graph.node_count();
-        p.data.dependencies = (0..graph.node_count())
-            .map(|i| graph.dependencies_of(i).len())
-            .sum();
+        p.data.dependencies = graph.dependency_count;
     }
     // Keep at most one previous pass, only within a single full calculation.
     let mut previous = BTreeMap::<CellKey, Value>::new();
@@ -48,7 +46,7 @@ pub(crate) fn run_full_evaluation(
         pass_count = pass_count.saturating_add(1);
         let pass_start = profile.as_ref().map_or(0., |p| (p.now)());
         let mut reused = 0;
-        let schedule = graph.schedule();
+        let schedule = graph.shared_schedule();
         let settings = workbook.calc_settings();
         let (
             pass_values,
@@ -223,7 +221,7 @@ pub(crate) fn run_full_evaluation(
             trace_cells,
             trace_truncated,
             options,
-            &graph,
+            &mut graph,
             &iterative_reports,
             pass_count,
             dynamic_change_count,

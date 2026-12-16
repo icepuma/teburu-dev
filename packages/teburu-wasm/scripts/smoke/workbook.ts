@@ -293,6 +293,9 @@ test('profiled scalar edits preserve full results and reset after structural cha
       assert.equal(profile.prepareMs, 0);
       assert.equal(profile.parseMs, 0);
       assert.equal(profile.graphMs, 0);
+      const stages = [profile.invalidationMs, profile.schedulingMs, profile.evaluationMs, profile.mergeMs];
+      assert.ok(stages.every(ms => Number.isFinite(ms) && ms >= 0));
+      assert.ok(Math.abs(stages.reduce((a, b) => a + b) - profile.totalMs) < 0.001);
     }
     for (const b of [book, reference]) {
       b.setValue('Sheet1', 'A1', 3);

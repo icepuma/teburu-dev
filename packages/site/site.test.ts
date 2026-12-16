@@ -199,6 +199,8 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         expect(await cell('D2').textContent()).toBe('$60.00')
         await page.getByLabel('More views').selectOption('Performance')
         await page.getByRole('heading', { name: 'Incremental calculation' }).waitFor()
+        await page.getByText('Find affected formulas', { exact: true }).waitFor()
+        await page.getByText('Update results and dependencies', { exact: true }).waitFor()
         await click('Sheet')
         page.once('dialog', (dialog) => dialog.accept())
         await file.setInputFiles({

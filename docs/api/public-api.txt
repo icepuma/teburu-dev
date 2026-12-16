@@ -10469,6 +10469,7 @@ pub const fn teburu_calc::engine::EngineOptions::max_stabilization_passes(&self)
 pub const fn teburu_calc::engine::EngineOptions::max_trace_entries(&self) -> usize
 pub fn teburu_calc::engine::EngineOptions::new() -> Self
 pub const fn teburu_calc::engine::EngineOptions::tracing(&self) -> bool
+pub const fn teburu_calc::engine::EngineOptions::with_fixed_clock(self, bool) -> Self
 pub const fn teburu_calc::engine::EngineOptions::with_max_dynamic_edges(self, usize) -> Self
 pub const fn teburu_calc::engine::EngineOptions::with_max_dynamic_passes(self, u32) -> Self
 pub const fn teburu_calc::engine::EngineOptions::with_max_spill_cells(self, u64) -> Self
@@ -10908,6 +10909,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::reference_to_array(&mut self, &teburu_c
 pub fn teburu_calc::eval::Evaluator<'_>::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::eval::Evaluator<'_>::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 impl<'a> core::marker::Forget for teburu_calc::eval::Evaluator<'a>
@@ -12248,6 +12250,7 @@ pub fn teburu_calc::registry::FunctionContext::reference_to_array(&mut self, &te
 pub fn teburu_calc::registry::FunctionContext::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::registry::FunctionContext::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::registry::FunctionContext::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::registry::FunctionContext::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::registry::FunctionContext::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::registry::FunctionContext::workbook(&self) -> &teburu_core::workbook::Workbook
 impl teburu_calc::registry::FunctionContext for teburu_calc::eval::Evaluator<'_>
@@ -12277,6 +12280,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::reference_to_array(&mut self, &teburu_c
 pub fn teburu_calc::eval::Evaluator<'_>::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::eval::Evaluator<'_>::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 pub trait teburu_calc::registry::FunctionFactory
@@ -12826,16 +12830,20 @@ pub mod teburu_calc::workbook_eval
 pub struct teburu_calc::workbook_eval::CalculationProfile
 pub teburu_calc::workbook_eval::CalculationProfile::array_cells: u64
 pub teburu_calc::workbook_eval::CalculationProfile::dependencies: usize
+pub teburu_calc::workbook_eval::CalculationProfile::evaluation_ms: f64
 pub teburu_calc::workbook_eval::CalculationProfile::exclusive_ms: alloc::collections::btree::map::BTreeMap<alloc::string::String, f64>
 pub teburu_calc::workbook_eval::CalculationProfile::formulas: usize
 pub teburu_calc::workbook_eval::CalculationProfile::functions: alloc::collections::btree::map::BTreeMap<alloc::string::String, (u64, f64)>
 pub teburu_calc::workbook_eval::CalculationProfile::graph_ms: f64
+pub teburu_calc::workbook_eval::CalculationProfile::invalidation_ms: f64
 pub teburu_calc::workbook_eval::CalculationProfile::lookup_builds: u64
 pub teburu_calc::workbook_eval::CalculationProfile::lookup_hits: u64
+pub teburu_calc::workbook_eval::CalculationProfile::merge_ms: f64
 pub teburu_calc::workbook_eval::CalculationProfile::parse_ms: f64
 pub teburu_calc::workbook_eval::CalculationProfile::pass_stats: alloc::vec::Vec<(f64, usize, bool, bool)>
 pub teburu_calc::workbook_eval::CalculationProfile::passes: u32
 pub teburu_calc::workbook_eval::CalculationProfile::prepare_ms: f64
+pub teburu_calc::workbook_eval::CalculationProfile::scheduling_ms: f64
 pub teburu_calc::workbook_eval::CalculationProfile::sum_hits: u64
 pub teburu_calc::workbook_eval::CalculationProfile::template_hits: usize
 pub teburu_calc::workbook_eval::CalculationProfile::total_ms: f64
@@ -14473,16 +14481,20 @@ impl core::panic::unwind_safe::UnwindSafe for teburu_calc::graph::CalcSchedule
 pub struct teburu_calc::CalculationProfile
 pub teburu_calc::CalculationProfile::array_cells: u64
 pub teburu_calc::CalculationProfile::dependencies: usize
+pub teburu_calc::CalculationProfile::evaluation_ms: f64
 pub teburu_calc::CalculationProfile::exclusive_ms: alloc::collections::btree::map::BTreeMap<alloc::string::String, f64>
 pub teburu_calc::CalculationProfile::formulas: usize
 pub teburu_calc::CalculationProfile::functions: alloc::collections::btree::map::BTreeMap<alloc::string::String, (u64, f64)>
 pub teburu_calc::CalculationProfile::graph_ms: f64
+pub teburu_calc::CalculationProfile::invalidation_ms: f64
 pub teburu_calc::CalculationProfile::lookup_builds: u64
 pub teburu_calc::CalculationProfile::lookup_hits: u64
+pub teburu_calc::CalculationProfile::merge_ms: f64
 pub teburu_calc::CalculationProfile::parse_ms: f64
 pub teburu_calc::CalculationProfile::pass_stats: alloc::vec::Vec<(f64, usize, bool, bool)>
 pub teburu_calc::CalculationProfile::passes: u32
 pub teburu_calc::CalculationProfile::prepare_ms: f64
+pub teburu_calc::CalculationProfile::scheduling_ms: f64
 pub teburu_calc::CalculationProfile::sum_hits: u64
 pub teburu_calc::CalculationProfile::template_hits: usize
 pub teburu_calc::CalculationProfile::total_ms: f64
@@ -14682,6 +14694,7 @@ pub const fn teburu_calc::engine::EngineOptions::max_stabilization_passes(&self)
 pub const fn teburu_calc::engine::EngineOptions::max_trace_entries(&self) -> usize
 pub fn teburu_calc::engine::EngineOptions::new() -> Self
 pub const fn teburu_calc::engine::EngineOptions::tracing(&self) -> bool
+pub const fn teburu_calc::engine::EngineOptions::with_fixed_clock(self, bool) -> Self
 pub const fn teburu_calc::engine::EngineOptions::with_max_dynamic_edges(self, usize) -> Self
 pub const fn teburu_calc::engine::EngineOptions::with_max_dynamic_passes(self, u32) -> Self
 pub const fn teburu_calc::engine::EngineOptions::with_max_spill_cells(self, u64) -> Self
@@ -14799,6 +14812,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::reference_to_array(&mut self, &teburu_c
 pub fn teburu_calc::eval::Evaluator<'_>::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::eval::Evaluator<'_>::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 impl<'a> core::marker::Forget for teburu_calc::eval::Evaluator<'a>
@@ -15685,6 +15699,7 @@ pub fn teburu_calc::FunctionContext::reference_to_array(&mut self, &teburu_calc:
 pub fn teburu_calc::FunctionContext::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::FunctionContext::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::FunctionContext::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::FunctionContext::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::FunctionContext::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::FunctionContext::workbook(&self) -> &teburu_core::workbook::Workbook
 impl teburu_calc::registry::FunctionContext for teburu_calc::eval::Evaluator<'_>
@@ -15714,6 +15729,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::reference_to_array(&mut self, &teburu_c
 pub fn teburu_calc::eval::Evaluator<'_>::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::eval::Evaluator<'_>::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 pub trait teburu_calc::FunctionFactory

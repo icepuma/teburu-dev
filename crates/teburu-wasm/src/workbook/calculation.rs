@@ -6,8 +6,8 @@ use crate::error::{WasmError, map_facade};
 use crate::util::{diagnostics_json, js_to_json, json_to_js, mock_environment_from_json};
 use serde_json::{Value as JsonValue, json};
 use teburu::teburu_calc::{
-    CalculationProfile, DIAG_DYNAMIC_PASS_LIMIT, DIAG_STABILIZATION_LIMIT, EvalError,
-    WorkbookEvaluation, WorkbookEvaluator, WorkbookSession, WorkbookSessionBuilder,
+    CalculationProfile, DIAG_DYNAMIC_PASS_LIMIT, DIAG_STABILIZATION_LIMIT, EngineOptions,
+    EvalError, WorkbookEvaluation, WorkbookEvaluator, WorkbookSession, WorkbookSessionBuilder,
 };
 use wasm_bindgen::JsValue;
 
@@ -68,6 +68,9 @@ impl WorkbookHandle {
         let limits = self.document.limits();
         if incremental {
             let (session, profile) = WorkbookSessionBuilder::new(workbook.clone(), registry)
+                // Keep the dynamic reference stack. The browser does not expose
+                // per-cell trace records and uses a fixed clock for this session.
+                .with_options(EngineOptions::default().with_fixed_clock(true).with_max_trace_entries(0))
                 .with_limits(limits)
                 .with_boxed_environment(Box::new(environment))
                 .build_profiled(&now_ms)
@@ -156,6 +159,8 @@ fn profile_json(
 ) -> JsonValue {
     json!({
         "incremental": incremental, "dirtyCells": dirty, "evaluatedFormulas": evaluated,
+        "invalidationMs":p.invalidation_ms, "schedulingMs":p.scheduling_ms,
+        "evaluationMs":p.evaluation_ms, "mergeMs":p.merge_ms,
         "formulas":p.formulas,"dependencies":p.dependencies,"passes":p.passes,
         "prepareMs":p.prepare_ms,"totalMs":p.total_ms,"functions":p.functions,
         "parseMs":p.parse_ms,"graphMs":p.graph_ms,"templateHits":p.template_hits,

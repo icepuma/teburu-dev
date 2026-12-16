@@ -36,6 +36,14 @@ use crate::value::Value;
 /// Anonymous totals for one complete calculation, including stabilization passes.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct CalculationProfile {
+    /// Time finding affected formulas and preparing previous state for an edit.
+    pub invalidation_ms: f64,
+    /// Time preparing the edit cache and obtaining the calculation order.
+    pub scheduling_ms: f64,
+    /// Time evaluating affected groups, including worksheet functions.
+    pub evaluation_ms: f64,
+    /// Time updating results, references and diagnostics after evaluation.
+    pub merge_ms: f64,
     /// Time spent parsing ordinary formula text during binding, in milliseconds.
     pub parse_ms: f64,
     /// Time constructing the calculation graph, in milliseconds.

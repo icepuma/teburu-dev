@@ -36,7 +36,7 @@ fn mixed() -> Result<Vec<u8>, Box<dyn Error>> {
 
 // Match the anonymous counters of the nine-sheet sample. References and values
 // are invented. Function frequencies assume two equal evaluation passes.
-fn finance() -> Result<Vec<u8>, Box<dyn Error>> {
+fn finance(shared_input: bool) -> Result<Vec<u8>, Box<dyn Error>> {
     let mut book =
         WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional);
     for id in 1..=8 {
@@ -73,6 +73,12 @@ fn finance() -> Result<Vec<u8>, Box<dyn Error>> {
             644..=786 => format!("MATCH({key},Data1!$A$1:$A$2000,0)"),
             787..=989 => format!("OFFSET(Data3!A{r},1,0)"),
             990..=995 => format!("INDIRECT(\"Data3!A{r}\")"),
+            // Distinct windows exercise about 69,000 array slots per broad edit.
+            996..=1056 if shared_input => {
+                let first = i - 995;
+                let last = first + 565;
+                format!("SUMPRODUCT(Data1!A{first}:A{last},Data1!B{first}:B{last})")
+            }
             996..=1056 => "SUMPRODUCT(Data1!A1:A100,Data1!B1:B100)".into(),
             1057..=2969 => format!("SUM(Data1!B1:B{r})"),
             2970..=3513 => format!("--CONCATENATE(Data4!A{r},\"0\")"),
@@ -95,6 +101,13 @@ fn finance() -> Result<Vec<u8>, Box<dyn Error>> {
         };
         let expr = if i <= 2727 {
             format!("IF(Data3!A{r}>0,{expr},0)")
+        } else {
+            expr
+        };
+        // Make one input affect exactly 1,771 formulas, including the
+        // dynamic references, lookups, sums and all SUMPRODUCT calls.
+        let expr = if shared_input && matches!(i, 1..=74 | 644..=647 | 787..=1170 | 4001..=5309) {
+            format!("({expr})+Data5!$A$1000")
         } else {
             expr
         };
@@ -133,7 +146,8 @@ fn horizontal() -> Result<Vec<u8>, Box<dyn Error>> {
 fn generate(dir: &Path) -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(dir)?;
     fs::write(dir.join("horizontal.xlsx"), horizontal()?)?;
-    fs::write(dir.join("finance.xlsx"), finance()?)?;
+    fs::write(dir.join("finance.xlsx"), finance(false)?)?;
+    fs::write(dir.join("finance-edit.xlsx"), finance(true)?)?;
     fs::write(dir.join("mixed.xlsx"), mixed()?)?;
     for (name, n) in [
         ("dynamic", 800),

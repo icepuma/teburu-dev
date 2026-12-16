@@ -417,8 +417,7 @@ impl Evaluator<'_> {
             return Ok(value);
         }
         if let Some(value) = self
-            .scheduled_values
-            .get(&key)
+            .scheduled_value(&key)
             .or_else(|| self.cell_cache.get(&key))
             .cloned()
         {
