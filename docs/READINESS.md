@@ -7,8 +7,10 @@ documented deviation.
 
 The first release is 0.1.0. The 1.0 references below record the earlier readiness assessment. No 1.0.0 release was published. The
 [release PR workflow](RELEASE.md) replaces the manual and tag builds.
-Its six-platform CI run and live publication remain unverified.
-The [crates.io procedure](RELEASE.md#publish-to-cratesio) uses an initial token for 0.1.0 and trusted publishing for later releases.
+The [0.1.0 release](https://github.com/icepuma/teburu-dev/releases/tag/v0.1.0)
+and [crates.io publication](https://github.com/icepuma/teburu-dev/actions/runs/49672924700)
+completed. All 13 crates now require [trusted publishing](RELEASE.md#trusted-publishing)
+for new versions. The first upload through that configuration is still pending.
 
 ## Gate evidence matrix
 
@@ -95,15 +97,10 @@ All commands below ran on the 1.0.0 release tree without publishing:
   workflow run `49600976192` on commit `8bb65b6` passed with `dry_run=true`
   (release verification including ordered crate publish dry-run and docs.rs
   build, artifact/npm/SBOM/checksums/source-offer assembly, provenance
-  attestations, and publish jobs skipped). The workflows default to dry-run and
-  skip publish jobs unless the repository owner enables the opt-in
-  variables/secrets.
+  attestations, and publish jobs skipped). Those runs predate the release PR workflow.
 
-**M12-16 publication status:** tag creation, crates.io publication, and npm
-publication remain **unexecuted** because this environment has no npm
-authentication and the repository has no configured release-publish
-variables/secrets/trusted-publishing setup (waiver/blocker W3). No tag was
-pushed and no registry publish command was run.
+**M12-16 publication status:** The 0.1.0 release does not complete the 1.0
+publication and verification tasks. See the [release checklist](plan/CHECKLIST.md#m123-release-readiness-and-launch).
 
 ## Waivers and residual risk
 
@@ -111,7 +108,7 @@ pushed and no registry publish command was run.
 |---|---|---|---|
 | **W1** | Documented performance deviations in `docs/benchmarks/REPORT.md`/`docs/PERFORMANCE.md`: projected ~142 ms/100k simple-formula full recalc vs ≤100 ms SLO; property graph build ~2.5 MiB/s and large dense import ~7.3 MiB/s vs 10 MB/s SLO; 1–5 MB workbook / 10 MB bundle-ZIP scale workloads and local prior-art baselines remain follow-ups (the benchmark report now includes an explicit external prior-art context table with comparability caveats); WASM core/full packs exceed original aspirational size targets but meet enforced hard budgets and regression gates. | `@icepuma` (repository owner) | Accepted for 1.0 on 2026-12-15 as explicit release waiver; follow-ups tracked in `docs/ROADMAP.md` and M6-19/M12-08. |
 | **W2** | Real desktop Excel/VBA acceptance remains unexecuted/unverified; all acceptance-pack cases stay `executed: false`/`excel_validated: false`; parity-register items remain open. No Teburu output is labeled Excel-validated. | `@icepuma` (repository owner) | Accepted residual risk recorded in `docs/UNVERIFIED-PARITY.md#owner-risk-acceptance-10` (2026-12-15); disclosure repeated in `docs/RELEASE-NOTES-0.1.0.md`. |
-| **W3** | Actual crates.io/npm publication requires repository owner credentials/trusted-publishing configuration (`TEBURU_ENABLE_CRATE_PUBLISH`/`TEBURU_ENABLE_NPM_PUBLISH`, tokens/OIDC). | `@icepuma` (repository owner) | Operational prerequisite for M12-16; dry-run and artifact verification complete locally/CI without publishing. |
+| **W3** | Registry publication requires owner configuration. | `@icepuma` (repository owner) | All 13 crates require trusted publishing. Verify the first trusted upload on the next release. npm publication has separate credentials and controls. |
 
 ## Readiness conclusion
 

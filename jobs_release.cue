@@ -142,20 +142,13 @@ tasks: "publish-crates": #Job & {
 	ci: github: {
 		if:             "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.TEBURU_ENABLE_CRATE_PUBLISH == 'true'"
 		environment:    "crates-io"
-		outputs:        ["tag"]
 		jobName:        "Publish verified Cargo archives"
 		permissions:    {actions: "read", "pull-requests": "read", contents: "read", "id-token": "write"}
 		timeoutMinutes: 180
 		steps: before: [_python]
 		steps: after: [
-			{if:   "steps.publish-crates.outputs.tag == 'v0.1.0'"
-				name: "Publish first versions"
-				env: CARGO_REGISTRY_TOKEN: "${{ secrets.CRATES_IO_BOOTSTRAP_TOKEN }}"
-				run: "python3 scripts/release_crates.py publish"
-			},
-			{if: "steps.publish-crates.outputs.tag != 'v0.1.0'", id: "auth", uses: "rust-lang/crates-io-auth-action@v1.0.6"},
-			{if:   "steps.publish-crates.outputs.tag != 'v0.1.0'"
-				name: "Publish with trusted publishing"
+			{id: "auth", uses: "rust-lang/crates-io-auth-action@v1.0.6"},
+			{name: "Publish with trusted publishing"
 				env: CARGO_REGISTRY_TOKEN: "${{ steps.auth.outputs.token }}"
 				run: "python3 scripts/release_crates.py publish"
 			},

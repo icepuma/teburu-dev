@@ -131,7 +131,7 @@ class ReleaseTests(unittest.TestCase):
             release.restore_crates(REPO, "41", self.root)
         restore.assert_not_called()
         api.side_effect = [self.pr, ref, merged, published]
-        self.assertEqual(release.restore_crates(REPO, "41", self.root), tag)
+        release.restore_crates(REPO, "41", self.root)
         restore.assert_called_once_with(REPO, self.pr, f"release-41-{self.head['sha']}-original",
                                         self.root, VERSION)
         assets[0]["digest"] = "wrong"
@@ -172,9 +172,16 @@ class ReleaseTests(unittest.TestCase):
         self.assertCountEqual(expected, CRATES)
         self.assertIn("scripts/release_crates.py check", ci)
         self.assertNotIn("CRATES_IO_BOOTSTRAP_TOKEN", ci)
-        self.assertIn("steps.publish-crates.outputs.tag == 'v0.1.0'", publish)
-        self.assertIn("steps.publish-crates.outputs.tag != 'v0.1.0'", publish)
-        self.assertIn("steps.auth.outputs.token", publish)
+        crates = publish.split("  publish-crates:\n", 1)[1]
+        self.assertNotIn("CRATES_IO_BOOTSTRAP_TOKEN", publish)
+        self.assertNotIn("steps.publish-crates.outputs.tag", crates)
+        self.assertIn("id-token: write", crates)
+        self.assertEqual(crates.count("scripts/release_crates.py publish"), 1)
+        self.assertEqual(crates.count("CARGO_REGISTRY_TOKEN:"), 1)
+        self.assertIn("CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}", crates)
+        auth = crates.index("uses: rust-lang/crates-io-auth-action@")
+        self.assertLess(crates.index("scripts/release.py restore-crates"), auth)
+        self.assertLess(auth, crates.index("scripts/release_crates.py publish"))
         self.assertIn("github.event_name == 'pull_request' && github.event.pull_request.merged == true", publish)
         self.assertIn("gh workflow run release.yml --ref main", publish)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", publish)

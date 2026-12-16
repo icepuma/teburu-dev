@@ -118,7 +118,6 @@ def restore_crates(repo, number, directory):
         path = directory / f"{crate}-{tag[1:]}.crate"
         if digests.get(path.name) != "sha256:" + sha256_file(path):
             fail(f"{path.name} differs from the published GitHub release")
-    return tag
 
 
 def main(mode):
@@ -127,9 +126,7 @@ def main(mode):
     if mode == "restore-crates":
         if os.environ["GITHUB_EVENT_NAME"] != "workflow_dispatch" or os.environ["GITHUB_REF"] != "refs/heads/main":
             fail("crate publication requires a dispatch on main")
-        tag = restore_crates(repo, event["inputs"]["pr"], ROOT / "dist")
-        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-            print(f"tag={tag}", file=output)
+        restore_crates(repo, event["inputs"]["pr"], ROOT / "dist")
         return
     pr = event["pull_request"]
     tag = release_tag(pr, repo)
