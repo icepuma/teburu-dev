@@ -159,6 +159,9 @@ function apply(focus = true) {
             <RotateCw :size="15" />
         </button>
     </form>
+    <p v-if="book.styleWarning" role="status">
+        Teburu could not read the cell styles. The grid shows plain values.
+    </p>
     <p v-if="invalid" role="alert">Enter a cell address from A1 to XFD1048576.</p>
     <div class="scroll" :key="row + '-' + column">
         <table ref="table" class="grid" aria-label="Workbook cells">
@@ -179,9 +182,10 @@ function apply(focus = true) {
                             :tabindex="address === c + r ? 0 : -1"
                             :aria-pressed="address === c + r"
                             :title="cells.get(c + r)?.formula || cells.get(c + r)?.value"
+                            :style="book.styles[cells.get(c + r)?.style ?? 0]"
                             :class="{
-                                formula: cells.get(c + r)?.formula,
-                                number: cells.get(c + r)?.type === 'number',
+                                formula: cells.get(c + r)?.formula && !book.styles.length,
+                                number: cells.get(c + r)?.numeric,
                             }"
                             @focus="select(c + r)"
                             @keydown="typeInCell"
@@ -189,7 +193,7 @@ function apply(focus = true) {
                             @click="select(c + r)"
                             @dblclick="editHere()"
                         >
-                            {{ cells.get(c + r)?.value }}
+                            {{ cells.get(c + r)?.display ?? cells.get(c + r)?.value }}
                         </button>
                         <input
                             v-if="inline && address === c + r"
@@ -291,6 +295,7 @@ function apply(focus = true) {
     border: 1px solid var(--colors-line);
 }
 .grid td {
+    height: 32px;
     position: relative;
 }
 .grid .cell-editor {
@@ -325,7 +330,9 @@ function apply(focus = true) {
 .grid button {
     display: block;
     width: 100%;
-    height: 32px;
+    min-height: 32px;
+    height: 100%;
+    line-height: 1.25;
     padding: 4px 10px;
     white-space: nowrap;
     overflow: hidden;

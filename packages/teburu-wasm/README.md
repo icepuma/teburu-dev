@@ -104,6 +104,22 @@ validate archive limits. Every fallible export throws a `TeburuError` (`name`,
 `code`, `message`, `details`). Excel errors such as `#DIV/0!` are returned as
 data (`{kind:"error", value:"#DIV/0!"}`), never thrown.
 
+## Displaying cells
+
+Use `workbook.cell(sheet, address)` to read one cell. The returned
+`CellSnapshot.styleIndex` is the index of its explicit format, or `null`
+if none is set. Use index 0 for the default format.
+
+The default build includes the `full-functions` feature. Both display
+methods require this feature. Call `workbook.cellStyles()` once per workbook
+and look up `styles.formats[cell.styleIndex ?? 0]`. The format refers to
+shared fonts, fills, borders and number formats. If there is no styles part,
+the format table is empty.
+
+Use `workbook.formatNumber(value, code)` with a numeric value and an Excel
+format code such as `0.00%`. It uses the workbook date system and returns
+`undefined` on a format error. Keep the original value for edits.
+
 ## Running in a Web Worker
 
 `@teburu/wasm/worker` is a module Web Worker with a JSON request/response

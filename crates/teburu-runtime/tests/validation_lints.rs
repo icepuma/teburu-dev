@@ -639,3 +639,30 @@ fn long_chain_explanations_are_bounded() {
     assert!(output_explanation.precedent_path.len() <= MAX_EXPLAIN_DEPTH);
     assert!(output_explanation.root_causes.len() <= MAX_EXPLAIN_ROOTS);
 }
+
+#[test]
+fn error_scan_applies_overlays_to_stored_and_missing_cells() {
+    use teburu_runtime::InputValue;
+    let doc = TestWorkbook::new("error-overlays")
+        .set(
+            "Sheet1",
+            "A1",
+            teburu_core::CellValue::Error(ExcelError::Div0),
+        )
+        .formula("Sheet1", "B1", "=A1+1")
+        .build_document();
+    let mut rt = runtime(doc, BindingManifest::new());
+    rt.recalculate().expect("initial calculation");
+    assert_eq!(rt.error_analysis().unwrap().error_cells.len(), 2);
+    rt.set_cell_input("Sheet1", addr("A1"), InputValue::Integer(1))
+        .expect("replace error");
+    rt.set_cell_input("Sheet1", addr("C1"), InputValue::error(ExcelError::Value))
+        .expect("new error");
+    rt.recalculate().expect("overlay calculation");
+    let analysis = rt.error_analysis().unwrap();
+    assert_eq!(analysis.error_cells.len(), 1);
+    assert_eq!(
+        analysis.error_at("Sheet1", addr("C1")).unwrap().error,
+        ExcelError::Value
+    );
+}

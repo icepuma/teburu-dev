@@ -232,7 +232,7 @@ fn write_binary(path: &str, bytes: &[u8]) -> Result<(), CliError> {
 
 fn import_workbook_file(path: &str) -> Result<ImportedWorkbook, CliError> {
     let bytes = read_file(path)?;
-    Ok(ImportedWorkbook::from_bytes(&bytes)?)
+    Ok(ImportedWorkbook::from_owned_bytes(bytes)?)
 }
 
 fn load_manifest(path: &str) -> Result<teburu::teburu_runtime::BindingManifest, CliError> {
@@ -697,7 +697,7 @@ fn cmd_emit(args: &[String]) -> Result<u8, CliError> {
     let workbook_path = options.single_positional("workbook.xlsx")?;
     let output_path = options.required(&["--output"], "--output <workbook.xlsx>")?;
     let imported = import_workbook_file(workbook_path)?;
-    let emitted = teburu::bundle::emit_document_default(imported.document())?;
+    let emitted = imported.emit_borrowed()?;
     write_binary(output_path, &emitted.bytes)?;
     let value = json!({
         "schema": "teburu.cli.emit-result.v1",

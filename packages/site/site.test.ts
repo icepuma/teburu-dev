@@ -117,6 +117,13 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await page.unroute(sampleUrl)
         await click('Try the sample workbook')
         await cell('D2').waitFor()
+        const header = () => cell('B1').evaluate((el) => {
+            const css = getComputedStyle(el)
+            return [css.backgroundColor, css.color, css.fontWeight, css.textAlign]
+        })
+        const expectedHeader = ['rgb(22, 90, 96)', 'rgb(255, 255, 255)', '700', 'center']
+        expect(await header()).toEqual(expectedHeader)
+        expect(await cell('C7').evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('2px')
         await checkChevron('Sheet')
         await checkChevron('More views')
         expect(await colors()).toEqual(indigo)
@@ -133,7 +140,7 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
             await page.setViewportSize({ width: 1280, height: 800 })
         }
 
-        expect(await cell('D2').textContent()).toBe('36')
+        expect(await cell('D2').textContent()).toBe('$36.00')
         await page.setViewportSize({ width: 390, height: 844 })
         const filename = await page.locator('.filename strong').boundingBox()
         const open = await page.locator('.open-file').boundingBox()
@@ -143,9 +150,15 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await page.setViewportSize({ width: 1280, height: 800 })
         const address = page.getByLabel('Go to cell')
         const search = page.getByLabel('Search cells')
+        await click('C2')
+        expect(await cell('C2').textContent()).toBe('$12.00')
+        expect(await page.getByLabel('Cell value or formula').inputValue()).toBe('12')
         await click('D2')
         await page.keyboard.press('Control+f')
         expect(await search.evaluate((el) => el === document.activeElement)).toBe(true)
+        await search.fill('$36.00')
+        await search.press('Enter')
+        expect(await address.inputValue()).toBe('D2')
         await search.fill('pencil')
         await search.press('Enter')
         expect(await address.inputValue()).toBe('A3')
@@ -173,10 +186,10 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await cell('B2').press('5')
         await inline.press('Enter')
         const editor = page.getByLabel('Cell value or formula')
-        await wait('60')
+        await wait('$60.00')
         await page.getByText(/Unsaved edits/).waitFor()
-        expect(await cell('D7').textContent()).toBe('110')
-        expect(await cell('D2').textContent()).toBe('60')
+        expect(await cell('D7').textContent()).toBe('$110.00')
+        expect(await cell('D2').textContent()).toBe('$60.00')
         page.once('dialog', (dialog) => dialog.accept())
         await file.setInputFiles({
             name: 'broken.xlsx',
@@ -184,7 +197,7 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
             buffer: Buffer.from('broken'),
         })
         await page.getByText(/Could not open broken/).waitFor()
-        expect(await cell('D2').textContent()).toBe('60')
+        expect(await cell('D2').textContent()).toBe('$60.00')
         await click('E2')
         await editor.fill('=D2+1')
         await click('Apply')
@@ -339,7 +352,8 @@ x = &HFF`
             mimeType: 'application/octet-stream',
             buffer: Buffer.from(bytes),
         })
-        expect(await cell('D2').textContent()).toBe('60')
+        expect(await cell('D2').textContent()).toBe('$60.00')
+        expect(await header()).toEqual(expectedHeader)
         expect(await cell('E2').textContent()).toBe('61')
         await click('Macros')
         expect(await source.inputValue()).toBe(original)

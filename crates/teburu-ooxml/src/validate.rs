@@ -1291,7 +1291,7 @@ pub fn summarize_workbook(workbook: &Workbook) -> WorkbookSummary {
         .map(|sheet| {
             let cells = sheet
                 .data()
-                .iter()
+                .iter_compact()
                 .map(|(addr, cell)| CellSnapshot {
                     addr,
                     value: cell.value().cloned(),

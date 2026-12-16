@@ -231,6 +231,7 @@ export interface CellSnapshot {
   sheet: string;
   cell: string;
   content: 'empty' | 'value' | 'formula';
+  styleIndex: number | null;
   value: OutputValueDto;
   formula: string | null;
   formulaKind: string | null;
@@ -507,6 +508,29 @@ export interface VbaSessionOptions {
   onCapability?: (request: Record<string, unknown>) => Record<string, unknown> | null | undefined;
 }
 
+export interface StyleColor {
+  rgb: number | null;
+  theme: number | null;
+  indexed: number | null;
+  tint: number | null;
+}
+
+export interface CellStyles {
+  fonts: Array<{
+    name: string | null; size: number | null; color: StyleColor | null;
+    bold: boolean; italic: boolean; strike: boolean; underline: boolean;
+  }>;
+  fills: Array<StyleColor | null>;
+  /** Each border contains top, right, bottom and left edges, in that order. */
+  borders: Array<Array<{style: string | null; color: StyleColor | null}>>;
+  formats: Array<{
+    font: number; fill: number; border: number; number: number;
+    horizontal: string | null; vertical: string | null; wrap: boolean;
+  }>;
+  numbers: Record<number, string>;
+  theme: Array<number | null>;
+}
+
 /** Opaque wasm-bindgen `Workbook` handle. Always call `free()` (or use `using`). */
 export declare class Workbook {
   constructor(bytes: Uint8Array, options?: ImportOptions | null);
@@ -526,6 +550,8 @@ export declare class Workbook {
   isF0Eligible(): boolean;
   revision(): number;
   sheetNames(): string[];
+  cellStyles(): CellStyles;
+  formatNumber(value: number, code: string): string | undefined;
   snapshot(): WorkbookSnapshot;
   cell(sheet: string, cell: string): CellSnapshot;
   getValue(sheet: string, cell: string): OutputValueDto;

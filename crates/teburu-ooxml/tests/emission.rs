@@ -10,7 +10,8 @@ use teburu_core::{
 };
 use teburu_ooxml::{
     CachedValueMode, CellPatch, EmitOptions, OoxmlError, WorksheetPatcher, emit_document,
-    emit_document_with_default_options, import_workbook, patch_worksheet, read_package,
+    emit_document_borrowed, emit_document_with_default_options, import_workbook, patch_worksheet,
+    read_package,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -1173,6 +1174,36 @@ fn emit_f0_returns_exact_original_archive_for_unmodified_document() {
 }
 
 #[test]
+fn borrowed_emission_validates_limits_and_owns_patched_bytes() {
+    let bytes = single_sheet_bytes(&worksheet_xml(r#"<row r="1"><c r="A1"><v>1</v></c></row>"#));
+    let mut doc = import_doc(&bytes);
+    let invalid = Limits::default().with_max_cells(0);
+    assert!(matches!(
+        emit_document_borrowed(&doc, default_options(), &invalid),
+        Err(OoxmlError::InvalidLimits { .. })
+    ));
+    doc.apply_edit(DocumentEdit::set_value(
+        sheet_id(&doc),
+        a1("A1"),
+        CellValue::Number(7.0),
+    ))
+    .unwrap();
+    let view = emit_document_borrowed(&doc, default_options(), &Limits::default()).unwrap();
+    assert!(matches!(view.bytes, std::borrow::Cow::Owned(_)));
+    assert!(!view.report.pass_through);
+    assert_ne!(view.bytes.as_ref(), bytes.as_slice());
+    let ptr = view.bytes.as_ptr();
+    let detached = view.into_owned();
+    assert_eq!(detached.bytes.as_ptr(), ptr);
+    assert_eq!(detached, emit_ok(&doc, default_options()));
+    let updated = import_doc(&detached.bytes);
+    assert_eq!(
+        updated.cell(&sheet_id(&updated), a1("A1")).unwrap().value(),
+        Some(&CellValue::Number(7.0))
+    );
+}
+
+#[test]
 fn emit_f0_ignores_runtime_overlays_and_returns_original_bytes() {
     let bytes = single_sheet_bytes(&worksheet_xml(r#"<row r="1"><c r="A1"><v>1</v></c></row>"#));
     let mut doc = import_doc(&bytes);
@@ -1185,7 +1216,10 @@ fn emit_f0_ignores_runtime_overlays_and_returns_original_bytes() {
     )
     .expect("overlay");
     assert!(doc.has_overlays());
+    let view = emit_document_borrowed(&doc, default_options(), &Limits::default()).unwrap();
+    assert!(matches!(view.bytes, std::borrow::Cow::Borrowed(_)));
     let emitted = emit_ok(&doc, default_options());
+    assert_eq!(view.report, emitted.report);
     assert_eq!(emitted.bytes, bytes);
     assert!(emitted.report.pass_through);
     assert!(emitted.report.f0_byte_identical);

@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
+use std::sync::{Arc, OnceLock};
 
 /// Canonical package part name for OPC content types.
 pub const CONTENT_TYPES_PART_NAME: &str = "[Content_Types].xml";
@@ -354,13 +355,60 @@ impl fmt::Display for PartRole {
     }
 }
 
+/// A validated part can discard its cache without changing its logical bytes.
+/// Clones share immutable bytes, but evict and mutate independently.
+#[derive(Clone)]
+enum Payload {
+    Bytes(Arc<Vec<u8>>),
+    Replay {
+        len: usize,
+        load: Arc<dyn Fn() -> Vec<u8> + Send + Sync + std::panic::RefUnwindSafe>,
+        cache: OnceLock<Arc<Vec<u8>>>,
+    },
+}
+
+impl Payload {
+    fn bytes(&self) -> &Arc<Vec<u8>> {
+        match self {
+            Self::Bytes(bytes) => bytes,
+            Self::Replay { load, cache, .. } => cache.get_or_init(|| Arc::new(load())),
+        }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Self::Bytes(bytes) => bytes.len(),
+            Self::Replay { len, .. } => *len,
+        }
+    }
+}
+
+impl fmt::Debug for Payload {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Payload").field("len", &self.len()).finish()
+    }
+}
+
+impl PartialEq for Payload {
+    fn eq(&self, other: &Self) -> bool {
+        if let (Self::Replay { load: a, .. }, Self::Replay { load: b, .. }) = (self, other)
+            && Arc::ptr_eq(a, b)
+        {
+            return true;
+        }
+        self.len() == other.len() && self.bytes() == other.bytes()
+    }
+}
+
+impl Eq for Payload {}
+
 /// One raw OPC package part with payload, optional content type/role, ZIP
 /// metadata, and a dirty flag.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackagePart {
     name: PartName,
     content_type: Option<String>,
-    payload: Vec<u8>,
+    payload: Payload,
     metadata: ZipEntryMetadata,
     role: Option<PartRole>,
     dirty: bool,
@@ -373,7 +421,7 @@ impl PackagePart {
         Self {
             name,
             content_type: None,
-            payload: payload.into(),
+            payload: Payload::Bytes(Arc::new(payload.into())),
             metadata: ZipEntryMetadata::default(),
             role: None,
             dirty: false,
@@ -414,10 +462,56 @@ impl PackagePart {
         self.content_type.as_deref()
     }
 
-    /// Returns the raw payload bytes.
+    /// Supplies deterministic replay for a validated payload. The reader
+    /// must return the same bytes from an immutable source on every call.
+    #[must_use]
+    pub fn with_payload_replay(
+        mut self,
+        load: impl Fn() -> Vec<u8> + Send + Sync + std::panic::RefUnwindSafe + 'static,
+    ) -> Self {
+        self.payload = Payload::Replay {
+            len: self.payload_len(),
+            load: Arc::new(load),
+            cache: OnceLock::from(Arc::clone(self.payload.bytes())),
+        };
+        self
+    }
+
+    /// Creates a clean part after streaming verification of its length and
+    /// contents. The immutable source must reproduce the verified bytes.
+    #[must_use]
+    pub fn from_payload_replay(
+        name: PartName,
+        len: usize,
+        load: impl Fn() -> Vec<u8> + Send + Sync + std::panic::RefUnwindSafe + 'static,
+    ) -> Self {
+        Self {
+            name,
+            payload: Payload::Replay {
+                len,
+                load: Arc::new(load),
+                cache: OnceLock::new(),
+            },
+            content_type: None,
+            metadata: ZipEntryMetadata::default(),
+            role: None,
+            dirty: false,
+        }
+    }
+
+    /// Returns whether the payload is available without replaying its source.
+    #[must_use]
+    pub fn is_payload_resident(&self) -> bool {
+        match &self.payload {
+            Payload::Bytes(_) => true,
+            Payload::Replay { cache, .. } => cache.get().is_some(),
+        }
+    }
+
+    /// Returns the raw payload bytes, caching them on first access after release.
     #[must_use]
     pub fn payload(&self) -> &[u8] {
-        &self.payload
+        self.payload.bytes()
     }
 
     /// Returns the raw payload length in bytes.
@@ -429,7 +523,13 @@ impl PackagePart {
     /// Returns mutable access to the payload bytes, marking this part dirty.
     pub fn payload_mut(&mut self) -> &mut Vec<u8> {
         self.dirty = true;
-        &mut self.payload
+        if let Payload::Replay { .. } = self.payload {
+            self.payload = Payload::Bytes(Arc::clone(self.payload.bytes()));
+        }
+        match &mut self.payload {
+            Payload::Bytes(bytes) => Arc::make_mut(bytes),
+            Payload::Replay { .. } => unreachable!("converted to owned bytes above"),
+        }
     }
 
     /// Replaces the payload, marking this part dirty when the bytes change.
@@ -437,10 +537,10 @@ impl PackagePart {
     /// Returns `true` when the payload changed.
     pub fn set_payload(&mut self, payload: impl Into<Vec<u8>>) -> bool {
         let payload = payload.into();
-        if self.payload == payload {
+        if self.payload() == payload {
             return false;
         }
-        self.payload = payload;
+        self.payload = Payload::Bytes(Arc::new(payload));
         self.dirty = true;
         true
     }
@@ -623,7 +723,7 @@ fn has_cfb_header(bytes: &[u8]) -> bool {
 pub struct Package {
     parts: Vec<PackagePart>,
     index: BTreeMap<PartName, usize>,
-    original_archive: Option<Vec<u8>>,
+    original_archive: Option<Arc<Vec<u8>>>,
     removed_parts: Vec<PartName>,
     dirty: bool,
 }
@@ -650,7 +750,7 @@ impl Package {
         let mut package = Self {
             parts: Vec::new(),
             index: BTreeMap::new(),
-            original_archive,
+            original_archive: original_archive.map(Arc::new),
             removed_parts: Vec::new(),
             dirty: false,
         };
@@ -678,13 +778,29 @@ impl Package {
         Ok(package)
     }
 
+    /// Attaches immutable archive bytes shared with validated part readers.
+    #[must_use]
+    pub fn with_shared_original_archive(mut self, bytes: Arc<Vec<u8>>) -> Self {
+        self.original_archive = Some(bytes);
+        self
+    }
+
+    /// Releases the cached bytes of a replayable part. Other parts are unchanged.
+    pub fn release_part_payload(&mut self, name: &PartName) {
+        if let Some(index) = self.part_index(name)
+            && let Payload::Replay { cache, .. } = &mut self.parts[index].payload
+        {
+            cache.take();
+        }
+    }
+
     /// Sets the original archive bytes without changing dirty state.
     ///
     /// Intended for constructing an imported package baseline before any
     /// mutation.
     #[must_use]
     pub fn with_original_archive(mut self, original_archive: Vec<u8>) -> Self {
-        self.original_archive = Some(original_archive);
+        self.original_archive = Some(Arc::new(original_archive));
         self
     }
 
@@ -846,7 +962,7 @@ impl Package {
     /// Returns the original archive bytes supplied at import time, if any.
     #[must_use]
     pub fn original_archive(&self) -> Option<&[u8]> {
-        self.original_archive.as_deref()
+        self.original_archive.as_deref().map(Vec::as_slice)
     }
 
     /// Returns whether original archive bytes are stored.
@@ -1330,6 +1446,27 @@ mod tests {
         assert!(package.has_original_archive());
         assert!(package.is_pristine());
         assert!(!package.is_dirty());
+    }
+
+    #[test]
+    fn replay_cache_is_independent_of_clones_and_mutations() {
+        let path = name("xl/worksheets/sheet1.xml");
+        let part =
+            PackagePart::new(path.clone(), b"abc".to_vec()).with_payload_replay(|| b"abc".to_vec());
+        let mut package = Package::from_parts(vec![part], None).expect("package");
+        let original = package.clone();
+        package.release_part_payload(&path);
+        assert_eq!(package, original);
+        let part = package.part(&path).expect("part");
+        assert_eq!(part.payload_len(), 3);
+        assert!(!part.is_payload_resident());
+        let mut edited = part.clone();
+        edited.payload_mut().push(b'd');
+        assert_eq!(edited.payload_len(), 4);
+        package.replace_part(edited).expect("replace");
+        package.release_part_payload(&path);
+        assert_eq!(package.part(&path).expect("changed").payload(), b"abcd");
+        assert_eq!(original.part(&path).expect("unchanged").payload(), b"abc");
     }
 
     #[test]

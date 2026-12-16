@@ -1968,6 +1968,7 @@ pub fn teburu_core::package::Package::part(&self, &teburu_core::package::PartNam
 pub fn teburu_core::package::Package::part_by_name(&self, &str) -> core::option::Option<&teburu_core::package::PackagePart>
 pub fn teburu_core::package::Package::part_index(&self, &teburu_core::package::PartName) -> core::option::Option<usize>
 pub fn teburu_core::package::Package::parts(&self) -> &[teburu_core::package::PackagePart]
+pub fn teburu_core::package::Package::release_part_payload(&mut self, &teburu_core::package::PartName)
 pub fn teburu_core::package::Package::remove_part(&mut self, &teburu_core::package::PartName) -> core::option::Option<teburu_core::package::PackagePart>
 pub fn teburu_core::package::Package::remove_part_by_name(&mut self, &str) -> core::option::Option<teburu_core::package::PackagePart>
 pub fn teburu_core::package::Package::removed_parts(&self) -> &[teburu_core::package::PartName]
@@ -1978,6 +1979,7 @@ pub fn teburu_core::package::Package::vba_project_bytes(&self) -> core::option::
 pub fn teburu_core::package::Package::vba_project_metadata(&self) -> core::option::Option<teburu_core::package::VbaProjectMetadata>
 pub fn teburu_core::package::Package::vba_project_part(&self) -> core::option::Option<&teburu_core::package::PackagePart>
 pub fn teburu_core::package::Package::with_original_archive(self, alloc::vec::Vec<u8>) -> Self
+pub fn teburu_core::package::Package::with_shared_original_archive(self, alloc::rcs::arc::Arc<alloc::vec::Vec<u8>>) -> Self
 impl core::clone::Clone for teburu_core::package::Package
 pub fn teburu_core::package::Package::clone(&self) -> Self
 impl core::cmp::Eq for teburu_core::package::Package
@@ -2000,8 +2002,10 @@ impl core::panic::unwind_safe::UnwindSafe for teburu_core::package::Package
 pub struct teburu_core::package::PackagePart
 impl teburu_core::package::PackagePart
 pub fn teburu_core::package::PackagePart::content_type(&self) -> core::option::Option<&str>
+pub fn teburu_core::package::PackagePart::from_payload_replay(teburu_core::package::PartName, usize, impl core::ops::function::Fn() -> alloc::vec::Vec<u8> + core::marker::Send + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe + 'static) -> Self
 pub fn teburu_core::package::PackagePart::has_same_content(&self, &Self) -> bool
 pub const fn teburu_core::package::PackagePart::is_dirty(&self) -> bool
+pub fn teburu_core::package::PackagePart::is_payload_resident(&self) -> bool
 pub fn teburu_core::package::PackagePart::mark_dirty(&mut self)
 pub const fn teburu_core::package::PackagePart::metadata(&self) -> &teburu_core::package::ZipEntryMetadata
 pub const fn teburu_core::package::PackagePart::name(&self) -> &teburu_core::package::PartName
@@ -2016,6 +2020,7 @@ pub fn teburu_core::package::PackagePart::set_payload(&mut self, impl core::conv
 pub fn teburu_core::package::PackagePart::set_role(&mut self, core::option::Option<teburu_core::package::PartRole>) -> bool
 pub fn teburu_core::package::PackagePart::with_content_type(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn teburu_core::package::PackagePart::with_metadata(self, teburu_core::package::ZipEntryMetadata) -> Self
+pub fn teburu_core::package::PackagePart::with_payload_replay(self, impl core::ops::function::Fn() -> alloc::vec::Vec<u8> + core::marker::Send + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe + 'static) -> Self
 pub fn teburu_core::package::PackagePart::with_role(self, teburu_core::package::PartRole) -> Self
 impl core::clone::Clone for teburu_core::package::PackagePart
 pub fn teburu_core::package::PackagePart::clone(&self) -> Self
@@ -2026,7 +2031,7 @@ impl core::fmt::Debug for teburu_core::package::PackagePart
 pub fn teburu_core::package::PackagePart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_core::package::PackagePart
 impl core::marker::Forget for teburu_core::package::PackagePart
-impl core::marker::Freeze for teburu_core::package::PackagePart
+impl !core::marker::Freeze for teburu_core::package::PackagePart
 impl core::marker::Move for teburu_core::package::PackagePart
 impl core::marker::Send for teburu_core::package::PackagePart
 impl core::marker::Sync for teburu_core::package::PackagePart
@@ -2430,6 +2435,27 @@ impl core::marker::Unpin for teburu_core::sheet::Formula
 impl core::marker::UnsafeUnpin for teburu_core::sheet::Formula
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_core::sheet::Formula
 impl core::panic::unwind_safe::UnwindSafe for teburu_core::sheet::Formula
+pub struct teburu_core::sheet::SharedText(_)
+impl teburu_core::sheet::SharedText
+pub fn teburu_core::sheet::SharedText::get(&self, usize) -> core::option::Option<&str>
+pub fn teburu_core::sheet::SharedText::is_empty(&self) -> bool
+pub fn teburu_core::sheet::SharedText::len(&self) -> usize
+pub fn teburu_core::sheet::SharedText::new(alloc::vec::Vec<alloc::string::String>) -> Self
+impl core::clone::Clone for teburu_core::sheet::SharedText
+pub fn teburu_core::sheet::SharedText::clone(&self) -> Self
+impl core::default::Default for teburu_core::sheet::SharedText
+pub fn teburu_core::sheet::SharedText::default() -> Self
+impl core::fmt::Debug for teburu_core::sheet::SharedText
+pub fn teburu_core::sheet::SharedText::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for teburu_core::sheet::SharedText
+impl core::marker::Freeze for teburu_core::sheet::SharedText
+impl core::marker::Move for teburu_core::sheet::SharedText
+impl core::marker::Send for teburu_core::sheet::SharedText
+impl core::marker::Sync for teburu_core::sheet::SharedText
+impl core::marker::Unpin for teburu_core::sheet::SharedText
+impl core::marker::UnsafeUnpin for teburu_core::sheet::SharedText
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_core::sheet::SharedText
+impl core::panic::unwind_safe::UnwindSafe for teburu_core::sheet::SharedText
 pub struct teburu_core::sheet::Sheet
 impl teburu_core::sheet::Sheet
 pub fn teburu_core::sheet::Sheet::cell(&self, teburu_core::address::CellAddr) -> core::option::Option<&teburu_core::sheet::Cell>
@@ -2467,12 +2493,16 @@ pub const fn teburu_core::sheet::SheetData::bounds(&self) -> core::option::Optio
 pub fn teburu_core::sheet::SheetData::clear(&mut self)
 pub fn teburu_core::sheet::SheetData::contains_key(&self, teburu_core::address::CellAddr) -> bool
 pub fn teburu_core::sheet::SheetData::get(&self, teburu_core::address::CellAddr) -> core::option::Option<&teburu_core::sheet::Cell>
+pub fn teburu_core::sheet::SheetData::get_compact(&self, teburu_core::address::CellAddr) -> core::option::Option<alloc::borrow::Cow<'_, teburu_core::sheet::Cell>>
 pub fn teburu_core::sheet::SheetData::insert(&mut self, teburu_core::address::CellAddr, teburu_core::sheet::Cell) -> core::option::Option<teburu_core::sheet::Cell>
 pub fn teburu_core::sheet::SheetData::is_empty(&self) -> bool
 pub fn teburu_core::sheet::SheetData::is_row_hidden(&self, u32) -> bool
 pub fn teburu_core::sheet::SheetData::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
+pub fn teburu_core::sheet::SheetData::iter_compact(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, alloc::borrow::Cow<'_, teburu_core::sheet::Cell>)>
 pub fn teburu_core::sheet::SheetData::iter_range(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
+pub fn teburu_core::sheet::SheetData::iter_range_compact(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, alloc::borrow::Cow<'_, teburu_core::sheet::Cell>)>
 pub fn teburu_core::sheet::SheetData::keys(&self) -> impl core::iter::traits::iterator::Iterator<Item = teburu_core::address::CellAddr> + '_
+pub fn teburu_core::sheet::SheetData::keys_range(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = teburu_core::address::CellAddr> + '_
 pub fn teburu_core::sheet::SheetData::len(&self) -> usize
 pub fn teburu_core::sheet::SheetData::memory_estimate_bytes(&self) -> usize
 pub const fn teburu_core::sheet::SheetData::new() -> Self
@@ -2492,7 +2522,6 @@ impl core::default::Default for teburu_core::sheet::SheetData
 pub fn teburu_core::sheet::SheetData::default() -> Self
 impl core::fmt::Debug for teburu_core::sheet::SheetData
 pub fn teburu_core::sheet::SheetData::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for teburu_core::sheet::SheetData
 impl core::marker::Forget for teburu_core::sheet::SheetData
 impl core::marker::Freeze for teburu_core::sheet::SheetData
 impl core::marker::Move for teburu_core::sheet::SheetData
@@ -2502,6 +2531,27 @@ impl core::marker::Unpin for teburu_core::sheet::SheetData
 impl core::marker::UnsafeUnpin for teburu_core::sheet::SheetData
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_core::sheet::SheetData
 impl core::panic::unwind_safe::UnwindSafe for teburu_core::sheet::SheetData
+pub struct teburu_core::sheet::SheetDataBuilder
+impl teburu_core::sheet::SheetDataBuilder
+pub fn teburu_core::sheet::SheetDataBuilder::finish(self) -> teburu_core::sheet::SheetData
+pub fn teburu_core::sheet::SheetDataBuilder::is_empty(&self) -> bool
+pub fn teburu_core::sheet::SheetDataBuilder::len(&self) -> usize
+pub fn teburu_core::sheet::SheetDataBuilder::new(teburu_core::sheet::SharedText) -> Self
+pub fn teburu_core::sheet::SheetDataBuilder::push(&mut self, teburu_core::address::CellAddr, teburu_core::sheet::Cell, core::option::Option<alloc::rcs::arc::Arc<str>>) -> bool
+pub fn teburu_core::sheet::SheetDataBuilder::push_number(&mut self, teburu_core::address::CellAddr, f64, core::option::Option<u32>) -> bool
+pub fn teburu_core::sheet::SheetDataBuilder::push_shared(&mut self, teburu_core::address::CellAddr, u32, core::option::Option<alloc::rcs::arc::Arc<str>>) -> bool
+pub fn teburu_core::sheet::SheetDataBuilder::set_row_hidden(&mut self, teburu_core::address::RowRef, bool)
+impl core::fmt::Debug for teburu_core::sheet::SheetDataBuilder
+pub fn teburu_core::sheet::SheetDataBuilder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Forget for teburu_core::sheet::SheetDataBuilder
+impl core::marker::Freeze for teburu_core::sheet::SheetDataBuilder
+impl core::marker::Move for teburu_core::sheet::SheetDataBuilder
+impl core::marker::Send for teburu_core::sheet::SheetDataBuilder
+impl core::marker::Sync for teburu_core::sheet::SheetDataBuilder
+impl core::marker::Unpin for teburu_core::sheet::SheetDataBuilder
+impl core::marker::UnsafeUnpin for teburu_core::sheet::SheetDataBuilder
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_core::sheet::SheetDataBuilder
+impl core::panic::unwind_safe::UnwindSafe for teburu_core::sheet::SheetDataBuilder
 pub mod teburu_core::value
 pub enum teburu_core::value::CellValue
 pub teburu_core::value::CellValue::Bool(bool)
@@ -5239,6 +5289,7 @@ pub fn teburu_core::package::Package::part(&self, &teburu_core::package::PartNam
 pub fn teburu_core::package::Package::part_by_name(&self, &str) -> core::option::Option<&teburu_core::package::PackagePart>
 pub fn teburu_core::package::Package::part_index(&self, &teburu_core::package::PartName) -> core::option::Option<usize>
 pub fn teburu_core::package::Package::parts(&self) -> &[teburu_core::package::PackagePart]
+pub fn teburu_core::package::Package::release_part_payload(&mut self, &teburu_core::package::PartName)
 pub fn teburu_core::package::Package::remove_part(&mut self, &teburu_core::package::PartName) -> core::option::Option<teburu_core::package::PackagePart>
 pub fn teburu_core::package::Package::remove_part_by_name(&mut self, &str) -> core::option::Option<teburu_core::package::PackagePart>
 pub fn teburu_core::package::Package::removed_parts(&self) -> &[teburu_core::package::PartName]
@@ -5249,6 +5300,7 @@ pub fn teburu_core::package::Package::vba_project_bytes(&self) -> core::option::
 pub fn teburu_core::package::Package::vba_project_metadata(&self) -> core::option::Option<teburu_core::package::VbaProjectMetadata>
 pub fn teburu_core::package::Package::vba_project_part(&self) -> core::option::Option<&teburu_core::package::PackagePart>
 pub fn teburu_core::package::Package::with_original_archive(self, alloc::vec::Vec<u8>) -> Self
+pub fn teburu_core::package::Package::with_shared_original_archive(self, alloc::rcs::arc::Arc<alloc::vec::Vec<u8>>) -> Self
 impl core::clone::Clone for teburu_core::package::Package
 pub fn teburu_core::package::Package::clone(&self) -> Self
 impl core::cmp::Eq for teburu_core::package::Package
@@ -5271,8 +5323,10 @@ impl core::panic::unwind_safe::UnwindSafe for teburu_core::package::Package
 pub struct teburu_core::PackagePart
 impl teburu_core::package::PackagePart
 pub fn teburu_core::package::PackagePart::content_type(&self) -> core::option::Option<&str>
+pub fn teburu_core::package::PackagePart::from_payload_replay(teburu_core::package::PartName, usize, impl core::ops::function::Fn() -> alloc::vec::Vec<u8> + core::marker::Send + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe + 'static) -> Self
 pub fn teburu_core::package::PackagePart::has_same_content(&self, &Self) -> bool
 pub const fn teburu_core::package::PackagePart::is_dirty(&self) -> bool
+pub fn teburu_core::package::PackagePart::is_payload_resident(&self) -> bool
 pub fn teburu_core::package::PackagePart::mark_dirty(&mut self)
 pub const fn teburu_core::package::PackagePart::metadata(&self) -> &teburu_core::package::ZipEntryMetadata
 pub const fn teburu_core::package::PackagePart::name(&self) -> &teburu_core::package::PartName
@@ -5287,6 +5341,7 @@ pub fn teburu_core::package::PackagePart::set_payload(&mut self, impl core::conv
 pub fn teburu_core::package::PackagePart::set_role(&mut self, core::option::Option<teburu_core::package::PartRole>) -> bool
 pub fn teburu_core::package::PackagePart::with_content_type(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn teburu_core::package::PackagePart::with_metadata(self, teburu_core::package::ZipEntryMetadata) -> Self
+pub fn teburu_core::package::PackagePart::with_payload_replay(self, impl core::ops::function::Fn() -> alloc::vec::Vec<u8> + core::marker::Send + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe + 'static) -> Self
 pub fn teburu_core::package::PackagePart::with_role(self, teburu_core::package::PartRole) -> Self
 impl core::clone::Clone for teburu_core::package::PackagePart
 pub fn teburu_core::package::PackagePart::clone(&self) -> Self
@@ -5297,7 +5352,7 @@ impl core::fmt::Debug for teburu_core::package::PackagePart
 pub fn teburu_core::package::PackagePart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_core::package::PackagePart
 impl core::marker::Forget for teburu_core::package::PackagePart
-impl core::marker::Freeze for teburu_core::package::PackagePart
+impl !core::marker::Freeze for teburu_core::package::PackagePart
 impl core::marker::Move for teburu_core::package::PackagePart
 impl core::marker::Send for teburu_core::package::PackagePart
 impl core::marker::Sync for teburu_core::package::PackagePart
@@ -5559,12 +5614,16 @@ pub const fn teburu_core::sheet::SheetData::bounds(&self) -> core::option::Optio
 pub fn teburu_core::sheet::SheetData::clear(&mut self)
 pub fn teburu_core::sheet::SheetData::contains_key(&self, teburu_core::address::CellAddr) -> bool
 pub fn teburu_core::sheet::SheetData::get(&self, teburu_core::address::CellAddr) -> core::option::Option<&teburu_core::sheet::Cell>
+pub fn teburu_core::sheet::SheetData::get_compact(&self, teburu_core::address::CellAddr) -> core::option::Option<alloc::borrow::Cow<'_, teburu_core::sheet::Cell>>
 pub fn teburu_core::sheet::SheetData::insert(&mut self, teburu_core::address::CellAddr, teburu_core::sheet::Cell) -> core::option::Option<teburu_core::sheet::Cell>
 pub fn teburu_core::sheet::SheetData::is_empty(&self) -> bool
 pub fn teburu_core::sheet::SheetData::is_row_hidden(&self, u32) -> bool
 pub fn teburu_core::sheet::SheetData::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
+pub fn teburu_core::sheet::SheetData::iter_compact(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, alloc::borrow::Cow<'_, teburu_core::sheet::Cell>)>
 pub fn teburu_core::sheet::SheetData::iter_range(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
+pub fn teburu_core::sheet::SheetData::iter_range_compact(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, alloc::borrow::Cow<'_, teburu_core::sheet::Cell>)>
 pub fn teburu_core::sheet::SheetData::keys(&self) -> impl core::iter::traits::iterator::Iterator<Item = teburu_core::address::CellAddr> + '_
+pub fn teburu_core::sheet::SheetData::keys_range(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = teburu_core::address::CellAddr> + '_
 pub fn teburu_core::sheet::SheetData::len(&self) -> usize
 pub fn teburu_core::sheet::SheetData::memory_estimate_bytes(&self) -> usize
 pub const fn teburu_core::sheet::SheetData::new() -> Self
@@ -5584,7 +5643,6 @@ impl core::default::Default for teburu_core::sheet::SheetData
 pub fn teburu_core::sheet::SheetData::default() -> Self
 impl core::fmt::Debug for teburu_core::sheet::SheetData
 pub fn teburu_core::sheet::SheetData::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for teburu_core::sheet::SheetData
 impl core::marker::Forget for teburu_core::sheet::SheetData
 impl core::marker::Freeze for teburu_core::sheet::SheetData
 impl core::marker::Move for teburu_core::sheet::SheetData
@@ -38516,6 +38574,120 @@ pub fn teburu_ooxml::formula::inspect_formula_cells(&teburu_ooxml::OoxmlPackage,
 pub fn teburu_ooxml::formula::package_has_metadata(&teburu_core::package::Package) -> bool
 pub fn teburu_ooxml::formula::validate_formula_metadata(&teburu_ooxml::OoxmlPackage, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::formula::FormulaMetadataInfo>
 pub fn teburu_ooxml::formula::write_computed_rejection(&teburu_core::sheet::Cell, &teburu_core::sheet::Formula) -> core::option::Option<&'static str>
+pub mod teburu_ooxml::styles
+pub struct teburu_ooxml::styles::CellFormat
+pub teburu_ooxml::styles::CellFormat::border: u32
+pub teburu_ooxml::styles::CellFormat::fill: u32
+pub teburu_ooxml::styles::CellFormat::font: u32
+pub teburu_ooxml::styles::CellFormat::horizontal: core::option::Option<alloc::string::String>
+pub teburu_ooxml::styles::CellFormat::number: u32
+pub teburu_ooxml::styles::CellFormat::vertical: core::option::Option<alloc::string::String>
+pub teburu_ooxml::styles::CellFormat::wrap: bool
+impl core::cmp::Eq for teburu_ooxml::styles::CellFormat
+impl core::cmp::PartialEq for teburu_ooxml::styles::CellFormat
+pub fn teburu_ooxml::styles::CellFormat::eq(&self, &Self) -> bool
+impl core::default::Default for teburu_ooxml::styles::CellFormat
+pub fn teburu_ooxml::styles::CellFormat::default() -> Self
+impl core::fmt::Debug for teburu_ooxml::styles::CellFormat
+pub fn teburu_ooxml::styles::CellFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for teburu_ooxml::styles::CellFormat
+impl core::marker::Forget for teburu_ooxml::styles::CellFormat
+impl core::marker::Freeze for teburu_ooxml::styles::CellFormat
+impl core::marker::Move for teburu_ooxml::styles::CellFormat
+impl core::marker::Send for teburu_ooxml::styles::CellFormat
+impl core::marker::Sync for teburu_ooxml::styles::CellFormat
+impl core::marker::Unpin for teburu_ooxml::styles::CellFormat
+impl core::marker::UnsafeUnpin for teburu_ooxml::styles::CellFormat
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_ooxml::styles::CellFormat
+impl core::panic::unwind_safe::UnwindSafe for teburu_ooxml::styles::CellFormat
+pub struct teburu_ooxml::styles::CellStyles
+pub teburu_ooxml::styles::CellStyles::borders: alloc::vec::Vec<[teburu_ooxml::styles::Edge; 4]>
+pub teburu_ooxml::styles::CellStyles::fills: alloc::vec::Vec<core::option::Option<teburu_ooxml::styles::Color>>
+pub teburu_ooxml::styles::CellStyles::fonts: alloc::vec::Vec<teburu_ooxml::styles::Font>
+pub teburu_ooxml::styles::CellStyles::formats: alloc::vec::Vec<teburu_ooxml::styles::CellFormat>
+pub teburu_ooxml::styles::CellStyles::numbers: alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>
+pub teburu_ooxml::styles::CellStyles::theme: [core::option::Option<u32>; 12]
+impl core::cmp::PartialEq for teburu_ooxml::styles::CellStyles
+pub fn teburu_ooxml::styles::CellStyles::eq(&self, &Self) -> bool
+impl core::default::Default for teburu_ooxml::styles::CellStyles
+pub fn teburu_ooxml::styles::CellStyles::default() -> Self
+impl core::fmt::Debug for teburu_ooxml::styles::CellStyles
+pub fn teburu_ooxml::styles::CellStyles::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for teburu_ooxml::styles::CellStyles
+impl core::marker::Forget for teburu_ooxml::styles::CellStyles
+impl core::marker::Freeze for teburu_ooxml::styles::CellStyles
+impl core::marker::Move for teburu_ooxml::styles::CellStyles
+impl core::marker::Send for teburu_ooxml::styles::CellStyles
+impl core::marker::Sync for teburu_ooxml::styles::CellStyles
+impl core::marker::Unpin for teburu_ooxml::styles::CellStyles
+impl core::marker::UnsafeUnpin for teburu_ooxml::styles::CellStyles
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_ooxml::styles::CellStyles
+impl core::panic::unwind_safe::UnwindSafe for teburu_ooxml::styles::CellStyles
+pub struct teburu_ooxml::styles::Color
+pub teburu_ooxml::styles::Color::indexed: core::option::Option<u32>
+pub teburu_ooxml::styles::Color::rgb: core::option::Option<u32>
+pub teburu_ooxml::styles::Color::theme: core::option::Option<u32>
+pub teburu_ooxml::styles::Color::tint: core::option::Option<f64>
+impl core::cmp::PartialEq for teburu_ooxml::styles::Color
+pub fn teburu_ooxml::styles::Color::eq(&self, &Self) -> bool
+impl core::default::Default for teburu_ooxml::styles::Color
+pub fn teburu_ooxml::styles::Color::default() -> Self
+impl core::fmt::Debug for teburu_ooxml::styles::Color
+pub fn teburu_ooxml::styles::Color::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for teburu_ooxml::styles::Color
+impl core::marker::Forget for teburu_ooxml::styles::Color
+impl core::marker::Freeze for teburu_ooxml::styles::Color
+impl core::marker::Move for teburu_ooxml::styles::Color
+impl core::marker::Send for teburu_ooxml::styles::Color
+impl core::marker::Sync for teburu_ooxml::styles::Color
+impl core::marker::Unpin for teburu_ooxml::styles::Color
+impl core::marker::UnsafeUnpin for teburu_ooxml::styles::Color
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_ooxml::styles::Color
+impl core::panic::unwind_safe::UnwindSafe for teburu_ooxml::styles::Color
+pub struct teburu_ooxml::styles::Edge
+pub teburu_ooxml::styles::Edge::color: core::option::Option<teburu_ooxml::styles::Color>
+pub teburu_ooxml::styles::Edge::style: core::option::Option<alloc::string::String>
+impl core::cmp::PartialEq for teburu_ooxml::styles::Edge
+pub fn teburu_ooxml::styles::Edge::eq(&self, &Self) -> bool
+impl core::default::Default for teburu_ooxml::styles::Edge
+pub fn teburu_ooxml::styles::Edge::default() -> Self
+impl core::fmt::Debug for teburu_ooxml::styles::Edge
+pub fn teburu_ooxml::styles::Edge::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for teburu_ooxml::styles::Edge
+impl core::marker::Forget for teburu_ooxml::styles::Edge
+impl core::marker::Freeze for teburu_ooxml::styles::Edge
+impl core::marker::Move for teburu_ooxml::styles::Edge
+impl core::marker::Send for teburu_ooxml::styles::Edge
+impl core::marker::Sync for teburu_ooxml::styles::Edge
+impl core::marker::Unpin for teburu_ooxml::styles::Edge
+impl core::marker::UnsafeUnpin for teburu_ooxml::styles::Edge
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_ooxml::styles::Edge
+impl core::panic::unwind_safe::UnwindSafe for teburu_ooxml::styles::Edge
+pub struct teburu_ooxml::styles::Font
+pub teburu_ooxml::styles::Font::bold: bool
+pub teburu_ooxml::styles::Font::color: core::option::Option<teburu_ooxml::styles::Color>
+pub teburu_ooxml::styles::Font::italic: bool
+pub teburu_ooxml::styles::Font::name: core::option::Option<alloc::string::String>
+pub teburu_ooxml::styles::Font::size: core::option::Option<f64>
+pub teburu_ooxml::styles::Font::strike: bool
+pub teburu_ooxml::styles::Font::underline: bool
+impl core::cmp::PartialEq for teburu_ooxml::styles::Font
+pub fn teburu_ooxml::styles::Font::eq(&self, &Self) -> bool
+impl core::default::Default for teburu_ooxml::styles::Font
+pub fn teburu_ooxml::styles::Font::default() -> Self
+impl core::fmt::Debug for teburu_ooxml::styles::Font
+pub fn teburu_ooxml::styles::Font::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for teburu_ooxml::styles::Font
+impl core::marker::Forget for teburu_ooxml::styles::Font
+impl core::marker::Freeze for teburu_ooxml::styles::Font
+impl core::marker::Move for teburu_ooxml::styles::Font
+impl core::marker::Send for teburu_ooxml::styles::Font
+impl core::marker::Sync for teburu_ooxml::styles::Font
+impl core::marker::Unpin for teburu_ooxml::styles::Font
+impl core::marker::UnsafeUnpin for teburu_ooxml::styles::Font
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_ooxml::styles::Font
+impl core::panic::unwind_safe::UnwindSafe for teburu_ooxml::styles::Font
+pub fn teburu_ooxml::styles::read_cell_styles(&teburu_core::package::Package, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::styles::CellStyles>
 pub mod teburu_ooxml::validate
 pub enum teburu_ooxml::validate::SummaryChangeKind
 pub teburu_ooxml::validate::SummaryChangeKind::Added
@@ -39885,6 +40057,28 @@ impl core::marker::Unpin for teburu_ooxml::EmittedWorkbook
 impl core::marker::UnsafeUnpin for teburu_ooxml::EmittedWorkbook
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_ooxml::EmittedWorkbook
 impl core::panic::unwind_safe::UnwindSafe for teburu_ooxml::EmittedWorkbook
+pub struct teburu_ooxml::EmittedWorkbookView<'a>
+pub teburu_ooxml::EmittedWorkbookView::bytes: alloc::borrow::Cow<'a, [u8]>
+pub teburu_ooxml::EmittedWorkbookView::report: teburu_ooxml::EmissionReport
+impl teburu_ooxml::EmittedWorkbookView<'_>
+pub fn teburu_ooxml::EmittedWorkbookView<'_>::into_owned(self) -> teburu_ooxml::EmittedWorkbook
+impl<'a> core::clone::Clone for teburu_ooxml::EmittedWorkbookView<'a>
+pub fn teburu_ooxml::EmittedWorkbookView<'a>::clone(&self) -> Self
+impl<'a> core::cmp::Eq for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::cmp::PartialEq for teburu_ooxml::EmittedWorkbookView<'a>
+pub fn teburu_ooxml::EmittedWorkbookView<'a>::eq(&self, &Self) -> bool
+impl<'a> core::fmt::Debug for teburu_ooxml::EmittedWorkbookView<'a>
+pub fn teburu_ooxml::EmittedWorkbookView<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::StructuralPartialEq for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::marker::Forget for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::marker::Freeze for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::marker::Move for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::marker::Send for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::marker::Sync for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::marker::Unpin for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::marker::UnsafeUnpin for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for teburu_ooxml::EmittedWorkbookView<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for teburu_ooxml::EmittedWorkbookView<'a>
 pub struct teburu_ooxml::FormulaCellForm
 pub teburu_ooxml::FormulaCellForm::aca: core::option::Option<bool>
 pub teburu_ooxml::FormulaCellForm::addr: teburu_core::address::CellAddr
@@ -40410,6 +40604,7 @@ pub fn teburu_ooxml::check_write_computed_eligibility(&teburu_core::document::Wo
 pub fn teburu_ooxml::convert_shared_formula_member(&mut teburu_core::document::WorkbookDocument, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_core::document::EditOutcome>
 pub fn teburu_ooxml::detect_format(&[u8]) -> teburu_ooxml::FormatDetection
 pub fn teburu_ooxml::emit_document(&teburu_core::document::WorkbookDocument, teburu_ooxml::EmitOptions, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::EmittedWorkbook>
+pub fn teburu_ooxml::emit_document_borrowed<'a>(&'a teburu_core::document::WorkbookDocument, teburu_ooxml::EmitOptions, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::EmittedWorkbookView<'a>>
 pub fn teburu_ooxml::emit_document_with_default_options(&teburu_core::document::WorkbookDocument, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::EmittedWorkbook>
 pub fn teburu_ooxml::emit_original(&teburu_ooxml::OoxmlPackage) -> core::option::Option<&[u8]>
 pub fn teburu_ooxml::emit_package(&teburu_core::package::Package, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<alloc::vec::Vec<u8>>
@@ -40420,6 +40615,7 @@ pub fn teburu_ooxml::import_workbook(&teburu_ooxml::OoxmlPackage, &teburu_core::
 pub fn teburu_ooxml::inspect_formula_cells(&teburu_ooxml::OoxmlPackage, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::formula::FormulaInspection>
 pub fn teburu_ooxml::patch_worksheet(&[u8], &[teburu_ooxml::CellPatch], &teburu_ooxml::EmitOptions, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<alloc::vec::Vec<u8>>
 pub fn teburu_ooxml::patch_worksheet_part(&str, &[u8], &[teburu_ooxml::CellPatch], &teburu_ooxml::EmitOptions, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<alloc::vec::Vec<u8>>
+pub fn teburu_ooxml::read_document_owned(alloc::vec::Vec<u8>, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<(teburu_ooxml::OoxmlInfo, teburu_core::document::WorkbookDocument)>
 pub fn teburu_ooxml::read_package(&[u8], &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::OoxmlPackage>
 pub fn teburu_ooxml::read_package_owned(alloc::vec::Vec<u8>, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::OoxmlPackage>
 pub fn teburu_ooxml::relationships_part_for_part(&teburu_core::package::PartName) -> core::option::Option<teburu_core::package::PartName>
@@ -52339,10 +52535,13 @@ pub const fn teburu::workbook::ImportedWorkbook::capabilities(&self) -> &teburu_
 pub fn teburu::workbook::ImportedWorkbook::diagnostics(&self) -> &[teburu_core::diagnostic::Diagnostic]
 pub const fn teburu::workbook::ImportedWorkbook::document(&self) -> &teburu_core::document::WorkbookDocument
 pub fn teburu::workbook::ImportedWorkbook::emit(&self) -> core::result::Result<teburu_ooxml::emit::EmittedWorkbook, teburu::error::FacadeError>
+pub fn teburu::workbook::ImportedWorkbook::emit_borrowed(&self) -> core::result::Result<teburu_ooxml::emit::EmittedWorkbookView<'_>, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::evaluate(&self) -> core::result::Result<teburu_calc::workbook_eval::WorkbookEvaluation, teburu::error::FacadeError>
 pub const fn teburu::workbook::ImportedWorkbook::fidelity(&self) -> &teburu_core::document::FidelityReport
 pub fn teburu::workbook::ImportedWorkbook::from_bytes(&[u8]) -> core::result::Result<Self, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::from_bytes_with_limits(&[u8], &teburu_core::limits::Limits) -> core::result::Result<Self, teburu::error::FacadeError>
+pub fn teburu::workbook::ImportedWorkbook::from_owned_bytes(alloc::vec::Vec<u8>) -> core::result::Result<Self, teburu::error::FacadeError>
+pub fn teburu::workbook::ImportedWorkbook::from_owned_bytes_with_limits(alloc::vec::Vec<u8>, &teburu_core::limits::Limits) -> core::result::Result<Self, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::from_package(teburu_ooxml::package::OoxmlPackage, &teburu_core::limits::Limits) -> core::result::Result<Self, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::graph(&self) -> teburu_graph::graph::WorkbookGraph
 pub const fn teburu::workbook::ImportedWorkbook::info(&self) -> &teburu_ooxml::info::OoxmlInfo
@@ -52618,10 +52817,13 @@ pub const fn teburu::workbook::ImportedWorkbook::capabilities(&self) -> &teburu_
 pub fn teburu::workbook::ImportedWorkbook::diagnostics(&self) -> &[teburu_core::diagnostic::Diagnostic]
 pub const fn teburu::workbook::ImportedWorkbook::document(&self) -> &teburu_core::document::WorkbookDocument
 pub fn teburu::workbook::ImportedWorkbook::emit(&self) -> core::result::Result<teburu_ooxml::emit::EmittedWorkbook, teburu::error::FacadeError>
+pub fn teburu::workbook::ImportedWorkbook::emit_borrowed(&self) -> core::result::Result<teburu_ooxml::emit::EmittedWorkbookView<'_>, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::evaluate(&self) -> core::result::Result<teburu_calc::workbook_eval::WorkbookEvaluation, teburu::error::FacadeError>
 pub const fn teburu::workbook::ImportedWorkbook::fidelity(&self) -> &teburu_core::document::FidelityReport
 pub fn teburu::workbook::ImportedWorkbook::from_bytes(&[u8]) -> core::result::Result<Self, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::from_bytes_with_limits(&[u8], &teburu_core::limits::Limits) -> core::result::Result<Self, teburu::error::FacadeError>
+pub fn teburu::workbook::ImportedWorkbook::from_owned_bytes(alloc::vec::Vec<u8>) -> core::result::Result<Self, teburu::error::FacadeError>
+pub fn teburu::workbook::ImportedWorkbook::from_owned_bytes_with_limits(alloc::vec::Vec<u8>, &teburu_core::limits::Limits) -> core::result::Result<Self, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::from_package(teburu_ooxml::package::OoxmlPackage, &teburu_core::limits::Limits) -> core::result::Result<Self, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::graph(&self) -> teburu_graph::graph::WorkbookGraph
 pub const fn teburu::workbook::ImportedWorkbook::info(&self) -> &teburu_ooxml::info::OoxmlInfo
@@ -52713,10 +52915,13 @@ pub const fn teburu::workbook::ImportedWorkbook::capabilities(&self) -> &teburu_
 pub fn teburu::workbook::ImportedWorkbook::diagnostics(&self) -> &[teburu_core::diagnostic::Diagnostic]
 pub const fn teburu::workbook::ImportedWorkbook::document(&self) -> &teburu_core::document::WorkbookDocument
 pub fn teburu::workbook::ImportedWorkbook::emit(&self) -> core::result::Result<teburu_ooxml::emit::EmittedWorkbook, teburu::error::FacadeError>
+pub fn teburu::workbook::ImportedWorkbook::emit_borrowed(&self) -> core::result::Result<teburu_ooxml::emit::EmittedWorkbookView<'_>, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::evaluate(&self) -> core::result::Result<teburu_calc::workbook_eval::WorkbookEvaluation, teburu::error::FacadeError>
 pub const fn teburu::workbook::ImportedWorkbook::fidelity(&self) -> &teburu_core::document::FidelityReport
 pub fn teburu::workbook::ImportedWorkbook::from_bytes(&[u8]) -> core::result::Result<Self, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::from_bytes_with_limits(&[u8], &teburu_core::limits::Limits) -> core::result::Result<Self, teburu::error::FacadeError>
+pub fn teburu::workbook::ImportedWorkbook::from_owned_bytes(alloc::vec::Vec<u8>) -> core::result::Result<Self, teburu::error::FacadeError>
+pub fn teburu::workbook::ImportedWorkbook::from_owned_bytes_with_limits(alloc::vec::Vec<u8>, &teburu_core::limits::Limits) -> core::result::Result<Self, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::from_package(teburu_ooxml::package::OoxmlPackage, &teburu_core::limits::Limits) -> core::result::Result<Self, teburu::error::FacadeError>
 pub fn teburu::workbook::ImportedWorkbook::graph(&self) -> teburu_graph::graph::WorkbookGraph
 pub const fn teburu::workbook::ImportedWorkbook::info(&self) -> &teburu_ooxml::info::OoxmlInfo

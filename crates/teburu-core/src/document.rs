@@ -980,7 +980,7 @@ impl WorkbookCapabilities {
             if !sheet.visibility().is_visible() {
                 capabilities.has_hidden_sheets = true;
             }
-            for (_, cell) in sheet.data().iter() {
+            for (_, cell) in sheet.data().formula_candidates() {
                 if let Some(formula) = cell.formula() {
                     match formula.kind() {
                         FormulaKind::Normal => {}
@@ -1785,15 +1785,14 @@ impl WorkbookDocument {
             return Vec::new();
         };
         let mut ranges = Vec::new();
-        for (anchor, cell) in sheet_ref.data().iter() {
+        for (anchor, cell) in sheet_ref.data().formula_candidates() {
             if let Some(formula) = cell.formula()
                 && let FormulaKind::DynamicArray { range: Some(range) } = formula.kind()
             {
                 let owned_cells = sheet_ref
                     .data()
-                    .iter()
-                    .filter(|(addr, _)| *addr != anchor && range.contains(*addr))
-                    .map(|(addr, _)| addr)
+                    .keys_range(range)
+                    .filter(|addr| *addr != anchor)
                     .collect();
                 ranges.push(SpillRangeInfo {
                     sheet: sheet.clone(),
@@ -1891,12 +1890,13 @@ impl WorkbookDocument {
         }
         let children: Vec<CellAddr> = self.workbook.sheets()[sheet_index]
             .data()
-            .iter()
-            .filter(|(child_addr, _)| *child_addr != addr && range.contains(*child_addr))
-            .map(|(child_addr, _)| child_addr)
+            .keys_range(range)
+            .filter(|child_addr| *child_addr != addr)
             .collect();
         for child in &children {
-            if let Some(cell) = self.workbook.sheets()[sheet_index].cell(*child)
+            if let Some(cell) = self.workbook.sheets()[sheet_index]
+                .data()
+                .get_compact(*child)
                 && cell.formula().is_some_and(|f| !f.kind().is_normal())
             {
                 return Err(DocumentError::UnsupportedEdit {
@@ -2159,7 +2159,7 @@ enum EditAllowance {
 }
 
 fn spill_owner_in_sheet(sheet: &Sheet, addr: CellAddr) -> Option<(CellAddr, RangeRef)> {
-    for (anchor, cell) in sheet.data().iter() {
+    for (anchor, cell) in sheet.data().formula_candidates() {
         if anchor == addr {
             continue;
         }
@@ -2234,7 +2234,7 @@ fn validate_package_limits(package: &Package, limits: &Limits) -> Result<(), Doc
     }
     let mut total = 0u64;
     for part in package.parts() {
-        let size = part.payload().len() as u64;
+        let size = part.payload_len() as u64;
         if size > limits.max_entry_bytes {
             return Err(DocumentError::ResourceLimitExceeded {
                 limit: "max_entry_bytes",

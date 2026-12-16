@@ -1774,6 +1774,30 @@ fn opaque_and_malformed_formulas_are_classified_with_spans() {
 }
 
 #[test]
+fn workbook_binding_leaves_numeric_columns_compact() {
+    let mut fixture = Fixture::new(&["Data"]);
+    let id = fixture.sheet("Data");
+    let mut builder = teburu_core::sheet::SheetDataBuilder::new(Default::default());
+    for row in 1..=300 {
+        assert!(builder.push_number(CellAddr::new(row, 1).unwrap(), f64::from(row), None));
+    }
+    let anchor = CellAddr::new(300, 2).unwrap();
+    assert!(builder.push(
+        anchor,
+        Cell::from_formula(CoreFormula::normal("SUM(A1:A300)")),
+        None
+    ));
+    *fixture.workbook.sheet_mut(&id).unwrap().data_mut() = builder.finish();
+    let data = fixture.workbook.sheet(&id).unwrap().data();
+    let before = data.memory_estimate_bytes();
+    let bound = bind_workbook(&fixture.workbook, &BindOptions::default());
+    assert_eq!(bound.len(), 1);
+    assert_eq!(bound.formulas[0].address, anchor);
+    assert!(bound.formulas[0].result.bound.is_some());
+    assert_eq!(data.memory_estimate_bytes(), before);
+}
+
+#[test]
 fn workbook_batch_binds_normal_shared_array_dynamic_and_data_table_formulas() {
     let mut fixture = Fixture::new(&["Sheet1", "Sheet2"]);
     for (a1, value) in [("A1", 1.0), ("A2", 2.0), ("A3", 3.0)] {

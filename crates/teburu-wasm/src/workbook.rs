@@ -184,6 +184,66 @@ impl WorkbookHandle {
         self.document.revision().get() as f64
     }
 
+    /// Returns the workbook's shared display tables.
+    #[cfg(feature = "full-functions")]
+    #[wasm_bindgen(js_name = "cellStyles")]
+    pub fn cell_styles(&self) -> Result<JsValue, JsValue> {
+        use teburu::teburu_ooxml::styles::{Color, read_cell_styles};
+        fn color(c: &Option<Color>) -> JsonValue {
+            c.as_ref().map_or(
+                JsonValue::Null,
+                |c| json!({"rgb":c.rgb,"theme":c.theme,"indexed":c.indexed,"tint":c.tint}),
+            )
+        }
+        let styles = read_cell_styles(self.document.package(), self.document.limits())
+            .map_err(|error| map_facade(teburu::FacadeError::Ooxml(error)).to_js())?;
+        let fonts: Vec<_> = styles
+            .fonts
+            .iter()
+            .map(|f| {
+                json!({
+                    "name":f.name,"size":f.size,"bold":f.bold,"italic":f.italic,
+                    "underline":f.underline,"strike":f.strike,"color":color(&f.color)
+                })
+            })
+            .collect();
+        let borders: Vec<_> = styles
+            .borders
+            .iter()
+            .map(|b| {
+                b.each_ref()
+                    .map(|edge| json!({"style":edge.style,"color":color(&edge.color)}))
+            })
+            .collect();
+        let formats: Vec<_> = styles
+            .formats
+            .iter()
+            .map(|f| {
+                json!({
+                    "font":f.font,"fill":f.fill,"border":f.border,"number":f.number,
+                    "horizontal":f.horizontal,"vertical":f.vertical,"wrap":f.wrap
+                })
+            })
+            .collect();
+        json_to_js(json!({"fonts":fonts,"borders":borders,"formats":formats,
+            "fills":styles.fills.iter().map(color).collect::<Vec<_>>(),
+            "numbers":styles.numbers,"theme":styles.theme}))
+        .map_err(|error| error.to_js())
+    }
+
+    /// Formats a number using this workbook's date system. Unsupported codes return undefined.
+    #[cfg(feature = "full-functions")]
+    #[wasm_bindgen(js_name = "formatNumber")]
+    pub fn format_number(&self, value: f64, code: &str) -> Option<String> {
+        teburu::teburu_calc::format_number_code(
+            value,
+            code,
+            &teburu::teburu_calc::Locale::default(),
+            self.document.workbook().calc_settings().date_system(),
+        )
+        .ok()
+    }
+
     /// Returns sheet names in tab order.
     #[wasm_bindgen(js_name = "sheetNames")]
     pub fn sheet_names(&self) -> Result<JsValue, JsValue> {
@@ -774,11 +834,13 @@ fn find_sheet<'a>(
 fn cell_json(workbook: &WorkbookHandle, sheet: &str, cell: &str) -> Result<JsonValue, WasmError> {
     let addr = parse_cell_addr(cell)?;
     let worksheet = find_sheet(workbook, sheet)?;
-    let Some(cell_ref) = worksheet.cell(addr) else {
+    let Some(cell_ref) = worksheet.data().get_compact(addr) else {
         return Ok(json!({
             "sheet": sheet,
             "cell": addr.to_a1(),
             "content": "empty",
+            "styleIndex": null,
+            "cached": null,
             "value": output_value_json(&OutputValue::Empty)?,
             "formula": null,
             "formulaKind": null,
@@ -805,6 +867,7 @@ fn cell_json(workbook: &WorkbookHandle, sheet: &str, cell: &str) -> Result<JsonV
         "sheet": sheet,
         "cell": addr.to_a1(),
         "content": content,
+        "styleIndex": cell_ref.style_index(),
         "value": effective,
         "formula": formula,
         "formulaKind": formula_kind,
@@ -826,7 +889,7 @@ fn effective_value_json(
             .map_err(|error| WasmError::invalid_argument(error.to_string()))?;
         return output_value_json(&output);
     }
-    let Some(cell_ref) = worksheet.cell(addr) else {
+    let Some(cell_ref) = worksheet.data().get_compact(addr) else {
         return output_value_json(&OutputValue::Empty);
     };
     match cell_ref.content() {

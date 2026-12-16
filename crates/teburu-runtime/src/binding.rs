@@ -2249,7 +2249,7 @@ pub fn validate_manifest_with_limits(
                     let mut reported = 0usize;
                     let mut total = 0usize;
                     if let Some(sheet) = workbook.sheet(&resolved.sheet_id) {
-                        for (addr, cell) in sheet.data().iter_range(resolved.range) {
+                        for (addr, cell) in sheet.data().iter_range_compact(resolved.range) {
                             if cell.formula().is_some() {
                                 total += 1;
                                 if reported < 8 {
@@ -2406,7 +2406,7 @@ pub fn validate_manifest_with_limits(
                 // base workbook.
                 let stored = workbook
                     .sheet(&resolved.sheet_id)
-                    .map_or(0, |sheet| sheet.data().iter_range(resolved.range).count());
+                    .map_or(0, |sheet| sheet.data().keys_range(resolved.range).count());
                 if stored == 0 {
                     diagnostics.push(
                         Diagnostic::new(

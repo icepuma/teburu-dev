@@ -1321,7 +1321,7 @@ impl WorkbookRuntime {
         if !binding.overwrite.allows_formula_overwrite()
             && let Some(sheet) = self.base.workbook().sheet(&target.sheet_id)
         {
-            for (addr, cell) in sheet.data().iter_range(target.range) {
+            for (addr, cell) in sheet.data().iter_range_compact(target.range) {
                 if cell.formula().is_some() {
                     return Err(RuntimeError::FormulaProtected {
                         input: binding.name.clone(),
@@ -1755,7 +1755,7 @@ impl WorkbookRuntime {
                     name: format!("{sheet_name}!{}", input.cell),
                 });
             }
-            if let Some(cell) = sheet_obj.cell(input.cell)
+            if let Some(cell) = sheet_obj.data().get_compact(input.cell)
                 && cell.formula().is_some()
                 && !self.options.allow_direct_formula_overwrite
             {
@@ -2263,7 +2263,7 @@ impl WorkbookRuntime {
                     .ok_or_else(|| RuntimeError::InvalidState {
                         reason: format!("snapshot references unknown sheet {sheet_id}"),
                     })?;
-            if let Some(cell) = sheet.cell(*addr)
+            if let Some(cell) = sheet.data().get_compact(*addr)
                 && cell.formula().is_some()
                 && !self.options.allow_direct_formula_overwrite
             {

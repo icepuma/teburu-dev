@@ -758,7 +758,8 @@ fn effective_value(
     }
     match workbook
         .sheet(sheet_id)
-        .and_then(|sheet| sheet.cell(addr))
+        .and_then(|sheet| sheet.data().get_compact(addr))
+        .as_deref()
         .map(teburu_core::Cell::content)
     {
         Some(CellContent::Value(value)) => CalcValue::from(value.clone()),
@@ -969,7 +970,7 @@ pub fn collect_static_diagnostics(
             && !spill_range.is_whole_rows()
             && let Some(sheet) = workbook.sheet(&entry.sheet_id)
         {
-            for (addr, cell) in sheet.data().iter_range(spill_range) {
+            for (addr, cell) in sheet.data().iter_range_compact(spill_range) {
                 if addr == entry.address {
                     continue;
                 }
@@ -1401,23 +1402,24 @@ pub fn analyze_errors(
     }
 
     let (sheet_names, tab_indices) = sheet_meta_map(workbook);
-    let mut keys: BTreeSet<(SheetId, CellAddr)> = BTreeSet::new();
+    let mut error_map = BTreeMap::new();
+    let mut formula_texts = BTreeMap::new();
     for sheet in workbook.sheets() {
-        for (addr, _) in sheet.data().iter() {
-            keys.insert((sheet.id().clone(), addr));
+        for (addr, cell) in sheet.data().iter_compact() {
+            if let Some(CellValue::Error(error)) = cell.cached_value() {
+                error_map.insert((sheet.id().clone(), addr), *error);
+            }
+            if let Some(formula) = cell.formula() {
+                formula_texts.insert((sheet.id().clone(), addr), formula.raw_text().to_owned());
+            }
         }
     }
-    for key in evaluation.values.keys() {
-        keys.insert(key.clone());
-    }
-    for key in overlays.keys() {
-        keys.insert(key.clone());
-    }
-    let mut error_map: BTreeMap<(SheetId, CellAddr), ExcelError> = BTreeMap::new();
-    for (sheet_id, addr) in &keys {
-        let value = effective_value(workbook, evaluation, overlays, sheet_id, *addr);
+    // Apply the same precedence as effective_value without indexing every stored cell.
+    for (key, value) in evaluation.values.iter().chain(overlays) {
         if let CalcValue::Error(error) = value {
-            error_map.insert((sheet_id.clone(), *addr), error);
+            error_map.insert(key.clone(), *error);
+        } else {
+            error_map.remove(key);
         }
     }
 
@@ -1434,16 +1436,6 @@ pub fn analyze_errors(
             location.cell,
         )
     });
-
-    // Formula raw texts from the base workbook.
-    let mut formula_texts: BTreeMap<(SheetId, CellAddr), String> = BTreeMap::new();
-    for sheet in workbook.sheets() {
-        for (addr, cell) in sheet.data().iter() {
-            if let Some(formula) = cell.formula() {
-                formula_texts.insert((sheet.id().clone(), addr), formula.raw_text().to_owned());
-            }
-        }
-    }
 
     // Static dependencies per formula cell.
     let mut formula_deps: BTreeMap<CellLocation, Vec<Dependency>> = BTreeMap::new();

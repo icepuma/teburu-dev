@@ -7,7 +7,7 @@
 use quick_xml::events::Event;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use teburu_core::Limits;
+use teburu_core::{Limits, sheet::SharedText};
 
 use crate::error::{OoxmlError, OoxmlResult};
 use crate::import::rich_text::RichTextCollector;
@@ -15,7 +15,7 @@ use crate::xml::read_xml_events;
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SharedStrings {
-    entries: Vec<String>,
+    pub(crate) entries: SharedText,
     pub(crate) guides: BTreeMap<u64, Arc<str>>,
 }
 
@@ -30,7 +30,7 @@ impl SharedStrings {
 
     pub(crate) fn get(&self, index: u64) -> Option<&str> {
         let index = usize::try_from(index).ok()?;
-        self.entries.get(index).map(String::as_str)
+        self.entries.get(index)
     }
 }
 
@@ -115,5 +115,8 @@ pub(crate) fn parse_shared_strings(
             detail: "missing <sst> root element".to_owned(),
         });
     }
-    Ok(SharedStrings { entries, guides })
+    Ok(SharedStrings {
+        entries: SharedText::new(entries),
+        guides,
+    })
 }

@@ -2668,7 +2668,7 @@ fn find_shared_master(
     master_hint: Option<CellAddr>,
 ) -> Option<(CellAddr, String)> {
     if let Some(addr) = master_hint
-        && let Some(cell) = sheet.cell(addr)
+        && let Some(cell) = sheet.data().get_compact(addr)
         && let Some(formula) = cell.formula()
         && !formula.is_empty_text()
         && matches!(
@@ -2678,7 +2678,7 @@ fn find_shared_master(
     {
         return Some((addr, formula.raw_text().to_owned()));
     }
-    for (addr, cell) in sheet.data().iter() {
+    for (addr, cell) in sheet.data().iter_compact() {
         let Some(formula) = cell.formula() else {
             continue;
         };
@@ -2804,7 +2804,7 @@ pub fn bind_workbook(workbook: &Workbook, options: &BindOptions) -> BoundWorkboo
     for sheet in workbook.sheets() {
         let sheet_id = sheet.id().clone();
         let sheet_name = sheet.name().as_str().to_owned();
-        for (address, cell) in sheet.data().iter() {
+        for (address, cell) in sheet.data().iter_compact() {
             let Some(formula) = cell.formula() else {
                 continue;
             };

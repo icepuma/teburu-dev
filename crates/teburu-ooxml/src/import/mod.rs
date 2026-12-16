@@ -16,6 +16,10 @@ mod sheet;
 mod tables;
 mod workbook;
 
+pub(crate) use workbook::parse_workbook_model;
+
+use std::borrow::Cow;
+
 use teburu_core::LimitError;
 use teburu_core::{
     FidelityReport, Limits, Package, PartName, PartRole, Workbook, WorkbookDocument, WorkbookId,
@@ -54,7 +58,7 @@ use crate::package::OoxmlPackage;
 pub fn import_workbook(package: &OoxmlPackage, limits: &Limits) -> OoxmlResult<Workbook> {
     validate_limits(limits)?;
     validate_package_limits(package, limits)?;
-    workbook::parse_workbook_model(package, limits)
+    parse_workbook_model(&mut Cow::Borrowed(package), limits, None)
 }
 
 /// Imports a workbook and wraps it with the untouched package in a
@@ -69,16 +73,7 @@ pub fn import_workbook(package: &OoxmlPackage, limits: &Limits) -> OoxmlResult<W
 ///
 /// Returns any error from [`import_workbook`] or core document construction.
 pub fn import_document(package: &OoxmlPackage, limits: &Limits) -> OoxmlResult<WorkbookDocument> {
-    let workbook = import_workbook(package, limits)?;
-    let fidelity = build_fidelity_report(package);
-    let protection = edit_protection(package);
-    build_document(
-        package.package().clone(),
-        workbook,
-        fidelity,
-        protection,
-        limits,
-    )
+    import_document_owned(package.clone(), limits)
 }
 
 /// Consuming variant used by [`OoxmlPackage::into_document`], avoiding a
@@ -87,7 +82,18 @@ pub(crate) fn import_document_owned(
     package: OoxmlPackage,
     limits: &Limits,
 ) -> OoxmlResult<WorkbookDocument> {
-    let workbook = import_workbook(&package, limits)?;
+    validate_limits(limits)?;
+    validate_package_limits(&package, limits)?;
+    let mut source = Cow::Owned(package);
+    let workbook = parse_workbook_model(&mut source, limits, None)?;
+    finish_document(source.into_owned(), workbook, limits)
+}
+
+pub(crate) fn finish_document(
+    package: OoxmlPackage,
+    workbook: Workbook,
+    limits: &Limits,
+) -> OoxmlResult<WorkbookDocument> {
     let fidelity = build_fidelity_report(&package);
     let protection = edit_protection(&package);
     let core_package = package.into_package();
@@ -225,7 +231,7 @@ fn validate_package_limits(package: &OoxmlPackage, limits: &Limits) -> OoxmlResu
     }
     let mut total = 0u64;
     for part in package.package().parts() {
-        let size = part.payload().len() as u64;
+        let size = part.payload_len() as u64;
         if size > limits.max_entry_bytes {
             return Err(OoxmlError::PartTooLarge {
                 part: part.name().to_string(),

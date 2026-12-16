@@ -42,11 +42,21 @@ Teburu is a layered Rust workspace with a browser/WASM facade, native CLI, and e
 
 ## Data and control flows
 
+### Worksheet storage
+
+The [worksheet importer](../crates/teburu-ooxml/src/import/sheet.rs) reads complete, simple UTF-8 numeric and shared-string cells directly from the buffered row. The XML event reader handles other cells, UTF-16, and cells that cross buffer boundaries. Both paths check address order, numeric values, dictionary indexes, and the workbook cell limit. Direct reads require sufficient XML depth for both the cell and its value.
+
+The [column builder](../crates/teburu-core/src/sheet/columns.rs) groups cells in bands of 256 rows. Each column has separate presence bitmaps for numbers and unstyled shared text. Each block has one common numeric style. Text uses `u32` indexes into a workbook dictionary. Blocks with fewer than eight values, style exceptions, formulas, cells with metadata, and edits use [sorted sparse blocks](../crates/teburu-core/src/sheet/blocks.rs). Both stores contribute to row-major iteration and bounds.
+
+When a band closes, the [numeric encoder](../crates/teburu-core/src/sheet/columns/numbers.rs) selects a representation for each column. It stores a constant once. Exact signed 32-bit integers can use 8-bit or 16-bit offsets from the minimum. A local dictionary of original `f64` values and byte indexes replaces wider storage only when its payload is smaller. Other numbers retain their original `f64` bits. Integer conversion requires a bit-exact round trip, including the sign of zero. Reads decode the requested value directly.
+
+Internal worksheet scans use `SheetData::iter_compact()` for full sheets and `iter_range_compact()` for ranges. Address-only scans use `keys()` or `keys_range()`. Use `get_compact()` for individual reads during a scan. The existing `get()` and `iter()` methods return stable cell references. The first such read of a packed number caches the numeric cells in that column block. A full reference scan can therefore increase retained memory. Validation, equality, address scans, and formula capability detection do not populate this cache.
+
 ### Import → graph → emit / bundle
 
-1. `teburu-ooxml` detects format/capabilities, reads OPC/ZIP bounded parts, parses SpreadsheetML into `teburu-core` `Package`/`Workbook`/`WorkbookDocument` preserving raw parts/extra metadata/formula forms/metadata flags.
+1. `teburu-ooxml` detects format/capabilities, reads OPC/ZIP bounded parts, parses SpreadsheetML into `teburu-core` `Package`/`Workbook`/`WorkbookDocument` preserving raw parts/extra metadata/formula forms/metadata flags. The Rust facade calls `read_document_owned`. The `from_owned_bytes` constructors transfer the input buffer directly. The slice constructors copy it. It reads metadata and shared strings first. The worksheet parser then reads XML events directly from each ZIP entry in workbook order. It uses a 64 KiB input buffer and scratch space for the largest XML event. It checks decompressed size and CRC before retaining a reference to the original entry for later reads. It also checks unreferenced worksheet entries and preserves ZIP part order. The lower-level `read_package` and `read_package_owned` APIs still load all parts eagerly. The first request for raw bytes restores and caches that part from the validated, immutable ZIP archive. Size checks and F0 emission do not require decompression. A caller that retains the source package during borrowed import retains its own buffers.
 2. `teburu-graph` projects cells/names/tables/external refs/unresolved dynamic markers into deterministic nodes/edges. Bundle export can include graph records plus raw package parts/blobs and document state.
-3. Pristine/no-op documents emit original archive bytes (F0). Committed edits go through `WorkbookDocument` transactions/guardrails; `teburu-ooxml` patches only targeted byte spans, preserves untouched parts/`vbaProject.bin`, applies formula canonicalization/calc metadata, and returns `EmissionReport` with hashes/warnings.
+3. Pristine/no-op documents emit original archive bytes (F0). The CLI and `ImportedWorkbook::emit_borrowed` reuse the original archive buffer and compute its digest once for both report fields. Committed edits go through `WorkbookDocument` transactions/guardrails; `teburu-ooxml` patches only targeted byte spans, preserves untouched parts/`vbaProject.bin`, applies formula canonicalization/calc metadata, and returns `EmissionReport` with hashes/warnings.
 4. Bundles serialize via `teburu-wire` to canonical JSON, NDJSON+blobs, or deterministic ZIP; decode/restore validates schema versions/unknown fields/counts/hashes/limits and rejects graph-only emit/missing blobs fail-closed.
 
 ### Runtime request/suspend/resume loop

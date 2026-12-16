@@ -1,7 +1,7 @@
 //! Sheets, sparse cell storage, cells, and formula metadata.
 //!
 //! [`SheetData`] stores only non-empty (or styled) cells in a deterministic
-//! row-major [`BTreeMap`] keyed by [`CellAddr`]. Iteration order is therefore
+//! combination of scalar columns and sorted sparse blocks. Iteration order is therefore
 //! stable across platforms and independent of insertion order, and bounding-box
 //! tracking is maintained incrementally.
 //!
@@ -12,6 +12,14 @@
 //! Formula text is preserved verbatim. Parsed ASTs live in `teburu-formula` and
 //! are intentionally not stored here.
 
+mod blocks;
+mod columns;
+
+use columns::{Columns, Entry};
+pub use columns::{SharedText, SheetDataBuilder};
+
+use blocks::CellBlocks;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
@@ -361,9 +369,14 @@ impl CellContent {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cell {
     content: CellContent,
-    style_index: Option<u32>,
-    metadata_cm: Option<u32>,
-    metadata_vm: Option<u32>,
+    // Group the presence flags to avoid padding each optional u32 separately.
+    // Every index, including zero and u32::MAX, is a valid stored value.
+    style_index: u32,
+    metadata_cm: u32,
+    metadata_vm: u32,
+    has_style: bool,
+    has_cm: bool,
+    has_vm: bool,
 }
 
 impl Cell {
@@ -372,9 +385,12 @@ impl Cell {
     pub fn new(content: CellContent) -> Self {
         Self {
             content,
-            style_index: None,
-            metadata_cm: None,
-            metadata_vm: None,
+            style_index: 0,
+            metadata_cm: 0,
+            metadata_vm: 0,
+            has_style: false,
+            has_cm: false,
+            has_vm: false,
         }
     }
 
@@ -393,21 +409,24 @@ impl Cell {
     /// Sets the workbook style index (`s` attribute) on this cell.
     #[must_use]
     pub const fn with_style_index(mut self, style_index: u32) -> Self {
-        self.style_index = Some(style_index);
+        self.style_index = style_index;
+        self.has_style = true;
         self
     }
 
     /// Sets the metadata index (`cm` attribute) on this cell.
     #[must_use]
     pub const fn with_metadata_cm(mut self, metadata_cm: u32) -> Self {
-        self.metadata_cm = Some(metadata_cm);
+        self.metadata_cm = metadata_cm;
+        self.has_cm = true;
         self
     }
 
     /// Sets the value metadata index (`vm` attribute) on this cell.
     #[must_use]
     pub const fn with_metadata_vm(mut self, metadata_vm: u32) -> Self {
-        self.metadata_vm = Some(metadata_vm);
+        self.metadata_vm = metadata_vm;
+        self.has_vm = true;
         self
     }
 
@@ -466,19 +485,31 @@ impl Cell {
     /// Returns the style index, if any.
     #[must_use]
     pub const fn style_index(&self) -> Option<u32> {
-        self.style_index
+        if self.has_style {
+            Some(self.style_index)
+        } else {
+            None
+        }
     }
 
     /// Returns the `cm` metadata index, if any.
     #[must_use]
     pub const fn metadata_cm(&self) -> Option<u32> {
-        self.metadata_cm
+        if self.has_cm {
+            Some(self.metadata_cm)
+        } else {
+            None
+        }
     }
 
     /// Returns the `vm` metadata index, if any.
     #[must_use]
     pub const fn metadata_vm(&self) -> Option<u32> {
-        self.metadata_vm
+        if self.has_vm {
+            Some(self.metadata_vm)
+        } else {
+            None
+        }
     }
 
     /// Returns whether this cell is truly blank and therefore has no stored form.
@@ -487,9 +518,9 @@ impl Cell {
     #[must_use]
     pub const fn is_blank_storage(&self) -> bool {
         matches!(&self.content, CellContent::Value(CellValue::Empty))
-            && self.style_index.is_none()
-            && self.metadata_cm.is_none()
-            && self.metadata_vm.is_none()
+            && !self.has_style
+            && !self.has_cm
+            && !self.has_vm
     }
 
     fn heap_bytes(&self) -> usize {
@@ -636,15 +667,26 @@ impl std::error::Error for SheetDataError {}
 
 /// Deterministic sparse storage for the non-empty cells of one sheet.
 ///
-/// Iteration is row-major by `(row, column)` because [`CellAddr`]'s ordering is
-/// `(row, col)` and cells are stored in a [`BTreeMap`]. Empty value cells are
-/// never stored; inserting one removes the entry.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// Iteration merges imported columns and sparse entries in row-major order.
+/// Reading a packed number by reference caches its column block (up to 256 cells).
+/// Inserting an unstyled blank removes the entry.
+#[derive(Debug, Clone, Default)]
 pub struct SheetData {
-    cells: BTreeMap<CellAddr, Cell>,
+    columns: Columns,
+    cells: CellBlocks,
     hidden_rows: BTreeSet<u32>,
     phonetics: BTreeMap<CellAddr, Arc<str>>,
     bounds: Option<CellBounds>,
+}
+
+impl PartialEq for SheetData {
+    fn eq(&self, other: &Self) -> bool {
+        self.bounds == other.bounds
+            && self.len() == other.len()
+            && self.hidden_rows == other.hidden_rows
+            && self.phonetics == other.phonetics
+            && self.iter_compact().eq(other.iter_compact())
+    }
 }
 
 impl SheetData {
@@ -652,7 +694,8 @@ impl SheetData {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            cells: BTreeMap::new(),
+            cells: CellBlocks::new(),
+            columns: Columns::new(),
             hidden_rows: BTreeSet::new(),
             phonetics: BTreeMap::new(),
             bounds: None,
@@ -696,25 +739,36 @@ impl SheetData {
     /// Returns the number of stored (non-blank) cells.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.cells.len()
+        self.cells.len() + self.columns.len()
     }
 
     /// Returns whether no cells are stored.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.cells.is_empty()
+        self.cells.len() + self.columns.len() == 0
     }
 
     /// Returns whether a cell is stored at `addr`.
     #[must_use]
     pub fn contains_key(&self, addr: CellAddr) -> bool {
-        self.cells.contains_key(&addr)
+        self.cells.get(addr).is_some() || self.columns.get(addr).is_some()
     }
 
     /// Returns the cell stored at `addr`, if any.
     #[must_use]
     pub fn get(&self, addr: CellAddr) -> Option<&Cell> {
-        self.cells.get(&addr)
+        self.cells
+            .get(addr)
+            .or_else(|| self.columns.get(addr).map(Entry::reference))
+    }
+
+    /// Reads a cell without populating the numeric reference cache.
+    #[must_use]
+    pub fn get_compact(&self, addr: CellAddr) -> Option<Cow<'_, Cell>> {
+        self.cells
+            .get(addr)
+            .map(Cow::Borrowed)
+            .or_else(|| self.columns.get(addr).map(Entry::view))
     }
 
     /// Inserts or replaces a cell, returning the previous cell.
@@ -725,7 +779,10 @@ impl SheetData {
         if cell.is_blank_storage() {
             return self.remove(addr);
         }
-        let previous = self.cells.insert(addr, cell);
+        let previous = self
+            .cells
+            .insert(addr, cell)
+            .or_else(|| self.columns.remove(addr));
         if previous.is_some() {
             self.phonetics.remove(&addr);
         } else {
@@ -745,20 +802,24 @@ impl SheetData {
 
     /// Removes and returns the cell at `addr`.
     pub fn remove(&mut self, addr: CellAddr) -> Option<Cell> {
-        let removed = self.cells.remove(&addr)?;
+        let removed = self
+            .cells
+            .remove(addr)
+            .or_else(|| self.columns.remove(addr))?;
         self.phonetics.remove(&addr);
         let removed_on_boundary = self
             .bounds
             .is_some_and(|bounds| !bounds.removal_keeps_bounds(addr));
         if removed_on_boundary {
-            self.bounds = Self::compute_bounds(&self.cells);
+            self.bounds = self.compute_bounds();
         }
         Some(removed)
     }
 
     /// Removes all stored cells.
     pub fn clear(&mut self) {
-        self.cells.clear();
+        self.cells = CellBlocks::new();
+        self.columns = Columns::new();
         self.phonetics.clear();
         self.bounds = None;
     }
@@ -777,40 +838,91 @@ impl SheetData {
 
     /// Iterates stored cells in deterministic row-major order.
     pub fn iter(&self) -> impl Iterator<Item = (CellAddr, &Cell)> + '_ {
-        self.cells.iter().map(|(addr, cell)| (*addr, cell))
+        self.merge(self.cells.iter(), 1, crate::MAX_ROWS)
+            .map(|(a, c)| (a, c.reference()))
+    }
+
+    /// Scans in row-major order without populating numeric reference caches.
+    /// Numbers are temporary values. Other cells borrow their existing storage.
+    pub fn iter_compact(&self) -> impl Iterator<Item = (CellAddr, Cow<'_, Cell>)> {
+        self.merge(self.cells.iter(), 1, crate::MAX_ROWS)
+            .map(|(a, c)| (a, c.view()))
+    }
+
+    fn merge<'a>(
+        &'a self,
+        sparse: impl Iterator<Item = (CellAddr, &'a Cell)> + 'a,
+        first: u32,
+        last: u32,
+    ) -> impl Iterator<Item = (CellAddr, Entry<'a>)> + 'a {
+        let mut sparse = sparse.map(|(a, c)| (a, Entry::Stored(c))).peekable();
+        let mut packed = self.columns.entries(first, last).peekable();
+        std::iter::from_fn(move || {
+            if let Some((addr, _)) = packed.peek()
+                && sparse.peek().is_none_or(|(a, _)| a > addr)
+            {
+                return packed.next();
+            }
+            sparse.next()
+        })
+    }
+
+    pub(crate) fn formula_candidates(&self) -> impl Iterator<Item = (CellAddr, &Cell)> {
+        self.cells.iter()
     }
 
     /// Iterates stored addresses in deterministic row-major order.
     pub fn keys(&self) -> impl Iterator<Item = CellAddr> + '_ {
-        self.cells.keys().copied()
+        self.merge(self.cells.iter(), 1, crate::MAX_ROWS)
+            .map(|(a, _)| a)
     }
 
     /// Iterates stored cells in deterministic row-major order.
     pub fn values(&self) -> impl Iterator<Item = &Cell> + '_ {
-        self.cells.values()
+        self.iter().map(|(_, cell)| cell)
     }
 
     /// Iterates stored cells that fall inside `range`, in deterministic
     /// row-major order.
     pub fn iter_range(&self, range: RangeRef) -> impl Iterator<Item = (CellAddr, &Cell)> + '_ {
+        self.range_entries(range)
+            .map(|(addr, entry)| (addr, entry.reference()))
+    }
+
+    /// Scans stored cells in a range in row-major order without caching numbers.
+    pub fn iter_range_compact(
+        &self,
+        range: RangeRef,
+    ) -> impl Iterator<Item = (CellAddr, Cow<'_, Cell>)> {
+        self.range_entries(range)
+            .map(|(addr, entry)| (addr, entry.view()))
+    }
+
+    /// Iterates stored addresses in a range in row-major order.
+    pub fn keys_range(&self, range: RangeRef) -> impl Iterator<Item = CellAddr> + '_ {
+        self.range_entries(range).map(|(addr, _)| addr)
+    }
+
+    fn range_entries(&self, range: RangeRef) -> impl Iterator<Item = (CellAddr, Entry<'_>)> {
         let top_left = range.top_left();
-        let bottom_right = range.bottom_right();
-        self.cells
-            .range(top_left..=bottom_right)
-            .filter(move |(addr, _)| range.contains(**addr))
-            .map(|(addr, cell)| (*addr, cell))
+        // A manually constructed inverted range contains no cells. Keep the
+        // tree bounds ordered and let the range filter exclude the endpoint.
+        let bottom_right = range.bottom_right().max(top_left);
+        self.merge(
+            self.cells.range(top_left, bottom_right),
+            top_left.row(),
+            bottom_right.row(),
+        )
+        .filter(move |(addr, _)| range.contains(*addr))
     }
 
     /// Returns an estimate of heap memory used by the stashed cells.
     ///
-    /// The estimate covers the map entries, values, and owned text/formula
-    /// payloads; it is deterministic and intended for diagnostics/accounting.
+    /// Includes numeric reference caches and the full shared dictionary for
+    /// each sheet using it. Summing sheets can count shared bytes more than once.
     #[must_use]
     pub fn memory_estimate_bytes(&self) -> usize {
-        let per_entry = size_of::<CellAddr>()
-            .saturating_add(size_of::<Cell>())
-            .saturating_add(BTREE_ENTRY_OVERHEAD);
-        let base = size_of::<Self>().saturating_add(self.cells.len().saturating_mul(per_entry));
+        let base = size_of::<Self>().saturating_add(self.cells.storage_bytes());
         let base = base.saturating_add(
             self.hidden_rows
                 .len()
@@ -821,9 +933,10 @@ impl SheetData {
                 .saturating_add(size_of::<(CellAddr, Arc<str>)>() + BTREE_ENTRY_OVERHEAD)
                 .saturating_add(guide.len())
         });
-        self.cells
-            .values()
-            .fold(base, |total, cell| total.saturating_add(cell.heap_bytes()))
+        self.cells.iter().fold(
+            base.saturating_add(self.columns.bytes()),
+            |total, (_, cell)| total.saturating_add(cell.heap_bytes()),
+        )
     }
 
     /// Validates internal storage invariants (no blank entries, bounds match).
@@ -832,12 +945,12 @@ impl SheetData {
     ///
     /// Returns [`SheetDataError`] if an invariant is violated.
     pub fn validate(&self) -> Result<(), SheetDataError> {
-        for (addr, cell) in &self.cells {
+        for (addr, cell) in self.cells.iter() {
             if cell.is_blank_storage() {
-                return Err(SheetDataError::BlankCellStored { addr: *addr });
+                return Err(SheetDataError::BlankCellStored { addr });
             }
         }
-        let expected = Self::compute_bounds(&self.cells);
+        let expected = self.compute_bounds();
         if expected != self.bounds {
             return Err(SheetDataError::BoundsMismatch);
         }
@@ -865,13 +978,18 @@ impl SheetData {
         });
     }
 
-    fn compute_bounds(cells: &BTreeMap<CellAddr, Cell>) -> Option<CellBounds> {
+    fn compute_bounds(&self) -> Option<CellBounds> {
         let mut min_row = u32::MAX;
         let mut min_col = u32::MAX;
         let mut max_row = 0u32;
         let mut max_col = 0u32;
         let mut any = false;
-        for addr in cells.keys() {
+        for addr in self
+            .cells
+            .iter()
+            .map(|(a, _)| a)
+            .chain(self.columns.extremes())
+        {
             any = true;
             min_row = min_row.min(addr.row());
             min_col = min_col.min(addr.col());
@@ -1236,6 +1354,39 @@ mod tests {
         assert!(!FormulaKind::Normal.is_complex());
         assert_eq!(FormulaKind::Normal.name(), "normal");
         assert_eq!(FormulaKind::Normal.range(), None);
+    }
+
+    #[test]
+    fn cell_index_storage_fits_in_sixteen_bytes_beyond_content() {
+        assert!(size_of::<Cell>() <= size_of::<CellContent>() + 16);
+    }
+
+    #[test]
+    fn optional_indexes_preserve_zero_maximum_and_absence_independently() {
+        for style in [None, Some(0), Some(u32::MAX)] {
+            for cm in [None, Some(0), Some(u32::MAX)] {
+                for vm in [None, Some(0), Some(u32::MAX)] {
+                    let mut cell = Cell::from_value(CellValue::Empty);
+                    if let Some(value) = style {
+                        cell = cell.with_style_index(value);
+                    }
+                    if let Some(value) = cm {
+                        cell = cell.with_metadata_cm(value);
+                    }
+                    if let Some(value) = vm {
+                        cell = cell.with_metadata_vm(value);
+                    }
+                    assert_eq!(
+                        (cell.style_index(), cell.metadata_cm(), cell.metadata_vm()),
+                        (style, cm, vm)
+                    );
+                    assert_eq!(
+                        cell.is_blank_storage(),
+                        style.is_none() && cm.is_none() && vm.is_none()
+                    );
+                }
+            }
+        }
     }
 
     #[test]

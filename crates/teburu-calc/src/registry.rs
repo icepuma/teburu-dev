@@ -601,7 +601,7 @@ pub trait FunctionContext {
         let mut targets = Vec::new();
         for area in reference.areas() {
             if let Some(sheet) = workbook.sheet(&area.sheet_id) {
-                for (addr, _) in sheet.data().iter_range(area.bounds) {
+                for addr in sheet.data().keys_range(area.bounds) {
                     targets.push((area.sheet_id.clone(), addr));
                 }
             }

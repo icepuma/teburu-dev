@@ -1891,9 +1891,9 @@ fn build_projection_parts(workbook: &Workbook, revision: Revision) -> GraphBuild
             ordinal,
             BTreeMap::new(),
         );
-        for (addr, cell) in sheet.data().iter() {
+        for (addr, cell) in sheet.data().iter_compact() {
             let cell_id = ids::cell_node_id(workbook.id(), sheet.id(), addr);
-            let properties = cell_node_properties(meta, addr, cell);
+            let properties = cell_node_properties(meta, addr, &cell);
             assembler.add_node(Node::new(
                 cell_id.clone(),
                 NodeKind::Cell,
@@ -2255,7 +2255,7 @@ fn build_projection_parts(workbook: &Workbook, revision: Revision) -> GraphBuild
         let Some(sheet_meta) = index.sheet_meta(sheet.id()) else {
             continue;
         };
-        for (addr, cell) in sheet.data().iter() {
+        for (addr, cell) in sheet.data().iter_compact() {
             let Some(formula) = cell.formula() else {
                 continue;
             };
