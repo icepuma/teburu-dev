@@ -109,37 +109,28 @@ account allowance. On HTTP 429 the script clears the affected upload allowance
 and respects the `Retry-After` delay or date. If the header is missing or
 invalid, it uses the upload refill interval or one second for a read.
 
-### First publication of 0.1.0
+### Trusted publishing
 
-1. Verify the email address on the publishing account. Create a GitHub
-   environment named `crates-io`. Restrict deployments to `main`.
-2. Create a short-lived [crates.io API token](https://crates.io/settings/tokens)
-   with permission to publish new crates. Allow time for all 13 uploads and
-   registry rate limits. Store the token as an environment secret. Run the
-   following commands from this repository. Enter the token at the hidden prompt.
+All 13 crates require [trusted publishing](https://crates.io/docs/trusted-publishing)
+for new versions. Keep these settings in sync with the release workflow.
 
-   ```sh
-   gh secret set CRATES_IO_BOOTSTRAP_TOKEN --env crates-io
-   gh variable set TEBURU_ENABLE_CRATE_PUBLISH --body true
-   ```
+- On crates.io, select GitHub, repository `icepuma/teburu-dev`, workflow
+  `release.yml` and environment `crates-io`. Enable **Require trusted
+  publishing for all new versions** on each crate.
+- On GitHub, restrict the `crates-io` environment to `main`. Set the repository
+  variable `TEBURU_ENABLE_CRATE_PUBLISH` to `true` to enable publication.
 
-3. Merge only after the release PR passes. Check the **Publish verified Cargo
-   archives** job. A rate limit can delay the first publication. Rerun only the
-   failed job if necessary. It skips versions with matching bytes and stops
-   on different bytes or a yanked version. Do not rebuild or move the tag.
-4. After all 13 uploads succeed, revoke the token on crates.io and run
-   `gh secret delete CRATES_IO_BOOTSTRAP_TOKEN --env crates-io`. The token
-   can be reused until revoked or expired. Only the 0.1.0 job uses it.
+After verifying the archives, the **Publish verified Cargo archives** job uses
+`id-token: write` to obtain a GitHub OpenID Connect identity token. The pinned
+`rust-lang/crates-io-auth-action` exchanges it for a temporary crates.io token.
+Only the upload step receives that token. If authentication fails, check the
+publisher settings and the environment restriction. There is no stored token
+fallback.
 
-### Later releases
-
-Configure [Trusted Publishing](https://crates.io/docs/trusted-publishing)
-on **each** published crate. Select GitHub, owner `icepuma`, repository
-`teburu-dev`, workflow `release.yml`, environment `crates-io`. Keep the
-repository variable enabled. The pinned Rust action exchanges GitHub identity
-for a temporary token. Authentication failure stops the job. No stored token
-is used for later versions. A new crate added later needs its own first
-publication before trusted publishing can be configured.
+When you retry a partial release, the uploader skips versions with matching
+checksums. It stops on a checksum mismatch or a yanked version. Do not rebuild
+the archives or move the tag. A new crate needs its first publication and
+trusted publisher configuration before it can join this workflow.
 
 ## Versioning and tags
 
