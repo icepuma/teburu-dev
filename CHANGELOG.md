@@ -11,6 +11,8 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+The workspace targets 0.2.0. The new Rust enum variants and shape fields require [source changes](docs/MIGRATION.md) for exhaustive matches and struct literals.
+
 - Added [worksheet sort fields](docs/MIGRATION.md#worksheet-sort-objects) to the VBA memory host.
 - Fixed missing values in `SUBTOTAL` and `AGGREGATE` when a table column name looks like a function call.
 - Added namespace checks, prefix wildcards and text normalization to `FILTERXML`.

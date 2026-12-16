@@ -34,7 +34,7 @@ On 2026-12-16, all 2,226 workspace tests passed with zero skips. The run
 included 27 web and XML tests, 31 math completion tests and 81 VBA object
 model V3 tests. The quick benchmarks and all nine workbook export round trips passed. Rust 1.89 and
 WebAssembly checks passed for the calculation and VBA crates. The public
-API snapshot matches. No release tag was available for a version comparison.
+API snapshot matches. The first local run lacked the `v0.1.0` tag. GitHub detected breaking changes to the VBA types. See the [migration guide](MIGRATION.md).
 
 The run on 2026-12-15 passed all 2,215 workspace tests with zero skips.
 The [open cases](#tests-for-open-cases) include commands and test files.

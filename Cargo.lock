@@ -708,7 +708,7 @@ dependencies = [
 
 [[package]]
 name = "teburu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "teburu-calc",
@@ -726,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-bench"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "serde",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-calc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "teburu-core",
  "teburu-formula",
@@ -754,7 +754,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "teburu",
@@ -762,25 +762,25 @@ dependencies = [
 
 [[package]]
 name = "teburu-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
 name = "teburu-formula"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "teburu-functions"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "teburu-calc",
 ]
 
 [[package]]
 name = "teburu-graph"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "teburu-core",
  "teburu-formula",
@@ -788,7 +788,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-ooxml"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crc32fast",
  "quick-xml",
@@ -800,7 +800,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-runtime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "teburu-calc",
  "teburu-core",
@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-testkit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "teburu-calc",
  "teburu-core",
@@ -823,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-vba"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cfb",
  "codepage",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "console_error_panic_hook",
  "js-sys",
@@ -851,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-webservice"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -861,7 +861,7 @@ dependencies = [
 
 [[package]]
 name = "teburu-wire"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "serde",
@@ -1081,7 +1081,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
