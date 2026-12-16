@@ -16,7 +16,15 @@
 #![forbid(unsafe_code)]
 #![doc = include_str!("../README.md")]
 
+mod http;
+mod routes;
 mod workflows;
+
+use http::{read_request, route, write_response};
+use routes::{
+    delete_session, parse_json_value, recalc_session, run_workflow, session_snapshot,
+    session_summary, set_inputs, validate_session,
+};
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -348,254 +356,6 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         .position(|window| window == needle)
 }
 
-fn read_request(stream: &mut TcpStream, config: &ServerConfig) -> Result<Request, AppError> {
-    let mut buffer = Vec::new();
-    let mut chunk = [0u8; 4096];
-    let header_end = loop {
-        if let Some(position) = find_subslice(&buffer, b"\r\n\r\n") {
-            break position;
-        }
-        if buffer.len() > config.max_header_bytes {
-            return Err(AppError::payload_too_large(
-                "request headers exceed max_header_bytes",
-            ));
-        }
-        let read = stream
-            .read(&mut chunk)
-            .map_err(|error| AppError::bad_request(format!("failed to read request: {error}")))?;
-        if read == 0 {
-            return Err(AppError::bad_request(
-                "connection closed before request headers completed",
-            ));
-        }
-        buffer.extend_from_slice(&chunk[..read]);
-    };
-    if header_end + 4 > config.max_header_bytes {
-        return Err(AppError::payload_too_large(
-            "request headers exceed max_header_bytes",
-        ));
-    }
-    let head = std::str::from_utf8(&buffer[..header_end])
-        .map_err(|_| AppError::bad_request("request headers are not valid UTF-8"))?;
-    let mut lines = head.split("\r\n");
-    let request_line = lines
-        .next()
-        .ok_or_else(|| AppError::bad_request("missing HTTP request line"))?;
-    let mut parts = request_line.split_whitespace();
-    let method = parts
-        .next()
-        .ok_or_else(|| AppError::bad_request("missing HTTP method"))?
-        .to_ascii_uppercase();
-    let target = parts
-        .next()
-        .ok_or_else(|| AppError::bad_request("missing HTTP request target"))?;
-    let version = parts
-        .next()
-        .ok_or_else(|| AppError::bad_request("missing HTTP version"))?;
-    if !matches!(version, "HTTP/1.1" | "HTTP/1.0") || parts.next().is_some() {
-        return Err(AppError::bad_request("malformed HTTP request line"));
-    }
-    let mut headers = BTreeMap::new();
-    for line in lines {
-        if line.is_empty() {
-            continue;
-        }
-        let (name, value) = line
-            .split_once(':')
-            .ok_or_else(|| AppError::bad_request("malformed HTTP header line"))?;
-        let name = name.trim().to_ascii_lowercase();
-        if name.is_empty() {
-            return Err(AppError::bad_request("empty HTTP header name"));
-        }
-        if headers
-            .insert(name.clone(), value.trim().to_owned())
-            .is_some()
-        {
-            return Err(AppError::bad_request(format!(
-                "duplicate HTTP header {name:?}"
-            )));
-        }
-    }
-    if headers.contains_key("transfer-encoding") {
-        return Err(AppError::bad_request(
-            "chunked Transfer-Encoding is not supported; send Content-Length",
-        ));
-    }
-    let content_length = match headers.get("content-length") {
-        Some(value) => value
-            .parse::<usize>()
-            .map_err(|_| AppError::bad_request("invalid Content-Length header"))?,
-        None => 0,
-    };
-    if content_length > config.max_body_bytes {
-        return Err(AppError::payload_too_large(format!(
-            "request body of {content_length} bytes exceeds max_body_bytes {}",
-            config.max_body_bytes
-        )));
-    }
-    let mut body = buffer[header_end + 4..].to_vec();
-    if body.len() > content_length {
-        body.truncate(content_length);
-    }
-    while body.len() < content_length {
-        let remaining = content_length - body.len();
-        let mut next = vec![0u8; remaining.min(8192)];
-        let read = stream
-            .read(&mut next)
-            .map_err(|error| AppError::bad_request(format!("failed to read body: {error}")))?;
-        if read == 0 {
-            return Err(AppError::bad_request(
-                "request body ended before Content-Length bytes",
-            ));
-        }
-        body.extend_from_slice(&next[..read]);
-    }
-    let (raw_path, raw_query) = target
-        .split_once('?')
-        .map_or((target, ""), |(path, query)| (path, query));
-    let path = percent_decode(raw_path)?;
-    let mut query = BTreeMap::new();
-    if !raw_query.is_empty() {
-        for pair in raw_query.split('&') {
-            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-            query.insert(percent_decode(key)?, percent_decode(value)?);
-        }
-    }
-    Ok(Request {
-        method,
-        path,
-        query,
-        body,
-    })
-}
-
-fn percent_decode(input: &str) -> Result<String, AppError> {
-    let bytes = input.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'%' => {
-                let Some(high) = bytes.get(index + 1).copied() else {
-                    return Err(AppError::bad_request("truncated percent escape in URL"));
-                };
-                let Some(low) = bytes.get(index + 2).copied() else {
-                    return Err(AppError::bad_request("truncated percent escape in URL"));
-                };
-                let high = hex_value(high)
-                    .ok_or_else(|| AppError::bad_request("invalid percent escape in URL"))?;
-                let low = hex_value(low)
-                    .ok_or_else(|| AppError::bad_request("invalid percent escape in URL"))?;
-                decoded.push((high << 4) | low);
-                index += 3;
-            }
-            byte => {
-                decoded.push(byte);
-                index += 1;
-            }
-        }
-    }
-    String::from_utf8(decoded).map_err(|_| AppError::bad_request("URL is not valid UTF-8"))
-}
-
-const fn hex_value(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
-}
-
-fn reason_phrase(status: u16) -> &'static str {
-    match status {
-        200 => "OK",
-        201 => "Created",
-        204 => "No Content",
-        400 => "Bad Request",
-        404 => "Not Found",
-        405 => "Method Not Allowed",
-        413 => "Payload Too Large",
-        422 => "Unprocessable Entity",
-        500 => "Internal Server Error",
-        503 => "Service Unavailable",
-        _ => "Unknown",
-    }
-}
-
-fn write_response(stream: &mut TcpStream, response: Response) -> std::io::Result<()> {
-    let mut head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n",
-        response.status,
-        reason_phrase(response.status),
-        response.content_type,
-        response.body.len()
-    );
-    for (name, value) in response.headers {
-        head.push_str(&name);
-        head.push_str(": ");
-        head.push_str(&value);
-        head.push_str("\r\n");
-    }
-    head.push_str("\r\n");
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(&response.body)?;
-    stream.flush()
-}
-
-fn route(
-    request: &Request,
-    state: &mut State,
-    config: &ServerConfig,
-) -> Result<Response, AppError> {
-    let segments: Vec<&str> = request
-        .path
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect();
-    match (request.method.as_str(), segments.as_slice()) {
-        ("GET", [] | ["source-offer"]) => Ok(Response::html(200, SOURCE_OFFER_HTML)),
-        ("GET", ["health"]) => Response::json(
-            200,
-            &json!({
-                "schema": "teburu.webservice.health.v1",
-                "schema_version": 1,
-                "status": "ok",
-                "service": "teburu-webservice-example",
-                "version": teburu::VERSION,
-                "source_offer": SOURCE_OFFER_URL,
-            }),
-        ),
-        ("GET", ["v1", "schema"]) => Response::json(200, &schema_document(config)),
-        ("POST", ["v1", "sessions"]) => create_session(request, state),
-        ("GET", ["v1", "sessions", id]) => session_summary(state, id),
-        ("DELETE", ["v1", "sessions", id]) => delete_session(state, id),
-        ("GET", ["v1", "sessions", id, "snapshot"]) => session_snapshot(state, id),
-        ("POST", ["v1", "sessions", id, "validate"]) => validate_session(request, state, id),
-        ("POST", ["v1", "sessions", id, "inputs"]) => set_inputs(request, state, id),
-        ("POST", ["v1", "sessions", id, "recalc"]) => recalc_session(request, state, id),
-        ("POST", ["v1", "sessions", id, "run"]) => run_workflow(request, state, id),
-        ("POST", ["v1", "sessions", id, "responses", "inputs"]) => {
-            provide_input_responses(request, state, id)
-        }
-        ("POST", ["v1", "sessions", id, "responses", "capabilities"]) => {
-            provide_capability_responses(request, state, id)
-        }
-        ("POST", ["v1", "sessions", id, "reset"]) => reset_session(state, id),
-        ("GET", ["v1", "sessions", id, "export"]) => export_session(request, state, id),
-        ("POST", ["v1", "sessions", id, "emit"]) => emit_session(state, id),
-        _ => {
-            if known_path(&segments) {
-                Err(AppError::method_not_allowed(
-                    "method not allowed for this path",
-                ))
-            } else {
-                Err(AppError::not_found("unknown endpoint"))
-            }
-        }
-    }
-}
-
 fn known_path(segments: &[&str]) -> bool {
     matches!(
         segments,
@@ -777,42 +537,6 @@ fn create_session(request: &Request, state: &mut State) -> Result<Response, AppE
     )
 }
 
-fn parse_json_value(text: &str) -> Result<Value, AppError> {
-    serde_json::from_str(text)
-        .map_err(|error| AppError::internal(format!("invalid internal JSON: {error}")))
-}
-
-fn session_summary(state: &State, id: &str) -> Result<Response, AppError> {
-    let runtime = state
-        .sessions
-        .get(id)
-        .ok_or_else(|| AppError::not_found(format!("unknown session {id:?}")))?;
-    Ok(Response::json_text(200, runtime.summary_json()?))
-}
-
-fn session_snapshot(state: &State, id: &str) -> Result<Response, AppError> {
-    let runtime = state
-        .sessions
-        .get(id)
-        .ok_or_else(|| AppError::not_found(format!("unknown session {id:?}")))?;
-    Ok(Response::json_text(200, runtime.snapshot_json()?))
-}
-
-fn delete_session(state: &mut State, id: &str) -> Result<Response, AppError> {
-    if state.sessions.remove(id).is_none() {
-        return Err(AppError::not_found(format!("unknown session {id:?}")));
-    }
-    Response::json(
-        200,
-        &json!({
-            "schema": "teburu.webservice.session-deleted.v1",
-            "schema_version": 1,
-            "session_id": id,
-            "deleted": true,
-        }),
-    )
-}
-
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ValidateRequest {
@@ -822,56 +546,6 @@ struct ValidateRequest {
     policy: Option<String>,
 }
 
-fn validate_session(request: &Request, state: &mut State, id: &str) -> Result<Response, AppError> {
-    let payload: ValidateRequest = parse_optional_json(&request.body, "validate request")?;
-    let mut options = ValidationOptions::default();
-    if let Some(mode) = payload.mode.as_deref() {
-        options = match mode {
-            "full" => options.with_mode(ValidationMode::Full),
-            "static_only" | "static" => options.with_mode(ValidationMode::StaticOnly),
-            other => {
-                return Err(AppError::bad_request(format!(
-                    "unsupported validation mode {other:?}; expected \"full\" or \"static_only\""
-                )));
-            }
-        };
-    }
-    if let Some(policy) = payload.policy.as_deref() {
-        options = match policy {
-            "strict" => options.with_policy(ValidationPolicy::Strict),
-            "lenient" => options.with_policy(ValidationPolicy::Lenient),
-            other => {
-                return Err(AppError::bad_request(format!(
-                    "unsupported validation policy {other:?}; expected \"strict\" or \"lenient\""
-                )));
-            }
-        };
-    }
-    let runtime = state
-        .sessions
-        .get_mut(id)
-        .ok_or_else(|| AppError::not_found(format!("unknown session {id:?}")))?;
-    let report = runtime.validate_with_json(options)?;
-    Ok(Response::json_text(200, report))
-}
-
-fn set_inputs(request: &Request, state: &mut State, id: &str) -> Result<Response, AppError> {
-    let document = InputValuesDocumentDto::from_json_bytes(&request.body)?;
-    let named = document.named_inputs()?;
-    let cells = document.cell_inputs()?;
-    let runtime = state
-        .sessions
-        .get_mut(id)
-        .ok_or_else(|| AppError::not_found(format!("unknown session {id:?}")))?;
-    if !named.is_empty() {
-        runtime.set_inputs(named)?;
-    }
-    if !cells.is_empty() {
-        runtime.set_cell_inputs(cells)?;
-    }
-    Ok(Response::json_text(200, runtime.snapshot_json()?))
-}
-
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RecalcRequest {
@@ -879,54 +553,10 @@ struct RecalcRequest {
     apply_defaults: bool,
 }
 
-fn recalc_session(request: &Request, state: &mut State, id: &str) -> Result<Response, AppError> {
-    let payload: RecalcRequest = parse_optional_json(&request.body, "recalc request")?;
-    let runtime = state
-        .sessions
-        .get_mut(id)
-        .ok_or_else(|| AppError::not_found(format!("unknown session {id:?}")))?;
-    if payload.apply_defaults {
-        runtime.apply_input_defaults()?;
-    }
-    let summary = runtime.recalculate()?;
-    let snapshot = parse_json_value(&runtime.snapshot_json()?)?;
-    Response::json(
-        200,
-        &json!({
-            "schema": "teburu.webservice.recalc.v1",
-            "schema_version": 1,
-            "recalc": {
-                "evaluated": summary.evaluated,
-                "evaluated_this_pass": summary.evaluated_this_pass,
-                "dirty_cells": summary.dirty_cells,
-                "changed": summary.changed,
-                "spill_count": summary.spill_count,
-                "error_cells": summary.error_cells,
-                "generation": summary.generation,
-                "epoch": summary.epoch,
-                "full": summary.full,
-                "fresh": summary.fresh,
-                "working_revision": summary.working_revision.get(),
-            },
-            "session": snapshot,
-        }),
-    )
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RunRequest {
     workflow: String,
-}
-
-fn run_workflow(request: &Request, state: &mut State, id: &str) -> Result<Response, AppError> {
-    let payload: RunRequest = parse_json(&request.body, "run request")?;
-    let runtime = state
-        .sessions
-        .get_mut(id)
-        .ok_or_else(|| AppError::not_found(format!("unknown session {id:?}")))?;
-    runtime.run_workflow(&payload.workflow)?;
-    Ok(Response::json_text(200, runtime.snapshot_json()?))
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -1114,34 +744,4 @@ See <code>docs/schema/webservice-v1.md</code> in the source repository.</p>
 "#;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn config_helpers_and_private_utilities() {
-        let config = ServerConfig::new()
-            .with_max_body_bytes(1)
-            .with_max_header_bytes(2)
-            .with_max_sessions(3)
-            .with_request_timeout(Duration::from_millis(4));
-        assert_eq!(config.max_body_bytes, 1);
-        assert_eq!(config.max_header_bytes, 2);
-        assert_eq!(config.max_sessions, 3);
-        assert_eq!(config.request_timeout, Duration::from_millis(4));
-        assert_eq!(find_subslice(b"abc", b""), Some(0));
-        assert_eq!(find_subslice(b"abc", b"bc"), Some(1));
-        assert_eq!(find_subslice(b"abc", b"z"), None);
-        assert_eq!(percent_decode("%41%62").expect("decode"), "Ab");
-        assert!(percent_decode("%4").is_err());
-        assert!(percent_decode("%zz").is_err());
-        assert!(percent_decode("%f").is_err());
-        assert_eq!(reason_phrase(204), "No Content");
-        assert_eq!(reason_phrase(500), "Internal Server Error");
-        assert_eq!(reason_phrase(999), "Unknown");
-        let error = AppError::internal("boom");
-        assert_eq!(format!("{error}"), "internal (500): boom");
-        let empty: ValidateRequest = parse_optional_json(b" \n\t", "empty").expect("default");
-        assert!(empty.mode.is_none());
-        assert!(parse_json::<ValidateRequest>(b"{", "bad").is_err());
-    }
-}
+mod tests;
