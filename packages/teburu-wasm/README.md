@@ -63,6 +63,8 @@ bun run test:e2e         # Playwright browser e2e (Chromium/Chrome)
 bun run bench:browser -- --check
 ```
 
+The default speed build limits inlining for single-caller and lightweight functions to keep the compressed package within its size budget.
+
 Size-oriented builds: `TEBURU_WASM_SIZE=1 bun run build` uses `wasm-opt -Oz`.
 CI and size builds require Binaryen. If `wasm-opt` fails, the script stops
 before it replaces any pack files. Only the default `pkg` output generates
