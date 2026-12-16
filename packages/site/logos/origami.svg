@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Teburu — Origami</title>
+  <path fill="#075356" d="M22 20h20v22L22 62z"/>
+  <path fill="#0c8b7b" d="M22 26h20L22 62z"/>
+  <path fill="#12aa8b" d="M2 6h60L42 26H22z"/>
+  <path fill="#0b726b" d="M2 6h20v20z"/>
+  <path fill="#83debc" d="M42 6h20L42 26z"/>
+</svg>

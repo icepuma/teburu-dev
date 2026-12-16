@@ -1,9 +1,8 @@
 ---
 import '../../styled-system/styles.css'
-import '@fontsource-variable/dm-sans/index.css'
+import { Font } from 'astro:assets'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '../style.css'
-import { css } from '../../styled-system/css'
 import Inspector from '../Inspector.vue'
 const repo = 'https://github.com/icepuma/teburu-dev'
 ---
@@ -12,24 +11,61 @@ const repo = 'https://github.com/icepuma/teburu-dev'
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width"/>
-  <meta name="description" content="Open an Excel workbook, edit cells and recalculate formulas in your browser with Teburu."/>
+  <meta name="description" content="Embed Teburu in Rust and TypeScript applications to calculate Excel formulas, run supported VBA macros and store workbooks as JSON. Try the browser playground."/>
+  <meta name="color-scheme" content="light dark"/>
+  <script is:inline>
+    // Apply the saved choice before the first paint.
+    try {
+      const mode = localStorage.getItem('teburu-theme')
+      if (mode === 'light' || mode === 'dark') document.documentElement.style.colorScheme = mode
+    } catch { /* Use the system theme when storage is unavailable. */ }
+  </script>
   <link rel="icon" href="/mark.svg"/>
   <link rel="canonical" href={Astro.site}/>
-  <title>Teburu — Excel workbook viewer</title>
+  <Font cssVariable="--font-teburu" preload />
+  <title>Teburu — Excel workbook engine for Rust and TypeScript</title>
 </head>
-<body class={css({maxWidth:'1140px',marginInline:'auto',paddingInline:'clamp(16px,4vw,48px)'})}>
-  <header>
-    <h1 class="row"><img src="/mark.svg" width="21" height="21" alt=""/>Teburu</h1>
-    <nav><a href="#about">About</a><a href={repo+'/tree/main/docs'}>Docs</a><a href={repo}>GitHub ↗</a></nav>
-  </header>
+<body>
   <main>
-    <Inspector client:load/>
-    <section id="about">
-      <h2>About Teburu</h2>
-      <p>Teburu is an open-source Excel engine written in Rust. This viewer runs it in your browser with WebAssembly. Edit a cell to see which results change. VBA macros run only when you start them, in a separate sandbox.</p>
-      <p>The name comes from <span lang="ja">テーブル</span> (<i>tēburu</i>), Japanese for “table”.</p>
-    </section>
+    <Inspector client:load>
+      <nav slot="links" aria-label="Resources">
+        <a href={repo+'/tree/main/docs'}>Docs</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+      <div slot="intro" class="start">
+        <h2>An Excel engine<br />for your apps<span>.</span></h2>
+        <p>Use Teburu in Rust or TypeScript to edit workbooks, calculate formulas and run VBA macros in a sandbox.</p>
+        <div class="actions">
+          <a class="primary" href={repo+'/blob/main/crates/teburu/RUST-EMBEDDING.md'}>Rust guide</a>
+          <a href={repo+'/blob/main/docs/WASM.md'}>TypeScript guide</a>
+        </div>
+      </div>
+      <section class="uses" aria-label="Build with Teburu">
+        <dl>
+          <div>
+            <dt>Workbook APIs</dt>
+            <dd>Let legacy systems call formulas and VBA macros through your API.</dd>
+          </div>
+          <div>
+            <dt>Automated tests</dt>
+            <dd>Check workbook results against expected values after each change.</dd>
+          </div>
+          <div>
+            <dt>Interactive editors</dt>
+            <dd>Link form fields to cells and update totals as people type.</dd>
+          </div>
+          <div>
+            <dt>JSON storage</dt>
+            <dd>Store workbooks as JSON bundles and restore Excel files later.</dd>
+          </div>
+        </dl>
+      </section>
+    </Inspector>
   </main>
-  <footer><a href={repo+'/blob/main/LICENSE'}>AGPL-3.0-or-later</a><a href={repo}>Source on GitHub ↗</a></footer>
+  <footer>
+    <a href={repo+'/tree/main/docs'}>Help</a>
+    <a href={repo}>Source on GitHub</a>
+    <a href={repo+'/blob/main/LICENSE'}>AGPL-3.0-or-later</a>
+  </footer>
 </body>
 </html>

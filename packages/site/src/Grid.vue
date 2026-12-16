@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { RotateCw } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { RotateCw, ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { Command, Inspection } from './engine'
 const props = defineProps<{ book: Inspection; sheet: string; busy: boolean }>()
 const emit = defineEmits<{ send: [command: Command] }>()
 const cells = computed(
-    () => new Map(props.book.cells.filter((c) => c.sheet === props.sheet).map((c) => [c.address, c])),
+    () =>
+        new Map(props.book.cells.filter((c) => c.sheet === props.sheet).map((c) => [c.address, c])),
 )
 const address = ref('A1')
 const entry = ref('A1')
 const text = ref('')
-const input = ref<HTMLInputElement>()
+const inline = ref(false)
+const table = ref<HTMLTableElement>()
+const invalid = ref(false)
 const row = ref(1)
 const column = ref(1)
 function letter(n: number): string {
@@ -23,59 +26,129 @@ const rows = computed(() =>
     Array.from({ length: Math.min(30, 1048577 - row.value) }, (_, i) => i + row.value),
 )
 function select(key: string) {
+    inline.value = false
+    invalid.value = false
     address.value = entry.value = key
     const cell = cells.value.get(key)
     text.value = cell?.formula || cell?.value || ''
 }
 watch(cells, () => select(address.value), { immediate: true })
-function jump() {
-    const parts = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(entry.value.toUpperCase())
-    const x = parts ? [...parts[1]!].reduce((n, c) => 26 * n + c.charCodeAt(0) - 64, 0) : 0
-    const y = Number(parts?.[2])
-    if (!x || x > 16384 || y > 1048576) {
-        entry.value = address.value
-        return
-    }
-    row.value = y
-    column.value = x
+function coordinates(key: string) {
+    const parts = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(key.toUpperCase().trim())
+    if (!parts) return
+    const x = [...parts[1]!].reduce((n, c) => 26 * n + c.charCodeAt(0) - 64, 0)
+    const y = Number(parts[2])
+    if (x <= 16384 && y <= 1048576) return { x, y }
+}
+const position = computed(() => coordinates(address.value)!)
+async function move(x: number, y: number, focus = true) {
+    if (x < 1 || x > 16384 || y < 1 || y > 1048576) return
+    if (x < column.value || x >= column.value + 12) column.value = x - ((x - 1) % 12)
+    if (y < row.value || y >= row.value + 30) row.value = y - ((y - 1) % 30)
     select(letter(x) + y)
+    await nextTick()
+    const active = table.value?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+    if (focus) active?.focus({ preventScroll: true })
+    active?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+function go(key: string, focus = true) {
+    const point = coordinates(key)
+    if (point) move(point.x, point.y, focus)
+    else invalid.value = true
+}
+const selection = computed(() => cells.value.get(address.value))
+defineExpose({ go, selection })
+const directions: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+}
+function copyCell(event: ClipboardEvent) {
+    if (!event.clipboardData || window.getSelection()?.toString()) return
+    event.preventDefault()
+    event.clipboardData.setData('text/plain', cells.value.get(address.value)?.value ?? '')
+}
+async function editHere(replacement?: string) {
+    if (props.busy) return
+    inline.value = true
+    if (replacement !== undefined) text.value = replacement
+    await nextTick()
+    const editor = table.value?.querySelector<HTMLInputElement>('.cell-editor')
+    editor?.focus()
+    if (replacement === undefined) editor?.select()
+}
+function finishInline(event: FocusEvent) {
+    if (!inline.value) return
+    inline.value = false
+    if ((event.relatedTarget as Element | null)?.closest('.bar')) return
+    apply(false)
 }
 function typeInCell(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey || props.busy) return
-    if (event.key === 'Enter' || event.key === 'F2') {
+    const delta = directions[event.key]
+    if (Array.isArray(delta)) {
         event.preventDefault()
-        input.value?.select()
+        move(position.value.x + delta[0], position.value.y + delta[1])
+    } else if (event.key === 'Enter' || event.key === 'F2') {
+        event.preventDefault()
+        editHere()
     } else if (event.key === 'Delete' || event.key === 'Backspace' || event.key.length === 1) {
         event.preventDefault()
-        text.value = event.key.length === 1 ? event.key : ''
-        input.value?.focus()
+        editHere(event.key.length === 1 ? event.key : '')
     }
 }
-function apply() {
+function resetEntry() {
+    entry.value = address.value
+    invalid.value = false
+}
+function apply(focus = true) {
+    inline.value = false
     const current = cells.value.get(address.value)
-    if (text.value === (current?.formula || current?.value || '')) return
+    if (text.value === (current?.formula || current?.value || '')) {
+        if (focus) go(address.value)
+        return
+    }
     if (!props.busy)
-        emit('send', { action: 'edit', sheet: props.sheet, address: address.value, text: text.value })
+        emit('send', {
+            action: 'edit',
+            sheet: props.sheet,
+            address: address.value,
+            text: text.value,
+        })
+    if (focus)
+        table.value
+            ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+            ?.focus({ preventScroll: true })
 }
 </script>
 <template>
-    <form class="bar" @submit.prevent="apply">
+    <form class="bar" @submit.prevent="apply()">
         <input
             aria-label="Go to cell"
             v-model="entry"
-            @keydown.enter.prevent="jump"
-            @blur="entry !== address && jump()"
+            title="Go to cell (e.g. D7)"
+            :aria-invalid="invalid"
+            @focus="(inputAddress) => (inputAddress.target as HTMLInputElement).select()"
+            @keydown.enter.prevent="go(entry)"
+            @keydown.esc="resetEntry"
+            @blur="resetEntry"
         />
         <i>ƒx</i>
         <input
             aria-label="Cell value or formula"
-            ref="input"
             v-model="text"
             :disabled="busy"
             placeholder="Value or =formula"
-            @keydown.esc="select(address)"
+            @keydown.esc="go(address)"
         />
-        <button :disabled="busy">Apply</button>
+        <button
+            v-if="text !== (selection?.formula || selection?.value || '')"
+            class="apply"
+            :disabled="busy"
+        >
+            Apply
+        </button>
         <button
             type="button"
             aria-label="Recalculate"
@@ -86,20 +159,24 @@ function apply() {
             <RotateCw :size="15" />
         </button>
     </form>
+    <p v-if="invalid" role="alert">Enter a cell address from A1 to XFD1048576.</p>
     <div class="scroll" :key="row + '-' + column">
-        <table class="grid" aria-label="Workbook cells">
+        <table ref="table" class="grid" aria-label="Workbook cells">
             <thead>
                 <tr>
                     <th></th>
-                    <th v-for="c in columns" :key="c">{{ c }}</th>
+                    <th v-for="c in columns" :key="c" :class="{ active: c === letter(position.x) }">
+                        {{ c }}
+                    </th>
                 </tr>
             </thead>
             <tbody>
                 <tr v-for="r in rows" :key="r">
-                    <th>{{ r }}</th>
+                    <th :class="{ active: r === position.y }">{{ r }}</th>
                     <td v-for="c in columns" :key="c">
                         <button
                             :aria-label="c + r"
+                            :tabindex="address === c + r ? 0 : -1"
                             :aria-pressed="address === c + r"
                             :title="cells.get(c + r)?.formula || cells.get(c + r)?.value"
                             :class="{
@@ -108,34 +185,81 @@ function apply() {
                             }"
                             @focus="select(c + r)"
                             @keydown="typeInCell"
+                            @copy="copyCell"
                             @click="select(c + r)"
-                            @dblclick="input?.select()"
+                            @dblclick="editHere()"
                         >
                             {{ cells.get(c + r)?.value }}
                         </button>
+                        <input
+                            v-if="inline && address === c + r"
+                            class="cell-editor"
+                            :aria-label="'Edit ' + address"
+                            v-model="text"
+                            @blur="finishInline"
+                            @keydown.enter.prevent="apply()"
+                            @keydown.esc.prevent="go(address)"
+                        />
                     </td>
                 </tr>
             </tbody>
         </table>
     </div>
-    <div class="spread paging">
-        <button :disabled="column === 1" @click="column = Math.max(1, column - 12)">← Columns</button>
-        <button :disabled="row === 1" @click="row = Math.max(1, row - 30)">↑ Rows</button>
-        <button :disabled="row + 30 > 1048576" @click="row += 30">Rows ↓</button>
-        <button :disabled="column + 12 > 16384" @click="column += 12">Columns →</button>
+    <div class="paging">
+        <div>
+            <button
+                aria-label="Previous columns"
+                :disabled="column === 1"
+                @click="move(column - 12, position.y, false)"
+            >
+                <ChevronLeft :size="16" />
+            </button>
+            {{ columns[0] }}–{{ columns.at(-1) }}
+            <button
+                aria-label="Next columns"
+                :disabled="column + 12 > 16384"
+                @click="move(column + 12, position.y, false)"
+            >
+                <ChevronRight :size="16" />
+            </button>
+        </div>
+        <div>
+            <button
+                aria-label="Previous rows"
+                :disabled="row === 1"
+                @click="move(position.x, row - 30, false)"
+            >
+                <ChevronUp :size="16" />
+            </button>
+            {{ row }}–{{ rows.at(-1) }}
+            <button
+                aria-label="Next rows"
+                :disabled="row + 30 > 1048576"
+                @click="move(position.x, row + 30, false)"
+            >
+                <ChevronDown :size="16" />
+            </button>
+        </div>
+        <span role="status">{{
+            busy ? 'Working…' : 'Press Enter to apply an edit or Esc to cancel.'
+        }}</span>
     </div>
-    <p role="status" class="hint">
-        {{ busy ? 'Working…' : 'Select a cell to edit it. Press Enter to recalculate.' }}
-        {{ book.calculation?.diagnostics.length ? 'See Details for calculation warnings.' : '' }}
+    <p v-if="book.calculation?.diagnostics.length" role="status">
+        Select More → File details for calculation warnings.
     </p>
 </template>
 <style scoped>
+.bar,
+.scroll {
+    background: var(--surface);
+}
 .bar {
     display: flex;
     align-items: center;
     margin: 0;
     border: 1px solid var(--colors-line);
     border-bottom: 0;
+    border-radius: 8px 8px 0 0;
 }
 .bar input {
     min-width: 0;
@@ -152,13 +276,32 @@ function apply() {
     padding-left: 12px;
     color: var(--colors-muted);
 }
+.bar .apply {
+    color: var(--accent);
+    font-weight: 700;
+}
 .bar button {
     padding: 10px;
 }
 .scroll {
-    height: clamp(300px, 44vh, 540px);
+    height: clamp(300px, 100dvh - 322px, 960px);
+    max-height: none;
+    scroll-padding: 32px 0 0 52px;
     margin: 0;
     border: 1px solid var(--colors-line);
+}
+.grid td {
+    position: relative;
+}
+.grid .cell-editor {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 3px 8px;
+    background: var(--surface);
+    border-radius: 0;
+    border: 2px solid var(--focus);
+    outline: none;
 }
 .grid td,
 .grid th {
@@ -199,24 +342,53 @@ function apply() {
     font-variant-numeric: tabular-nums;
 }
 .grid button.formula {
-    color: var(--colors-pine);
+    color: light-dark(#155d64, #92dacf);
+    font-weight: 600;
 }
 .grid button:hover {
     text-decoration: none;
-    background: #f4f6fb;
+    background: var(--panel);
 }
 .grid button[aria-pressed='true'] {
-    box-shadow: inset 0 0 0 2px var(--colors-pine);
-    background: #eff5ff;
+    box-shadow: inset 0 0 0 2px var(--focus);
+    background: var(--selected);
 }
-.hint {
-    order: 1;
-    font-size: 13px;
-    margin: 10px 0;
+.grid th.active {
+    background: var(--selected);
+    color: var(--alert);
+    font-weight: 700;
+}
+.grid thead th:first-child {
+    left: 0;
+    z-index: 2;
+}
+.paging,
+.paging div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 .paging {
-    font-size: 12px;
-    margin: 10px 0;
+    font-size: 13px;
+    padding: 4px 8px;
+    border: 1px solid var(--colors-line);
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+    background: var(--panel);
+}
+.paging button {
+    padding: 8px;
+}
+.paging span {
+    margin-left: auto;
+}
+@media (max-width: 720px) {
+    .paging {
+        justify-content: space-between;
+    }
+    .paging span {
+        display: none;
+    }
 }
 @media (max-width: 600px) {
     .grid td {

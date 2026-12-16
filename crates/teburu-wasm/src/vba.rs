@@ -1003,6 +1003,57 @@ impl VbaProjectHandle {
             .map_err(|error| map_facade(teburu::FacadeError::Vba(error)).to_js())
     }
 
+    /// Reads decoded VBA text after checking project access.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a locked project or unknown module.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen receives optional JS strings as owned values"
+    )]
+    #[wasm_bindgen(js_name = "moduleSource")]
+    pub fn module_source(&self, name: &str, password: Option<String>) -> Result<String, JsValue> {
+        self.project
+            .ensure_executable_with_password(password.as_deref())
+            .map_err(|error| map_facade(teburu::FacadeError::Vba(error)).to_js())?;
+        self.project
+            .module(name)
+            .map(|module| module.source.clone())
+            .ok_or_else(|| WasmError::not_found(format!("Unknown VBA module: {name}")).to_js())
+    }
+
+    /// Compiles a separate in-memory project. Never runs code or rewrites workbook bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if access, module lookup, limits or compilation fail.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen receives optional JS strings as owned values"
+    )]
+    #[wasm_bindgen(js_name = "withModuleSource")]
+    pub fn with_module_source(
+        &self,
+        name: &str,
+        source: String,
+        password: Option<String>,
+    ) -> Result<VbaProjectHandle, JsValue> {
+        let project = self
+            .project
+            .with_module_source(name, source, password.as_deref())
+            .map_err(|error| map_facade(teburu::FacadeError::Vba(error)).to_js())?;
+        let program = Program::from_project(&project, &teburu::teburu_vba::ParserLimits::default())
+            .map_err(|error| map_facade(teburu::FacadeError::VbaParse(error)).to_js())?;
+        // Use the same sandbox as imported projects. A diagnostic in one
+        // procedure does not prevent inspecting or invoking other procedures.
+        Ok(Self {
+            project,
+            program: Some(program),
+            program_error: None,
+        })
+    }
+
     /// Creates a resumable macro session for this project.
     #[wasm_bindgen(js_name = "createSession")]
     pub fn create_session(&self, options: Option<JsValue>) -> Result<VbaSessionHandle, JsValue> {
@@ -1076,6 +1127,7 @@ fn procedure_symbol_json(procedure: &teburu::teburu_vba::ProcedureSymbol) -> Jso
     json!({
         "module": procedure.module,
         "moduleKind": procedure.module_kind.as_str(),
+        "startLine": procedure.span.start_line,
         "name": procedure.name,
         "kind": format!("{:?}", procedure.kind),
         "visibility": format!("{:?}", procedure.visibility),

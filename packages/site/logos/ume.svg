@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Teburu — Plum blossom</title>
+  <g fill="#94234c">
+    <circle cx="32" cy="14" r="13"/>
+    <circle cx="50" cy="27" r="13"/>
+    <circle cx="43" cy="48" r="13"/>
+    <circle cx="21" cy="48" r="13"/>
+    <circle cx="14" cy="27" r="13"/>
+    <circle cx="32" cy="33" r="15"/>
+  </g>
+  <path fill="#fff" d="M22 23h8v8h-8zM34 23h8v8h-8zM22 35h8v8h-8zM34 35h8v8h-8z"/>
+</svg>

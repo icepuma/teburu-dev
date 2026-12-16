@@ -6,6 +6,8 @@ export type Command =
     | MacroCommand
     | { action: 'open'; file: File; sample?: boolean }
     | { action: 'edit'; sheet: string; address: string; text: string }
+    | { action: 'source'; module: string; password: string }
+    | { action: 'compile'; module: string; source: string; password: string }
     | { action: 'calculate' }
     | { action: 'download' }
 
@@ -16,9 +18,10 @@ type MacroCommand =
     | { action: 'cancel' }
 
 function describe(project: VbaProject) {
+    const summary = project.summary()
     return {
-        summary: project.summary(),
-        procedures: project.procedures(),
+        summary,
+        procedures: summary.programParsed ? project.procedures() : [],
         forms: project.forms(),
         warnings: project.warnings(),
         metadata: project.metadata(),
@@ -112,7 +115,8 @@ function edit(book: Workbook, sheet: string, address: string, text: string) {
     if (!text) return book.clearCell(sheet, address)
     if (text.startsWith('=')) return book.setFormula(sheet, address, text)
     if (text.startsWith("'")) return book.setValue(sheet, address, text.slice(1))
-    if (/^(true|false)$/i.test(text)) return book.setValue(sheet, address, text.toLowerCase() === 'true')
+    if (/^(true|false)$/i.test(text))
+        return book.setValue(sheet, address, text.toLowerCase() === 'true')
     const number = Number(text)
     return book.setValue(sheet, address, text.trim() && Number.isFinite(number) ? number : text)
 }
@@ -139,7 +143,12 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
                         ['Eraser', 6, 1],
                         ['Ruler', 2, 4],
                     ] as const
-                    for (const [i, label] of ['Item', 'Quantity', 'Unit price', 'Amount'].entries()) {
+                    for (const [i, label] of [
+                        'Item',
+                        'Quantity',
+                        'Unit price',
+                        'Amount',
+                    ].entries()) {
                         book.setValue('Sheet1', 'ABCD'.charAt(i) + '1', label)
                     }
                     for (const [i, [item, quantity, price]] of items.entries()) {
@@ -153,6 +162,30 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
                     book.setFormula('Sheet1', 'D7', '=SUM(D2:D6)')
                 }
                 break
+            case 'source':
+                if (!project) throw Error('No VBA project.')
+                self.postMessage({
+                    module: data.module,
+                    source: project.moduleSource(data.module, data.password),
+                })
+                return
+            case 'compile': {
+                if (!project) throw Error('No VBA project.')
+                if (session?.pending()) throw Error('Finish the current run first.')
+                const next = project.withModuleSource(data.module, data.source, data.password)
+                try {
+                    const vba = describe(next)
+                    self.postMessage({ module: data.module, source: data.source, vba })
+                } catch (error) {
+                    next.free()
+                    throw error
+                }
+                session?.free()
+                session = undefined
+                project.free()
+                project = next
+                return
+            }
             case 'edit':
                 edit(book, data.sheet, data.address, data.text)
                 break

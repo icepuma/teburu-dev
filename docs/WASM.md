@@ -156,12 +156,23 @@ Typed boundary values:
 `VbaProject` (read-only `vbaProject.bin` handle):
 
 - `VbaProject.parse(bytes)`, `VbaProject.fromWorkbookBytes(bytes)`, `Workbook.vbaProject()`
-- `summary()`, `metadata()`, `modules()`, `procedures()` (parameters, return type,
+- `summary()`, `metadata()`, `modules()`, `procedures()` (one-based module `startLine`, parameters, return type,
   `isMacro`/`isUdf`/`isEvent`), `macros()`, `udfs()`, `eventProcedures()`, `forms()`,
   `warnings()`, `isProtected()`, `isExecutable()`, `verifyPassword(password)`
 - `createSession(options?)`, `runMacro(procedure, args?, options?)`,
   `runEvent(event, args?, options?)` (convenience one-call helpers; use a session for
   suspend/resume)
+- `moduleSource(name, password?)` returns the decoded text of an existing module.
+- `withModuleSource(name, source, password?)` parses the project with replacement
+  text and returns a separate in-memory project handle. Free the handle after use.
+  Compilation does not invoke procedures. A parse error leaves the previous
+  project available. Runtime checks and sandbox limits still apply when you run a procedure.
+
+Both methods require the project password for locked projects. Pass the password
+again in session options to run a protected project. The project keeps module
+identities, kinds, forms and project constants. A workbook export retains the
+original `vbaProject.bin`. The browser viewer offers a separate UTF-8 source
+download for the active module.
 
 `VbaSession` (resumable explicit execution):
 

@@ -626,6 +626,7 @@ export declare class WorkbookRuntime {
 }
 
 export interface VbaProcedureSummary {
+  startLine: number;
   module: string;
   moduleKind: string;
   name: string;
@@ -704,6 +705,8 @@ export declare class VbaProject {
   isProtected(): boolean;
   isExecutable(): boolean;
   verifyPassword(password: string): boolean;
+  moduleSource(name: string, password?: string | null): string;
+  withModuleSource(name: string, source: string, password?: string | null): VbaProject;
   createSession(options?: VbaSessionOptions | null): VbaSession;
   runMacro(procedure: string, args?: VbaArgument[] | null, options?: VbaSessionOptions | null): VbaExecutionReport;
   runEvent(event: string | Record<string, unknown>, args?: VbaArgument[] | null, options?: VbaSessionOptions | null): VbaExecutionReport;

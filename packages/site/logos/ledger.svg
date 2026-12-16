@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Teburu — Ledger</title>
+  <rect x="2" y="3" width="60" height="58" rx="9" fill="#ce3925"/>
+  <path fill="#fff" d="M14 10h36v8H14zM9 23h46v8H33Q32 47 15 55l-6-7q13-5 14-17H9z
+    M37 36h7v7h-7zM48 36h7v7h-7zM30 48h14v7H30zM48 48h7v7h-7z"/>
+</svg>

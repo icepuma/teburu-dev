@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Teburu — Fold</title>
+  <path fill="#007668" d="M12 2h26l20 20v34a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z"/>
+  <path fill="#004e4a" d="M38 22h20v20z"/>
+  <path fill="#83dfba" d="M38 2v20h20z"/>
+  <path fill="#fff" d="M14 12h18v7H14zM14 26h36v7H14zM14 38h10v6H14zM29 38h21v6H29z
+    M14 49h10v6H14zM29 49h21v6H29z"/>
+</svg>

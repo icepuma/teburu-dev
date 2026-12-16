@@ -801,3 +801,24 @@ fn wild_shift_jis_xlsm_extracts_and_parses() {
     assert!(!module.source.is_empty());
     assert!(!project.is_protected());
 }
+
+#[test]
+fn sandbox_module_copy_preserves_other_modules_and_original_source() {
+    let bytes = rich_builder().build().expect("fixture builds");
+    let project = VbaProject::parse(&bytes).expect("fixture parses");
+    let source = "Public Sub Changed()\r\nEnd Sub\r\n";
+    let copy = project
+        .with_module_source("module1", source.into(), None)
+        .unwrap();
+    let module = copy.module("Module1").unwrap();
+    assert_eq!(module.source, source);
+    assert_eq!(module.procedures[0].name, "Changed");
+    assert_eq!(module.kind, ModuleKind::Standard);
+    assert_eq!(copy.module("Class1"), project.module("Class1"));
+    assert_ne!(project.module("Module1").unwrap().source, source);
+    assert!(
+        project
+            .with_module_source("Missing", String::new(), None)
+            .is_err()
+    );
+}

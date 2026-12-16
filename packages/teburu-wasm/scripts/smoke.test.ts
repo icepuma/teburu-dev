@@ -714,6 +714,23 @@ test('VBA project inspection, macros, resumable input/capabilities/forms, and ef
     assert.equal(project.isProtected(), false);
     assert.equal(project.isExecutable(), true);
 
+    const source = project.moduleSource('Module1');
+    assert.match(source, /Add = a \+ b/);
+    const lines = source.split(/\r?\n/);
+    for (const procedure of project.procedures()) {
+      assert.ok(lines[procedure.startLine - 1].includes(procedure.name));
+    }
+    assertTeburuError(() => project.moduleSource('Missing'), 'teburu.not_found');
+    assertTeburuError(() => project.withModuleSource('Module1', 'Function Bad('), 'teburu.vba_parse');
+    const edited = project.withModuleSource('Module1', source.replace('Add = a + b', 'Add = a * b'));
+    try {
+      assert.equal(edited.runMacro('Add', [2, 3]).result.value, 6);
+      assert.equal(project.moduleSource('Module1'), source);
+      assert.deepEqual(edited.procedures(), project.procedures());
+    } finally {
+      edited.free();
+    }
+
     const addSession = project.createSession();
     try {
       assert.deepEqual(addSession.runMacro('Add', [2, 3]).result, expected.macros.Add);
@@ -889,6 +906,10 @@ test('VBA project inspection, macros, resumable input/capabilities/forms, and ef
     assert.equal(summary.executable, false);
     assert.equal(protectedProject.verifyPassword('secret'), true);
     assert.equal(protectedProject.verifyPassword('wrong'), false);
+    const moduleName = summary.modules[0].name;
+    assertTeburuError(() => protectedProject.moduleSource(moduleName), 'teburu.vba');
+    assertTeburuError(() => protectedProject.withModuleSource(moduleName, '', 'wrong'), 'teburu.vba');
+    assert.ok(protectedProject.moduleSource(moduleName, 'secret').length > 0);
     const denied = assertTeburuError(
       () => protectedProject.createSession(),
       'teburu.vba',
