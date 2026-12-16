@@ -70,7 +70,12 @@ function compile(dir: string, features?: string) {
     'build', 'crates/teburu-wasm', '--target', 'web',
     ...(profile === 'release' ? ['--release'] : ['--profile', profile]),
     '--out-dir', dir, '--', ...cargo,
-  ], { cwd: root, stdio: 'inherit' });
+  ], {
+    cwd: root,
+    stdio: 'inherit',
+    // Keep the smaller release profile local to the WASM build.
+    env: profile === 'release' ? { ...process.env, CARGO_PROFILE_RELEASE_OPT_LEVEL: '2' } : process.env,
+  });
 
   if (profile !== 'release') return;
   const wasmPath = path.join(dir, binary);
@@ -80,7 +85,7 @@ function compile(dir: string, features?: string) {
     console.warn('[teburu-wasm] wasm-opt unavailable, using unoptimized local output');
     return;
   }
-  const optFlag = process.env.TEBURU_WASM_SIZE === '1' ? '-Oz' : '-O3';
+  const optFlag = process.env.TEBURU_WASM_SIZE === '1' ? '-Oz' : '-O2';
   const featureFlags = [
     '--enable-bulk-memory',
     '--enable-nontrapping-float-to-int',
@@ -91,7 +96,7 @@ function compile(dir: string, features?: string) {
     '--enable-extended-const',
   ];
   // Limit inlining of both single-caller and lightweight functions in the speed build.
-  const speedFlags = optFlag === '-O3' ? [
+  const speedFlags = optFlag === '-O2' ? [
     '--one-caller-inline-max-function-size=10',
     '--flexible-inline-max-function-size=10',
     '--merge-similar-functions',

@@ -52,7 +52,7 @@ All package tooling, tests, type checks, and bundling use Bun 1.4.5
 ```sh
 cd packages/teburu-wasm
 bun install --frozen-lockfile
-bun run build            # transpile TS + wasm-pack build crates/teburu-wasm --target web --release + wasm-opt -O3
+bun run build            # transpile TS + wasm-pack build crates/teburu-wasm --target web --release + wasm-opt -O2
 bun run typecheck        # tsc --noEmit for API types, scripts, entrypoints, example, generated .d.ts
 bun test                 # Bun ESM smoke + worker protocol tests
 bun run test:pack        # bun pm pack + packed-artifact ESM smoke
@@ -106,6 +106,8 @@ validate archive limits. Every fallible export throws a `TeburuError` (`name`,
 `code`, `message`, `details`). Excel errors such as `#DIV/0!` are returned as
 data (`{kind:"error", value:"#DIV/0!"}`), never thrown.
 
+All release packs use Rust optimization level 2 and `wasm-opt -O2` by default.
+
 ## Profile a full calculation
 
 ```ts
@@ -122,6 +124,12 @@ These APIs require a host with `performance.now()`. The profile contains
 counts and milliseconds. Each worksheet time excludes ZIP reads. A range
 counts as one static dependency. Each built-in function entry contains its
 call count and time including nested calls. Do not add these times together.
+Use `exclusiveMs` to exclude nested built-in calls. Each `passStats` entry
+contains elapsed milliseconds, reused results and two flags for changes to
+dynamic references and spills. The preparation time includes `parseMs` for
+ordinary formulas and `graphMs` for graph construction. Check `templateHits`,
+`lookupBuilds`, `lookupHits`, `sumHits` and `arrayCells` to see which work
+the engine repeats. Worksheet times include `compactMs` for final cell storage.
 Only copy the profiles when you share measurements. The full calculation
 response can include cell data in diagnostics.
 

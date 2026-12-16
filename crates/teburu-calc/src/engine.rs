@@ -41,7 +41,7 @@ use teburu_core::sheet::{Cell, Formula as CoreFormula};
 use teburu_core::value::{CellValue, ExcelError};
 use teburu_core::workbook::{CalcSettings, Workbook};
 
-use crate::binder::{BoundWorkbook, bind_workbook};
+use crate::binder::{BoundWorkbook, bind_measured_workbook};
 use crate::env::{CalcEnvironment, MockEnvironment};
 use crate::error::{
     DIAG_DYNAMIC_PASS_LIMIT, DIAG_ITERATIVE_MAX_ITERATIONS, DIAG_ITERATIVE_OSCILLATION,
@@ -1471,8 +1471,17 @@ pub(crate) fn bind_state(
     registry: &FunctionRegistry,
     limits: &Limits,
 ) -> (BoundWorkbook, BTreeMap<CellKey, PreboundCell>, CalcGraph) {
+    prepare(workbook, registry, limits, None)
+}
+
+fn prepare(
+    workbook: &Workbook,
+    registry: &FunctionRegistry,
+    limits: &Limits,
+    mut profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
+) -> (BoundWorkbook, BTreeMap<CellKey, PreboundCell>, CalcGraph) {
     let options = bind_options_for(registry, limits, None);
-    let bound = bind_workbook(workbook, &options);
+    let bound = bind_measured_workbook(workbook, &options, profile.as_deref_mut());
     let mut prebound = BTreeMap::new();
     for (index, entry) in bound.formulas.iter().enumerate() {
         let key = (entry.sheet_id.clone(), entry.address);
@@ -1482,7 +1491,11 @@ pub(crate) fn bind_state(
             prebound.insert(key, PreboundCell::Opaque);
         }
     }
+    let start = profile.as_ref().map_or(0., |p| (p.now)());
     let graph = build_calc_graph(workbook, &bound);
+    if let Some(p) = profile {
+        p.data.graph_ms = (p.now)() - start;
+    }
     (bound, prebound, graph)
 }
 
@@ -1869,7 +1882,7 @@ pub(crate) fn run_full_evaluation(
     mut profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
 ) -> Result<FullEvaluationOutput, EvalError> {
     let start = profile.as_ref().map_or(0., |p| (p.now)());
-    let (bound, prebound, mut graph) = bind_state(workbook, registry, limits);
+    let (bound, prebound, mut graph) = prepare(workbook, registry, limits, profile.as_deref_mut());
     if let Some(p) = profile.as_mut() {
         p.data.prepare_ms = (p.now)() - start;
         p.data.formulas = graph.node_count();
@@ -1877,6 +1890,20 @@ pub(crate) fn run_full_evaluation(
             .map(|i| graph.dependencies_of(i).len())
             .sum();
     }
+    // Keep at most one previous pass, only within a single full calculation.
+    let mut previous = BTreeMap::<CellKey, Value>::new();
+    let mut costs = if registry.builtin_only
+        && graph.has_dynamic_references()
+        && overlays.is_empty()
+        && graph
+            .nodes()
+            .iter()
+            .any(|node| !node.dynamic && !node.volatile && !node.opaque)
+    {
+        vec![0u64; graph.node_count()]
+    } else {
+        Vec::new()
+    };
     let base_diagnostics = bound.diagnostics.clone();
     let mut previous_state = SpillState::default();
     let mut dynamic_change_count = 0u32;
@@ -1885,8 +1912,14 @@ pub(crate) fn run_full_evaluation(
     let mut limit_diagnostics: Vec<Diagnostic> = Vec::new();
     loop {
         pass_count = pass_count.saturating_add(1);
+        let pass_start = profile.as_ref().map_or(0., |p| (p.now)());
+        let mut reused = 0;
         let schedule = graph.schedule();
         let settings = workbook.calc_settings();
+        if !schedule.cycles.is_empty() {
+            costs.clear();
+            previous.clear();
+        }
         let (
             pass_values,
             anchors,
@@ -1925,12 +1958,29 @@ pub(crate) fn run_full_evaluation(
                         let Some(node) = graph.node(node_id) else {
                             continue;
                         };
-                        let value = evaluator.evaluate_prebound_formula(
-                            node_id,
-                            &node.sheet_id,
-                            node.address,
-                        )?;
-                        evaluator.scheduled_values.insert(node.cell_key(), value);
+                        let key = node.cell_key();
+                        let before = evaluator.remaining_fuel();
+                        let value = if !previous.is_empty()
+                            && costs[node_id] != 0
+                            && let Some(value) = previous.remove(&key)
+                            && evaluator.replay(&key, costs[node_id])?
+                        {
+                            reused += 1;
+                            value
+                        } else {
+                            evaluator.evaluate_prebound_formula(
+                                node_id,
+                                &node.sheet_id,
+                                node.address,
+                            )?
+                        };
+                        if pass_count == 1
+                            && !costs.is_empty()
+                            && matches!(value, Value::Number(_) | Value::Bool(_) | Value::Empty)
+                        {
+                            costs[node_id] = before - evaluator.remaining_fuel();
+                        }
+                        evaluator.scheduled_values.insert(key, value);
                     }
                 }
             }
@@ -2060,6 +2110,11 @@ pub(crate) fn run_full_evaluation(
             dynamic_edges: graph.dynamic_edges(),
             iterative: iterative_reports,
         };
+        if let Some(p) = profile.as_mut() {
+            p.data
+                .pass_stats
+                .push(((p.now)() - pass_start, reused, dyn_changed, spill_activity));
+        }
         if !continue_loop {
             if let Some(p) = profile {
                 p.data.passes = pass_count;
@@ -2071,6 +2126,40 @@ pub(crate) fn run_full_evaluation(
                 bound,
                 prebound,
             });
+        }
+        previous.clear();
+        // Re-evaluate the dynamic and volatile roots and their complete dependent
+        // closure. Unresolved names, host calls and spill changes use normal evaluation.
+        if pass_count == 1
+            && !costs.is_empty()
+            && dyn_changed
+            && !dynamic_truncated
+            && current_evaluation.spills.is_empty()
+            && current_evaluation.diagnostics.is_empty()
+        {
+            let seeds = graph
+                .nodes()
+                .iter()
+                .enumerate()
+                .filter_map(|(id, node)| {
+                    let unsafe_input = node.dynamic
+                        || node.volatile
+                        || node.opaque
+                        || graph.dependencies_of(id).iter().any(|d| {
+                            !d.is_static()
+                                || matches!(
+                                    d,
+                                    crate::deps::Dependency::Name { .. }
+                                        | crate::deps::Dependency::External { .. }
+                                )
+                        });
+                    unsafe_input.then_some(id)
+                })
+                .collect();
+            for id in graph.dependent_closure(&seeds) {
+                costs[id] = 0;
+            }
+            previous = current_evaluation.values;
         }
         previous_state = SpillState {
             anchors: current_evaluation.spills.clone(),

@@ -1485,3 +1485,184 @@ fn sum_prefix_respects_row_order_fuel_and_non_numeric_cells() {
         Err(teburu_calc::EvalError::FuelExhausted { .. })
     ));
 }
+
+#[test]
+fn lookup_indexes_preserve_match_order_and_fallbacks() {
+    let mut f = Fixture::new(&["S"]);
+    for i in 1..=20 {
+        f.set_number("S", &format!("A{i}"), f64::from((i - 1) / 2));
+        f.set_number("S", &format!("B{i}"), f64::from(i));
+        f.set_text("S", &format!("C{i}"), &format!("Name{i}"));
+        f.set_number(
+            "S",
+            &format!("D{i}"),
+            f64::from(if i == 20 { 0 } else { i }),
+        );
+        f.set_number("S", &format!("E{i}"), f64::from(i));
+    }
+    let cases = [
+        ("=VLOOKUP(4,A1:B20,2,FALSE)", 9.),
+        ("=VLOOKUP(4,A1:B20,2,TRUE)", 10.),
+        ("=VLOOKUP(4.5,A1:B20,2,TRUE)", 10.),
+        ("=MATCH(4,A1:A20,0)", 9.),
+        ("=XLOOKUP(4,A1:A20,B1:B20)", 9.),
+        ("=MATCH(\"name19\",C1:C20,0)", 19.),
+        ("=MATCH(\"Name1?\",C1:C20,0)", 10.),
+        ("=VLOOKUP(3,D1:E20,2,TRUE)", 20.),
+        ("=IFERROR(VLOOKUP(99,A1:B20,2,FALSE),42)", 42.),
+    ];
+    for (i, (formula, _)) in cases.iter().enumerate() {
+        f.set_formula("S", &format!("F{}", i + 1), formula);
+    }
+    let registry = FunctionRegistry::with_builtins();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let mut calc = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits);
+    let (result, p) = calc.evaluate_profiled(&|| 0.).expect("profile");
+    assert!(p.lookup_hits >= 3);
+    for (i, (formula, want)) in cases.iter().enumerate() {
+        assert_eq!(
+            result.cell_value(&f.sheet_id("S"), CellAddr::new(i as u32 + 1, 6).unwrap()),
+            Some(&Value::Number(*want)),
+            "{formula}"
+        );
+    }
+}
+
+#[test]
+fn stabilization_keeps_dynamic_dependents_and_reuses_static_results() {
+    let mut f = Fixture::new(&["S"]);
+    for i in 1..=24 {
+        f.set_number("S", &format!("A{i}"), f64::from(i));
+        f.set_formula("S", &format!("B{i}"), &format!("=A{i}+1"));
+        f.set_formula("S", &format!("C{i}"), &format!("=SUM(A1:A{i})"));
+        f.set_formula("S", &format!("D{i}"), &format!("=SUM(B1:B{i})"));
+    }
+    f.set_formula("S", "E1", "=INDIRECT(\"B1\")");
+    f.set_formula("S", "E2", "=E1+2");
+    let registry = FunctionRegistry::with_builtins();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let mut calc = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .with_options(teburu_calc::EngineOptions::default().with_tracing(false));
+    let (result, p) = calc.evaluate_profiled(&|| 0.).expect("profile");
+    assert_eq!(p.passes, 2);
+    assert!(p.pass_stats[0].2);
+    assert_eq!(p.pass_stats[1].1, 72);
+    assert!(p.template_hits > 30);
+    assert!(p.sum_hits >= 44);
+    assert_eq!(
+        result.cell_value(&f.sheet_id("S"), CellAddr::new(2, 5).unwrap()),
+        Some(&Value::Number(4.))
+    );
+    assert_eq!(
+        result.cell_value(&f.sheet_id("S"), CellAddr::new(24, 4).unwrap()),
+        Some(&Value::Number(324.))
+    );
+    let slow = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .with_options(teburu_calc::EngineOptions::default().with_max_trace_entries(200))
+        .evaluate_all()
+        .unwrap();
+    assert_eq!(result.values, slow.values);
+    assert_eq!(result.dynamic_edges, slow.dynamic_edges);
+}
+
+#[test]
+fn reused_bindings_match_independent_parsing_with_mixed_anchors() {
+    let mut f = Fixture::new(&["S", "Data1", "Data2"]);
+    for (i, raw) in [
+        "=SUM(Data1!A$1:B1)+A1",
+        "=SUM(Data1!A$1:B2)+A2",
+        "=SUM(Data2!A$1:B3)+A3",
+        "=SUM(Data2!A$1:B4)+A4",
+        "=IF(A5=1,\"A5\",B5)",
+        "=IF(A6=2,\"A6\",B6)",
+        "=IF(A7=2,\"A6\",B7)",
+        "=A8+1",
+        "=A9+2",
+        "=A10+2",
+        "=SUM(A1:A1)",
+        "=SUM(A1:A2)",
+        "=SUM(A1:A1)",
+    ]
+    .iter()
+    .enumerate()
+    {
+        f.set_formula("S", &format!("C{}", i + 1), raw);
+    }
+    let mut options = teburu_calc::BindOptions::default();
+    let book = teburu_calc::bind_workbook(&f.workbook, &options);
+    for entry in book.formulas {
+        options.anchor = Some(entry.address);
+        let fresh =
+            teburu_calc::bind_formula(&f.workbook, &entry.sheet_id, &entry.raw_formula, &options);
+        assert_eq!(entry.result, fresh);
+    }
+}
+
+#[test]
+fn horizontal_lookup_keeps_limits_and_nested_profile_times() {
+    let mut f = Fixture::new(&["S"]);
+    for (i, col) in ('A'..='T').enumerate() {
+        f.set_number("S", &format!("{col}1"), (i / 2) as f64);
+        f.set_formula("S", &format!("{col}2"), &format!("={}", i + 1));
+    }
+    f.set_formula("S", "A3", "=IF(TRUE,HLOOKUP(4,A1:T2,2,FALSE),0)");
+    f.set_formula("S", "B3", "=HLOOKUP(4,A1:T2,2,TRUE)");
+    let registry = FunctionRegistry::with_builtins();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let tick = std::cell::Cell::new(0.);
+    let (result, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .with_options(teburu_calc::EngineOptions::default().with_tracing(false))
+        .evaluate_profiled(&|| {
+            tick.set(tick.get() + 1.);
+            tick.get()
+        })
+        .unwrap();
+    assert_eq!(p.lookup_hits, 1);
+    assert!(p.exclusive_ms["IF"] < p.functions["IF"].1);
+    for (col, want) in [(1, 9.), (2, 10.)] {
+        assert_eq!(
+            result.cell_value(&f.sheet_id("S"), CellAddr::new(3, col).unwrap()),
+            Some(&Value::Number(want))
+        );
+    }
+    let low = limits.with_max_array_cells(39);
+    let result = f.eval_with("S", "=HLOOKUP(4,A1:T2,2,FALSE)", &mut env, &low, &registry);
+    assert!(matches!(
+        result,
+        Err(teburu_calc::EvalError::ArrayLimitExceeded {
+            cells: 40,
+            limit: 39
+        })
+    ));
+}
+
+#[test]
+fn failed_index_builds_exhaust_only_the_index_budget() {
+    let mut f = Fixture::new(&["S"]);
+    f.set_number("S", "A1", 1.);
+    f.set_value("S", "A32", CellValue::Error(ExcelError::Div0));
+    f.set_number("S", "B1", 1.);
+    for row in 1..=4 {
+        f.set_formula("S", &format!("C{row}"), "=XMATCH(1,A1:A32)");
+    }
+    f.set_formula("S", "C5", "=XMATCH(1,B1:B32)");
+    let registry = FunctionRegistry::with_builtins();
+    // Four attempts each check 32 cells and read 32 keys before failing.
+    for (steps, builds) in [(256, 0), (320, 1)] {
+        let limits = Limits::default().with_max_eval_steps(steps);
+        let mut env = MockEnvironment::default();
+        let (result, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+            .evaluate_profiled(&|| 0.)
+            .unwrap();
+        assert_eq!(p.lookup_builds, builds);
+        for row in 1..=5 {
+            assert_eq!(
+                result.cell_value(&f.sheet_id("S"), CellAddr::new(row, 3).unwrap()),
+                Some(&Value::Number(1.))
+            );
+        }
+    }
+}

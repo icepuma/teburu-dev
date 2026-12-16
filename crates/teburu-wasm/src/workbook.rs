@@ -93,7 +93,7 @@ impl WorkbookHandle {
         };
         json_to_js(
             json!({"zipMs":p.zip_ms,"sharedStringsMs":p.shared_strings_ms,
-            "worksheetsMs":p.worksheets_ms,"totalMs":p.total_ms}),
+            "worksheetsMs":p.worksheets_ms,"totalMs":p.total_ms,"directCells":p.direct_cells,"compactMs":p.compact_ms}),
         )
         .map_err(|e| e.to_js())
     }
@@ -809,7 +809,10 @@ impl WorkbookHandle {
                     out,
                     Some(
                         json!({"formulas":p.formulas,"dependencies":p.dependencies,"passes":p.passes,
-                    "prepareMs":p.prepare_ms,"totalMs":p.total_ms,"functions":p.functions}),
+                    "prepareMs":p.prepare_ms,"totalMs":p.total_ms,"functions":p.functions,
+                    "parseMs":p.parse_ms,"graphMs":p.graph_ms,"templateHits":p.template_hits,
+                    "lookupHits":p.lookup_hits,"lookupBuilds":p.lookup_builds,"sumHits":p.sum_hits,
+                    "arrayCells":p.array_cells,"passStats":p.pass_stats,"exclusiveMs":p.exclusive_ms}),
                     ),
                 )
             } else {

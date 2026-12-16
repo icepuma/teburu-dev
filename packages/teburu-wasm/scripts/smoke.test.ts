@@ -135,6 +135,10 @@ test('anonymous import and full calculation profiles preserve results', () => {
     const { profile, ...summary } = book.recalculateProfiled();
     assert.equal(profile.formulas, 4);
     assert.equal(profile.functions.IF[0], 1);
+    assert.ok(profile.exclusiveMs.IF >= 0 && profile.exclusiveMs.IF <= profile.functions.IF[1]);
+    assert.equal(profile.passStats.length, profile.passes);
+    assert.ok(profile.parseMs >= 0 && profile.graphMs >= 0);
+    assert.ok(timings.compactMs >= 0 && timings.directCells >= 0);
     assert.ok(profile.dependencies > 0);
     assert.deepEqual(summary, book.recalculate());
     assert.doesNotMatch(JSON.stringify([profile, timings]), /Sheet1|A3|high|low/);

@@ -64,6 +64,10 @@ pub struct ImportProfile {
     pub zip_ms: f64,
     /// Time spent parsing the shared string dictionary.
     pub shared_strings_ms: f64,
+    /// Time to finish compact storage and resolve pending shared groups.
+    pub compact_ms: f64,
+    /// Cells decoded directly from balanced buffered XML.
+    pub direct_cells: u64,
     /// Worksheet XML and cell construction, in worksheet order.
     pub worksheets_ms: Vec<f64>,
     /// Total time for package validation, XML parsing and document construction.

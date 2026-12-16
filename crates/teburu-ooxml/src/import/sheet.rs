@@ -142,6 +142,7 @@ pub(crate) fn parse_worksheet(
     date_system: DateSystem,
     limits: &Limits,
     remaining_cells: u64,
+    mut meter: Option<&mut crate::reader::Meter<'_>>,
 ) -> OoxmlResult<SheetData> {
     let mut cells = WorksheetCells {
         data: SheetDataBuilder::new(shared.entries.clone()),
@@ -151,6 +152,7 @@ pub(crate) fn parse_worksheet(
         groups: BTreeMap::new(),
         pending: Vec::new(),
     };
+    let mut fast_cells = 0u64;
     let mut root_checked = false;
     let mut sheet_data_depth: Option<u32> = None;
     let mut current_row: Option<u32> = None;
@@ -214,13 +216,8 @@ pub(crate) fn parse_worksheet(
                         }
                         current_row = Some(row);
                         row_depth = Some(depth);
-                        while let Some((reference, scalar, tail)) = simple_cell(rest) {
-                            let (addr, col) =
-                                parse_cell_address(part, Some(reference), row, previous_col)?;
-                            store_scalar(part, addr, scalar, shared, &mut cells)?;
-                            previous_col = col;
-                            *rest = tail;
-                        }
+                        fast_cells +=
+                            consume_cells(rest, part, row, &mut previous_col, shared, &mut cells)?;
                     }
                     return Ok(());
                 }
@@ -323,6 +320,13 @@ pub(crate) fn parse_worksheet(
                         finish_cell(cell, part, shared, date_system, &mut cells)?;
                     }
                     cell_depth = None;
+                    if let Some(row) = current_row
+                        && depth == 4
+                        && sheet_data_depth == Some(2)
+                    {
+                        fast_cells +=
+                            consume_cells(rest, part, row, &mut previous_col, shared, &mut cells)?;
+                    }
                 }
                 if local == "row" && row_depth == Some(depth) {
                     current_row = None;
@@ -350,7 +354,13 @@ pub(crate) fn parse_worksheet(
         return Err(invalid_worksheet(part, "missing <worksheet> root element"));
     }
 
-    Ok(cells.finish())
+    let start = meter.as_ref().map_or(0., |m| (m.now)());
+    let data = cells.finish();
+    if let Some(m) = meter.as_mut() {
+        m.profile.compact_ms += (m.now)() - start;
+        m.profile.direct_cells += fast_cells;
+    }
+    Ok(data)
 }
 
 fn parse_row_number(
@@ -571,6 +581,16 @@ fn record_shared_group(
 }
 
 fn parse_number(part: &str, addr: CellAddr, trimmed: &str) -> OoxmlResult<f64> {
+    if !trimmed.is_empty()
+        && trimmed.len() <= 9
+        && trimmed.as_bytes().iter().all(u8::is_ascii_digit)
+    {
+        return Ok(f64::from(
+            trimmed
+                .bytes()
+                .fold(0u32, |n, d| n * 10 + u32::from(d - b'0')),
+        ));
+    }
     let number = trimmed
         .parse::<f64>()
         .map_err(|_| invalid_cell(part, addr, format!("invalid numeric value {trimmed:?}")))?;
@@ -609,11 +629,30 @@ fn shared_index(part: &str, addr: CellAddr, text: &str) -> OoxmlResult<u64> {
 enum Scalar<'a> {
     Number(&'a str, Option<u32>),
     Text(&'a str),
+    Formula(&'a str, Option<&'a str>, Option<u32>),
 }
 
-// Match only complete, unprefixed cells with a literal A1 reference and
-// numeric ASCII payload. Leave the input untouched for everything else,
-// including entities, formulas, other attributes and split buffer reads.
+fn consume_cells(
+    rest: &mut &[u8],
+    part: &str,
+    row: u32,
+    previous: &mut u32,
+    shared: &SharedStrings,
+    cells: &mut WorksheetCells,
+) -> OoxmlResult<u64> {
+    let mut count = 0;
+    while let Some((reference, scalar, tail)) = simple_cell(rest) {
+        let (addr, col) = parse_cell_address(part, Some(reference), row, *previous)?;
+        store_scalar(part, addr, scalar, shared, cells)?;
+        *previous = col;
+        *rest = tail;
+        count += 1;
+    }
+    Ok(count)
+}
+
+// Consume only balanced, unprefixed cells. Fall back to the event parser on
+// encoded text, unknown attributes, split reads and non-numeric cached results.
 fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
     let input = input.strip_prefix(b"<c r=\"")?;
     let end = input.iter().take(11).position(|&b| b == b'"')?;
@@ -634,6 +673,38 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
     } else {
         (input, None)
     };
+    if let Some(body) = input
+        .strip_prefix(b"><f>")
+        .or_else(|| input.strip_prefix(b" t=\"n\"><f>"))
+    {
+        let n = body.iter().position(|&b| b == b'<')?;
+        let expr = std::str::from_utf8(&body[..n]).ok()?;
+        if !expr.bytes().all(|b| (32..=126).contains(&b) && b != b'&') || expr.contains("]]>") {
+            return None;
+        }
+        let tail = body[n..].strip_prefix(b"</f>")?;
+        let (cached, tail) = if let Some(v) = tail.strip_prefix(b"<v>") {
+            let n = v.iter().take(64).position(|&b| b == b'<')?;
+            if !v[..n]
+                .iter()
+                .all(|b| matches!(b, b'0'..=b'9' | b'.' | b'-' | b'+' | b'e' | b'E'))
+            {
+                return None;
+            }
+            let text = std::str::from_utf8(&v[..n]).ok()?;
+            (
+                (!text.is_empty()).then_some(text),
+                v[n..].strip_prefix(b"</v>")?,
+            )
+        } else {
+            (None, tail)
+        };
+        return Some((
+            reference,
+            Scalar::Formula(expr, cached, style),
+            tail.strip_prefix(b"</c>")?,
+        ));
+    }
     let (raw, shared) = if let Some(raw) = input.strip_prefix(b" t=\"s\"><v>") {
         if style.is_some() {
             return None;
@@ -676,6 +747,20 @@ fn store_scalar(
     cells: &mut WorksheetCells,
 ) -> OoxmlResult<()> {
     let ok = match scalar {
+        Scalar::Formula(expr, cached, style) => {
+            let value = cached
+                .map(|s| parse_number(part, addr, s).map(CellValue::Number))
+                .transpose()?;
+            cells.check_budget()?;
+            let cell =
+                Cell::from_formula(Formula::new(expr, FormulaKind::Normal).with_cached(value));
+            let cell = if let Some(id) = style {
+                cell.with_style_index(id)
+            } else {
+                cell
+            };
+            cells.data.push(addr, cell, None)
+        }
         Scalar::Number(text, style) => {
             let value = parse_number(part, addr, text)?;
             cells.check_budget()?;
@@ -1040,6 +1125,7 @@ mod tests {
                 DateSystem::default(),
                 &limits,
                 budget,
+                None,
             )
         };
         let result = parse(&mut xml.as_bytes());
@@ -1073,6 +1159,27 @@ mod tests {
         ));
         assert!(matches!(
             compare(&xml, 5, 2159),
+            Err(OoxmlError::CellLimitExceeded { .. })
+        ));
+    }
+
+    #[test]
+    fn direct_formula_cells_preserve_cached_values_styles_and_limits() {
+        let xml = r#"<worksheet><sheetData><row r="1"><c r="A1"><f>1+1</f><v>2</v></c><c r="B1"><f>A1&amp;A1</f></c><c r="C1" s="3"><f>SUM(A1:A1)</f><v>1.5e2</v></c></row></sheetData></worksheet>"#;
+        let data = compare(xml, 5, 3).unwrap();
+        assert_eq!(data.len(), 3);
+        assert_eq!(
+            data.get(CellAddr::parse_a1("C1").unwrap())
+                .unwrap()
+                .style_index(),
+            Some(3)
+        );
+        assert!(matches!(
+            compare(xml, 4, 3),
+            Err(OoxmlError::XmlDepthExceeded { .. })
+        ));
+        assert!(matches!(
+            compare(xml, 5, 2),
             Err(OoxmlError::CellLimitExceeded { .. })
         ));
     }

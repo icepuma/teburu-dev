@@ -27,7 +27,7 @@ and detailed in the report.
 | Browser load/startup | instantiate WASM package + import a small workbook in Worker | ≤200 ms cold on modern laptop/desktop; no main-thread UI blocking |
 | Fuel/limits | specified per-call fuel/array/spill/pass/regex/VBA limits | always enforced deterministically; limit exhaustion returns typed diagnostics, never hangs/panics |
 
-WASM size profiles: speed-first (`opt-level=3`, LTO, `wasm-opt -O3`) is the default; optional size-first (`-Oz`/feature packs) trade throughput for download size. Browser measurements must note browser version/platform; native measurements note CPU/OS/toolchain and use release builds.
+WASM size profiles: speed-first (`opt-level=2`, LTO, `wasm-opt -O2`) is the default; optional size-first (`-Oz`/feature packs) trade throughput for download size. Browser measurements must note browser version/platform; native measurements note CPU/OS/toolchain and use release builds.
 
 ## Sorted lookup measurements
 
@@ -164,6 +164,12 @@ computed cells, sum of numeric results and median. Compare counts and sums
 before comparing times. The harness expects scalar numeric outputs. It
 rejects diagnostics. It excludes import, rendering, profiling and result checks.
 The mixed fixture has nine sheets and 31,918 cells. Its formulas are synthetic.
+The finance fixture has nine sheets, 31,918 stored cells, 13,436 formulas
+and 34,159 static dependencies. It combines lookups on repeated tables,
+conditional expressions, running sums, array operations and dynamic references.
+Its values, ranges and formula layouts are synthetic. Counts alone cannot
+predict the time to calculate another workbook.
+
 The two triangle fixtures each have 1,000 calculated inputs and 1,000 running
 totals. Each total reads all calculated inputs up to that row. This gives
 500,500 formula dependencies. In `reverse-triangle.xlsx` the consumers appear
@@ -177,6 +183,30 @@ For native profiling, pass a monotonic millisecond clock such as
 Use `CellStyles::select` on a parsed table to resolve just the requested
 formats. The browser exposes the same data in [the WASM API](WASM.md#31-workbook).
 The viewer includes the time to load style tables in the first page read.
+
+### Reuse during a full calculation
+
+Each full calculation starts from the workbook. It needs no previous session.
+The binder can copy a bound formula in the same column when the only changes
+are verified row digits in A1 references. It parses the formula again if the
+source spans change or the formula needs a different binding context.
+
+Each pass can index up to eight lookup tables with a combined limit of 65,536
+keys and 1 MiB of normalized key text. Each pass has a separate index budget
+of up to 524,288 steps or the configured evaluation limit, whichever is lower.
+Each attempt reserves one step per table cell and one per key before it starts.
+A failed attempt keeps that charge. If the budget is insufficient, the engine
+can still use an existing index or scan the range. Exact searches keep the first match.
+Ascending approximate searches use the last eligible position in a sorted
+vector of one type. Other searches can use the existing scan. The evaluator
+also retains up to 32 running sums and eight constant arrays. These paths
+keep the evaluation limits and the order of floating-point additions.
+
+If dynamic references change, the second pass can reuse scalar results outside
+the dynamic and volatile dependency chains. This requires the built-in registry
+and a first pass without spills, diagnostics or truncated dynamic edges.
+Reuse still consumes the original evaluation budget. Inspect the pass counts
+and reused results to see how much work remains.
 
 ### Algorithm references
 

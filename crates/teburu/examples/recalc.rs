@@ -34,8 +34,78 @@ fn mixed() -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(book.build()?)
 }
 
+// Match the anonymous counters of the nine-sheet sample. References and values
+// are invented. Function frequencies assume two equal evaluation passes.
+fn finance() -> Result<Vec<u8>, Box<dyn Error>> {
+    let mut book =
+        WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional);
+    for id in 1..=8 {
+        let index = book.add_worksheet(format!("Data{id}"));
+        let sheet = book.sheet_mut(index).ok_or("missing data")?;
+        let rows = match id {
+            1 => 2000,
+            2 => 2,
+            3 => 1482,
+            _ => 1000,
+        };
+        let cols = match id {
+            1 => 4,
+            2 => 2000,
+            _ => 1,
+        };
+        for r in 1..=rows {
+            for c in 1..=cols {
+                let address = teburu::teburu_core::address::CellAddr::new(r, c)?.to_string();
+                let n = r * c;
+                sheet.set_value(&address, CellValue::number(f64::from(n))?)?;
+            }
+        }
+    }
+    let out = book.sheet_mut(0).ok_or("missing output")?;
+    for i in 1..=13436 {
+        let r = 1 + (i - 1) % 1000;
+        let key = (i * 97) % 2000 + 1;
+        let expr = match i {
+            1..=643 if i % 2 == 1 || i > 582 => {
+                format!("VLOOKUP({key},Data1!$A$1:$D$2000,3,FALSE)")
+            }
+            1..=643 => format!("HLOOKUP({key},Data2!$A$1:$BXX$2,2,FALSE)"),
+            644..=786 => format!("MATCH({key},Data1!$A$1:$A$2000,0)"),
+            787..=989 => format!("OFFSET(Data3!A{r},1,0)"),
+            990..=995 => format!("INDIRECT(\"Data3!A{r}\")"),
+            996..=1056 => "SUMPRODUCT(Data1!A1:A100,Data1!B1:B100)".into(),
+            1057..=2969 => format!("SUM(Data1!B1:B{r})"),
+            2970..=3513 => format!("--CONCATENATE(Data4!A{r},\"0\")"),
+            3514..=3656 => format!("YEAR(Data4!A{r}+42000)"),
+            3657..=3730 => format!("--AND(Data4!A{r}>0,Data5!A{r}>0)"),
+            3731..=3794 => format!("--ISNUMBER(Data4!A{r})"),
+            3795..=3802 => "AVERAGE(Data4!A1:A50)".into(),
+            3803..=3804 => "TODAY()-TODAY()".into(),
+            3807..=3809 => "IRR({-100,110})".into(),
+            3810..=3814 => format!("--ISBLANK(Data5!A{r})"),
+            3815..=3820 => format!("--OR(Data4!A{r}>0,Data5!A{r}>0)"),
+            3821..=3822 => "ROUND(MONTH(42000),0)+ISERROR(1)".into(),
+            11856..=13436 => format!("Data6!A{r}+Data7!A{r}"),
+            _ => format!("Data6!A{r}+Data7!A{r}+Data8!A{r}"),
+        };
+        let expr = if i <= 405 {
+            format!("IFERROR({expr},0)")
+        } else {
+            expr
+        };
+        let expr = if i <= 2727 {
+            format!("IF(Data3!A{r}>0,{expr},0)")
+        } else {
+            expr
+        };
+        out.set_formula(&format!("C{i}"), expr)?;
+    }
+    Ok(book.build()?)
+}
+
 fn generate(dir: &Path) -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(dir)?;
+    fs::write(dir.join("finance.xlsx"), finance()?)?;
     fs::write(dir.join("mixed.xlsx"), mixed()?)?;
     for (name, n) in [
         ("dynamic", 800),

@@ -88,6 +88,10 @@ async function copy() {
                 <dl>
                     <dt>ZIP reads and checks</dt>
                     <dd>{{ ms(book.importProfile.zipMs) }}</dd>
+                    <dt>Cells decoded directly</dt>
+                    <dd>{{ book.importProfile.directCells }}</dd>
+                    <dt>Finish cell storage</dt>
+                    <dd>{{ ms(book.importProfile.compactMs) }}</dd>
                     <dt>Shared strings</dt>
                     <dd>{{ ms(book.importProfile.sharedStringsMs) }}</dd>
                     <template v-for="(elapsed, i) in book.importProfile.worksheetsMs" :key="i">
@@ -107,19 +111,56 @@ async function copy() {
                     <dd>{{ book.calculation.profile.passes }}</dd>
                     <dt>Binding and graph</dt>
                     <dd>{{ ms(book.calculation.profile.prepareMs) }}</dd>
+                    <dt>Formula parsing</dt>
+                    <dd>{{ ms(book.calculation.profile.parseMs) }}</dd>
+                    <dt>Other preparation (estimated)</dt>
+                    <dd>
+                        {{ ms(Math.max(0, book.calculation.profile.prepareMs
+                            - book.calculation.profile.parseMs
+                            - book.calculation.profile.graphMs)) }}
+                    </dd>
+                    <dt>Graph construction</dt>
+                    <dd>{{ ms(book.calculation.profile.graphMs) }}</dd>
+                    <dt>Reused bindings</dt>
+                    <dd>{{ book.calculation.profile.templateHits }}</dd>
+                    <dt>Lookup indexes built</dt>
+                    <dd>{{ book.calculation.profile.lookupBuilds }}</dd>
+                    <dt>Lookup index hits</dt>
+                    <dd>{{ book.calculation.profile.lookupHits }}</dd>
+                    <dt>Reused sums</dt>
+                    <dd>{{ book.calculation.profile.sumHits }}</dd>
+                    <dt>Cells copied into arrays</dt>
+                    <dd>{{ book.calculation.profile.arrayCells }}</dd>
+                    <template v-for="([elapsed, reused, dynamic, spill], i) in book.calculation.profile.passStats" :key="i">
+                        <dt>Pass {{ i + 1 }}</dt>
+                        <dd>{{ ms(elapsed) }}</dd>
+                        <dt>Results reused</dt>
+                        <dd>{{ reused }}</dd>
+                        <dt>References changed</dt>
+                        <dd>{{ dynamic ? 'Yes' : 'No' }}</dd>
+                        <dt>Spills changed</dt>
+                        <dd>{{ spill ? 'Yes' : 'No' }}</dd>
+                    </template>
+                </dl>
+            </div>
+            <div v-if="book.calculation">
+                <h4>Function time</h4>
+                <dl>
                     <template
                         v-for="([calls, elapsed], name) in book.calculation.profile.functions"
                         :key="name"
                     >
                         <dt>{{ name }} × {{ calls }}</dt>
                         <dd>{{ ms(elapsed) }}</dd>
+                        <dt>{{ name }} alone</dt>
+                        <dd>{{ ms(book.calculation.profile.exclusiveMs[name]) }}</dd>
                     </template>
                 </dl>
             </div>
         </div>
         <p>
-            Worksheet times exclude ZIP reads. Function times include nested calls. A range counts
-            as one dependency.
+            Worksheet times exclude ZIP reads. Each function total includes nested calls.
+            The second time excludes those calls. A range counts as one dependency.
         </p>
         <button class="primary" @click="copy">Copy measurements</button>
         <span role="status">{{ copyStatus }}</span>
