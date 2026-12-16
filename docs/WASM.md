@@ -96,6 +96,9 @@ canonical DTO objects keep the documented snake_case field names from `docs/sche
 | Method | Behavior |
 |---|---|
 | `new Workbook(bytes, options?)`, `Workbook.import(bytes, options?)`, `Workbook.fromBytes(bytes, options?)` | Import `.xlsx/.xlsm/.xltx/.xltm` with default or overridden limits. |
+| `Workbook.importProfiled(bytes, options?)`, `importProfile()` | Import with host timing. The profile includes total time, ZIP payload reads, shared strings and worksheet XML times in worksheet order. Ordinary imports return `undefined` for the profile. |
+| `recalculateProfiled(options?)` | Same full calculation and limits as `recalculate`. Adds `profile` with formula and static dependency counts, pass count, preparation time, total time and a map of built-in names to `[callCount, inclusiveMs]`. Both profiling methods require `performance.now()`. |
+| `cellStylesFor(indices)` | Pass up to 1,024 IDs in a `Uint32Array`. The first call loads shared style tables. Results contain formats in request order and use local component IDs. No styles part gives an empty table. Requires `full-functions`. |
 | `Workbook.fromBundleJson(json)`, `fromBundleZip(bytes)`, `fromBundleBytes(bytes, format?)`, `fromBundleNdjson(map)` | Restore lossless bundle (graph-only and missing/corrupt blobs fail closed). |
 | `info()`, `capabilities()`, `fidelity()`, `warnings()`, `diagnostics()`, `isF0Eligible()`, `revision()`, `sheetNames()`, `snapshot()` | Inspection/lifecycle introspection (`info` includes format, sheets, capabilities, fidelity, revision). |
 | `cell(sheet, cell)`, `getValue(sheet, cell)`, `getFormula(sheet, cell)`, `computedValue(sheet, cell)` | Typed value/formula getters; `getValue` uses last recalculation when present else cell/cached value. |

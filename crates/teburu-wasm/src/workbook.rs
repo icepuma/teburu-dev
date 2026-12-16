@@ -31,6 +31,13 @@ use crate::util::{
     output_value_json, parse_import_limits, scalar_cell_value,
 };
 
+// Host timing is opt-in. The Rust calculation and import crates receive only a callback.
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = performance, js_name = now)]
+    fn now_ms() -> f64;
+}
+
 /// JS `Workbook` handle wrapping an imported/mutated lossless document.
 #[wasm_bindgen(js_name = "Workbook")]
 pub struct WorkbookHandle {
@@ -39,6 +46,9 @@ pub struct WorkbookHandle {
     graph: Option<WorkbookGraph>,
     graph_diagnostics: Vec<Diagnostic>,
     evaluation: Option<WorkbookEvaluation>,
+    import_profile: Option<teburu::teburu_ooxml::ImportProfile>,
+    #[cfg(feature = "full-functions")]
+    styles: Option<teburu::teburu_ooxml::styles::CellStyles>,
     last_emit_report: Option<JsonValue>,
 }
 
@@ -58,6 +68,34 @@ impl WorkbookHandle {
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: &[u8], options: Option<JsValue>) -> Result<WorkbookHandle, JsValue> {
         Self::import_internal(bytes, options).map_err(|error| error.to_js())
+    }
+
+    /// Import with host timing. Requires a host with performance.now().
+    #[wasm_bindgen(js_name = importProfiled)]
+    pub fn import_profiled(
+        bytes: &[u8],
+        options: Option<JsValue>,
+    ) -> Result<WorkbookHandle, JsValue> {
+        let limits = parse_import_limits(options).map_err(|e| e.to_js())?;
+        let (info, document, profile) =
+            teburu::teburu_ooxml::read_document_profiled(bytes.to_vec(), &limits, &now_ms)
+                .map_err(|e| map_facade(teburu::FacadeError::Ooxml(e)).to_js())?;
+        let mut book = Self::from_document(document, Some(info));
+        book.import_profile = Some(profile);
+        Ok(book)
+    }
+
+    /// Return anonymous import timings when profiling was enabled.
+    #[wasm_bindgen(js_name = importProfile)]
+    pub fn import_profile(&self) -> Result<JsValue, JsValue> {
+        let Some(p) = &self.import_profile else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        json_to_js(
+            json!({"zipMs":p.zip_ms,"sharedStringsMs":p.shared_strings_ms,
+            "worksheetsMs":p.worksheets_ms,"totalMs":p.total_ms}),
+        )
+        .map_err(|e| e.to_js())
     }
 
     /// Imports workbook bytes (alias of the constructor).
@@ -188,47 +226,33 @@ impl WorkbookHandle {
     #[cfg(feature = "full-functions")]
     #[wasm_bindgen(js_name = "cellStyles")]
     pub fn cell_styles(&self) -> Result<JsValue, JsValue> {
-        use teburu::teburu_ooxml::styles::{Color, read_cell_styles};
-        fn color(c: &Option<Color>) -> JsonValue {
-            c.as_ref().map_or(
-                JsonValue::Null,
-                |c| json!({"rgb":c.rgb,"theme":c.theme,"indexed":c.indexed,"tint":c.tint}),
-            )
+        let styles = teburu::teburu_ooxml::styles::read_cell_styles(
+            self.document.package(),
+            self.document.limits(),
+        )
+        .map_err(|error| map_facade(teburu::FacadeError::Ooxml(error)).to_js())?;
+        style_tables(&styles)
+    }
+
+    /// Read up to 1024 format IDs in request order, with local component indices.
+    #[cfg(feature = "full-functions")]
+    #[wasm_bindgen(js_name=cellStylesFor)]
+    pub fn cell_styles_for(&mut self, indices: &[u32]) -> Result<JsValue, JsValue> {
+        if indices.len() > 1024 {
+            return Err(WasmError::invalid_argument("too many style indices").to_js());
         }
-        let styles = read_cell_styles(self.document.package(), self.document.limits())
-            .map_err(|error| map_facade(teburu::FacadeError::Ooxml(error)).to_js())?;
-        let fonts: Vec<_> = styles
-            .fonts
-            .iter()
-            .map(|f| {
-                json!({
-                    "name":f.name,"size":f.size,"bold":f.bold,"italic":f.italic,
-                    "underline":f.underline,"strike":f.strike,"color":color(&f.color)
-                })
-            })
-            .collect();
-        let borders: Vec<_> = styles
-            .borders
-            .iter()
-            .map(|b| {
-                b.each_ref()
-                    .map(|edge| json!({"style":edge.style,"color":color(&edge.color)}))
-            })
-            .collect();
-        let formats: Vec<_> = styles
-            .formats
-            .iter()
-            .map(|f| {
-                json!({
-                    "font":f.font,"fill":f.fill,"border":f.border,"number":f.number,
-                    "horizontal":f.horizontal,"vertical":f.vertical,"wrap":f.wrap
-                })
-            })
-            .collect();
-        json_to_js(json!({"fonts":fonts,"borders":borders,"formats":formats,
-            "fills":styles.fills.iter().map(color).collect::<Vec<_>>(),
-            "numbers":styles.numbers,"theme":styles.theme}))
-        .map_err(|error| error.to_js())
+        let styles = if let Some(styles) = &self.styles {
+            styles
+        } else {
+            self.styles.insert(
+                teburu::teburu_ooxml::styles::read_cell_styles(
+                    self.document.package(),
+                    self.document.limits(),
+                )
+                .map_err(|e| map_facade(teburu::FacadeError::Ooxml(e)).to_js())?,
+            )
+        };
+        style_tables(&styles.select(indices))
     }
 
     /// Formats a number using this workbook's date system. Unsupported codes return undefined.
@@ -455,38 +479,13 @@ impl WorkbookHandle {
     /// midnight, deterministic seed, `en-US` locale.
     #[wasm_bindgen(js_name = "recalculate")]
     pub fn recalculate(&mut self, options: Option<JsValue>) -> Result<JsValue, JsValue> {
-        let result = (|| -> Result<JsonValue, WasmError> {
-            let options_json = match options {
-                Some(value) if !value.is_undefined() && !value.is_null() => {
-                    Some(js_to_json(value)?)
-                }
-                _ => None,
-            };
-            let environment_json = options_json
-                .as_ref()
-                .and_then(|value| value.as_object())
-                .and_then(|object| object.get("environment"));
-            let mut environment = mock_environment_from_json(environment_json)?;
-            let registry = FunctionRegistry::with_builtins();
-            let mut evaluator = WorkbookEvaluator::new(
-                self.document.workbook(),
-                &registry,
-                &mut environment,
-                self.document.limits(),
-            );
-            let evaluation = evaluator
-                .evaluate_all()
-                .map_err(|error| map_facade(teburu::FacadeError::Evaluation(error)))?;
-            let diagnostics = diagnostics_json(&evaluation.diagnostics)?;
-            let summary = json!({
-                "evaluatedCells": evaluation.len(),
-                "spills": evaluation.spills.len(),
-                "diagnostics": diagnostics,
-            });
-            self.evaluation = Some(evaluation);
-            Ok(summary)
-        })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+        self.calculate(options, false)
+    }
+
+    /// Recalculate every formula and collect anonymous counts and inclusive function times.
+    #[wasm_bindgen(js_name=recalculateProfiled)]
+    pub fn recalculate_profiled(&mut self, options: Option<JsValue>) -> Result<JsValue, JsValue> {
+        self.calculate(options, true)
     }
 
     /// Returns a computed/cached cell value as `OutputValueDto` (or `empty`).
@@ -783,6 +782,53 @@ impl WorkbookHandle {
 }
 
 impl WorkbookHandle {
+    fn calculate(&mut self, options: Option<JsValue>, profiled: bool) -> Result<JsValue, JsValue> {
+        let result = (|| -> Result<JsonValue, WasmError> {
+            let options_json = match options {
+                Some(value) if !value.is_undefined() && !value.is_null() => {
+                    Some(js_to_json(value)?)
+                }
+                _ => None,
+            };
+            let environment_json = options_json
+                .as_ref()
+                .and_then(|value| value.as_object())
+                .and_then(|object| object.get("environment"));
+            let mut environment = mock_environment_from_json(environment_json)?;
+            let registry = FunctionRegistry::with_builtins();
+            let mut evaluator = WorkbookEvaluator::new(
+                self.document.workbook(),
+                &registry,
+                &mut environment,
+                self.document.limits(),
+            );
+            let map_error = |error| map_facade(teburu::FacadeError::Evaluation(error));
+            let (evaluation, profile) = if profiled {
+                let (out, p) = evaluator.evaluate_profiled(&now_ms).map_err(map_error)?;
+                (
+                    out,
+                    Some(
+                        json!({"formulas":p.formulas,"dependencies":p.dependencies,"passes":p.passes,
+                    "prepareMs":p.prepare_ms,"totalMs":p.total_ms,"functions":p.functions}),
+                    ),
+                )
+            } else {
+                (evaluator.evaluate_all().map_err(map_error)?, None)
+            };
+            let diagnostics = diagnostics_json(&evaluation.diagnostics)?;
+            let mut summary = json!({
+                "evaluatedCells": evaluation.len(),
+                "spills": evaluation.spills.len(),
+                "diagnostics": diagnostics,
+            });
+            if let Some(p) = profile {
+                summary["profile"] = p;
+            }
+            self.evaluation = Some(evaluation);
+            Ok(summary)
+        })();
+        result.and_then(json_to_js).map_err(|error| error.to_js())
+    }
     fn import_internal(bytes: &[u8], options: Option<JsValue>) -> Result<Self, WasmError> {
         let limits = parse_import_limits(options)?;
         let imported =
@@ -815,6 +861,9 @@ impl WorkbookHandle {
             graph: None,
             graph_diagnostics: Vec::new(),
             evaluation: None,
+            import_profile: None,
+            #[cfg(feature = "full-functions")]
+            styles: None,
             last_emit_report: None,
         }
     }
@@ -872,6 +921,49 @@ fn find_sheet<'a>(
         .workbook()
         .sheet_by_name(sheet)
         .ok_or_else(|| WasmError::not_found(format!("unknown sheet {sheet:?}")))
+}
+
+#[cfg(feature = "full-functions")]
+fn style_tables(styles: &teburu::teburu_ooxml::styles::CellStyles) -> Result<JsValue, JsValue> {
+    use teburu::teburu_ooxml::styles::Color;
+    fn color(c: &Option<Color>) -> JsonValue {
+        c.as_ref().map_or(
+            JsonValue::Null,
+            |c| json!({"rgb":c.rgb,"theme":c.theme,"indexed":c.indexed,"tint":c.tint}),
+        )
+    }
+    let fonts: Vec<_> = styles
+        .fonts
+        .iter()
+        .map(|f| {
+            json!({
+                "name":f.name,"size":f.size,"bold":f.bold,"italic":f.italic,
+                "underline":f.underline,"strike":f.strike,"color":color(&f.color)
+            })
+        })
+        .collect();
+    let borders: Vec<_> = styles
+        .borders
+        .iter()
+        .map(|b| {
+            b.each_ref()
+                .map(|edge| json!({"style":edge.style,"color":color(&edge.color)}))
+        })
+        .collect();
+    let formats: Vec<_> = styles
+        .formats
+        .iter()
+        .map(|f| {
+            json!({
+                "font":f.font,"fill":f.fill,"border":f.border,"number":f.number,
+                "horizontal":f.horizontal,"vertical":f.vertical,"wrap":f.wrap
+            })
+        })
+        .collect();
+    json_to_js(json!({"fonts":fonts,"borders":borders,"formats":formats,
+            "fills":styles.fills.iter().map(color).collect::<Vec<_>>(),
+            "numbers":styles.numbers,"theme":styles.theme}))
+    .map_err(|error| error.to_js())
 }
 
 fn cell_json(workbook: &WorkbookHandle, sheet: &str, cell: &str) -> Result<JsonValue, WasmError> {

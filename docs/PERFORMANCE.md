@@ -145,6 +145,62 @@ sizes). External peak-RSS profiling is recorded separately via
   and `teburu-wasm`, plus each-feature all-targets for feature-bearing crates;
   details in `docs/TESTKIT.md` and `docs/COVERAGE.md`).
 
+## Full recalculation on native Rust and Chromium
+
+Run from the repository root with the release toolchain, Bun and Playwright Chromium installed.
+Use an empty output directory. Generation writes synthetic workbooks there.
+
+```bash
+cases=$(mktemp -d)
+cargo run --locked --release -p teburu --example recalc -- --generate "$cases"
+cargo run --locked --release -p teburu --example recalc -- "$cases"/*.xlsx
+(cd packages/teburu-wasm && bun run build:packs full)
+bun packages/teburu-wasm/scripts/recalc.ts packages/teburu-wasm/pkg "$cases"/*.xlsx
+```
+
+Both runners import once, discard one warm-up and report the median of five
+full calculations in milliseconds. Each line contains the file, number of
+computed cells, sum of numeric results and median. Compare counts and sums
+before comparing times. The harness expects scalar numeric outputs. It
+rejects diagnostics. It excludes import, rendering, profiling and result checks.
+The mixed fixture has nine sheets and 31,918 cells. Its formulas are synthetic.
+The two triangle fixtures each have 1,000 calculated inputs and 1,000 running
+totals. Each total reads all calculated inputs up to that row. This gives
+500,500 formula dependencies. In `reverse-triangle.xlsx` the consumers appear
+before their providers in each row. This also tests scheduling.
+
+For native profiling, pass a monotonic millisecond clock such as
+`&|| start.elapsed().as_secs_f64() * 1000.0` to
+`teburu_ooxml::read_document_profiled` and
+`teburu_calc::WorkbookEvaluator::evaluate_profiled`. The host supplies
+`start` from `std::time::Instant::now()`. Worksheet timings exclude ZIP reads.
+Use `CellStyles::select` on a parsed table to resolve just the requested
+formats. The browser exposes the same data in [the WASM API](WASM.md#31-workbook).
+The viewer includes the time to load style tables in the first page read.
+
+### Algorithm references
+
+- [Benchmarking Spreadsheet Systems](https://people.eecs.berkeley.edu/~adityagp/papers/spreadsheet_bench.pdf#page=12)
+  describes sharing work between overlapping cumulative sums. Teburu appends
+  rows to the previous numeric sum in the original order and charges the same
+  evaluation budget as a fresh scan.
+- [Efficient and Compact Spreadsheet Formula Graphs](https://arxiv.org/abs/2302.05482)
+  describes TACO. Teburu groups adjacent formulas in rows or columns when
+  their source rectangles stay fixed, move, grow or shrink (FF, RR, FR, RF).
+  It indexes the combined source rectangle and calculates the exact matching
+  offsets for edits. A chain can propagate through a run in one range query.
+  Each formula keeps its identity and public dependency list. A change in the
+  node stride or an irregular reference can start a new run. Formula edits
+  rebuild the graph. Dynamic references are grouped again between passes.
+  For a schedule in cell order the engine checks the earliest consumer of
+  each provider. Otherwise, temporary routing nodes share prefixes, suffixes
+  and sliding windows during cycle detection and scheduling. These nodes
+  never evaluate formulas or appear in the public schedule.
+- [A Spreadsheet Core](https://www.itu.dk/people/sestoft/corecalc/ITU-TR-2006-91.pdf)
+  discusses memoization during recalculation. Teburu reuses results in one
+  pass and rebuilds dynamic edges between passes. Cycles still use the
+  [deterministic calculation rules](adr/0020-dynamic-arrays-spills-iterative-calc.md).
+
 ## Profiling follow-ups
 
 - **Calc:** precompiled/bytecode formula representation for 100k full recalc

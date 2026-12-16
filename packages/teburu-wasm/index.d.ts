@@ -534,9 +534,27 @@ export interface CellStyles {
   theme: Array<number | null>;
 }
 
+export interface ImportProfile {
+  zipMs: number;
+  sharedStringsMs: number;
+  worksheetsMs: number[];
+  totalMs: number;
+}
+
+export interface CalculationProfile {
+  formulas: number;
+  dependencies: number;
+  passes: number;
+  prepareMs: number;
+  totalMs: number;
+  functions: Record<string, [calls: number, inclusiveMs: number]>;
+}
+
 /** Opaque wasm-bindgen `Workbook` handle. Always call `free()` (or use `using`). */
 export declare class Workbook {
   constructor(bytes: Uint8Array, options?: ImportOptions | null);
+  static importProfiled(bytes: Uint8Array, options?: ImportOptions | null): Workbook;
+  importProfile(): ImportProfile | undefined;
   static import(bytes: Uint8Array, options?: ImportOptions | null): Workbook;
   static fromBytes(bytes: Uint8Array, options?: ImportOptions | null): Workbook;
   static fromBundleJson(json: string): Workbook;
@@ -554,6 +572,7 @@ export declare class Workbook {
   revision(): number;
   sheetNames(): string[];
   cellStyles(): CellStyles;
+  cellStylesFor(indices: Uint32Array): CellStyles;
   formatNumber(value: number, code: string): string | undefined;
   snapshot(): WorkbookSnapshot;
   cell(sheet: string, cell: string): CellSnapshot;
@@ -564,6 +583,7 @@ export declare class Workbook {
   setFormula(sheet: string, cell: string, formula: string): CellEditOutcome;
   clearCell(sheet: string, cell: string): CellEditOutcome;
   recalculate(options?: { environment?: CalcEnvironmentOptions } | null): { evaluatedCells: number; spills: number; diagnostics: DiagnosticDto[] };
+  recalculateProfiled(options?: { environment?: CalcEnvironmentOptions } | null): ReturnType<Workbook['recalculate']> & { profile: CalculationProfile };
   computedValue(sheet: string, cell: string): OutputValueDto;
   graph(): GraphSnapshot;
   nodes(): GraphNode[];

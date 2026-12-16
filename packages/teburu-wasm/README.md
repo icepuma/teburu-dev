@@ -104,6 +104,25 @@ validate archive limits. Every fallible export throws a `TeburuError` (`name`,
 `code`, `message`, `details`). Excel errors such as `#DIV/0!` are returned as
 data (`{kind:"error", value:"#DIV/0!"}`), never thrown.
 
+## Profile a full calculation
+
+```ts
+const book = Workbook.importProfiled(bytes)
+try {
+  const { profile } = book.recalculateProfiled()
+  console.log(book.importProfile(), profile)
+} finally {
+  book.free()
+}
+```
+
+These APIs require a host with `performance.now()`. The profile contains
+counts and milliseconds. Each worksheet time excludes ZIP reads. A range
+counts as one static dependency. Each built-in function entry contains its
+call count and time including nested calls. Do not add these times together.
+Only copy the profiles when you share measurements. The full calculation
+response can include cell data in diagnostics.
+
 ## Displaying cells
 
 Use `workbook.readCells(sheet, "A1:L30")` for a grid page. This reads only
@@ -133,8 +152,10 @@ Use `workbook.cell(sheet, address)` to read one cell. The returned
 `CellSnapshot.styleIndex` is the index of its explicit format, or `null`
 if none is set. Use index 0 for the default format.
 
-The default build includes the `full-functions` feature. Both display
-methods require this feature. Call `workbook.cellStyles()` once per workbook
+The style and number formatting methods require `full-functions`, enabled by default.
+Use `workbook.cellStylesFor(Uint32Array.of(0, 7))` to resolve only two formats.
+The result uses local component IDs and the requested order. Each request
+accepts up to 1,024 IDs. For all formats, call `workbook.cellStyles()` once per workbook
 and look up `styles.formats[cell.styleIndex ?? 0]`. The format refers to
 shared fonts, fills, borders and number formats. If there is no styles part,
 the format table is empty.
