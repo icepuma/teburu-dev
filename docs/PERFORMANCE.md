@@ -170,6 +170,12 @@ conditional expressions, running sums, array operations and dynamic references.
 Its values, ranges and formula layouts are synthetic. Counts alone cannot
 predict the time to calculate another workbook.
 
+The `finance-edit.xlsx` variant adds a shared input at `Data5!A1000`. It
+affects 1,771 formulas. Each of 61 SUMPRODUCT calls uses two different
+566-row windows. Materializing all pairs would copy 69,052 cells. This is a
+synthetic workload. It does not identify which functions caused copies in
+another workbook.
+
 The `lookup-gaps.xlsx` fixture has 1,000 approximate VLOOKUP calls. The table
 has 1,000 calculated results followed by ten blank rows. This tests whether
 a blank at the end of the key column causes repeated copies of the table.
@@ -206,12 +212,38 @@ and results. One or more `setValue` calls can then invalidate only the affected
 formulas and their dependents. The engine also checks volatile functions,
 dynamic references, computed ranges and defined names.
 
+The browser session uses a fixed clock. It can reuse TODAY and NOW and
+follow the static inputs and last resolved ranges of OFFSET. It always
+checks INDIRECT, computed range endpoints and names with expression
+definitions. A name bound to a static range uses the range index. Native
+sessions keep the default volatile behavior unless the host explicitly sets
+`EngineOptions::with_fixed_clock(true)` and keeps the clock fixed.
+
+The graph shares one calculation order until a reference or spill layout
+changes. A scalar edit borrows unchanged results and excludes all pending
+formulas. Completed formulas outside cycles can supply lookup indexes and
+cached ranges during the same pass. SUMPRODUCT can read two equally shaped
+ranges of stored numbers in row order without allocating arrays. It charges
+the same evaluation budget. Gaps, formulas and mixed types use ordinary reads.
+
 In the Performance panel, check the calculation heading. The profile field
 `incremental` identifies the path used. Compare `dirtyCells` (initial formula
 count marked for calculation) and `evaluatedFormulas` (unique formulas
 evaluated) with `formulas`. The top-level `evaluatedCells` still counts all
 stored results, including spill children. The worker time includes the WASM
 call and result conversion. The engine time excludes cloning the model.
+
+For incremental calls, the panel divides engine time into four parts.
+
+| Field | Work measured |
+| --- | --- |
+| `invalidationMs` | Find affected formulas and prepare prior state |
+| `schedulingMs` | Prepare the cache and obtain the calculation order |
+| `evaluationMs` | Evaluate affected groups, including worksheet functions |
+| `mergeMs` | Remaining time for results, dependencies, diagnostics and final bookkeeping |
+
+The four fields are zero for full calculations. Browser clock precision
+can give zero for short stages. Function times overlap evaluation time.
 
 A call without pending edits runs a full calculation. Replacing a formula,
 clearing a cell or using a custom environment also requires a full calculation.
@@ -220,9 +252,9 @@ spills, random functions or incomplete dynamic reference tracking. The
 ordinary `recalculate()` and `recalculateProfiled()` calls discard the session.
 Close the handle with `free()` to release its state.
 
-To compare paths, open two copies of the generated `finance.xlsx`. Use the
+To compare paths, open two copies of the generated `finance-edit.xlsx`. Use the
 option on one copy only. Set `Data6!A1` to each integer from 111 through 120,
-then repeat on `Data1!A1`. Recalculate after each edit and compare all results
+then repeat on `Data1!A1` and `Data5!A1000`. Recalculate after each edit and compare all results
 on `Sheet1` and the diagnostics. Time the calculation separately from the edit
 and result reads. Discard the first sample for each input and take the median.
 

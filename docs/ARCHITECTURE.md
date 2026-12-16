@@ -68,6 +68,9 @@ The document owns the committed edits and the source package for export.
 After a successful scalar edit, the handle updates the session's workbook copy.
 It hides the old calculation while edits are pending. It discards the session
 if the edit changes a formula, clears a cell, or cannot be mirrored.
+The session borrows clean results during the edit. The graph retains its
+calculation order until a dependency or spill layout changes. The worker keeps
+dynamic reference tracking active and omits the per-cell trace records.
 See [incremental calculation](PERFORMANCE.md#incremental-calculation-in-the-browser).
 
 `teburu-wasm` wraps facade/runtime/VBA APIs as wasm-bindgen classes returning/accepting typed JS values/`Uint8Array`/JSON DTOs; errors map to `TeburuError` objects. Build script runs wasm-bindgen/wasm-opt with speed/size packs; npm package ships ESM glue/`.d.ts`/Worker helper; native/WASM golden vectors verify deterministic parity.

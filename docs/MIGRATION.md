@@ -2,6 +2,13 @@
 
 The workspace targets 0.2.0. The first sections describe changes since 0.1.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
 
+## Calculation profiles
+
+Rust callers that construct `CalculationProfile` with a struct literal must
+add `invalidation_ms`, `scheduling_ms`, `evaluation_ms` and `merge_ms`, or use
+`..Default::default()`. Use `..` when matching selected fields. TypeScript
+test doubles need the four new camelCase fields. See the [timing definitions](PERFORMANCE.md#incremental-calculation-in-the-browser).
+
 ## Worksheet function registries
 
 The high-level `teburu` API still loads the default functions. Direct users

@@ -99,7 +99,7 @@ impl Evaluator<'_> {
         // Never consult cached results from the input file.
         for (addr, cell) in sheet.data().iter_range_compact(area.bounds) {
             if matches!(cell.content(), CellContent::Formula(_)) {
-                self.scheduled_values.get(&(area.sheet_id.clone(), addr))?;
+                self.scheduled_value(&(area.sheet_id.clone(), addr))?;
                 table.formulas = true;
             }
         }
@@ -117,8 +117,7 @@ impl Evaluator<'_> {
             {
                 Some(CellContent::Value(v)) => Value::from(v.clone()),
                 Some(CellContent::Formula(_)) => self
-                    .scheduled_values
-                    .get(&(area.sheet_id.clone(), addr))?
+                    .scheduled_value(&(area.sheet_id.clone(), addr))?
                     .clone(),
                 None => Value::Empty,
             };

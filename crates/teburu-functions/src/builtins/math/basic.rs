@@ -261,6 +261,14 @@ pub(super) fn fn_sumproduct(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
+    if let [
+        CallArg::Value(Value::Reference(left)),
+        CallArg::Value(Value::Reference(right)),
+    ] = args
+        && let Some(total) = ctx.stored_dot_product(left, right)
+    {
+        return Ok(number_value(total));
+    }
     let mut arrays: Vec<Array> = Vec::with_capacity(args.len());
     for index in 0..args.len() {
         let raw = arg_raw(ctx, args, index)?;

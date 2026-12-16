@@ -11,7 +11,7 @@ pub(super) fn build_trace(
     mut cells: BTreeMap<CellKey, CellTrace>,
     mut truncated: bool,
     options: &EngineOptions,
-    graph: &CalcGraph,
+    graph: &mut CalcGraph,
     iterative_reports: &[IterativeReport],
     passes: u32,
     dynamic_passes: u32,
@@ -40,7 +40,7 @@ pub(super) fn build_trace(
         }
         truncated = true;
     }
-    let schedule = graph.schedule();
+    let schedule = graph.shared_schedule();
     let mut cycles = Vec::new();
     let mut cycle_entries = 0usize;
     for cycle in &schedule.cycles {

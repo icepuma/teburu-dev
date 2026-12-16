@@ -21,9 +21,7 @@ impl WorkbookSession<'_> {
         let start = profile.as_ref().map_or(0., |p| (p.now)());
         if let Some(p) = profile.as_mut() {
             p.data.formulas = self.graph.node_count();
-            p.data.dependencies = (0..p.data.formulas)
-                .map(|id| self.graph.dependencies_of(id).len())
-                .sum();
+            p.data.dependencies = self.graph.dependency_count;
         }
         let expanded_changed = expand_changed_with_spills(
             &self.pending_edits,
@@ -48,6 +46,9 @@ impl WorkbookSession<'_> {
         let mut evaluated_formula_cells_total: BTreeSet<CellKey> = BTreeSet::new();
         let settings = self.workbook.calc_settings().clone();
 
+        if let Some(p) = profile.as_mut() {
+            p.data.invalidation_ms = (p.now)() - start;
+        }
         loop {
             if dirty_nodes.is_empty() {
                 break;
@@ -58,18 +59,13 @@ impl WorkbookSession<'_> {
                 .iter()
                 .filter_map(|id| self.graph.node_key(*id))
                 .collect();
-            let current_node_keys: BTreeSet<CellKey> = self
-                .graph
-                .nodes()
-                .iter()
-                .map(super::super::graph::CalcNode::cell_key)
-                .collect();
             let dirty_anchor_keys: BTreeSet<CellKey> = self
                 .evaluation
                 .spills
                 .keys()
                 .filter(|anchor| {
-                    !current_node_keys.contains(*anchor) || dirty_keys.contains(*anchor)
+                    self.graph.node_id(&anchor.0, anchor.1).is_none()
+                        || dirty_keys.contains(*anchor)
                 })
                 .cloned()
                 .collect();
@@ -103,25 +99,18 @@ impl WorkbookSession<'_> {
                         .insert(child.clone(), owner.clone());
                 }
             }
-            let mut seed_cache = BTreeMap::new();
-            for (key, value) in &self.evaluation.values {
-                if dirty_keys.contains(key) || old_children_of_dirty.contains(key) {
-                    continue;
-                }
-                let is_current_node = current_node_keys.contains(key);
-                let is_clean_spill_child = self
-                    .evaluation
-                    .spill_owners
-                    .get(key)
-                    .is_some_and(|owner| !dirty_anchor_keys.contains(owner));
-                if is_current_node || is_clean_spill_child {
-                    seed_cache.insert(key.clone(), value.clone());
-                }
-            }
+            let reuse_clean = !self.pending_formula_change
+                && !settings.iterate()
+                && self.overlays.is_empty()
+                && self.evaluation.spills.is_empty();
             let known_owners = self.evaluation.spill_owners.clone();
+            let schedule = self.graph.shared_schedule();
             let graph_snapshot = &self.graph;
-            let schedule = graph_snapshot.schedule();
-            let round_dirty = dirty_nodes.clone();
+            let mut dirty = vec![false; graph_snapshot.node_count()];
+            for &id in &dirty_nodes {
+                dirty[id] = true;
+            }
+            let evaluation_start = profile.as_ref().map_or(0., |p| (p.now)());
 
             let RoundOutput {
                 values: round_values,
@@ -148,15 +137,23 @@ impl WorkbookSession<'_> {
                 evaluator.set_spill_enabled(true);
                 evaluator.set_spill_budget(self.options.max_spill_cells);
                 evaluator.set_tracing(self.options.tracing, self.options.max_trace_entries);
-                evaluator.set_max_dynamic_edges(self.options.max_dynamic_edges);
-                // Only completed, clean formula results can back lookup indexes.
-                if !settings.iterate()
-                    && self.overlays.is_empty()
-                    && old_children_of_dirty.is_empty()
-                    && seeded_spill.anchors.is_empty()
-                {
-                    evaluator.scheduled_values = seed_cache;
+                evaluator.set_max_dynamic_edges(
+                    self.options
+                        .max_dynamic_edges
+                        .saturating_sub(graph_snapshot.clean_edge_count(&dirty)),
+                );
+                if reuse_clean {
+                    evaluator.reuse_clean(&self.evaluation.values, &dirty_keys);
                 } else {
+                    let mut seed_cache = BTreeMap::new();
+                    for (key, value) in &self.evaluation.values {
+                        if !dirty_clear_keys.contains(key)
+                            && (graph_snapshot.node_id(&key.0, key.1).is_some()
+                                || seeded_spill.child_owner.contains_key(key))
+                        {
+                            seed_cache.insert(key.clone(), value.clone());
+                        }
+                    }
                     evaluator.seed_cache(seed_cache);
                 }
                 evaluator.seed_spill_state(seeded_spill);
@@ -164,7 +161,7 @@ impl WorkbookSession<'_> {
                 let mut round_values: BTreeMap<CellKey, Value> = BTreeMap::new();
                 let mut round_iterative_reports = Vec::new();
                 for group in &schedule.groups {
-                    let group_dirty = group.nodes.iter().any(|node| round_dirty.contains(node));
+                    let group_dirty = group.nodes.iter().any(|&node| dirty[node]);
                     if !group_dirty {
                         continue;
                     }
@@ -179,7 +176,7 @@ impl WorkbookSession<'_> {
                         round_iterative_reports.push(report);
                     } else {
                         for &node_id in &group.nodes {
-                            if !round_dirty.contains(&node_id) {
+                            if !dirty[node_id] {
                                 continue;
                             }
                             let Some(node) = graph_snapshot.node(node_id) else {
@@ -187,10 +184,17 @@ impl WorkbookSession<'_> {
                             };
                             let value =
                                 evaluator.evaluate_cell_value(&node.sheet_id, node.address)?;
-                            round_values.insert(node.cell_key(), value);
+                            // Only publish completed acyclic producers to lookup
+                            // and array caches. Recursive reads are not settled.
+                            if reuse_clean && !group.cyclic {
+                                evaluator.scheduled_values.insert(node.cell_key(), value);
+                            } else {
+                                round_values.insert(node.cell_key(), value);
+                            }
                         }
                     }
                 }
+                round_values.append(&mut evaluator.scheduled_values);
                 let evaluated_cells = evaluator.evaluated_formula_cells().clone();
                 let diagnostics = evaluator.take_all_diagnostics();
                 let trace_cells = evaluator.take_trace_cells();
@@ -210,6 +214,10 @@ impl WorkbookSession<'_> {
                 }
             };
 
+            if let Some(p) = profile.as_mut() {
+                p.data.scheduling_ms += evaluation_start - pass_start;
+                p.data.evaluation_ms += (p.now)() - evaluation_start;
+            }
             evaluated_formula_cells_total.extend(round_evaluated.iter().cloned());
 
             // Merge values and spills into the session evaluation.
@@ -233,15 +241,15 @@ impl WorkbookSession<'_> {
             for key in old_spill_owners.keys() {
                 self.evaluation.values.remove(key);
             }
-            for (key, value) in &round_values {
-                self.evaluation.values.insert(key.clone(), value.clone());
-            }
+            self.evaluation.values.extend(round_values);
             for (key, value) in &new_child_values {
                 self.evaluation.values.insert(key.clone(), value.clone());
             }
-            self.evaluation.values.retain(|key, _| {
-                current_node_keys.contains(key) || new_child_owner.contains_key(key)
-            });
+            if self.pending_formula_change {
+                self.evaluation.values.retain(|key, _| {
+                    self.graph.node_id(&key.0, key.1).is_some() || new_child_owner.contains_key(key)
+                });
+            }
             self.evaluation.spills = new_spills.clone();
             self.evaluation.spill_owners = new_child_owner.clone();
 
@@ -330,14 +338,9 @@ impl WorkbookSession<'_> {
                 }
             }
             if dyn_changed && settings.iterate() {
-                let new_schedule = self.graph.schedule();
+                let new_schedule = self.graph.shared_schedule();
                 for group in &new_schedule.groups {
-                    if group.cyclic
-                        && group
-                            .nodes
-                            .iter()
-                            .any(|node| round_dirty.contains(node) || dirty_nodes.contains(node))
-                    {
+                    if group.cyclic && group.nodes.iter().any(|node| dirty_nodes.contains(node)) {
                         next_dirty_seeds.extend(group.nodes.iter().copied());
                     }
                 }
@@ -376,7 +379,7 @@ impl WorkbookSession<'_> {
             merged_trace_cells,
             trace_truncated,
             &self.options,
-            &self.graph,
+            &mut self.graph,
             &merged_iterative,
             passes.total.max(1),
             passes.dynamic,
@@ -411,6 +414,11 @@ impl WorkbookSession<'_> {
         if let Some(p) = profile {
             p.data.passes = passes.total;
             p.data.total_ms = (p.now)() - start;
+            p.data.merge_ms = (p.data.total_ms
+                - p.data.invalidation_ms
+                - p.data.scheduling_ms
+                - p.data.evaluation_ms)
+                .max(0.);
         }
         Ok(())
     }
@@ -422,14 +430,13 @@ impl WorkbookSession<'_> {
 
         // Dirty keys from the old graph before any rebind.
         let mut old_dirty_keys: BTreeSet<CellKey> = BTreeSet::new();
-        for key in expanded_changed {
-            if self.graph.node_id(&key.0, key.1).is_some() {
-                old_dirty_keys.insert(key.clone());
-            }
-            old_dirty_keys.extend(self.graph.dependents_of_cell(&key.0, key.1));
-        }
-
         if formula_changed {
+            for key in expanded_changed {
+                if self.graph.node_id(&key.0, key.1).is_some() {
+                    old_dirty_keys.insert(key.clone());
+                }
+                old_dirty_keys.extend(self.graph.dependents_of_cell(&key.0, key.1));
+            }
             let (bound, prebound, graph) = bind_state(&self.workbook, &self.registry, &self.limits);
             self.bound = bound;
             self.prebound = prebound;
@@ -454,16 +461,24 @@ impl WorkbookSession<'_> {
                 seed_nodes.insert(id);
             }
         }
-        seed_nodes.extend(self.graph.volatile_nodes());
-        // A defined name can hide a reference that is absent from the static index.
-        if !expanded_changed.is_empty() {
-            seed_nodes.extend(self.graph.dynamic_nodes());
-            seed_nodes.extend((0..self.graph.node_count()).filter(|&id| {
-                self.graph
-                    .dependencies_of(id)
-                    .iter()
-                    .any(|d| matches!(d, crate::deps::Dependency::Name { .. }))
-            }));
+        let fixed_edit = self.options.fixed_inputs
+            && self.registry.builtin_only
+            && !formula_changed
+            && !expanded_changed.is_empty()
+            && self.evaluation.spills.is_empty()
+            && !self
+                .evaluation
+                .diagnostics
+                .iter()
+                .any(|d| d.code == DIAG_DYNAMIC_PASS_LIMIT);
+        if fixed_edit {
+            seed_nodes.extend(&self.graph.fixed_edit_seeds);
+        } else {
+            seed_nodes.extend(self.graph.volatile_nodes());
+            if !expanded_changed.is_empty() {
+                seed_nodes.extend(self.graph.dynamic_nodes());
+                seed_nodes.extend(&self.graph.name_nodes);
+            }
         }
         self.graph.dependent_closure(&seed_nodes)
     }

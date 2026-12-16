@@ -125,6 +125,11 @@ try {
 }
 ```
 
+For an incremental calculation, the profile reports the time to find
+affected formulas (`invalidationMs`), prepare the cache and order
+(`schedulingMs`), evaluate formulas (`evaluationMs`) and finish the update
+(`mergeMs`). These fields are zero for a full calculation.
+
 The session uses extra memory for a workbook copy and the graph. Use
 `recalculate()` for an explicit full calculation. Formula changes, cleared
 cells, custom environments, iterative calculation, spills, random functions

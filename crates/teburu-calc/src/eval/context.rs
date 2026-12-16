@@ -174,6 +174,52 @@ impl FunctionContext for Evaluator<'_> {
         self.find_key(area, horizontal, key, approximate, table_read)
     }
 
+    fn stored_dot_product(&mut self, left: &Reference, right: &Reference) -> Option<f64> {
+        let (a, b) = (left.single_area()?, right.single_area()?);
+        let n = a.bounds.cell_count();
+        if a.bounds.row_count() != b.bounds.row_count()
+            || a.bounds.col_count() != b.bounds.col_count()
+            || n > self.limits.max_array_cells
+            || n * 3 > self.remaining_fuel()
+            || !self.overlays.is_empty()
+            || !self.cycle_overrides.is_empty()
+            || !self.spill_child_values.is_empty()
+            || !self.known_spill_owner.is_empty()
+        {
+            return None;
+        }
+        let left = self
+            .workbook
+            .sheet(&a.sheet_id)?
+            .data()
+            .iter_range_compact(a.bounds);
+        let right = self
+            .workbook
+            .sheet(&b.sheet_id)?
+            .data()
+            .iter_range_compact(b.bounds);
+        let mut total = 0.;
+        let mut count = 0;
+        for ((_, x), (_, y)) in left.zip(right) {
+            let (
+                CellContent::Value(teburu_core::CellValue::Number(x)),
+                CellContent::Value(teburu_core::CellValue::Number(y)),
+            ) = (x.content(), y.content())
+            else {
+                return None;
+            };
+            total += x * y;
+            count += 1;
+        }
+        // Sparse iterators omit gaps. Only dense ranges have matching positions.
+        if count != n {
+            return None;
+        }
+        // Charge both arrays and the multiplication loop even without allocating.
+        self.fuel.consume(3 * n).ok()?;
+        Some(total)
+    }
+
     fn stored_sum(&mut self, reference: &Reference) -> Result<Option<f64>, EvalError> {
         let Some(area) = reference.single_area() else {
             return Ok(None);
@@ -227,7 +273,7 @@ impl FunctionContext for Evaluator<'_> {
                 // Only completed nodes are stable for this pass. Never read a file cache.
                 CellContent::Formula(_) => {
                     let Some(Value::Number(n)) =
-                        self.scheduled_values.get(&(area.sheet_id.clone(), addr))
+                        self.scheduled_value(&(area.sheet_id.clone(), addr))
                     else {
                         return Ok(None);
                     };

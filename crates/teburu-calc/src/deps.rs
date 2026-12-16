@@ -329,6 +329,7 @@ fn normalize_range(range: RangeRef) -> RangeRef {
 }
 
 struct Extractor<'a> {
+    has_computed_name: bool,
     bound: &'a BoundFormula,
     diagnostics: Vec<Diagnostic>,
 }
@@ -337,6 +338,7 @@ impl<'a> Extractor<'a> {
     fn new(bound: &'a BoundFormula) -> Self {
         Self {
             bound,
+            has_computed_name: false,
             diagnostics: Vec::new(),
         }
     }
@@ -385,6 +387,10 @@ impl<'a> Extractor<'a> {
                     refers_to,
                     ..
                 } => {
+                    // Reference names resolve only to the indexed targets below.
+                    // A value expression can hide other dependencies.
+                    self.has_computed_name |=
+                        !matches!(definition, DefinedNameDefinition::Reference { .. });
                     out.push(Dependency::Name {
                         name: defined_name.clone(),
                         scope: scope.clone(),
@@ -685,6 +691,13 @@ pub fn extract_dependencies(bound: &BoundFormula) -> DependencySet {
 /// Extracts dependencies from a bound formula in the requested mode.
 #[must_use]
 pub fn extract_dependencies_with_mode(bound: &BoundFormula, mode: DependencyMode) -> DependencySet {
+    extract_for_graph(bound, mode).0
+}
+
+pub(crate) fn extract_for_graph(
+    bound: &BoundFormula,
+    mode: DependencyMode,
+) -> (DependencySet, bool) {
     let mut extractor = Extractor::new(bound);
     let mut dependencies = Vec::new();
     extractor.collect_expr(&bound.root, &mut dependencies);
@@ -696,10 +709,13 @@ pub fn extract_dependencies_with_mode(bound: &BoundFormula, mode: DependencyMode
     let mut diagnostics = extractor.diagnostics;
     diagnostics.sort();
     diagnostics.dedup();
-    DependencySet {
-        dependencies,
-        diagnostics,
-    }
+    (
+        DependencySet {
+            dependencies,
+            diagnostics,
+        },
+        extractor.has_computed_name,
+    )
 }
 
 /// Extracts dependencies from a [`crate::BindResult`] when it is bound.

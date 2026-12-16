@@ -115,20 +115,32 @@ async function copy() {
                     <dd>{{ book.calculation.profile.dependencies }}</dd>
                     <dt>Passes</dt>
                     <dd>{{ book.calculation.profile.passes }}</dd>
-                    <dt>Binding and graph</dt>
-                    <dd>{{ ms(book.calculation.profile.prepareMs) }}</dd>
-                    <dt>Formula parsing</dt>
-                    <dd>{{ ms(book.calculation.profile.parseMs) }}</dd>
-                    <dt>Other preparation (estimated)</dt>
-                    <dd>
-                        {{ ms(Math.max(0, book.calculation.profile.prepareMs
-                            - book.calculation.profile.parseMs
-                            - book.calculation.profile.graphMs)) }}
-                    </dd>
-                    <dt>Graph construction</dt>
-                    <dd>{{ ms(book.calculation.profile.graphMs) }}</dd>
-                    <dt>Reused bindings</dt>
-                    <dd>{{ book.calculation.profile.templateHits }}</dd>
+                    <template v-if="book.calculation.profile.incremental">
+                        <dt>Find affected formulas</dt>
+                        <dd>{{ ms(book.calculation.profile.invalidationMs) }}</dd>
+                        <dt>Prepare evaluation order and cache</dt>
+                        <dd>{{ ms(book.calculation.profile.schedulingMs) }}</dd>
+                        <dt>Evaluate formulas</dt>
+                        <dd>{{ ms(book.calculation.profile.evaluationMs) }}</dd>
+                        <dt>Update results and dependencies</dt>
+                        <dd>{{ ms(book.calculation.profile.mergeMs) }}</dd>
+                    </template>
+                    <template v-else>
+                        <dt>Binding and graph</dt>
+                        <dd>{{ ms(book.calculation.profile.prepareMs) }}</dd>
+                        <dt>Formula parsing</dt>
+                        <dd>{{ ms(book.calculation.profile.parseMs) }}</dd>
+                        <dt>Other preparation (estimated)</dt>
+                        <dd>
+                            {{ ms(Math.max(0, book.calculation.profile.prepareMs
+                                - book.calculation.profile.parseMs
+                                - book.calculation.profile.graphMs)) }}
+                        </dd>
+                        <dt>Graph construction</dt>
+                        <dd>{{ ms(book.calculation.profile.graphMs) }}</dd>
+                        <dt>Reused bindings</dt>
+                        <dd>{{ book.calculation.profile.templateHits }}</dd>
+                    </template>
                     <dt>Lookup indexes built</dt>
                     <dd>{{ book.calculation.profile.lookupBuilds }}</dd>
                     <dt>Lookup index hits</dt>

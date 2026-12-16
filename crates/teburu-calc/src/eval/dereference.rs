@@ -20,7 +20,7 @@ impl Evaluator<'_> {
         // Only the scheduler writes scheduled_values. Never retain recursive
         // reads or results from a partially evaluated circular group.
         if formulas
-            && (self.scheduled_values.is_empty()
+            && ((self.previous.is_none() && self.scheduled_values.is_empty())
                 || !self.spill_child_values.is_empty()
                 || !self.trace_covers(area)
                 || !self.workbook.sheet(&area.sheet_id).is_some_and(|sheet| {
@@ -30,8 +30,8 @@ impl Evaluator<'_> {
                         .all(|(addr, cell)| {
                             cell.formula().is_none()
                                 || self
-                                    .scheduled_values
-                                    .contains_key(&(area.sheet_id.clone(), addr))
+                                    .scheduled_value(&(area.sheet_id.clone(), addr))
+                                    .is_some()
                         })
                 }))
         {

@@ -391,6 +391,25 @@ fn computed_lookup_column_reuses_completed_formula_table() {
     assert_eq!(profile.array_cells, 800);
     assert_eq!(result, reference);
 
+    // A changed producer must join the clean rows in the lookup index.
+    let (mut session, _) =
+        teburu_calc::WorkbookSessionBuilder::new(f.workbook.clone(), registry.clone())
+            .build_profiled(&|| 0.)
+            .unwrap();
+    session
+        .set_cell_value(
+            &f.sheet_id("S"),
+            CellAddr::new(20, 1).unwrap(),
+            CellValue::Number(21.),
+        )
+        .unwrap();
+    let edit = session.recalculate_profiled(&|| 0.).unwrap();
+    let expected = evaluate_workbook(session.workbook(), &registry, &mut env, &limits).unwrap();
+    assert_eq!(session.evaluation().values, expected.values);
+    assert_eq!(session.evaluation().diagnostics, expected.diagnostics);
+    assert_eq!(edit.lookup_hits, 19);
+    assert_eq!(edit.array_cells, 40);
+
     // Just the table reads (1,600) and MATCH vectors (400) use this budget.
     let low = limits.with_max_eval_steps(2000);
     assert!(matches!(
@@ -495,5 +514,169 @@ fn profiled_session_reuses_clean_cells_and_updates_indirect_names_and_ranges() {
         assert_eq!(p.pass_stats[0].1, 2);
         assert_eq!(p.functions["INDIRECT"].0, 1);
         assert_eq!(p.prepare_ms, 0.);
+    }
+}
+
+#[test]
+fn fixed_clock_edits_track_offset_targets_without_cell_traces() {
+    let mut f = Fixture::new(&["S"]);
+    let id = f.sheet_id("S");
+    f.set_number("S", "A1", 1.);
+    f.set_number("S", "A2", 10.);
+    f.set_number("S", "A3", 20.);
+    f.set_number("S", "B1", 1.);
+    f.add_name("Amount", "S!$A$2");
+    f.set_formula("S", "C1", "=OFFSET(A1,B1,0)");
+    f.set_formula("S", "C2", "=C1+1");
+    f.set_formula("S", "D1", "=Amount+1");
+    f.set_formula("S", "D2", "=TODAY()");
+    f.set_formula("S", "E1", "=INDIRECT(\"A3\")+OFFSET(A1,1,0)");
+    let registry = teburu_functions::builtin_registry();
+    let clock = std::cell::Cell::new(0.);
+    let now = || {
+        clock.set(clock.get() + 1.);
+        clock.get()
+    };
+    let (mut session, _) = teburu_calc::WorkbookSessionBuilder::new(f.workbook, registry.clone())
+        .with_options(
+            teburu_calc::EngineOptions::default()
+                .with_fixed_clock(true)
+                .with_max_trace_entries(0),
+        )
+        .build_profiled(&now)
+        .unwrap();
+    for (addr, value, count) in [
+        ("F1", 9., 1),
+        ("A2", 11., 4),
+        ("B1", 2., 3),
+        ("A2", 12., 2),
+        ("A3", 21., 3),
+        ("B1", 1., 3),
+    ] {
+        session
+            .set_cell_value(
+                &id,
+                CellAddr::parse_a1(addr).unwrap(),
+                CellValue::Number(value),
+            )
+            .unwrap();
+        let p = session.recalculate_profiled(&now).unwrap();
+        let full = evaluate_workbook(
+            session.workbook(),
+            &registry,
+            &mut MockEnvironment::default(),
+            &Limits::default(),
+        )
+        .unwrap();
+        assert_eq!(session.evaluation().values, full.values, "{addr}");
+        assert_eq!(session.evaluation().diagnostics, full.diagnostics);
+        assert_eq!(session.evaluation().dynamic_edges, full.dynamic_edges);
+        assert!(session.trace().cells.is_empty());
+        assert_eq!(session.last_stats().evaluated_cells, count, "{addr}");
+        assert!(!p.functions.contains_key("TODAY"));
+        assert_eq!(p.functions["INDIRECT"].0, 1);
+        assert!(
+            p.invalidation_ms > 0.
+                && p.scheduling_ms > 0.
+                && p.evaluation_ms > 0.
+                && p.merge_ms > 0.
+        );
+        assert_eq!(
+            p.total_ms,
+            p.invalidation_ms + p.scheduling_ms + p.evaluation_ms + p.merge_ms
+        );
+    }
+}
+
+#[test]
+fn dense_sumproduct_preserves_order_limits_and_sparse_positions() {
+    let mut f = Fixture::new(&["S"]);
+    for (row, value) in [1e16, -1e16, 1.0, 2.0].into_iter().enumerate() {
+        f.set_number("S", &format!("A{}", row + 1), value);
+        f.set_number("S", &format!("B{}", row + 1), 1.);
+    }
+    f.set_number("S", "D1", 10.);
+    f.set_number("S", "E2", 20.);
+    f.set_formula("S", "C1", "=SUMPRODUCT(A1:A4,B1:B4)");
+    f.set_formula("S", "C2", "=SUMPRODUCT(D1:D2,E1:E2)");
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default().with_max_array_cells(4);
+    let id = f.sheet_id("S");
+    let (result, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .evaluate_profiled(&|| 0.)
+        .unwrap();
+    assert_eq!(
+        result.cell_value(&id, CellAddr::new(1, 3).unwrap()),
+        Some(&Value::Number(3.))
+    );
+    assert_eq!(
+        result.cell_value(&id, CellAddr::new(2, 3).unwrap()),
+        Some(&Value::Number(0.))
+    );
+    assert_eq!(p.array_cells, 4);
+    let mut fallback = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits);
+    fallback.set_overlay(id, CellAddr::new(1, 6).unwrap(), Value::Empty);
+    assert_eq!(result, fallback.evaluate_all().unwrap());
+    assert!(matches!(
+        evaluate_workbook(
+            &f.workbook,
+            &registry,
+            &mut env,
+            &Limits::default().with_max_array_cells(3)
+        ),
+        Err(teburu_calc::EvalError::ArrayLimitExceeded { .. })
+    ));
+    assert!(matches!(
+        evaluate_workbook(
+            &f.workbook,
+            &registry,
+            &mut env,
+            &limits.with_max_eval_steps(11)
+        ),
+        Err(teburu_calc::EvalError::FuelExhausted { .. })
+    ));
+}
+
+#[test]
+fn unchanged_offset_consumes_one_slot_in_the_dynamic_edge_budget() {
+    let mut f = Fixture::new(&["S"]);
+    f.set_number("S", "A1", 1.);
+    f.set_number("S", "A2", 7.);
+    f.set_number("S", "A3", 9.);
+    f.set_number("S", "B1", 0.);
+    f.set_formula("S", "C1", "=OFFSET(A1,1,0)");
+    f.set_formula("S", "C2", "=IF(B1,OFFSET(A1,2,0),0)");
+    let id = f.sheet_id("S");
+    let registry = teburu_functions::builtin_registry();
+    for cap in [1, 2] {
+        let options = teburu_calc::EngineOptions::default()
+            .with_fixed_clock(true)
+            .with_max_dynamic_edges(cap);
+        let (mut session, _) =
+            teburu_calc::WorkbookSessionBuilder::new(f.workbook.clone(), registry.clone())
+                .with_options(options)
+                .build_profiled(&|| 0.)
+                .unwrap();
+        session
+            .set_cell_value(&id, CellAddr::new(1, 2).unwrap(), CellValue::Number(1.))
+            .unwrap();
+        session.recalculate_profiled(&|| 0.).unwrap();
+        assert_eq!(session.last_stats().evaluated_cells, 1);
+        assert_eq!(session.dynamic_edges().len(), cap);
+        assert_eq!(
+            session
+                .evaluation()
+                .cell_value(&id, CellAddr::new(2, 3).unwrap()),
+            Some(&Value::Number(9.))
+        );
+        assert_eq!(
+            session
+                .evaluation()
+                .diagnostics
+                .iter()
+                .any(|d| d.code == teburu_calc::DIAG_DYNAMIC_PASS_LIMIT),
+            cap == 1
+        );
     }
 }

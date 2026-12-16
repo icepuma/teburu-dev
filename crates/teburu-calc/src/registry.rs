@@ -250,6 +250,12 @@ pub trait FunctionContext {
         None
     }
 
+    /// Sum pairwise products of two dense numeric ranges in row-major order.
+    /// Return None when the caller must use ordinary array evaluation.
+    fn stored_dot_product(&mut self, _left: &Reference, _right: &Reference) -> Option<f64> {
+        None
+    }
+
     /// Optional fast path for SUM over stored numbers. Return None to use ordinary evaluation.
     ///
     /// # Errors

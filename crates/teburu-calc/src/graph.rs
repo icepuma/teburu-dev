@@ -21,13 +21,14 @@ mod taco;
 use taco::{Routing, Runs};
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 use teburu_core::address::{CellAddr, MAX_COLS, MAX_ROWS, RangeRef};
 use teburu_core::ids::SheetId;
 use teburu_core::workbook::Workbook;
 
 use crate::binder::BoundWorkbook;
-use crate::deps::{Dependency, DependencyMode, extract_dependencies_with_mode};
+use crate::deps::{Dependency, DependencyMode, extract_for_graph};
 use crate::eval::CellKey;
 use crate::spill::{SpillInfo, SpillStatus};
 use crate::trace::{DynamicEdge, DynamicReferenceTrace};
@@ -255,6 +256,10 @@ impl CalcSchedule {
 /// Deterministic calculation dependency graph over bound workbook formulas.
 #[derive(Debug, Clone)]
 pub struct CalcGraph {
+    schedule_cache: Option<Arc<CalcSchedule>>,
+    pub(crate) dependency_count: usize,
+    pub(crate) name_nodes: Vec<CalcNodeId>,
+    pub(crate) fixed_edit_seeds: Vec<CalcNodeId>,
     nodes: Vec<CalcNode>,
     node_by_cell: BTreeMap<CellKey, CalcNodeId>,
     dependency_lists: Vec<Vec<Dependency>>,
@@ -273,6 +278,9 @@ impl CalcGraph {
     #[must_use]
     pub fn from_bound_workbook(workbook: &Workbook, bound: &BoundWorkbook) -> Self {
         let _ = workbook;
+        let mut name_nodes = Vec::new();
+        let mut fixed_edit_seeds = Vec::new();
+        let mut dependency_count = 0;
         let mut nodes = Vec::with_capacity(bound.formulas.len());
         let mut node_by_cell = BTreeMap::new();
         let mut dependency_lists = Vec::with_capacity(bound.formulas.len());
@@ -285,19 +293,36 @@ impl CalcGraph {
             let key = (entry.sheet_id.clone(), entry.address);
             node_by_cell.insert(key.clone(), node_id);
             anchor_index.insert(entry.sheet_id.clone(), entry.address, node_id);
-            let (opaque, mut volatile, mut dynamic, dependencies) =
+            let (opaque, mut volatile, mut dynamic, dependencies, mut force_edit) =
                 if let Some(formula) = entry.result.bound.as_ref() {
-                    let deps = extract_dependencies_with_mode(formula, DependencyMode::All);
-                    (false, false, false, deps.dependencies)
+                    let (deps, computed_name) = extract_for_graph(formula, DependencyMode::All);
+                    (false, false, false, deps.dependencies, computed_name)
                 } else {
-                    (true, false, false, Vec::new())
+                    (true, false, false, Vec::new(), false)
                 };
+            dependency_count += dependencies.len();
+            let mut named = false;
             for dependency in &dependencies {
                 match dependency {
-                    Dependency::Volatile { .. } => volatile = true,
-                    Dependency::Dynamic { .. } => dynamic = true,
+                    Dependency::Volatile { function } => {
+                        volatile = true;
+                        force_edit |= !matches!(function.as_str(), "OFFSET" | "TODAY" | "NOW");
+                    }
+                    Dependency::Dynamic { function, .. } => {
+                        dynamic = true;
+                        // OFFSET records its rectangle and static arguments. INDIRECT
+                        // can evaluate text containing additional unindexed inputs.
+                        force_edit |= function != "OFFSET";
+                    }
+                    Dependency::Name { .. } => named = true,
                     _ => {}
                 }
+            }
+            if named {
+                name_nodes.push(node_id);
+            }
+            if force_edit {
+                fixed_edit_seeds.push(node_id);
             }
             nodes.push(CalcNode {
                 sheet_id: entry.sheet_id.clone(),
@@ -329,6 +354,10 @@ impl CalcGraph {
             static_index,
             dynamic_index: Runs::default(),
             spill_index: BTreeMap::new(),
+            schedule_cache: None,
+            dependency_count,
+            name_nodes,
+            fixed_edit_seeds,
             volatile_nodes,
             dynamic_nodes,
         }
@@ -566,9 +595,15 @@ impl CalcGraph {
             return false;
         }
         let mut changed = false;
-        for id in 0..self.nodes.len() {
-            let key = self.nodes[id].cell_key();
-            if dirty.is_none_or(|keys| keys.contains(&key)) {
+        if let Some(keys) = dirty {
+            for key in keys {
+                if let Some(&id) = self.node_by_cell.get(key) {
+                    changed |= self.set_references(id, references.remove(key).unwrap_or_default());
+                }
+            }
+        } else {
+            for id in 0..self.nodes.len() {
+                let key = self.nodes[id].cell_key();
                 changed |= self.set_references(id, references.remove(&key).unwrap_or_default());
             }
         }
@@ -589,6 +624,7 @@ impl CalcGraph {
         if *existing == references {
             return false;
         }
+        self.schedule_cache = None;
         *existing = references;
         if !existing.is_empty() {
             self.dynamic_nodes.insert(node_id);
@@ -612,6 +648,7 @@ impl CalcGraph {
         if next == self.spill_bounds {
             return false;
         }
+        self.schedule_cache = None;
         self.spill_bounds = next;
         self.spill_index.clear();
         for (&id, bounds) in &self.spill_bounds {
@@ -621,6 +658,15 @@ impl CalcGraph {
                 .insert(id, Rect::from_bounds(*bounds));
         }
         true
+    }
+
+    // Retained edges still count against the session budget.
+    pub(crate) fn clean_edge_count(&self, dirty: &[bool]) -> usize {
+        self.dynamic_nodes
+            .iter()
+            .filter(|&&id| !dirty[id])
+            .map(|&id| self.dynamic_refs[id].len())
+            .sum()
     }
 
     pub(crate) fn has_dynamic_references(&self) -> bool {
@@ -638,7 +684,8 @@ impl CalcGraph {
             return Vec::new();
         }
         let mut edges = Vec::new();
-        for (node_id, refs) in self.dynamic_refs.iter().enumerate() {
+        for &node_id in &self.dynamic_nodes {
+            let refs = &self.dynamic_refs[node_id];
             let Some(key) = self.node_key(node_id) else {
                 continue;
             };
@@ -655,6 +702,16 @@ impl CalcGraph {
         edges.sort();
         edges.dedup();
         edges
+    }
+
+    // A changed dynamic rectangle or spill layout invalidates this order.
+    pub(crate) fn shared_schedule(&mut self) -> Arc<CalcSchedule> {
+        if let Some(schedule) = &self.schedule_cache {
+            return Arc::clone(schedule);
+        }
+        let schedule = Arc::new(self.schedule());
+        self.schedule_cache = Some(Arc::clone(&schedule));
+        schedule
     }
 
     /// Computes a deterministic topological schedule with SCC/cycle detection.

@@ -88,6 +88,7 @@ pub struct EngineOptions {
     max_spill_cells: u64,
     max_trace_entries: usize,
     tracing: bool,
+    fixed_inputs: bool,
     max_dynamic_edges: usize,
 }
 
@@ -99,6 +100,7 @@ impl Default for EngineOptions {
             max_spill_cells: DEFAULT_MAX_SPILL_CELLS,
             max_trace_entries: DEFAULT_MAX_TRACE_ENTRIES,
             tracing: true,
+            fixed_inputs: false,
             max_dynamic_edges: DEFAULT_MAX_DYNAMIC_EDGES,
         }
     }
@@ -136,6 +138,14 @@ impl EngineOptions {
     #[must_use]
     pub const fn with_max_trace_entries(mut self, entries: usize) -> Self {
         self.max_trace_entries = entries;
+        self
+    }
+
+    /// Allow scalar edits with a fixed clock to reuse built-in TODAY, NOW and
+    /// tracked OFFSET results. The caller must keep the clock fixed for the session.
+    #[must_use]
+    pub const fn with_fixed_clock(mut self, fixed: bool) -> Self {
+        self.fixed_inputs = fixed;
         self
     }
 
@@ -825,7 +835,7 @@ fn filter_diagnostics_at(
     keys: &BTreeSet<CellKey>,
     workbook: &Workbook,
 ) {
-    if keys.is_empty() {
+    if keys.is_empty() || diagnostics.is_empty() {
         return;
     }
     let targets: BTreeSet<(String, CellAddr)> = keys

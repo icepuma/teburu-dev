@@ -547,6 +547,10 @@ export interface CalculationProfile {
   incremental: boolean;
   dirtyCells: number;
   evaluatedFormulas: number;
+  invalidationMs: number;
+  schedulingMs: number;
+  evaluationMs: number;
+  mergeMs: number;
   formulas: number;
   dependencies: number;
   passes: number;
