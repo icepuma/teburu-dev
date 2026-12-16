@@ -27,7 +27,7 @@ and detailed in the report.
 | Browser load/startup | instantiate WASM package + import a small workbook in Worker | ≤200 ms cold on modern laptop/desktop; no main-thread UI blocking |
 | Fuel/limits | specified per-call fuel/array/spill/pass/regex/VBA limits | always enforced deterministically; limit exhaustion returns typed diagnostics, never hangs/panics |
 
-WASM size profiles: speed-first (`opt-level=3`, LTO, `wasm-opt -O2`) is the default; optional size-first (`-Oz`/feature packs) trade throughput for download size. Browser measurements must note browser version/platform; native measurements note CPU/OS/toolchain and use release builds.
+WASM size profiles: speed-first (`opt-level=2`, LTO, `wasm-opt -O2`) is the default; optional size-first (`-Oz`/feature packs) trade throughput for download size. Browser measurements must note browser version/platform; native measurements note CPU/OS/toolchain and use release builds.
 
 ## Sorted lookup measurements
 

@@ -43,7 +43,7 @@ workspace = true
 [package.metadata.wasm-pack.profile.release]
 # wasm-pack 0.15's bundled wasm-opt is too old for modern rustc Wasm features;
 # packages/teburu-wasm/scripts/build.ts runs wasm-opt itself with explicit
-# feature flags (-O3 speed profile, -Oz optional size profile).
+# feature flags (-O2 speed profile, -Oz optional size profile).
 wasm-opt = false
 
 [package.metadata.docs.rs]

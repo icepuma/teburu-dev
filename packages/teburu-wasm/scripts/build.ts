@@ -70,7 +70,12 @@ function compile(dir: string, features?: string) {
     'build', 'crates/teburu-wasm', '--target', 'web',
     ...(profile === 'release' ? ['--release'] : ['--profile', profile]),
     '--out-dir', dir, '--', ...cargo,
-  ], { cwd: root, stdio: 'inherit' });
+  ], {
+    cwd: root,
+    stdio: 'inherit',
+    // Keep the smaller release profile local to the WASM build.
+    env: profile === 'release' ? { ...process.env, CARGO_PROFILE_RELEASE_OPT_LEVEL: '2' } : process.env,
+  });
 
   if (profile !== 'release') return;
   const wasmPath = path.join(dir, binary);
@@ -95,8 +100,6 @@ function compile(dir: string, features?: string) {
     '--one-caller-inline-max-function-size=10',
     '--flexible-inline-max-function-size=10',
     '--merge-similar-functions',
-    // Repeat optimization for partial packs to meet their compressed size limits.
-    ...(features === undefined ? [] : ['--converge']),
   ] : [];
   execFileSync(wasmOpt, [optFlag, ...featureFlags, ...speedFlags, wasmPath, '-o', wasmPath], { stdio: 'inherit' });
 }

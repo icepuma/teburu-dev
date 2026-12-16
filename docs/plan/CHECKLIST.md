@@ -689,7 +689,7 @@ Each wave requires the full per-function DoD; split wave items into per-function
 
     The synthetic finance workbook took two passes. The second pass reused 12,968 of 13,436 results. The engine reused 12,575 bindings and recorded 1,039 lookup index hits on four indexes. Median profiled browser import fell from 16.1 to 11.7 ms for finance, 14.7 to 10.4 ms for formulas and 10.0 to 9.8 ms for values. The dynamic case took longer on both targets. Repeated and shared formulas each took 0.2 ms longer in Chromium. These timings do not predict the performance of a private workbook.
 
-    The workspace gate passed with 2,270 tests. The WASM package, browser, site and size checks passed. The full WASM binary was 3,309,873 bytes with gzip. All four packages met the existing limits.
+    These timings precede the review fixes. After the fixes, the workspace gate passed with 2,271 tests. The Linux build exceeded the full package limit by 9,023 bytes. With Rust optimization level 2 for WASM, the local full binary measured 3,198,510 bytes with gzip. All 13 browser comparisons still matched. The finance median was 25.9 ms.
 
   - 2026-12-16 — [Full recalculation harness](../PERFORMANCE.md#full-recalculation-on-native-rust-and-chromium). Local Apple M4 Pro, macOS 27.2.1, Rust 1.100.1 release, Chromium 160.0.8195.19 with full WASM speed build. Compared `8c33d47` with the optimized engine. Each time is the median of five full passes after one warm-up, in milliseconds. Each pass binds formulas and builds the graph again. No persistent session, import, rendering or profiler costs are included.
 

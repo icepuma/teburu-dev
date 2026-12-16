@@ -106,7 +106,7 @@ validate archive limits. Every fallible export throws a `TeburuError` (`name`,
 `code`, `message`, `details`). Excel errors such as `#DIV/0!` are returned as
 data (`{kind:"error", value:"#DIV/0!"}`), never thrown.
 
-The full package uses `wasm-opt -O2`. Partial packs also use `--converge` to limit download size.
+All release packs use Rust optimization level 2 and `wasm-opt -O2` by default.
 
 ## Profile a full calculation
 
