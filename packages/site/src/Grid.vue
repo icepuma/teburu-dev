@@ -105,7 +105,7 @@ function finishInline(event: FocusEvent) {
     apply(false)
 }
 function typeInCell(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey || props.busy || loading.value) return
+    if (event.ctrlKey || event.metaKey || event.altKey || props.busy) return
     const delta = directions[event.key]
     if (Array.isArray(delta)) {
         event.preventDefault()
