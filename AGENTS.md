@@ -83,7 +83,7 @@ bun run test:e2e    # Playwright e2e; requires local Chromium/Chrome
 | High-level Rust facade | `crates/teburu` (embedding guide: `crates/teburu/RUST-EMBEDDING.md`) |
 | CLI commands | `crates/teburu-cli` |
 | Example HTTP wrapper | `crates/teburu-webservice` |
-| Astro/Vue workbook viewer | `packages/site`. Run `cuenv t site-check`. Publish only through the manual Deploy teburu.dev workflow on main. |
+| Astro/Vue workbook viewer | `packages/site`. Run `cuenv t site-check`. Publish only through Deploy teburu.dev. It runs on pushes to main and accepts manual runs on main. |
 | Browser TypeScript/WASM facade | `crates/teburu-wasm` + `packages/teburu-wasm` |
 | Test helpers and workload generators | `crates/teburu-testkit` |
 | Automation and generated-artifact checks | `xtask` |
