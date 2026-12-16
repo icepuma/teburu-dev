@@ -316,6 +316,57 @@ fn lex_one(
     }
 }
 
+/// Checks for function calls without allocating tokens or validating the full formula.
+/// Skips quoted text, sheet names and bracket groups. Ignores worksheet compatibility
+/// prefixes but preserves lambda parameter names.
+#[must_use]
+pub fn formula_mentions_function(source: &str, names: &[&str]) -> bool {
+    use crate::metadata::{XLFN_PREFIX, XLWS_PREFIX};
+
+    let mut pos = 0;
+    while let Some(ch) = next_char(source, pos) {
+        match ch {
+            '"' | '\'' => {
+                pos += 1;
+                while let Some(next) = next_char(source, pos) {
+                    pos += next.len_utf8();
+                    if next == ch {
+                        if next_char(source, pos) != Some(ch) {
+                            break;
+                        }
+                        pos += 1;
+                    }
+                }
+            }
+            '[' => {
+                let Some(end) = scan_bracket_end(source, pos) else {
+                    return false;
+                };
+                pos = end;
+            }
+            c if is_word_start(c) => {
+                let start = pos;
+                pos = scan_word_end(source, start);
+                if !source[pos..].trim_start().starts_with('(') {
+                    continue;
+                }
+                let mut word = &source[start..pos];
+                while let Some((prefix, rest)) = word.split_at_checked(XLFN_PREFIX.len())
+                    && (prefix.eq_ignore_ascii_case(XLFN_PREFIX)
+                        || prefix.eq_ignore_ascii_case(XLWS_PREFIX))
+                {
+                    word = rest;
+                }
+                if names.iter().any(|name| word.eq_ignore_ascii_case(name)) {
+                    return true;
+                }
+            }
+            _ => pos += ch.len_utf8(),
+        }
+    }
+    false
+}
+
 fn is_word_start(ch: char) -> bool {
     ch == '$' || ch == '_' || ch == '\\' || ch.is_alphabetic()
 }

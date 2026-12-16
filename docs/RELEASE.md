@@ -7,10 +7,10 @@ authenticate Git and the GitHub CLI. Review the Unreleased section in
 [CHANGELOG.md](../CHANGELOG.md). Run this command with the intended version.
 
 ```sh
-cargo xtask release prepare 0.1.1
+cargo xtask release prepare 0.2.0
 ```
 
-The command creates `release/v0.1.1`, updates the workspace and npm versions,
+The command creates `release/v0.2.0`, updates the workspace and npm versions,
 internal dependency versions, both Cargo lockfiles and the changelog. It makes
 a signed-off commit, pushes the branch to origin and opens a draft PR.
 You can also prepare the same files and open the PR yourself. Use a branch

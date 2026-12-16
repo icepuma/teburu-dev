@@ -666,3 +666,92 @@ fn filterxml_boolean_numeric_and_position_predicates() {
         );
     }
 }
+
+#[test]
+fn filterxml_namespace_predicates_follow_nested_bindings() {
+    let mut env = MockEnvironment::default();
+    let xml = "<r xmlns='urn:root' xmlns:p='urn:a'><p:x id='first'>a</p:x><g xmlns:p='urn:b'><p:x>b</p:x></g><p:x>c</p:x><x xmlns=''>d</x><x>e</x></r>";
+    for (path, expected) in [
+        ("//*[local-name()='x' and namespace-uri()='urn:b']", "b"),
+        ("//*[name()='p:x' and namespace-uri()='urn:a'][last()]", "c"),
+        ("//*[local-name()='x' and namespace-uri()='']", "d"),
+        ("//*[name()='x' and namespace-uri()='urn:root']", "e"),
+        ("//p:x/@*", "first"),
+    ] {
+        assert_eq!(
+            text(&format!(r#"=FILTERXML("{xml}","{path}")"#), &mut env),
+            expected,
+            "{path}"
+        );
+    }
+    assert_eq!(
+        text(
+            r#"=FILTERXML("<r xmlns:p='u' p:key='ok'/>","/r/@*")"#,
+            &mut env
+        ),
+        "ok"
+    );
+}
+
+#[test]
+fn filterxml_rejects_invalid_prefixes_and_duplicate_expanded_attributes() {
+    let mut env = MockEnvironment::default();
+    for xml in [
+        "<p:r/>",
+        "<r p:id='1'/>",
+        "<r xmlns:p=''/>",
+        "<r xmlns:xml='wrong'/>",
+        "<r xmlns:xmlns='u'/>",
+        "<r xmlns:p='http://www.w3.org/XML/1998/namespace'/>",
+        "<r xmlns:p='a' xmlns:q='a' p:id='1' q:id='2'/>",
+        "<r><a xmlns:p='a'/><p:b/></r>",
+        "<r:/>",
+        "<a:b:c/>",
+        "<r bad?='x'/>",
+    ] {
+        assert_eq!(
+            error(&format!(r#"=FILTERXML("{xml}","/*")"#), &mut env),
+            ExcelError::Value,
+            "{xml}"
+        );
+    }
+    assert_eq!(
+        text(
+            r#"=FILTERXML("<r xml:lang='de'/>","/r/@xml:lang")"#,
+            &mut env
+        ),
+        "de"
+    );
+}
+
+#[test]
+fn filterxml_prefix_wildcards_and_normalized_text_preserve_source_values() {
+    let mut env = MockEnvironment::default();
+    let xml = "<r xmlns:p='urn:p'><p:a p:n='yes' n='no'> first   item </p:a><a>second</a></r>";
+    for (path, expected) in [
+        ("//p:*/@p:*", "yes"),
+        ("//p:*[normalize-space(.)='first item']/@n", "no"),
+        (
+            "//*[namespace-uri() and starts-with(normalize-space(),'first')]/@p:n",
+            "yes",
+        ),
+    ] {
+        assert_eq!(
+            text(&format!(r#"=FILTERXML("{xml}","{path}")"#), &mut env),
+            expected,
+            "{path}"
+        );
+    }
+    for xml in [
+        "<r a='1'b='2'/>",
+        "<r>&#x1;</r>",
+        "<r>&#65535;</r>",
+        "<r>&#11;</r>",
+    ] {
+        assert_eq!(
+            error(&format!(r#"=FILTERXML("{xml}","/r")"#), &mut env),
+            ExcelError::Value,
+            "{xml}"
+        );
+    }
+}

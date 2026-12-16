@@ -869,7 +869,7 @@ fn unavailable_host_and_structural_operations_report_the_member() {
         "Sheet1.Range(\"A1\").Cut",
         "Set x = Sheet1.Comments.Unknown",
         "Set x = Sheet1.Drawings",
-        "Set x = Sheet1.Sort",
+        "Set x = Sheet1.Sort.Unknown",
         "Application.Windows.Arrange 1",
         "Set x = Sheet1.Shapes.Unknown",
     ] {

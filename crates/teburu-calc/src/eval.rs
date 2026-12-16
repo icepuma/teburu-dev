@@ -2353,6 +2353,21 @@ impl FunctionContext for Evaluator<'_> {
             .is_some()
     }
 
+    fn cell_formula_mentions(
+        &self,
+        sheet_id: &SheetId,
+        addr: CellAddr,
+        function_names: &[&str],
+    ) -> bool {
+        self.workbook
+            .sheet(sheet_id)
+            .and_then(|sheet| sheet.cell(addr))
+            .and_then(|cell| cell.formula())
+            .is_some_and(|formula| {
+                crate::functions::formula_mentions_function(formula.raw_text(), function_names)
+            })
+    }
+
     fn formula_text(&self, sheet_id: &SheetId, addr: CellAddr) -> Option<String> {
         self.workbook
             .sheet(sheet_id)

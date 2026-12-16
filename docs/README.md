@@ -108,6 +108,7 @@ for import, rejection and preservation tests. Run `cargo run --locked -p xtask -
 - [Performance budgets](PERFORMANCE.md) and [measured benchmark report](benchmarks/REPORT.md).
 - [Prepare a release PR and publish the tested files](RELEASE.md).
 - [1.0 readiness audit](READINESS.md) — gate evidence matrix and explicit waivers.
+- [Changes for 0.2.0](MIGRATION.md#worksheet-sort-objects) (unreleased).
 - [0.1.0 release notes](RELEASE-NOTES-0.1.0.md) and [CHANGELOG](../CHANGELOG.md).
 - [Post-1.0 roadmap](ROADMAP.md) and [maintenance workflow](MAINTENANCE.md).
 - [Migration and compatibility guide](MIGRATION.md).

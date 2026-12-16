@@ -30,7 +30,13 @@ The campaign covers the full synthetic verification surface required by M12-05:
 
 ## Follow-up checks
 
-The latest run on 2026-12-15 passed all 2,215 workspace tests with zero skips.
+On 2026-12-16, all 2,226 workspace tests passed with zero skips. The run
+included 27 web and XML tests, 31 math completion tests and 81 VBA object
+model V3 tests. The quick benchmarks and all nine workbook export round trips passed. Rust 1.89 and
+WebAssembly checks passed for the calculation and VBA crates. The public
+API snapshot matches. The first local run lacked the `v0.1.0` tag. GitHub detected breaking changes to the VBA types. See the [migration guide](MIGRATION.md).
+
+The run on 2026-12-15 passed all 2,215 workspace tests with zero skips.
 The [open cases](#tests-for-open-cases) include commands and test files.
 The build also verified 100 public workbooks and nine export round trips.
 Desktop Excel and VBA acceptance remain open.
@@ -78,8 +84,8 @@ cargo test --workspace --all-features --doc --locked
 |---|---:|---:|---:|---:|---:|---:|
 | Language | 118 | 109 | 3 | 3 | 3 | **0** |
 | Runtime library | 169 | 130 | 26 | 12 | 1 | **0** |
-| Object model | 410 | 316 | 17 | 16 | 61 | **0** |
-| **Total** | **697** | **555** | **46** | **31** | **65** | **0** |
+| Object model | 410 | 319 | 17 | 16 | 58 | **0** |
+| **Total** | **697** | **558** | **46** | **31** | **62** | **0** |
 
 Function inventory (`xtask functions check`): **526** catalog entries, **521**
 registered, **486** `supported`, **21** `conformance_pending` (all named in the
@@ -88,11 +94,11 @@ parity register and checked by `xtask conformance check`), **16**
 
 ## Tests for open cases
 
-The inventories list **21 worksheet functions and 65 VBA entries** as open.
+The inventories list **21 worksheet functions and 62 VBA entries** as open.
 The tables include completed cases for regression tests.
 
 You can work on many open cases without Excel. Start with pivot captions,
-namespace-aware XPath or the memory host. For file changes,
+XPath axes or the memory host. For file changes,
 test a complete save and reload. For a comparison with the Excel forecast
 solver, use the same timeline and record each parameter separately.
 
@@ -112,8 +118,8 @@ jq -r '(.functions // .entries)[] |
 
 | VBA reason | Entries | Next check |
 |---|---:|---|
-| `partial` | 11 | Add a failing case for the missing option or input. Verify the supported cases still pass. |
-| `not_implemented` | 9 | Define the result or state change. Check invalid arguments and the no-change case. |
+| `partial` | 10 | Add a failing case for the missing option or input. Verify the supported cases still pass. |
+| `not_implemented` | 7 | Define the result or state change. Check invalid arguments and the no-change case. |
 | `bridge_unsupported` | 29 | Check what the host can store. Verify the saved file after reopening it. Keep the error if the host cannot preserve the change. |
 | `structural_f3` | 12 | Check the effect on references, names and worksheet parts before enabling structural edits. |
 | `parity_unverified` | 4 | Compare observable results and side effects with desktop Excel. |
@@ -141,9 +147,9 @@ cargo run --locked -p xtask -- conformance check
 | GROUPBY, PIVOTBY | [Dynamic arrays](../crates/teburu-calc/tests/functions_dynamic_completion.rs) | For [GROUPBY](https://support.microsoft.com/en-us/excel/functions/groupby-function), check the average of 2, 8 and 2. The subtotal must be 4 even if the group averages are 2 and 8. Test leading and trailing totals. Compare spill dimensions and cell values separately. Use `LAMBDA(subset,totalset,SUM(subset)/SUM(totalset))` to check [PIVOTBY](https://support.microsoft.com/en-us/excel/functions/pivotby-function) against PERCENTOF. Test horizontal and vertical function lists, cell references, field sort vectors, typed headers and output limits. With an error cell, compare COUNT and COUNTA with SUM. Compare captions and parent totals at crossed subtotals. |
 | PHONETIC | [Workbook examples](../crates/teburu/tests/runtime_facade.rs), [import](../crates/teburu-ooxml/tests/import.rs) and [formula cases](../crates/teburu-calc/tests/functions_text_completion.rs) | Check the [Tokyo and Osaka examples](https://support.microsoft.com/en-us/excel/functions/phonetic-function) after import. For [partial runs](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.phoneticrun), preserve gaps and reject overlaps. A single guide without either offset covers the entire cell. The engine reads stored guides only. |
 | FORMATNUMBER | [Text tests](../crates/teburu-calc/tests/functions_text_completion.rs) | Record displayed and stored values separately. Preferred display formats remain open. |
-| FILTERXML | [XML tests](../crates/teburu-calc/tests/functions_capability.rs) | Check [XPath](https://www.w3.org/TR/1999/REC-xpath-19991116/) positions per parent, chained filters, numeric comparisons, boolean precedence and duplicate matches across a union. Namespace-aware XPath and general expressions remain outside the bounded subset. |
+| FILTERXML | [XML tests](../crates/teburu-calc/tests/functions_capability.rs) | Check [XPath](https://www.w3.org/TR/1999/REC-xpath-19991116/) positions per parent, chained filters, numeric comparisons, boolean precedence and duplicate matches across a union. Check [namespace scope](https://www.w3.org/TR/REC-xml-names/) after a child changes a prefix. Reject undeclared prefixes and duplicate expanded attribute names. Compare normalized text with the original result. |
 | CELL, INFO | [Environment tests](../crates/teburu-calc/tests/functions_wave1.rs) | Test `CELL.FORMAT.Sheet1!A1` before `CELL.FORMAT`. Check [INFO](https://support.microsoft.com/en-us/excel/functions/info-function) worksheet counts and obsolete memory queries. |
-| SUBTOTAL, AGGREGATE | [Visibility tests](../crates/teburu-calc/tests/functions_math_completion.rs) | Compare manual hiding, filters and nested totals. [Import tests](../crates/teburu-ooxml/tests/import.rs) cover hidden rows. The host must identify filtered rows. |
+| SUBTOTAL, AGGREGATE | [Visibility tests](../crates/teburu-calc/tests/functions_math_completion.rs) | Compare manual hiding, filters and nested totals. Include a column named `SUBTOTAL(9)` in a structured reference. [Import tests](../crates/teburu-ooxml/tests/import.rs) cover hidden rows. The host must identify filtered rows. |
 
 ### VBA
 
@@ -155,11 +161,12 @@ Use synthetic modules only. Never run macros from the wild corpus.
 
 | Area | Test entry point | What to compare |
 |---|---|---|
+| Worksheet.Sort | [Sort tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | [Add two keys](https://learn.microsoft.com/en-us/office/vba/api/excel.sortfields.add), change priority and [set the range](https://learn.microsoft.com/en-us/office/vba/api/excel.sort.setrange). Check the header, row order and effect log after Apply. Check deleted fields, table overlap and the [64-key limit](https://support.microsoft.com/en-us/office/excel-specifications-and-limits-1672b34d-7043-467e-8e27-269d656771c3). |
 | Range.Merge | [Merge tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Compare [Across](https://learn.microsoft.com/en-us/office/vba/api/excel.range.merge) with a block merge. Unmerge from an interior cell. Check that failed writes leave all cells intact. |
 | Table totals | [Column tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Set all ten [calculation codes](https://learn.microsoft.com/en-us/office/vba/api/excel.xltotalscalculation) on one column. Check another column and the effect log. |
 | Comment.Shape | [Note tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Edit [the note shape](https://learn.microsoft.com/en-us/office/vba/api/excel.comment.shape) through both objects. Check text, visibility, paint and deletion. |
 | Project conditions | [Language cases](../crates/teburu-vba/tests/vba_language.rs) | Build two modules with the same project arguments. Override one module and compare analysis with execution. Check [conditional expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/efd3d84d-0d78-4456-882e-8422cf2938a5) and inactive Unicode lines. |
-| Shape selection and paint | [Object model tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Select [shapes](https://learn.microsoft.com/en-us/office/vba/api/excel.shapes.range) by number, name and array. Compare [line](https://learn.microsoft.com/en-us/office/vba/api/excel.shape.line) and [fill](https://learn.microsoft.com/en-us/office/vba/api/excel.shape.fill) colors separately. Read the original record after invalid input. |
+| Shape selection and paint | [Object model tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Select [shapes](https://learn.microsoft.com/en-us/office/vba/api/excel.shapes.range) by number, name and array. Compare [line](https://learn.microsoft.com/en-us/office/vba/api/excel.shape.line) and [fill](https://learn.microsoft.com/en-us/office/vba/api/excel.shape.fill) colors separately. Check [line style and arrowheads](https://learn.microsoft.com/en-us/office/vba/api/excel.lineformat) at both ends. Change a [patterned fill](https://learn.microsoft.com/en-us/office/vba/api/excel.fillformat.patterned) back to solid. Verify the record and effect count after invalid input. |
 | Scoped names | [Object model tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Define the same name in a [workbook](https://learn.microsoft.com/en-us/office/vba/api/excel.workbook.names) and two [worksheets](https://learn.microsoft.com/en-us/office/vba/api/excel.worksheet.names). Edit [RefersTo](https://learn.microsoft.com/en-us/office/vba/api/excel.name.refersto) and delete one name. Verify the other two. |
 | Application.Visible, Application.WindowState, Range.Address(xlR1C1) | [Object model](../crates/teburu-vba/tests/vba_object_model.rs) | Supported in memory. Compare [window constants](https://learn.microsoft.com/en-us/office/vba/api/excel.xlwindowstate) and [relative addresses](https://learn.microsoft.com/en-us/office/vba/api/excel.range.address). R1C1 formula input remains unsupported. |
 | Range.Locked, Range.FormulaHidden | [Protection tests](../crates/teburu-vba/tests/vba_object_model_v3.rs) | Check [Locked](https://learn.microsoft.com/en-us/office/vba/api/excel.range.locked) and [FormulaHidden](https://learn.microsoft.com/en-us/office/vba/api/excel.range.formulahidden) on a mixed range. Compare Clear with ClearContents. Only the memory host stores these flags. |

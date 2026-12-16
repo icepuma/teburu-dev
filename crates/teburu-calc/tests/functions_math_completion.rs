@@ -601,6 +601,22 @@ fn subtotal_and_aggregate_suppress_nested_aggregates() {
 
 #[test]
 fn formula_function_scanner_skips_literals_and_prefixes() {
+    for source in [
+        "=Sales[[#Data],[A']SUBTOTAL(9)]]",
+        "=ΔSUBTOTAL(9)",
+        "=_xlpm.SUBTOTAL(9)",
+        "='A''SUBTOTAL(9)'!A1",
+        "=Sales[SUBTOTAL(",
+    ] {
+        assert!(
+            !formula_mentions_function(source, &["SUBTOTAL"]),
+            "{source}"
+        );
+    }
+    assert!(formula_mentions_function(
+        "=Sales[Qty]+_xlfn._XLWS.SubTotal (9,A1)",
+        &["SUBTOTAL"]
+    ));
     assert!(formula_mentions_function(
         "=SUBTOTAL(9,A1:A2)+1",
         &["SUBTOTAL"]
@@ -655,5 +671,41 @@ fn aggregate_and_subtotal_respect_stored_row_visibility() {
         ("=AGGREGATE(9,4,Data!A1:A2)", 30.0),
     ] {
         assert_eq!(f.eval_number("Sheet1", formula), total, "{formula}");
+    }
+}
+
+#[test]
+fn nested_totals_distinguish_column_names_from_calls() {
+    let mut fixture = Fixture::new(&["Sheet1"]);
+    fixture.add_table(
+        1,
+        "Sales",
+        "Sheet1",
+        "D1:E2",
+        &["SUBTOTAL(9)", "AGGREGATE(9)"],
+        true,
+        false,
+    );
+    fixture.set_number("Sheet1", "D2", 3.0);
+    fixture.set_number("Sheet1", "E2", 5.0);
+    fixture.set_formula("Sheet1", "A1", "=SUM(Sales[SUBTOTAL(9)])");
+    fixture.set_formula("Sheet1", "A2", "=SUM(Sales[AGGREGATE(9)])");
+    fixture.set_formula("Sheet1", "A3", "=SUBTOTAL(9,A1:A2)");
+    let registry = FunctionRegistry::with_builtins();
+    for (formula, expected) in [
+        ("=SUBTOTAL(9,A1:A3)", 8.0),
+        ("=AGGREGATE(9,0,A1:A3)", 8.0),
+        ("=AGGREGATE(9,4,A1:A3)", 16.0),
+    ] {
+        let eval = fixture
+            .eval_with(
+                "Sheet1",
+                formula,
+                &mut MockEnvironment::default(),
+                &Limits::default(),
+                &registry,
+            )
+            .unwrap();
+        assert_eq!(eval.value, Value::Number(expected), "{formula}");
     }
 }

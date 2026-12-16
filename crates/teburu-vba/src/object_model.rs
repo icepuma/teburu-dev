@@ -18,7 +18,8 @@
 
 mod ranges;
 mod shapes;
-pub use shapes::{PaintHandle, ShapePaint};
+mod sort;
+pub use shapes::{Arrowhead, PaintHandle, ShapePaint};
 
 pub use ranges::ProtectionFlag;
 use ranges::check_size;
@@ -389,6 +390,16 @@ pub struct ShapeInfo {
     pub fill: ShapePaint,
     /// Outline paint.
     pub line: ShapePaint,
+    /// Office line style.
+    pub line_style: i32,
+    /// Office line dash style.
+    pub dash_style: i32,
+    /// Draw the outline inside the shape boundary.
+    pub inset_pen: bool,
+    /// Arrowhead at the start of the line.
+    pub begin_arrowhead: Arrowhead,
+    /// Arrowhead at the end of the line.
+    pub end_arrowhead: Arrowhead,
     /// Line weight in points.
     pub line_weight: f64,
     /// Shape text (for text-bearing shapes).
@@ -407,6 +418,11 @@ impl ShapeInfo {
                 ..ShapePaint::default()
             },
             line: ShapePaint::default(),
+            line_style: 1,
+            dash_style: 1,
+            inset_pen: false,
+            begin_arrowhead: Arrowhead::default(),
+            end_arrowhead: Arrowhead::default(),
             line_weight: 1.0,
             left: 0.0,
             top: 0.0,
@@ -1577,6 +1593,13 @@ impl WindowInfo {
 fn validate_shape(shape: &ShapeInfo) -> Result<(), String> {
     if shape.name.trim().is_empty() || shape.name.len() > 255 || shape.name.contains('\0') {
         return Err("shape name must be 1..=255 characters".to_string());
+    }
+    if !(1..=5).contains(&shape.line_style)
+        || !(1..=8).contains(&shape.dash_style)
+        || !shape.begin_arrowhead.valid()
+        || !shape.end_arrowhead.valid()
+    {
+        return Err("Invalid line or arrowhead style".into());
     }
     if !shape.fill.valid()
         || !shape.line.valid()
@@ -4500,6 +4523,23 @@ pub enum HostObject {
         /// Field number relative to the filtered range.
         field: i32,
     },
+    /// Worksheet sort settings.
+    Sort {
+        /// Worksheet name.
+        sheet: String,
+    },
+    /// Ordered sort keys for one worksheet.
+    SortFields {
+        /// Worksheet name.
+        sheet: String,
+    },
+    /// A sort key. Its identity survives priority changes.
+    SortField {
+        /// Worksheet name.
+        sheet: String,
+        /// Original object slot.
+        id: usize,
+    },
     /// `Worksheet.AutoFilter` metadata object.
     AutoFilter {
         /// Worksheet name.
@@ -4771,6 +4811,7 @@ pub struct ObjectModelState {
     window_state: i32,
     active_chart: Option<usize>,
     search: ranges::SearchOptions,
+    sorts: BTreeMap<String, sort::Settings>,
     objects: Vec<HostObject>,
     forms: BTreeMap<String, FormDefinition>,
     form_state: BTreeMap<String, FormRuntimeState>,
@@ -4801,6 +4842,7 @@ impl Clone for ObjectModelState {
             window_state: self.window_state,
             active_chart: self.active_chart,
             search: self.search,
+            sorts: self.sorts.clone(),
             objects: self.objects.clone(),
             forms: self.forms.clone(),
             form_state: self.form_state.clone(),
@@ -4827,6 +4869,7 @@ impl ObjectModelState {
             window_state: -4143,
             active_chart: None,
             search: ranges::SearchOptions::default(),
+            sorts: BTreeMap::new(),
             host,
             app: ApplicationState {
                 enable_events,
@@ -4878,6 +4921,7 @@ impl ObjectModelState {
         self.enabled = true;
         self.app.enable_events = host.enable_events();
         self.active_chart = None;
+        self.sorts.clear();
         self.host = host;
     }
 
@@ -5460,6 +5504,9 @@ pub fn get_member(
 ) -> Result<Value, ObjectError> {
     let lower = name.to_ascii_lowercase();
     match object {
+        HostObject::Sort { .. } | HostObject::SortFields { .. } | HostObject::SortField { .. } => {
+            sort::call(state, object, &lower, &[])
+        }
         HostObject::Application => get_application_member(state, &lower),
         HostObject::Workbook => get_workbook_member(state, &lower),
         HostObject::Worksheet { name: sheet } => get_worksheet_member(state, sheet, &lower),
@@ -5837,6 +5884,9 @@ pub fn set_member(
 ) -> Result<(), ObjectError> {
     let lower = name.to_ascii_lowercase();
     match object {
+        HostObject::Sort { .. } | HostObject::SortFields { .. } | HostObject::SortField { .. } => {
+            sort::set(state, object, &lower, &value)
+        }
         HostObject::Application => match lower.as_str() {
             "enableevents" => {
                 let flag = value_truthy(&value)?;
@@ -6624,6 +6674,10 @@ fn get_worksheet_member(
         }
         "comments" => {
             collection_member_with_args(state, CollectionKind::Comments, Some(resolved), &[])
+        }
+        "sort" => {
+            let id = state.alloc(HostObject::Sort { sheet: resolved });
+            Ok(Value::Object(Some(ObjectRef::HostObject(id))))
         }
         "autofilter" => {
             let filter = state.host.auto_filter(&resolved).map_err(host_error_vba)?;
@@ -8083,6 +8137,14 @@ pub fn call_method(
     args: &[CallArg],
 ) -> Result<Value, ObjectError> {
     match object {
+        HostObject::Sort { .. } | HostObject::SortFields { .. } | HostObject::SortField { .. } => {
+            sort::call(
+                state,
+                object,
+                &name.unwrap_or("item").to_ascii_lowercase(),
+                args,
+            )
+        }
         HostObject::Application => match name {
             Some(method) => call_application_method(state, method, args),
             None => Err(ObjectError::Vba {
@@ -8352,11 +8414,7 @@ pub fn call_method(
             None => Err(vba_error(424, "Window is not callable")),
         },
         HostObject::Panes { window_index } => call_panes_method(state, *window_index, name, args),
-        HostObject::ShapePaint(handle)
-            if args.is_empty() && name.is_some_and(|s| s.eq_ignore_ascii_case("solid")) =>
-        {
-            handle.solid(state)
-        }
+        HostObject::ShapePaint(handle) => handle.call(state, name.unwrap_or("default"), args),
         HostObject::ShapeRange { sheet, names }
             if name.is_none_or(|s| s.eq_ignore_ascii_case("item")) =>
         {
@@ -12128,6 +12186,12 @@ pub fn collect_items(
     state: &mut ObjectModelState,
     object: &HostObject,
 ) -> Result<Vec<Value>, ObjectError> {
+    if let HostObject::SortFields { sheet } = object {
+        return Ok(state
+            .sorts
+            .get(sheet)
+            .map_or_else(Vec::new, sort::Settings::items));
+    }
     if let HostObject::Shapes { sheet } | HostObject::ShapeRange { sheet, .. } = object {
         let names = if let HostObject::ShapeRange { names, .. } = object {
             names.clone()

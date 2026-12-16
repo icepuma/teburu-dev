@@ -2425,8 +2425,7 @@ struct AggregateCollectOptions {
     ignore_errors: bool,
     ignore_hidden: bool,
     ignore_filtered: bool,
-    suppress_subtotal: bool,
-    suppress_aggregate: bool,
+    suppress_calls: &'static [&'static str],
 }
 
 fn aggregate_target_excluded(
@@ -2447,15 +2446,8 @@ fn aggregate_target_excluded(
             return true;
         }
     }
-    if options.suppress_subtotal && ctx.cell_formula_mentions(sheet_id, addr, &["SUBTOTAL"]) {
-        return true;
-    }
-    if options.suppress_aggregate
-        && ctx.cell_formula_mentions(sheet_id, addr, &["SUBTOTAL", "AGGREGATE"])
-    {
-        return true;
-    }
-    false
+    !options.suppress_calls.is_empty()
+        && ctx.cell_formula_mentions(sheet_id, addr, options.suppress_calls)
 }
 
 fn collect_aggregate_values_with_options(
@@ -2784,8 +2776,7 @@ fn fn_subtotal(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionR
         ignore_errors: kind == AggregateKind::Count,
         ignore_hidden,
         ignore_filtered: true,
-        suppress_subtotal: true,
-        suppress_aggregate: false,
+        suppress_calls: &["SUBTOTAL"],
     };
     if kind == AggregateKind::CountA {
         let count = count_non_empty_with_options(ctx, args, 1, args.len(), options)?;
@@ -2832,8 +2823,11 @@ fn fn_aggregate(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
         ignore_errors: ignore_errors || matches!(kind, AggregateKind::Count),
         ignore_hidden,
         ignore_filtered: false,
-        suppress_subtotal: suppress_nested,
-        suppress_aggregate: suppress_nested,
+        suppress_calls: if suppress_nested {
+            &["SUBTOTAL", "AGGREGATE"]
+        } else {
+            &[]
+        },
     };
     if kind == AggregateKind::CountA {
         let count = count_non_empty_with_options(ctx, args, 2, end, collect_options)?;

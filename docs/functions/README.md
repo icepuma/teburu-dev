@@ -213,7 +213,8 @@ Delivered in the M6 completion slice (zero `not_started`):
   `SECH`, `MDETERM`, `MINVERSE`, `MMULT`, `MUNIT`, `SUMSQ`, `PERCENTOF`
   (partial-pivoting matrix solvers, 128×128 dimension cap, array/fuel budgets,
   documented domain/error behavior); `SUBTOTAL`/`AGGREGATE` now honor injected
-  hidden/filtered row hooks and nested aggregate suppression
+  hidden/filtered row hooks and nested aggregate suppression. A column name
+  such as `Sales[SUBTOTAL(9)]` does not suppress the cell value
   (`crates/teburu-calc/tests/functions_math_completion.rs`).
 - Use `A1.:D8` to trim leading blank rows and columns, `A1:.D8` for trailing
   blanks and `A1.:.D8` for both. The printer writes equivalent `TRIMRANGE`
@@ -233,7 +234,12 @@ Delivered in the M6 completion slice (zero `not_started`):
   for a sample, or `VAR.P` and `STDEV.P` for the population.
 - Use `=FILTERXML(A1,"//item[@cost>=10 and @ready='yes'][last()]")` for
   the last matching item under each parent. Predicates run from left to right.
-  General XPath and namespace axes remain outside the supported subset.
+  For XML with prefixes, use `=FILTERXML(A1,"//*[local-name()='item' and namespace-uri()='urn:shop']")`.
+  This selects the same namespace even if the prefix changes. Use `//p:*` for
+  the literal prefix `p`. A bare name matches the local name in any namespace.
+  Use `[normalize-space()='in stock']` to compare text with repeated spaces.
+  The result retains the original spaces. General XPath and namespace axes
+  remain outside the supported subset.
 - Time-series forecasting: `FORECAST.ETS`, `FORECAST.ETS.CONFINT`,
   `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT` with deterministic additive
   Holt/Holt-Winters fitting, seasonality detection, missing-data completion,

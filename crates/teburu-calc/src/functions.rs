@@ -386,84 +386,11 @@ pub fn is_capability_function(name: &str) -> bool {
 
 /// Returns whether `formula` contains a call to any function in `names`.
 ///
-/// This is a deterministic, literal-skipping scanner used by `SUBTOTAL` and
-/// `AGGREGATE` nested-aggregation suppression. It ignores double-quoted string
-/// literals and single-quoted sheet names, strips recognized `_xlfn.`/`_xlws.`
-/// prefix chains, and requires an opening parenthesis after the identifier.
-/// It does not parse full formula grammar; ambiguous/nested expressions that
-/// cannot be detected remain documented parity limitations.
+/// Uses the formula lexer to skip quoted text and structured references.
+/// This is a lexical check and does not resolve names or validate the formula.
 #[must_use]
 pub fn formula_mentions_function(formula: &str, names: &[&str]) -> bool {
-    let chars: Vec<char> = formula.chars().collect();
-    let mut index = 0usize;
-    while index < chars.len() {
-        let ch = chars[index];
-        if ch == '"' {
-            index += 1;
-            while index < chars.len() {
-                if chars[index] == '"' {
-                    if chars.get(index + 1) == Some(&'"') {
-                        index += 2;
-                        continue;
-                    }
-                    index += 1;
-                    break;
-                }
-                index += 1;
-            }
-            continue;
-        }
-        if ch == '\'' {
-            index += 1;
-            while index < chars.len() {
-                if chars[index] == '\'' {
-                    if chars.get(index + 1) == Some(&'\'') {
-                        index += 2;
-                        continue;
-                    }
-                    index += 1;
-                    break;
-                }
-                index += 1;
-            }
-            continue;
-        }
-        if ch.is_ascii_alphabetic() || ch == '_' {
-            let start = index;
-            while index < chars.len()
-                && (chars[index].is_ascii_alphanumeric()
-                    || matches!(chars[index], '.' | '_' | '\\'))
-            {
-                index += 1;
-            }
-            let mut lookahead = index;
-            while lookahead < chars.len() && chars[lookahead].is_whitespace() {
-                lookahead += 1;
-            }
-            if chars.get(lookahead) == Some(&'(') {
-                let token: String = chars[start..index]
-                    .iter()
-                    .collect::<String>()
-                    .to_ascii_uppercase();
-                let mut base = token.as_str();
-                loop {
-                    if let Some(rest) = base.strip_prefix("_XLFN.") {
-                        base = rest;
-                    } else if let Some(rest) = base.strip_prefix("_XLWS.") {
-                        base = rest;
-                    } else {
-                        break;
-                    }
-                }
-                if names.iter().any(|name| base.eq_ignore_ascii_case(name)) {
-                    return true;
-                }
-            }
-            continue;
-        }
-        index += 1;
-    }
-    false
+    teburu_formula::lexer::formula_mentions_function(formula, names)
 }
 
 fn is_in_sorted(sorted: &[&str], value: &str) -> bool {
