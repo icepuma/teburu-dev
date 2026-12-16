@@ -1400,3 +1400,88 @@ fn installed_workbook_without_sheets_evaluates_safely_through_evaluator_construc
     let result = evaluator.evaluate_cell(&sheet_id, CellAddr::parse_a1("A1").expect("addr"));
     assert_eq!(result.expect("blank missing cell").value, Value::Empty);
 }
+
+#[test]
+fn profiled_full_pass_counts_calls_without_recording_user_names() {
+    let mut fixture = Fixture::new(&["Private"]);
+    fixture.set_number("Private", "A1", 1.);
+    fixture.set_number("Private", "A2", 2.);
+    fixture.set_formula("Private", "B1", "=SUM(A1:A2)");
+    fixture.set_formula("Private", "B2", "=SUM(A1:A2)+B1");
+    fixture.set_formula("Private", "B3", "=PrivateFunction(A1)");
+    fixture.set_formula("Private", "B4", "=ABS(1,2)");
+    fixture.set_formula("Private", "B5", "=SQRT(-1)");
+    let registry = FunctionRegistry::with_builtins();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let mut eval = WorkbookEvaluator::new(&fixture.workbook, &registry, &mut env, &limits);
+    let time = std::cell::Cell::new(0.);
+    let (result, profile) = eval
+        .evaluate_profiled(&|| {
+            time.set(time.get() + 1.);
+            time.get()
+        })
+        .expect("profile");
+    assert_eq!(result, eval.evaluate_all().expect("unprofiled"));
+    assert_eq!(profile.formulas, 5);
+    assert!(profile.dependencies >= 3);
+    assert_eq!(profile.passes, 1);
+    // Wrong arity prevents dispatch. A valid call that returns an Excel error still counts.
+    assert!(!profile.functions.contains_key("ABS"));
+    assert_eq!(profile.functions["SQRT"], (1, 1.));
+    assert_eq!(profile.functions.len(), 2);
+    assert_eq!(profile.functions["SUM"], (2, 2.));
+    assert!(profile.total_ms > profile.prepare_ms);
+
+    let empty = FunctionRegistry::new();
+    let mut eval = WorkbookEvaluator::new(&fixture.workbook, &empty, &mut env, &limits);
+    let (_, profile) = eval.evaluate_profiled(&|| 0.).expect("empty registry");
+    assert!(profile.functions.is_empty());
+}
+
+#[test]
+fn sum_prefix_respects_row_order_fuel_and_non_numeric_cells() {
+    let mut fixture = Fixture::new(&["Data"]);
+    for (a, v) in [
+        ("A1", 1e16),
+        ("B1", -1e16),
+        ("A2", 1.),
+        ("B2", 2.),
+        ("A3", 5.),
+    ] {
+        fixture.set_number("Data", a, v);
+    }
+    fixture.set_text("Data", "B3", "100");
+    fixture.set_formula("Data", "C1", "=SUM(A1:B1)");
+    fixture.set_formula("Data", "C2", "=SUM(A1:B2)");
+    fixture.set_formula("Data", "C3", "=SUM(A1:B3)");
+    fixture.set_formula("Data", "C4", "=SUM(A1:B2)");
+    let registry = FunctionRegistry::with_builtins();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let mut eval = WorkbookEvaluator::new(&fixture.workbook, &registry, &mut env, &limits);
+    let result = eval.evaluate_all().expect("sum");
+    let id = fixture.sheet_id("Data");
+    for (a, v) in [("C1", 0.), ("C2", 3.), ("C3", 8.), ("C4", 3.)] {
+        assert_eq!(
+            result.cell_value(&id, CellAddr::parse_a1(a).expect("address")),
+            Some(&Value::Number(v))
+        );
+    }
+    eval.set_overlay(
+        id.clone(),
+        CellAddr::parse_a1("A2").expect("addr"),
+        Value::Number(10.),
+    );
+    assert_eq!(
+        eval.evaluate_all()
+            .expect("overlay")
+            .cell_value(&id, CellAddr::parse_a1("C2").expect("addr")),
+        Some(&Value::Number(12.))
+    );
+    let low = limits.with_max_eval_steps(30);
+    assert!(matches!(
+        evaluate_workbook(&fixture.workbook, &registry, &mut env, &low),
+        Err(teburu_calc::EvalError::FuelExhausted { .. })
+    ));
+}

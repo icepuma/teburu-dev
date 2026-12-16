@@ -10899,6 +10899,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::reference_to_array(&mut self, &teburu_c
 pub fn teburu_calc::eval::Evaluator<'_>::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 impl<'a> core::marker::Forget for teburu_calc::eval::Evaluator<'a>
 impl<'a> core::marker::Freeze for teburu_calc::eval::Evaluator<'a>
@@ -12239,6 +12240,7 @@ pub fn teburu_calc::registry::FunctionContext::reference_to_array(&mut self, &te
 pub fn teburu_calc::registry::FunctionContext::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::registry::FunctionContext::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::registry::FunctionContext::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::registry::FunctionContext::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::registry::FunctionContext::workbook(&self) -> &teburu_core::workbook::Workbook
 impl teburu_calc::registry::FunctionContext for teburu_calc::eval::Evaluator<'_>
 pub fn teburu_calc::eval::Evaluator<'_>::call_lambda(&mut self, &teburu_calc::value::Value, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
@@ -12266,6 +12268,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::reference_to_array(&mut self, &teburu_c
 pub fn teburu_calc::eval::Evaluator<'_>::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 pub trait teburu_calc::registry::FunctionFactory
 pub fn teburu_calc::registry::FunctionFactory::create(&self) -> alloc::vec::Vec<teburu_calc::registry::FunctionDefinition>
@@ -12811,6 +12814,31 @@ impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::value::Reference
 impl core::panic::unwind_safe::UnwindSafe for teburu_calc::value::Reference
 pub fn teburu_calc::value::excel_error_from_literal(teburu_formula::ast::ErrorLiteral) -> teburu_core::value::ExcelError
 pub mod teburu_calc::workbook_eval
+pub struct teburu_calc::workbook_eval::CalculationProfile
+pub teburu_calc::workbook_eval::CalculationProfile::dependencies: usize
+pub teburu_calc::workbook_eval::CalculationProfile::formulas: usize
+pub teburu_calc::workbook_eval::CalculationProfile::functions: alloc::collections::btree::map::BTreeMap<alloc::string::String, (u64, f64)>
+pub teburu_calc::workbook_eval::CalculationProfile::passes: u32
+pub teburu_calc::workbook_eval::CalculationProfile::prepare_ms: f64
+pub teburu_calc::workbook_eval::CalculationProfile::total_ms: f64
+impl core::clone::Clone for teburu_calc::workbook_eval::CalculationProfile
+pub fn teburu_calc::workbook_eval::CalculationProfile::clone(&self) -> Self
+impl core::cmp::PartialEq for teburu_calc::workbook_eval::CalculationProfile
+pub fn teburu_calc::workbook_eval::CalculationProfile::eq(&self, &Self) -> bool
+impl core::default::Default for teburu_calc::workbook_eval::CalculationProfile
+pub fn teburu_calc::workbook_eval::CalculationProfile::default() -> Self
+impl core::fmt::Debug for teburu_calc::workbook_eval::CalculationProfile
+pub fn teburu_calc::workbook_eval::CalculationProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Forget for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Freeze for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Move for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Send for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Sync for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Unpin for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::UnsafeUnpin for teburu_calc::workbook_eval::CalculationProfile
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::workbook_eval::CalculationProfile
+impl core::panic::unwind_safe::UnwindSafe for teburu_calc::workbook_eval::CalculationProfile
 pub struct teburu_calc::workbook_eval::WorkbookEvaluation
 pub teburu_calc::workbook_eval::WorkbookEvaluation::diagnostics: alloc::vec::Vec<teburu_core::diagnostic::Diagnostic>
 pub teburu_calc::workbook_eval::WorkbookEvaluation::dynamic_edges: alloc::vec::Vec<teburu_calc::trace::DynamicEdge>
@@ -12854,6 +12882,7 @@ impl<'a> teburu_calc::workbook_eval::WorkbookEvaluator<'a>
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::clear_overlays(&mut self)
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::evaluate_all(&mut self) -> core::result::Result<teburu_calc::workbook_eval::WorkbookEvaluation, teburu_calc::error::EvalError>
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::evaluate_cell(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::result::Result<teburu_calc::eval::Evaluation, teburu_calc::error::EvalError>
+pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::evaluate_profiled(&mut self, &dyn core::ops::function::Fn() -> f64) -> core::result::Result<(teburu_calc::workbook_eval::WorkbookEvaluation, teburu_calc::workbook_eval::CalculationProfile), teburu_calc::error::EvalError>
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::has_overlays(&self) -> bool
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::new(&'a teburu_core::workbook::Workbook, &'a teburu_calc::registry::FunctionRegistry, &'a mut dyn teburu_calc::env::CalcEnvironment, &'a teburu_core::limits::Limits) -> Self
 pub const fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::options(&self) -> &teburu_calc::engine::EngineOptions
@@ -14423,6 +14452,31 @@ impl core::marker::Unpin for teburu_calc::graph::CalcSchedule
 impl core::marker::UnsafeUnpin for teburu_calc::graph::CalcSchedule
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::graph::CalcSchedule
 impl core::panic::unwind_safe::UnwindSafe for teburu_calc::graph::CalcSchedule
+pub struct teburu_calc::CalculationProfile
+pub teburu_calc::CalculationProfile::dependencies: usize
+pub teburu_calc::CalculationProfile::formulas: usize
+pub teburu_calc::CalculationProfile::functions: alloc::collections::btree::map::BTreeMap<alloc::string::String, (u64, f64)>
+pub teburu_calc::CalculationProfile::passes: u32
+pub teburu_calc::CalculationProfile::prepare_ms: f64
+pub teburu_calc::CalculationProfile::total_ms: f64
+impl core::clone::Clone for teburu_calc::workbook_eval::CalculationProfile
+pub fn teburu_calc::workbook_eval::CalculationProfile::clone(&self) -> Self
+impl core::cmp::PartialEq for teburu_calc::workbook_eval::CalculationProfile
+pub fn teburu_calc::workbook_eval::CalculationProfile::eq(&self, &Self) -> bool
+impl core::default::Default for teburu_calc::workbook_eval::CalculationProfile
+pub fn teburu_calc::workbook_eval::CalculationProfile::default() -> Self
+impl core::fmt::Debug for teburu_calc::workbook_eval::CalculationProfile
+pub fn teburu_calc::workbook_eval::CalculationProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Forget for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Freeze for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Move for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Send for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Sync for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::Unpin for teburu_calc::workbook_eval::CalculationProfile
+impl core::marker::UnsafeUnpin for teburu_calc::workbook_eval::CalculationProfile
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::workbook_eval::CalculationProfile
+impl core::panic::unwind_safe::UnwindSafe for teburu_calc::workbook_eval::CalculationProfile
 pub struct teburu_calc::CellTrace
 pub teburu_calc::CellTrace::cycle: bool
 pub teburu_calc::CellTrace::dynamic_references: alloc::vec::Vec<teburu_calc::trace::DynamicReferenceTrace>
@@ -14717,6 +14771,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::reference_to_array(&mut self, &teburu_c
 pub fn teburu_calc::eval::Evaluator<'_>::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 impl<'a> core::marker::Forget for teburu_calc::eval::Evaluator<'a>
 impl<'a> core::marker::Freeze for teburu_calc::eval::Evaluator<'a>
@@ -15435,6 +15490,7 @@ impl<'a> teburu_calc::workbook_eval::WorkbookEvaluator<'a>
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::clear_overlays(&mut self)
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::evaluate_all(&mut self) -> core::result::Result<teburu_calc::workbook_eval::WorkbookEvaluation, teburu_calc::error::EvalError>
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::evaluate_cell(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::result::Result<teburu_calc::eval::Evaluation, teburu_calc::error::EvalError>
+pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::evaluate_profiled(&mut self, &dyn core::ops::function::Fn() -> f64) -> core::result::Result<(teburu_calc::workbook_eval::WorkbookEvaluation, teburu_calc::workbook_eval::CalculationProfile), teburu_calc::error::EvalError>
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::has_overlays(&self) -> bool
 pub fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::new(&'a teburu_core::workbook::Workbook, &'a teburu_calc::registry::FunctionRegistry, &'a mut dyn teburu_calc::env::CalcEnvironment, &'a teburu_core::limits::Limits) -> Self
 pub const fn teburu_calc::workbook_eval::WorkbookEvaluator<'a>::options(&self) -> &teburu_calc::engine::EngineOptions
@@ -15599,6 +15655,7 @@ pub fn teburu_calc::FunctionContext::reference_to_array(&mut self, &teburu_calc:
 pub fn teburu_calc::FunctionContext::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::FunctionContext::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::FunctionContext::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::FunctionContext::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::FunctionContext::workbook(&self) -> &teburu_core::workbook::Workbook
 impl teburu_calc::registry::FunctionContext for teburu_calc::eval::Evaluator<'_>
 pub fn teburu_calc::eval::Evaluator<'_>::call_lambda(&mut self, &teburu_calc::value::Value, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
@@ -15626,6 +15683,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::reference_to_array(&mut self, &teburu_c
 pub fn teburu_calc::eval::Evaluator<'_>::resolve_reference_text(&mut self, &str) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
+pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 pub trait teburu_calc::FunctionFactory
 pub fn teburu_calc::FunctionFactory::create(&self) -> alloc::vec::Vec<teburu_calc::registry::FunctionDefinition>
@@ -38583,6 +38641,8 @@ pub teburu_ooxml::styles::CellFormat::horizontal: core::option::Option<alloc::st
 pub teburu_ooxml::styles::CellFormat::number: u32
 pub teburu_ooxml::styles::CellFormat::vertical: core::option::Option<alloc::string::String>
 pub teburu_ooxml::styles::CellFormat::wrap: bool
+impl core::clone::Clone for teburu_ooxml::styles::CellFormat
+pub fn teburu_ooxml::styles::CellFormat::clone(&self) -> Self
 impl core::cmp::Eq for teburu_ooxml::styles::CellFormat
 impl core::cmp::PartialEq for teburu_ooxml::styles::CellFormat
 pub fn teburu_ooxml::styles::CellFormat::eq(&self, &Self) -> bool
@@ -38607,6 +38667,10 @@ pub teburu_ooxml::styles::CellStyles::fonts: alloc::vec::Vec<teburu_ooxml::style
 pub teburu_ooxml::styles::CellStyles::formats: alloc::vec::Vec<teburu_ooxml::styles::CellFormat>
 pub teburu_ooxml::styles::CellStyles::numbers: alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>
 pub teburu_ooxml::styles::CellStyles::theme: [core::option::Option<u32>; 12]
+impl teburu_ooxml::styles::CellStyles
+pub fn teburu_ooxml::styles::CellStyles::select(&self, &[u32]) -> Self
+impl core::clone::Clone for teburu_ooxml::styles::CellStyles
+pub fn teburu_ooxml::styles::CellStyles::clone(&self) -> Self
 impl core::cmp::PartialEq for teburu_ooxml::styles::CellStyles
 pub fn teburu_ooxml::styles::CellStyles::eq(&self, &Self) -> bool
 impl core::default::Default for teburu_ooxml::styles::CellStyles
@@ -38628,6 +38692,8 @@ pub teburu_ooxml::styles::Color::indexed: core::option::Option<u32>
 pub teburu_ooxml::styles::Color::rgb: core::option::Option<u32>
 pub teburu_ooxml::styles::Color::theme: core::option::Option<u32>
 pub teburu_ooxml::styles::Color::tint: core::option::Option<f64>
+impl core::clone::Clone for teburu_ooxml::styles::Color
+pub fn teburu_ooxml::styles::Color::clone(&self) -> Self
 impl core::cmp::PartialEq for teburu_ooxml::styles::Color
 pub fn teburu_ooxml::styles::Color::eq(&self, &Self) -> bool
 impl core::default::Default for teburu_ooxml::styles::Color
@@ -38647,6 +38713,8 @@ impl core::panic::unwind_safe::UnwindSafe for teburu_ooxml::styles::Color
 pub struct teburu_ooxml::styles::Edge
 pub teburu_ooxml::styles::Edge::color: core::option::Option<teburu_ooxml::styles::Color>
 pub teburu_ooxml::styles::Edge::style: core::option::Option<alloc::string::String>
+impl core::clone::Clone for teburu_ooxml::styles::Edge
+pub fn teburu_ooxml::styles::Edge::clone(&self) -> Self
 impl core::cmp::PartialEq for teburu_ooxml::styles::Edge
 pub fn teburu_ooxml::styles::Edge::eq(&self, &Self) -> bool
 impl core::default::Default for teburu_ooxml::styles::Edge
@@ -38671,6 +38739,8 @@ pub teburu_ooxml::styles::Font::name: core::option::Option<alloc::string::String
 pub teburu_ooxml::styles::Font::size: core::option::Option<f64>
 pub teburu_ooxml::styles::Font::strike: bool
 pub teburu_ooxml::styles::Font::underline: bool
+impl core::clone::Clone for teburu_ooxml::styles::Font
+pub fn teburu_ooxml::styles::Font::clone(&self) -> Self
 impl core::cmp::PartialEq for teburu_ooxml::styles::Font
 pub fn teburu_ooxml::styles::Font::eq(&self, &Self) -> bool
 impl core::default::Default for teburu_ooxml::styles::Font
@@ -40163,6 +40233,29 @@ impl core::marker::Unpin for teburu_ooxml::formula::FormulaMetadataInfo
 impl core::marker::UnsafeUnpin for teburu_ooxml::formula::FormulaMetadataInfo
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_ooxml::formula::FormulaMetadataInfo
 impl core::panic::unwind_safe::UnwindSafe for teburu_ooxml::formula::FormulaMetadataInfo
+pub struct teburu_ooxml::ImportProfile
+pub teburu_ooxml::ImportProfile::shared_strings_ms: f64
+pub teburu_ooxml::ImportProfile::total_ms: f64
+pub teburu_ooxml::ImportProfile::worksheets_ms: alloc::vec::Vec<f64>
+pub teburu_ooxml::ImportProfile::zip_ms: f64
+impl core::clone::Clone for teburu_ooxml::ImportProfile
+pub fn teburu_ooxml::ImportProfile::clone(&self) -> Self
+impl core::cmp::PartialEq for teburu_ooxml::ImportProfile
+pub fn teburu_ooxml::ImportProfile::eq(&self, &Self) -> bool
+impl core::default::Default for teburu_ooxml::ImportProfile
+pub fn teburu_ooxml::ImportProfile::default() -> Self
+impl core::fmt::Debug for teburu_ooxml::ImportProfile
+pub fn teburu_ooxml::ImportProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for teburu_ooxml::ImportProfile
+impl core::marker::Forget for teburu_ooxml::ImportProfile
+impl core::marker::Freeze for teburu_ooxml::ImportProfile
+impl core::marker::Move for teburu_ooxml::ImportProfile
+impl core::marker::Send for teburu_ooxml::ImportProfile
+impl core::marker::Sync for teburu_ooxml::ImportProfile
+impl core::marker::Unpin for teburu_ooxml::ImportProfile
+impl core::marker::UnsafeUnpin for teburu_ooxml::ImportProfile
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_ooxml::ImportProfile
+impl core::panic::unwind_safe::UnwindSafe for teburu_ooxml::ImportProfile
 pub struct teburu_ooxml::ModifiedPart
 pub teburu_ooxml::ModifiedPart::after_sha256: core::option::Option<alloc::string::String>
 pub teburu_ooxml::ModifiedPart::before_sha256: core::option::Option<alloc::string::String>
@@ -40616,6 +40709,7 @@ pub fn teburu_ooxml::inspect_formula_cells(&teburu_ooxml::OoxmlPackage, &teburu_
 pub fn teburu_ooxml::patch_worksheet(&[u8], &[teburu_ooxml::CellPatch], &teburu_ooxml::EmitOptions, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<alloc::vec::Vec<u8>>
 pub fn teburu_ooxml::patch_worksheet_part(&str, &[u8], &[teburu_ooxml::CellPatch], &teburu_ooxml::EmitOptions, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<alloc::vec::Vec<u8>>
 pub fn teburu_ooxml::read_document_owned(alloc::vec::Vec<u8>, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<(teburu_ooxml::OoxmlInfo, teburu_core::document::WorkbookDocument)>
+pub fn teburu_ooxml::read_document_profiled(alloc::vec::Vec<u8>, &teburu_core::limits::Limits, &dyn core::ops::function::Fn() -> f64) -> teburu_ooxml::OoxmlResult<(teburu_ooxml::OoxmlInfo, teburu_core::document::WorkbookDocument, teburu_ooxml::ImportProfile)>
 pub fn teburu_ooxml::read_package(&[u8], &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::OoxmlPackage>
 pub fn teburu_ooxml::read_package_owned(alloc::vec::Vec<u8>, &teburu_core::limits::Limits) -> teburu_ooxml::OoxmlResult<teburu_ooxml::OoxmlPackage>
 pub fn teburu_ooxml::relationships_part_for_part(&teburu_core::package::PartName) -> core::option::Option<teburu_core::package::PartName>

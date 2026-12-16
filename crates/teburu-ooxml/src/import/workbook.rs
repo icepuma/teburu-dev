@@ -49,7 +49,7 @@ struct RawCalc {
 pub(crate) fn parse_workbook_model(
     package: &mut Cow<'_, OoxmlPackage>,
     limits: &Limits,
-    mut reader: Option<&mut crate::reader::WorksheetReader>,
+    mut reader: Option<&mut crate::reader::WorksheetReader<'_, '_>>,
 ) -> OoxmlResult<Workbook> {
     validate_limits(limits)?;
     let workbook_part = package.workbook_part().clone();
@@ -59,7 +59,12 @@ pub(crate) fn parse_workbook_model(
     let shared_strings = match find_shared_strings_part(package)? {
         Some(part) => {
             let xml = payload_for(package, &part)?;
-            shared_strings::parse_shared_strings(part.as_str(), xml, limits)?
+            let start = reader.as_ref().map(|r| (r.meter.now)());
+            let strings = shared_strings::parse_shared_strings(part.as_str(), xml, limits)?;
+            if let (Some(r), Some(start)) = (reader.as_mut(), start) {
+                r.meter.profile.shared_strings_ms = (r.meter.now)() - start;
+            }
+            strings
         }
         None => shared_strings::SharedStrings::empty(),
     };
@@ -118,6 +123,9 @@ pub(crate) fn parse_workbook_model(
                     remaining,
                 )
             };
+            let start = reader
+                .as_ref()
+                .map(|r| ((r.meter.now)(), r.meter.profile.zip_ms));
             let data = if let Some(source) = reader.as_deref_mut()
                 && let Some(data) = source.read(package, &target, parse)?
             {
@@ -125,6 +133,10 @@ pub(crate) fn parse_workbook_model(
             } else {
                 parse(&mut payload_for(package, &target)?)?
             };
+            if let (Some(r), Some((start, zip))) = (reader.as_mut(), start) {
+                let elapsed = (r.meter.now)() - start - (r.meter.profile.zip_ms - zip);
+                r.meter.profile.worksheets_ms.push(elapsed.max(0.));
+            }
             if let Cow::Owned(owned) = package {
                 owned.package_mut().release_part_payload(&target);
             }

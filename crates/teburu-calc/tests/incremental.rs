@@ -736,3 +736,149 @@ fn overlay_on_formula_cell_overrides_then_restores() {
     let full = session.recalculate_full().expect("full");
     assert_eq!(restored.evaluation.values, full.evaluation.values);
 }
+
+#[test]
+fn full_pass_reuses_volatile_provider_and_reanchors_repeated_formulas() {
+    let mut fixture = Fixture::new(&["Sheet1"]);
+    fixture.set_formula("Sheet1", "A1", "=RAND()");
+    fixture.set_formula("Sheet1", "B1", "=A1");
+    fixture.set_formula("Sheet1", "C1", "=ROW()");
+    fixture.set_formula("Sheet1", "C2", "=ROW()");
+    let id = fixture.sheet_id("Sheet1");
+    let result = eval_full(&fixture);
+    assert!(matches!(
+        result.cell_value(&id, addr("A1")),
+        Some(Value::Number(_))
+    ));
+    assert_eq!(
+        result.cell_value(&id, addr("A1")),
+        result.cell_value(&id, addr("B1"))
+    );
+    assert_eq!(
+        result.cell_value(&id, addr("C1")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        result.cell_value(&id, addr("C2")),
+        Some(&Value::Number(2.0))
+    );
+}
+
+#[test]
+fn compressed_runs_match_explicit_dependencies_and_stable_ready_order() {
+    // Consumers come before providers, forcing routing through compressed ranges.
+    for pattern in 0..4 {
+        let mut fixture = Fixture::new(&["Out", "In"]);
+        let n = 67usize;
+        for i in 1..=n {
+            let start = if pattern & 1 == 0 { 1 } else { i };
+            let end = if pattern & 2 == 0 { n } else { i + 3 };
+            fixture.set_formula(
+                "Out",
+                &format!("B{i}"),
+                &format!("=SUM(In!A{start}:A{end})"),
+            );
+        }
+        for i in 1..=n + 3 {
+            fixture.set_formula("In", &format!("A{i}"), "=1");
+        }
+        let bound =
+            teburu_calc::bind_workbook(&fixture.workbook, &teburu_calc::BindOptions::default());
+        let graph = build_calc_graph(&fixture.workbook, &bound);
+        let mut ready = std::collections::BTreeSet::new();
+        let mut expected = Vec::new();
+        for i in 0..n {
+            let start = if pattern & 1 == 0 { 0 } else { i };
+            let end = if pattern & 2 == 0 { n - 1 } else { i + 3 };
+            assert_eq!(
+                graph.providers_of(i),
+                (n + start..=n + end).collect::<Vec<_>>()
+            );
+            ready.insert((n + end, i));
+        }
+        for provider in n..2 * n + 3 {
+            let dependents: Vec<_> = (0..n)
+                .filter(|&i| graph.providers_of(i).contains(&provider))
+                .collect();
+            assert_eq!(graph.direct_dependents(provider), dependents);
+            expected.push(provider);
+            expected.extend(ready.iter().filter(|(p, _)| *p == provider).map(|(_, i)| i));
+        }
+        let schedule = graph.schedule();
+        assert_eq!(schedule.order, expected);
+        assert!(schedule.cycles.is_empty());
+        assert_eq!(
+            eval_full(&fixture).cell_value(&fixture.sheet_id("Out"), addr("B1")),
+            Some(&Value::Number(if pattern & 2 == 0 { 67. } else { 4. }))
+        );
+    }
+}
+
+#[test]
+fn compressed_horizontal_ranges_preserve_self_loops_and_multi_node_cycles() {
+    let mut fixture = Fixture::new(&["S"]);
+    for col in 'A'..='G' {
+        fixture.set_formula("S", &format!("{col}1"), &format!("=SUM(A1:{col}1)"));
+        fixture.set_formula("S", &format!("{col}2"), "=SUM(A2:G2)");
+    }
+    let bound = teburu_calc::bind_workbook(&fixture.workbook, &teburu_calc::BindOptions::default());
+    let graph = build_calc_graph(&fixture.workbook, &bound);
+    let schedule = graph.schedule();
+    assert_eq!(schedule.cycles.len(), 8);
+    for id in 0..7 {
+        assert!(schedule.cycle_for(id).expect("loop").self_loop);
+        assert_eq!(graph.dependent_closure(&[id].into()), (id..7).collect());
+    }
+    assert_eq!(
+        schedule.cycle_for(7).expect("cycle").members,
+        (7..14).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn editing_a_run_splits_and_restores_its_dirty_range() {
+    let mut fixture = Fixture::new(&["S"]);
+    for i in 1..=10 {
+        fixture.set_number("S", &format!("A{i}"), 1.);
+        fixture.set_formula("S", &format!("B{i}"), &format!("=A{i}*2"));
+        fixture.set_formula("S", &format!("C{i}"), &format!("=SUM(B1:B{i})"));
+    }
+    let sheet = fixture.sheet_id("S");
+    let registry = FunctionRegistry::with_builtins();
+    let mut env = MockEnvironment::default();
+    let mut session = session_fixture(fixture.workbook, &registry, &mut env, &Limits::default());
+    session.recalculate().expect("initial");
+    for (formula, input, want) in [("=42", 3., 42.), ("=SUM(B1:B5)", 5., 18.)] {
+        session
+            .set_cell_formula(&sheet, addr("C5"), formula)
+            .expect("edit formula");
+        session.recalculate().expect("rebuild");
+        session
+            .set_cell_value(&sheet, addr("A3"), CellValue::Number(input))
+            .expect("edit input");
+        let result = session.recalculate().expect("incremental");
+        assert_eq!(result.value(&sheet, addr("C5")), Some(&Value::Number(want)));
+        assert_eq!(
+            result.value(&sheet, addr("C10")),
+            Some(&Value::Number(18. + 2. * input))
+        );
+    }
+}
+
+#[test]
+fn chain_closure_follows_branches_and_stops_at_a_gap() {
+    let mut fixture = Fixture::new(&["S"]);
+    fixture.set_formula("S", "A1", "=1");
+    for i in 2..=130 {
+        fixture.set_formula("S", &format!("A{i}"), &format!("=A{}+1", i - 1));
+    }
+    fixture.set_formula("S", "A132", "=A131+1");
+    fixture.set_formula("S", "B140", "=A65");
+    fixture.set_formula("S", "B141", "=A130");
+    let bound = teburu_calc::bind_workbook(&fixture.workbook, &teburu_calc::BindOptions::default());
+    let graph = build_calc_graph(&fixture.workbook, &bound);
+    assert_eq!(
+        graph.dependent_closure(&[12].into()),
+        (12..130).chain([131, 132]).collect()
+    );
+}

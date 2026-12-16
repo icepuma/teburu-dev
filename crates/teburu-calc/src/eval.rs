@@ -43,7 +43,7 @@ use teburu_formula::{BinaryOp, Expr};
 
 use crate::binder::{
     BindOptions, BindResult, BoundWorkbook, DIAG_FUNCTION_UNKNOWN, DIAG_NAME_OPAQUE,
-    DIAG_SPILL_INVALID, bind_formula, bind_formula_ast,
+    DIAG_SPILL_INVALID, ModelIndex, bind_formula_ast, bind_formula_in_index,
 };
 use crate::coerce::Locale;
 use crate::env::{CalcEnvironment, Fuel};
@@ -57,7 +57,7 @@ use crate::ir::{
     LocalRef, NameResolution, ReferenceResolution, SheetTarget, StructuredStatus,
 };
 use crate::operators::{apply_binary, apply_percent, apply_unary};
-use crate::registry::{CallArg, FunctionContext, FunctionMetadata, FunctionRegistry};
+use crate::registry::{CallArg, FunctionContext, FunctionRegistry};
 use crate::spill::{SpillInfo, SpillState, SpillStatus};
 use crate::trace::{CellTrace, DynamicReferenceTrace, PrecedentTrace};
 use crate::value::{
@@ -126,8 +126,17 @@ pub struct Evaluator<'a> {
     cell_stack: Vec<CellKey>,
     cell_stack_set: BTreeSet<CellKey>,
     name_stack: Vec<NameKey>,
+    // Also serves as the full pass output. Never retain these results across passes.
+    pub(crate) scheduled_values: BTreeMap<CellKey, Value>,
     cell_cache: BTreeMap<CellKey, Value>,
     overlays: BTreeMap<CellKey, Value>,
+    pub(crate) profile: Option<(
+        &'a dyn Fn() -> f64,
+        &'a mut crate::workbook_eval::CalculationProfile,
+    )>,
+    // One entry per evaluator. Both caches contain only immutable worksheet values.
+    last_array: Option<(crate::value::Area, Array)>,
+    last_sum: Option<(crate::value::Area, f64, u64)>,
     prebound: Option<&'a BTreeMap<CellKey, PreboundCell>>,
     bound_workbook: Option<&'a BoundWorkbook>,
     diagnostics: Vec<Diagnostic>,
@@ -143,6 +152,8 @@ pub struct Evaluator<'a> {
     trace_cells: BTreeMap<CellKey, CellTrace>,
     trace_truncated: bool,
     trace_stack: Vec<CellKey>,
+    runtime_bindings: Option<Box<(ModelIndex<'a>, BindOptions)>>,
+    dynamic_edge_count: usize,
     dynamic_references: BTreeMap<CellKey, BTreeSet<DynamicReferenceTrace>>,
     max_dynamic_edges: usize,
     dynamic_truncated: bool,
@@ -198,8 +209,12 @@ impl<'a> Evaluator<'a> {
             cell_stack: Vec::new(),
             cell_stack_set: BTreeSet::new(),
             name_stack: Vec::new(),
+            scheduled_values: BTreeMap::new(),
             cell_cache: BTreeMap::new(),
             overlays: BTreeMap::new(),
+            profile: None,
+            last_array: None,
+            last_sum: None,
             prebound: None,
             bound_workbook: None,
             diagnostics: Vec::new(),
@@ -215,6 +230,8 @@ impl<'a> Evaluator<'a> {
             trace_cells: BTreeMap::new(),
             trace_truncated: false,
             trace_stack: Vec::new(),
+            runtime_bindings: None,
+            dynamic_edge_count: 0,
             dynamic_references: BTreeMap::new(),
             max_dynamic_edges: 1024,
             dynamic_truncated: false,
@@ -429,8 +446,7 @@ impl<'a> Evaluator<'a> {
         anchor: Option<CellAddr>,
         raw_formula: &str,
     ) -> Result<Evaluation, EvalError> {
-        let options = self.bind_options(anchor);
-        let result = bind_formula(self.workbook, sheet_id, raw_formula, &options);
+        let result = self.bind_runtime(sheet_id, raw_formula, anchor);
         self.evaluate_bind_result(result, sheet_id, anchor)
     }
 
@@ -446,7 +462,7 @@ impl<'a> Evaluator<'a> {
         raw_formula: &str,
         root: &Expr,
     ) -> Result<Evaluation, EvalError> {
-        let options = self.bind_options(anchor);
+        let options = bind_options_for(self.registry, self.limits, anchor);
         let result = bind_formula_ast(self.workbook, sheet_id, raw_formula, root, &options);
         self.evaluate_bind_result(result, sheet_id, anchor)
     }
@@ -488,8 +504,16 @@ impl<'a> Evaluator<'a> {
         })
     }
 
-    fn bind_options(&self, anchor: Option<CellAddr>) -> BindOptions {
-        bind_options_for(self.registry, self.limits, anchor)
+    // INDIRECT and defined names use the same immutable workbook and registry for this pass.
+    fn bind_runtime(&mut self, sheet: &SheetId, raw: &str, anchor: Option<CellAddr>) -> BindResult {
+        let bindings = self.runtime_bindings.get_or_insert_with(|| {
+            Box::new((
+                ModelIndex::new(self.workbook),
+                bind_options_for(self.registry, self.limits, None),
+            ))
+        });
+        bindings.1.anchor = anchor;
+        bind_formula_in_index(&bindings.0, sheet, raw, &bindings.1)
     }
 
     pub(crate) fn take_diagnostics(&mut self) -> Vec<Diagnostic> {
@@ -636,8 +660,7 @@ impl<'a> Evaluator<'a> {
                 }
             };
         }
-        let options = self.bind_options(Some(addr));
-        let result = bind_formula(self.workbook, sheet_id, raw, &options);
+        let result = self.bind_runtime(sheet_id, raw, Some(addr));
         let BindResult {
             bound, diagnostics, ..
         } = result;
@@ -1081,7 +1104,12 @@ impl<'a> Evaluator<'a> {
             }
             return Ok(value);
         }
-        if let Some(value) = self.cell_cache.get(&key).cloned() {
+        if let Some(value) = self
+            .scheduled_values
+            .get(&key)
+            .or_else(|| self.cell_cache.get(&key))
+            .cloned()
+        {
             self.fuel.consume(1)?;
             if self.cycle_overrides.contains_key(&key) {
                 return Ok(value);
@@ -1189,6 +1217,12 @@ impl<'a> Evaluator<'a> {
             && self.spill_child_values.is_empty()
             && self.known_spill_owner.is_empty();
         if can_fast_path {
+            if let Some((cached, array)) = &self.last_array
+                && cached == area
+            {
+                self.fuel.consume(cell_count)?;
+                return Ok(array.clone());
+            }
             let sheet = self.workbook.sheet(&area.sheet_id);
             let has_formula = sheet.is_some_and(|sheet| {
                 sheet
@@ -1221,7 +1255,12 @@ impl<'a> Evaluator<'a> {
                     }
                 }
                 return match Array::new_bounded(rows, cols, values, self.limits.max_array_cells) {
-                    Ok(array) => Ok(array),
+                    Ok(array) => {
+                        if cell_count >= 16 {
+                            self.last_array = Some((area.clone(), array.clone()));
+                        }
+                        Ok(array)
+                    }
                     Err(ArrayError::LimitExceeded { cells, limit }) => {
                         Err(EvalError::ArrayLimitExceeded { cells, limit })
                     }
@@ -1319,6 +1358,14 @@ impl<'a> Evaluator<'a> {
         addr: CellAddr,
     ) -> Result<Value, EvalError> {
         let key = (sheet_id.clone(), addr);
+        // A dynamic reference can request a provider before its scheduled turn.
+        if let Some(value) = self
+            .overlays
+            .get(&key)
+            .or_else(|| self.cell_cache.get(&key))
+        {
+            return Ok(value.clone());
+        }
         let Some(bound) = self
             .bound_workbook
             .and_then(|workbook| workbook.formulas.get(formula_index))
@@ -1709,8 +1756,7 @@ impl<'a> Evaluator<'a> {
             return Ok(Value::Error(ExcelError::Ref));
         };
         self.name_stack.push(key);
-        let options = self.bind_options(None);
-        let bind_result = bind_formula(self.workbook, &sheet_id, refers_to, &options);
+        let bind_result = self.bind_runtime(&sheet_id, refers_to, None);
         let BindResult {
             bound, diagnostics, ..
         } = bind_result;
@@ -1942,12 +1988,12 @@ impl<'a> Evaluator<'a> {
         symbol: &FunctionSymbol,
         args: &[BoundExpr],
     ) -> Result<Value, EvalError> {
-        let resolved: Option<(FunctionMetadata, Arc<dyn crate::registry::Function>)> = {
+        let resolved = {
             let registry = self.registry;
             let entry = registry
                 .lookup(&symbol.canonical_name)
                 .or_else(|| registry.lookup(&symbol.raw_name));
-            entry.map(|entry| (entry.metadata().clone(), entry.function()))
+            entry.map(|entry| (entry.metadata(), entry.function()))
         };
         let Some((metadata, function)) = resolved else {
             self.push_diag(
@@ -1973,6 +2019,12 @@ impl<'a> Evaluator<'a> {
             );
             return Ok(Value::Error(ExcelError::Value));
         }
+        // Include argument time, but count only calls that reach the implementation.
+        let start = self
+            .profile
+            .as_ref()
+            .filter(|_| symbol.origin == crate::functions::FunctionOrigin::Builtin)
+            .map(|(now, _)| now());
         let call_args: Vec<CallArg<'_>> = match metadata.arg_mode {
             crate::registry::ArgMode::Value => {
                 let mut call_args = Vec::with_capacity(args.len());
@@ -2011,7 +2063,19 @@ impl<'a> Evaluator<'a> {
                 call_args
             }
         };
-        match function.call(self, &call_args) {
+        let result = function.call(self, &call_args);
+        if let Some(start) = start
+            && let Some((now, profile)) = self.profile.as_mut()
+        {
+            let elapsed = now() - start;
+            let stat = profile
+                .functions
+                .entry(symbol.canonical_name.clone())
+                .or_default();
+            stat.0 += 1;
+            stat.1 += elapsed;
+        }
+        match result {
             Ok(value) => Ok(value),
             Err(FunctionError::Excel(error)) => Ok(Value::Error(error)),
             Err(FunctionError::Eval(error)) => Err(error),
@@ -2090,8 +2154,7 @@ impl<'a> Evaluator<'a> {
                     let Some(raw) = raw else {
                         return Ok(Value::Empty);
                     };
-                    let options = self.bind_options(Some(addr));
-                    let result = bind_formula(self.workbook, sheet_id, &raw, &options);
+                    let result = self.bind_runtime(sheet_id, &raw, Some(addr));
                     let BindResult {
                         bound, diagnostics, ..
                     } = result;
@@ -2152,9 +2215,8 @@ impl<'a> Evaluator<'a> {
         self.fuel.consume(1)?;
         let sheet_id = self.current_sheet_id.clone();
         let anchor = self.current_anchor;
-        let options = self.bind_options(anchor);
         let raw = format!("={text}");
-        let result = bind_formula(self.workbook, &sheet_id, &raw, &options);
+        let result = self.bind_runtime(&sheet_id, &raw, anchor);
         let Some(bound) = result.bound else {
             return Ok(Value::Error(ExcelError::Ref));
         };
@@ -2442,13 +2504,13 @@ impl FunctionContext for Evaluator<'_> {
                 sheet_name: area.sheet_name.clone(),
                 bounds: normalize_range(area.bounds),
             };
-            let total: usize = self.dynamic_references.values().map(BTreeSet::len).sum();
             let entry = self.dynamic_references.entry(key.clone()).or_default();
             if !entry.contains(&trace) {
-                if total >= self.max_dynamic_edges {
+                if self.dynamic_edge_count >= self.max_dynamic_edges {
                     self.dynamic_truncated = true;
                 } else {
                     entry.insert(trace.clone());
+                    self.dynamic_edge_count += 1;
                 }
             }
             self.trace_push_dynamic(trace);
@@ -2457,6 +2519,85 @@ impl FunctionContext for Evaluator<'_> {
 
     fn resolve_reference_text(&mut self, text: &str) -> Result<Value, EvalError> {
         self.resolve_reference_text_inner(text)
+    }
+
+    fn stored_sum(&mut self, reference: &Reference) -> Result<Option<f64>, EvalError> {
+        let Some(area) = reference.single_area() else {
+            return Ok(None);
+        };
+        if !self.overlays.is_empty()
+            || !self.cycle_overrides.is_empty()
+            || !self.spill_child_values.is_empty()
+            || !self.known_spill_owner.is_empty()
+        {
+            return Ok(None);
+        }
+        let Some(sheet) = self.workbook.sheet(&area.sheet_id) else {
+            return Ok(None);
+        };
+        // Skipping individual reads is safe only when the range is already in
+        // the trace and no read would trigger the trace truncation marker.
+        if self.trace_enabled
+            && self.max_trace_entries > 0
+            && let Some(caller) = self.trace_stack.last()
+            && match self.trace_cells.get(caller) {
+                // Once the global trace is full, reads cannot add another caller.
+                None => !self.trace_truncated || self.trace_cells.len() < self.max_trace_entries,
+                Some(trace) => {
+                    trace.precedents.len() >= self.max_trace_entries
+                        || !trace
+                            .precedents
+                            .iter()
+                            .any(|p| p.sheet_id == area.sheet_id && p.bounds == area.bounds)
+                }
+            }
+        {
+            return Ok(None);
+        }
+        let mut bounds = area.bounds;
+        let mut sum = -0.0;
+        let mut count = 0u64;
+        // Only append complete rows. This preserves the order of floating point additions.
+        if let Some((old, total, cells)) = &self.last_sum
+            && old.sheet_id == area.sheet_id
+            && old.bounds.top_left() == bounds.top_left()
+            && old.bounds.bottom_right().col() == bounds.bottom_right().col()
+            && old.bounds.bottom_right().row() <= bounds.bottom_right().row()
+        {
+            if old.bounds == bounds {
+                self.fuel.consume(2 * cells)?;
+                return Ok(Some(*total));
+            }
+            sum = *total;
+            count = *cells;
+            let Ok(tail) =
+                CellAddr::new(old.bounds.bottom_right().row() + 1, bounds.top_left().col())
+                    .and_then(|start| RangeRef::from_addrs(start, bounds.bottom_right()))
+            else {
+                return Ok(None);
+            };
+            bounds = tail;
+        }
+        for (addr, cell) in sheet.data().iter_range_compact(bounds) {
+            sum += match cell.content() {
+                CellContent::Value(teburu_core::CellValue::Number(n)) => *n,
+                // Only completed nodes are stable for this pass. Never read a file cache.
+                CellContent::Formula(_) => {
+                    let Some(Value::Number(n)) =
+                        self.scheduled_values.get(&(area.sheet_id.clone(), addr))
+                    else {
+                        return Ok(None);
+                    };
+                    *n
+                }
+                _ => return Ok(None),
+            };
+            count += 1;
+        }
+        // The slow path charges once for each populated coordinate and once for its value.
+        self.fuel.consume(2 * count)?;
+        self.last_sum = Some((area.clone(), sum, count));
+        Ok(Some(sum))
     }
 
     fn populated_cells_in_reference(&self, reference: &Reference) -> Vec<(SheetId, CellAddr)> {

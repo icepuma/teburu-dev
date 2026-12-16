@@ -57,12 +57,44 @@ struct RawArchive {
     archive_comment: Option<Vec<u8>>,
 }
 
+/// Import timings in milliseconds. Worksheet times exclude ZIP reads.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct ImportProfile {
+    /// Time spent reading and checking ZIP payloads.
+    pub zip_ms: f64,
+    /// Time spent parsing the shared string dictionary.
+    pub shared_strings_ms: f64,
+    /// Worksheet XML and cell construction, in worksheet order.
+    pub worksheets_ms: Vec<f64>,
+    /// Total time for package validation, XML parsing and document construction.
+    pub total_ms: f64,
+}
+
+pub(crate) struct Meter<'a> {
+    pub(crate) now: &'a dyn Fn() -> f64,
+    pub(crate) profile: ImportProfile,
+}
+
+impl Meter<'_> {
+    fn zip<T>(&mut self, read: impl FnOnce() -> T) -> T {
+        let start = (self.now)();
+        let value = read();
+        self.profile.zip_ms += (self.now)() - start;
+        value
+    }
+}
+
 impl RawEntry {
-    fn load(&mut self, archive: &Archive, limits: &Limits) -> OoxmlResult<&[u8]> {
+    fn load(
+        &mut self,
+        archive: &Archive,
+        limits: &Limits,
+        meter: &mut Meter<'_>,
+    ) -> OoxmlResult<&[u8]> {
         if let Some(ref payload) = self.payload {
             return Ok(payload);
         }
-        let bytes = self.extract(archive, limits)?;
+        let bytes = meter.zip(|| self.extract(archive, limits))?;
         Ok(self.payload.insert(bytes))
     }
 
@@ -86,10 +118,11 @@ impl RawEntry {
         archive: &Archive,
         info: &OoxmlPartInfo,
         limits: &Limits,
+        meter: &mut Meter<'_>,
     ) -> OoxmlResult<PackagePart> {
         let payload = match self.payload.take() {
             Some(bytes) => bytes,
-            None => self.extract(archive, limits)?,
+            None => meter.zip(|| self.extract(archive, limits))?,
         };
         let mut part = PackagePart::new(self.name, payload);
         if matches!(info.role(), Some(teburu_core::PartRole::Worksheet)) {
@@ -130,16 +163,17 @@ fn replay(source: Archive, index: usize, len: usize) -> impl Fn() -> Vec<u8> {
 }
 
 /// Preserve ZIP failures even when the XML parser wraps I/O errors.
-struct CheckedEntry<R> {
+struct CheckedEntry<'a, 'b, R> {
+    meter: &'a mut Meter<'b>,
     input: R,
     crc: crc32fast::Hasher,
     count: u64,
     error: Option<String>,
 }
 
-impl<R: Read> Read for CheckedEntry<R> {
+impl<R: Read> Read for CheckedEntry<'_, '_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.input.read(buf).inspect_err(|err| {
+        let n = self.meter.zip(|| self.input.read(buf)).inspect_err(|err| {
             if err.kind() != io::ErrorKind::Interrupted {
                 self.error = Some(err.to_string());
             }
@@ -150,7 +184,7 @@ impl<R: Read> Read for CheckedEntry<R> {
     }
 }
 
-impl<R> CheckedEntry<R> {
+impl<R> CheckedEntry<'_, '_, R> {
     fn verify<T>(self, entry: &RawEntry, parsed: OoxmlResult<T>) -> OoxmlResult<T> {
         let actual = self.crc.finalize();
         let expected = entry.metadata.crc32;
@@ -186,13 +220,14 @@ impl<R> CheckedEntry<R> {
 }
 
 /// ZIP directory checks have already bounded both individual and total sizes.
-pub(crate) struct WorksheetReader {
+pub(crate) struct WorksheetReader<'a, 'b> {
+    pub(crate) meter: &'a mut Meter<'b>,
     archive: Archive,
     entries: BTreeMap<PartName, RawEntry>,
     validated: BTreeMap<PartName, PackagePart>,
 }
 
-impl WorksheetReader {
+impl WorksheetReader<'_, '_> {
     pub(crate) fn read<T>(
         &mut self,
         package: &OoxmlPackage,
@@ -218,6 +253,7 @@ impl WorksheetReader {
             .by_index(entry.zip_index)
             .map_err(|err| map_zip_error(name.as_str(), err))?;
         let mut checked = CheckedEntry {
+            meter: self.meter,
             input: file.take(size.saturating_add(1)),
             crc: crc32fast::Hasher::new(),
             count: 0,
@@ -273,12 +309,30 @@ pub fn read_document_owned(
     bytes: Vec<u8>,
     limits: &Limits,
 ) -> OoxmlResult<(OoxmlInfo, teburu_core::WorkbookDocument)> {
-    let raw = parse_archive(Cow::Owned(bytes), limits, true)?;
+    read_document_profiled(bytes, limits, &|| 0.).map(|(info, doc, _)| (info, doc))
+}
+
+/// Import with an injected monotonic millisecond clock. No part names or cell data are recorded.
+///
+/// # Errors
+/// Returns the same validation errors as [`read_document_owned`].
+pub fn read_document_profiled(
+    bytes: Vec<u8>,
+    limits: &Limits,
+    now: &dyn Fn() -> f64,
+) -> OoxmlResult<(OoxmlInfo, teburu_core::WorkbookDocument, ImportProfile)> {
+    let start = now();
+    let mut meter = Meter {
+        now,
+        profile: ImportProfile::default(),
+    };
+    let raw = parse_archive(Cow::Owned(bytes), limits, true, &mut meter)?;
     let archive = raw.archive.clone();
     let bytes = Arc::clone(&raw.bytes);
     let mut pending = BTreeMap::new();
-    let mut package = build_package(raw, limits, Some(&mut pending))?;
+    let mut package = build_package(raw, limits, Some(&mut pending), &mut meter)?;
     let mut reader = WorksheetReader {
+        meter: &mut meter,
         archive,
         entries: pending,
         validated: BTreeMap::new(),
@@ -291,10 +345,9 @@ pub fn read_document_owned(
     let parts = reader.finish(&package)?;
     *package.package_mut() = Package::from_parts(parts, None)?.with_shared_original_archive(bytes);
     let info = package.info().clone();
-    Ok((
-        info,
-        crate::import::finish_document(package, workbook, limits)?,
-    ))
+    let document = crate::import::finish_document(package, workbook, limits)?;
+    meter.profile.total_ms = now() - start;
+    Ok((info, document, meter.profile))
 }
 
 /// Reads and validates an OOXML/OPC package from borrowed bytes.
@@ -323,10 +376,15 @@ pub fn read_document_owned(
 /// # Ok::<(), teburu_ooxml::OoxmlError>(())
 /// ```
 pub fn read_package(bytes: &[u8], limits: &Limits) -> OoxmlResult<OoxmlPackage> {
+    let mut meter = Meter {
+        now: &|| 0.,
+        profile: ImportProfile::default(),
+    };
     build_package(
-        parse_archive(Cow::Borrowed(bytes), limits, false)?,
+        parse_archive(Cow::Borrowed(bytes), limits, false, &mut meter)?,
         limits,
         None,
+        &mut meter,
     )
 }
 
@@ -338,10 +396,15 @@ pub fn read_package(bytes: &[u8], limits: &Limits) -> OoxmlResult<OoxmlPackage> 
 /// Returns a typed [`OoxmlError`] under the same conditions as
 /// [`read_package`].
 pub fn read_package_owned(bytes: Vec<u8>, limits: &Limits) -> OoxmlResult<OoxmlPackage> {
+    let mut meter = Meter {
+        now: &|| 0.,
+        profile: ImportProfile::default(),
+    };
     build_package(
-        parse_archive(Cow::Owned(bytes), limits, false)?,
+        parse_archive(Cow::Owned(bytes), limits, false, &mut meter)?,
         limits,
         None,
+        &mut meter,
     )
 }
 
@@ -355,6 +418,7 @@ fn parse_archive(
     bytes: Cow<'_, [u8]>,
     limits: &Limits,
     defer_parts: bool,
+    meter: &mut Meter<'_>,
 ) -> OoxmlResult<RawArchive> {
     validate_limits(limits)?;
     let size = bytes.len() as u64;
@@ -554,14 +618,16 @@ fn parse_archive(
             {
                 None
             } else {
-                Some(read_entry_payload(
-                    &part_name,
-                    &mut file,
-                    declared_size,
-                    expected_crc,
-                    limits,
-                    total_uncompressed,
-                )?)
+                Some(meter.zip(|| {
+                    read_entry_payload(
+                        &part_name,
+                        &mut file,
+                        declared_size,
+                        expected_crc,
+                        limits,
+                        total_uncompressed,
+                    )
+                })?)
             };
             (extra, payload)
         };
@@ -709,6 +775,7 @@ fn build_package(
     raw: RawArchive,
     limits: &Limits,
     mut pending: Option<&mut BTreeMap<PartName, RawEntry>>,
+    meter: &mut Meter<'_>,
 ) -> OoxmlResult<OoxmlPackage> {
     let RawArchive {
         archive,
@@ -724,7 +791,7 @@ fn build_package(
         .ok_or(OoxmlError::MissingContentTypes)?;
     let content_types = parse_content_types(
         CONTENT_TYPES_STREAM,
-        content_types_entry.load(&archive, limits)?,
+        content_types_entry.load(&archive, limits, meter)?,
         limits,
     )?;
     for part in content_types.overrides().keys() {
@@ -741,8 +808,12 @@ fn build_package(
             continue;
         };
         let name = entry.name.clone();
-        let parsed =
-            parse_relationships(&name, source.clone(), entry.load(&archive, limits)?, limits)?;
+        let parsed = parse_relationships(
+            &name,
+            source.clone(),
+            entry.load(&archive, limits, meter)?,
+            limits,
+        )?;
         for relationship in parsed.items() {
             if let RelationshipTarget::Internal(target) = relationship.target()
                 && !entry_names.contains(target)
@@ -849,7 +920,7 @@ fn build_package(
         .ok_or(OoxmlError::MissingWorkbookPart)?;
     let (root_name, namespace) = parse_workbook_namespace(
         workbook_part.as_str(),
-        workbook_entry.load(&archive, limits)?,
+        workbook_entry.load(&archive, limits, meter)?,
         limits,
     )?;
     if root_name != "workbook" {
@@ -899,7 +970,7 @@ fn build_package(
         {
             sheets.insert(entry.name.clone(), entry);
         } else {
-            package_parts.push(entry.into_part(&archive, &info, limits)?);
+            package_parts.push(entry.into_part(&archive, &info, limits, meter)?);
         }
         part_infos.push(info);
     }

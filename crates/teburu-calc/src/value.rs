@@ -93,7 +93,7 @@ impl std::error::Error for ArrayError {}
 pub struct Array {
     rows: usize,
     cols: usize,
-    values: Vec<Value>,
+    values: Arc<Vec<Value>>,
 }
 
 impl Array {
@@ -103,7 +103,7 @@ impl Array {
         Self {
             rows: 1,
             cols: 1,
-            values: vec![value],
+            values: Arc::new(vec![value]),
         }
     }
 
@@ -127,7 +127,11 @@ impl Array {
                 actual: values.len(),
             });
         }
-        Ok(Self { rows, cols, values })
+        Ok(Self {
+            rows,
+            cols,
+            values: Arc::new(values),
+        })
     }
 
     /// Creates an array and rejects it when it exceeds `max_cells`.
@@ -208,13 +212,13 @@ impl Array {
     /// Returns the total number of cells.
     #[must_use]
     pub const fn len(&self) -> usize {
-        self.values.len()
+        self.rows * self.cols
     }
 
     /// Returns whether the array has zero cells (never true for valid arrays).
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.values.is_empty()
+        self.len() == 0
     }
 
     /// Returns all values in row-major order.
@@ -226,7 +230,7 @@ impl Array {
     /// Consumes the array and returns its row-major values.
     #[must_use]
     pub fn into_values(self) -> Vec<Value> {
-        self.values
+        Arc::unwrap_or_clone(self.values)
     }
 
     /// Returns the value at zero-based `(row, col)`.

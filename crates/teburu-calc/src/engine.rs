@@ -933,6 +933,7 @@ impl<'a> WorkbookSession<'a> {
             &self.limits,
             &self.overlays,
             &self.options,
+            None,
         )?;
         self.bound = output.bound;
         self.prebound = output.prebound;
@@ -1233,22 +1234,7 @@ impl<'a> WorkbookSession<'a> {
             }
 
             // Update graph with resolved dynamic references and spill layout.
-            let mut dyn_changed = false;
-            let node_entries: Vec<(usize, CellKey)> = self
-                .graph
-                .nodes()
-                .iter()
-                .enumerate()
-                .map(|(node_id, node)| (node_id, node.cell_key()))
-                .collect();
-            for (node_id, key) in node_entries {
-                if dirty_keys.contains(&key) {
-                    let refs = dynamic_refs.get(&key).cloned().unwrap_or_default();
-                    if self.graph.update_dynamic_references(node_id, refs) {
-                        dyn_changed = true;
-                    }
-                }
-            }
+            let dyn_changed = self.graph.update_pass(dynamic_refs, Some(&dirty_keys));
             let _graph_spill_changed = self.graph.update_spill_layout(&new_spills);
 
             // Trace/iterative merging for this round.
@@ -1880,8 +1866,17 @@ pub(crate) fn run_full_evaluation(
     limits: &Limits,
     overlays: &BTreeMap<CellKey, Value>,
     options: &EngineOptions,
+    mut profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
 ) -> Result<FullEvaluationOutput, EvalError> {
+    let start = profile.as_ref().map_or(0., |p| (p.now)());
     let (bound, prebound, mut graph) = bind_state(workbook, registry, limits);
+    if let Some(p) = profile.as_mut() {
+        p.data.prepare_ms = (p.now)() - start;
+        p.data.formulas = graph.node_count();
+        p.data.dependencies = (0..graph.node_count())
+            .map(|i| graph.dependencies_of(i).len())
+            .sum();
+    }
     let base_diagnostics = bound.diagnostics.clone();
     let mut previous_state = SpillState::default();
     let mut dynamic_change_count = 0u32;
@@ -1905,6 +1900,7 @@ pub(crate) fn run_full_evaluation(
         ) = {
             let mut evaluator = Evaluator::new(workbook, registry, environment, limits)
                 .with_prebound(&prebound, &bound);
+            evaluator.profile = profile.as_mut().map(|p| (p.now, &mut p.data));
             evaluator.set_track_evaluated(false);
             evaluator.set_overlays(overlays.clone());
             evaluator.set_spill_enabled(true);
@@ -1912,7 +1908,7 @@ pub(crate) fn run_full_evaluation(
             evaluator.set_tracing(options.tracing, options.max_trace_entries);
             evaluator.set_max_dynamic_edges(options.max_dynamic_edges);
             evaluator.set_known_spill_owners(previous_state.child_owner.clone());
-            let mut node_values = BTreeMap::new();
+            let mut iterative_values = BTreeMap::new();
             let mut iterative_reports = Vec::new();
             for group in &schedule.groups {
                 if group.cyclic && settings.iterate() {
@@ -1921,7 +1917,7 @@ pub(crate) fn run_full_evaluation(
                         &graph,
                         &group.nodes,
                         settings,
-                        &mut node_values,
+                        &mut iterative_values,
                     )?;
                     iterative_reports.push(report);
                 } else {
@@ -1934,10 +1930,12 @@ pub(crate) fn run_full_evaluation(
                             &node.sheet_id,
                             node.address,
                         )?;
-                        node_values.insert(node.cell_key(), value);
+                        evaluator.scheduled_values.insert(node.cell_key(), value);
                     }
                 }
             }
+            let mut node_values = std::mem::take(&mut evaluator.scheduled_values);
+            node_values.append(&mut iterative_values);
             let anchors = evaluator.spill_anchors().clone();
             let child_values = evaluator.spill_child_values().clone();
             let child_owner = evaluator.spill_child_owner().clone();
@@ -1969,21 +1967,7 @@ pub(crate) fn run_full_evaluation(
         };
         let spill_layout_changed = new_state.anchors != previous_state.anchors
             || new_state.child_owner != previous_state.child_owner;
-        let mut dyn_changed = false;
-        if !dynamic_refs.is_empty() || graph.has_dynamic_references() {
-            let node_entries: Vec<(usize, CellKey)> = graph
-                .nodes()
-                .iter()
-                .enumerate()
-                .map(|(node_id, node)| (node_id, node.cell_key()))
-                .collect();
-            for (node_id, key) in node_entries {
-                let refs = dynamic_refs.get(&key).cloned().unwrap_or_default();
-                if graph.update_dynamic_references(node_id, refs) {
-                    dyn_changed = true;
-                }
-            }
-        }
+        let dyn_changed = graph.update_pass(dynamic_refs, None);
         let graph_spill_changed = if anchors.is_empty() && !graph.has_spill_layout() {
             false
         } else {
@@ -2077,6 +2061,10 @@ pub(crate) fn run_full_evaluation(
             iterative: iterative_reports,
         };
         if !continue_loop {
+            if let Some(p) = profile {
+                p.data.passes = pass_count;
+                p.data.total_ms = (p.now)() - start;
+            }
             return Ok(FullEvaluationOutput {
                 evaluation: current_evaluation,
                 graph,
@@ -2106,8 +2094,16 @@ pub(crate) fn evaluate_workbook_full(
     overlays: &BTreeMap<CellKey, Value>,
     options: &EngineOptions,
 ) -> Result<WorkbookEvaluation, EvalError> {
-    run_full_evaluation(workbook, registry, environment, limits, overlays, options)
-        .map(|output| output.evaluation)
+    run_full_evaluation(
+        workbook,
+        registry,
+        environment,
+        limits,
+        overlays,
+        options,
+        None,
+    )
+    .map(|output| output.evaluation)
 }
 
 /// Evaluates a workbook with explicit engine options and runtime overlays.
