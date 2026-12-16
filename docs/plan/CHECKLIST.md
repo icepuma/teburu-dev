@@ -12,6 +12,11 @@
 
 ## Follow-up verification
 
+M6-11 follow-up, 2026-12-16. The [regression tests](../../crates/teburu-functions/tests/functions_distributions/regression.rs)
+reproduced an incorrect `RSQ` result of `1` for constant Y values. They now
+check for `#DIV/0!` when either series is constant after blank pairs are
+excluded. They also check error propagation and a perfect negative correlation.
+
 On 2026-12-16, the [XML tests](../../crates/teburu-functions/tests/functions_capability.rs)
 reproduced invalid prefix acceptance and missing namespace predicates.
 The [VBA tests](../../crates/teburu-vba/tests/vba_object_model_v3.rs) reproduced

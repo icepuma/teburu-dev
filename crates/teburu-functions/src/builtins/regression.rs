@@ -434,7 +434,9 @@ fn fn_intercept(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Function
 
 fn fn_rsq(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let data = extract_fit_data(ctx, args, 0, 1, false)?;
-    if data.n < 2 || data.p != 1 {
+    // A rounded mean can differ from every entry of a constant series.
+    let constant = |values: &[f64]| values.windows(2).all(|pair| pair[0] == pair[1]);
+    if data.p != 1 || constant(&data.y) || constant(&data.xs[0]) {
         return Err(ExcelError::Div0.into());
     }
     ensure_x_variation(&data)?;

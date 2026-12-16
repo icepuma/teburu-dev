@@ -24,6 +24,52 @@ fn slope_intercept_rsq_and_steyx() {
 }
 
 #[test]
+fn rsq_requires_variation_in_both_series() {
+    let fixture = Fixture::new(&["Sheet1"]);
+    for formula in [
+        "=RSQ({1,1,1},{1,2,3})",
+        "=RSQ({1,2,3},{1,1,1})",
+        "=RSQ({0,0},{0,0})",
+        "=RSQ({0.1,0.1,0.1},{1,2,3})",
+        "=RSQ({1,2,3},{0.1,0.1,0.1})",
+    ] {
+        assert_eq!(
+            fixture.eval_error("Sheet1", formula),
+            ExcelError::Div0,
+            "{formula}"
+        );
+    }
+    assert_close(fixture.eval_number("Sheet1", "=RSQ({3,2,1},{1,2,3})"), 1.0);
+    assert_close(
+        fixture.eval_number("Sheet1", "=SLOPE({1,1,1},{1,2,3})"),
+        0.0,
+    );
+}
+
+#[test]
+fn rsq_checks_only_numeric_pairs_and_propagates_errors() {
+    let mut fixture = Fixture::new(&["Sheet1"]);
+    for (addr, value) in [
+        ("A1", 2.0),
+        ("A2", 9.0),
+        ("A3", 2.0),
+        ("B1", 1.0),
+        ("B3", 3.0),
+    ] {
+        fixture.set_number("Sheet1", addr, value);
+    }
+    // A2 is excluded because its partner B2 is blank.
+    assert_eq!(
+        fixture.eval_error("Sheet1", "=RSQ(A1:A3,B1:B3)"),
+        ExcelError::Div0
+    );
+    assert_eq!(
+        fixture.eval_error("Sheet1", "=RSQ({1,1,1},{1,#N/A,3})"),
+        ExcelError::Na
+    );
+}
+
+#[test]
 fn forecast_linear_modern_and_legacy() {
     let fixture = Fixture::new(&["Sheet1"]);
     let y = "{2,4,5,9}";
