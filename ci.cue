@@ -9,7 +9,6 @@ ci: {
 		requirePinnedActions: true
 		checkout:             {persistCredentials: false, fetchDepth: 1}
 		pins: {
-			"EmbarkStudios/cargo-deny-action": {ref: "bb119f768ea239e765aeaef5769558d4f21213aa", tag: "v2.1.5"}
 			"Swatinem/rust-cache":             {ref: "d1527c8f67ef9af357290475d4af4b0fab8f12e0", tag: "v2.9.3"}
 			"actions/attest-build-provenance": {ref: "4d101475d8b20a2381f78447822ac1eab6504dd8", tag: "v4.2.2"}
 			"actions/checkout":                {ref: "3d3c42e5aac5ba805825da76410c181273ba90b1", tag: "v7.0.1"}
@@ -49,8 +48,11 @@ _buildEnv: {
 	derivePaths: false
 }
 
-// cargo-deny defaults to "check". Pass its checks as command arguments.
-_deny:     {uses: "EmbarkStudios/cargo-deny-action@v2.1.5", with: {"command-arguments": "bans licenses sources advisories"}}
+_deny: [
+	{uses: "taiki-e/install-action@v2.91.1", with: tool: "cargo-deny@0.22.2"},
+	{name: "Check dependency bans, licenses, sources and advisories", run: "cargo deny --all-features check bans licenses sources advisories"},
+]
+
 _rust:     {uses: "dtolnay/rust-toolchain@" + ci.provider.github.pins["dtolnay/rust-toolchain"].ref}
 _stable:   _rust & {with: toolchain: "1.100.1"}
 _wasmRust: _stable & {with: targets: "wasm32-unknown-unknown"}

@@ -125,7 +125,7 @@ tasks: "conformance-wild": #Job & {
 			_rustCache & {with: {key: "nightly-conformance"}},
 			_python,
 			_nextest,
-			_deny,
+			for step in _deny {step},
 		]
 		steps: after: [
 			{name: "Dependency-direction, function, conformance, and VBA coverage gates", run: #"""
