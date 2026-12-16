@@ -174,6 +174,11 @@ The `lookup-gaps.xlsx` fixture has 1,000 approximate VLOOKUP calls. The table
 has 1,000 calculated results followed by ten blank rows. This tests whether
 a blank at the end of the key column causes repeated copies of the table.
 
+The `calculated.xlsx` fixture has 352 VLOOKUP calls on a 515-row table.
+MATCH computes the column number from calculated keys. A reference to the
+same cell in an unused IF branch creates a cycle in the graph. INDIRECT
+causes a second pass. This tests both range copies and result reuse.
+
 The two triangle fixtures each have 1,000 calculated inputs and 1,000 running
 totals. Each total reads all calculated inputs up to that row. This gives
 500,500 formula dependencies. In `reverse-triangle.xlsx` the consumers appear
@@ -206,12 +211,16 @@ For ascending approximate searches, the index keeps separate lists for numbers,
 text and Boolean values. A later key replaces earlier keys of the same type
 that are greater than or equal to it. A binary search then returns the last
 eligible position in the original range, even with gaps or unordered keys.
-Building the lists takes linear time. Other searches can use the existing scan. The evaluator
-also retains up to 32 running sums and eight constant arrays. These paths
-keep the evaluation limits and the order of floating-point additions.
+Building the lists takes linear time. Other searches can use the existing scan.
+
+Each pass can retain up to 32 running sums and eight arrays with a combined
+limit of 65,536 cells. The evaluator can reuse a calculated range only after
+the scheduler has stored every formula result in it. A cache hit charges
+the same number of evaluation steps as the original read. If reuse would
+omit a required trace entry, the evaluator reads the range again.
 
 If dynamic references change, the second pass can reuse scalar results outside
-the dynamic and volatile dependency chains. This requires the built-in registry
+the dynamic, volatile and circular dependency chains. This requires the built-in registry
 and a first pass without spills or truncated dynamic edges. The engine copies
 binding diagnostics into each pass. It runs formulas that produced runtime
 diagnostics again, including errors caught by IFERROR. Unrelated numeric,

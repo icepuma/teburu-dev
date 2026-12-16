@@ -148,7 +148,7 @@ pub struct Evaluator<'a> {
     )>,
     indexes: index::Indexes,
     child_ms: f64,
-    arrays: Vec<(crate::value::Area, Array)>,
+    arrays: Vec<dereference::CachedArray>,
     sums: Vec<(crate::value::Area, f64, u64)>,
     prebound: Option<&'a BTreeMap<CellKey, PreboundCell>>,
     bound_workbook: Option<&'a BoundWorkbook>,

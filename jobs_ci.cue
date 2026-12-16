@@ -83,7 +83,7 @@ _metadataSteps: [
 	{name: "Check VBA coverage inventories and dashboards", run: "cargo run --locked --package teburu-vba --bin vba-inventory -- check"},
 	{name: "Check schema docs, JSON Schemas, and TypeScript codegen", run: "target/debug/xtask schema check"},
 	{name: "Check dependency duplicates and license metadata", run: "python3 scripts/dependency_review.py"},
-	_deny,
+	for step in _deny {step},
 	{name: "Verify AGPL license metadata and file for Cargo and npm", run: #"""
 		grep -q 'license = "AGPL-3.0-or-later"' Cargo.toml
 		test -s LICENSE

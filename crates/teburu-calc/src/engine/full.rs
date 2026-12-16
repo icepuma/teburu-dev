@@ -50,10 +50,6 @@ pub(crate) fn run_full_evaluation(
         let mut reused = 0;
         let schedule = graph.schedule();
         let settings = workbook.calc_settings();
-        if !schedule.cycles.is_empty() {
-            costs.clear();
-            previous.clear();
-        }
         let (
             pass_values,
             anchors,
@@ -279,8 +275,7 @@ pub(crate) fn run_full_evaluation(
                 .iter()
                 .enumerate()
                 .filter_map(|(id, node)| {
-                    let unsafe_input = node.dynamic
-                        || node.volatile
+                    let unsafe_input = node.volatile
                         || node.opaque
                         || graph.dependencies_of(id).iter().any(|d| {
                             !d.is_static()
@@ -292,6 +287,10 @@ pub(crate) fn run_full_evaluation(
                         });
                     unsafe_input.then_some(id)
                 })
+                // Keep circular groups and their consumers on the normal path.
+                // New cycles require a changed dynamic edge. Its source is already a seed.
+                .chain(graph.dynamic_nodes())
+                .chain(schedule.cycles.iter().flat_map(|cycle| cycle.members.iter().copied()))
                 .collect();
             for id in graph.dependent_closure(&seeds) {
                 costs[id] = 0;
