@@ -31,15 +31,15 @@ For GitHub Actions, edit the [cuenv pipelines](../CONTRIBUTING.md#github-actions
 
 Run commands from the repository root. Replace the two placeholders in
 `cargo test --locked --all-features -p PACKAGE --test TEST` with one row below.
-For example, run `cargo test --locked --all-features -p teburu-calc --test functions_more binary_lookup` to check binary search.
+For example, run `cargo test --locked --all-features -p teburu-functions --test functions_more binary_lookup` to check binary search.
 
 | Problem | Package | Test | What to check |
 |---|---|---|---|
 | A file fails to load | `teburu-ooxml` | [import](../crates/teburu-ooxml/tests/import.rs) | Reduce the case to a worksheet or package. Check the typed error. |
 | An edit changes other XML | `teburu-ooxml` | [matrix_conformance](../crates/teburu-ooxml/tests/matrix_conformance.rs) | Compare untouched parts and reopen the file. |
 | A formula parses incorrectly | `teburu-formula` | [parser_ast](../crates/teburu-formula/tests/parser_ast.rs) | Check tokens, precedence and source spans. |
-| A lookup gives the wrong position | `teburu-calc` | [functions_more](../crates/teburu-calc/tests/functions_more.rs) | Test arrays and cell ranges with the same keys. |
-| A result is stale after an edit | `teburu-calc` | [incremental](../crates/teburu-calc/tests/incremental.rs) | Compare incremental and full calculation. |
+| A lookup gives the wrong position | `teburu-functions` | [functions_more](../crates/teburu-functions/tests/functions_more.rs) | Test arrays and cell ranges with the same keys. |
+| A result is stale after an edit | `teburu-calc` | [incremental](../crates/teburu-functions/tests/incremental.rs) | Compare incremental and full calculation. |
 | An input affects the wrong output | `teburu-runtime` | [incremental_bindings](../crates/teburu-runtime/tests/incremental_bindings.rs) | Check the binding target and reset behavior. |
 | A macro stops or resumes incorrectly | `teburu-vba` | [vba_resume](../crates/teburu-vba/tests/vba_resume.rs) | Use synthetic VBA and a mock host. Never run downloaded macros. |
 | A bundle loses data | `teburu` | [bundle_lossless](../crates/teburu/tests/bundle_lossless.rs) | Check blobs, hashes and restored bytes in all three formats. |

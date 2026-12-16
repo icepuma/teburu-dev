@@ -8,16 +8,15 @@
 | Number-format engine | `crates/teburu-calc/src/format.rs` |
 | Function ABI/registry | `crates/teburu-calc/src/registry.rs` |
 | Shared authoring helpers | `crates/teburu-calc/src/helpers.rs` |
-| Statistical helpers | `crates/teburu-calc/src/builtins/{stat_helpers,statistical,distributions,regression}.rs` |
+| Statistical helpers | `crates/teburu-functions/src/builtins/{stat_helpers,statistical,distributions,regression}.rs` |
 | Special math kernels | `crates/teburu-calc/src/special.rs` |
 | Bounded regex engine | `crates/teburu-calc/src/regex.rs`, ADR-0023 |
-| Built-in families | `crates/teburu-calc/src/builtins/{logical,math,text,date,lookup,grouping,array,lambda,financial,engineering,database,capability_cube,capability_web,capability_helpers,ets}.rs` |
+| Built-in families | `crates/teburu-functions/src/builtins/{logical,math,text,date,lookup,grouping,array,lambda,financial,engineering,database,capability_cube,capability_web,capability_helpers,ets}.rs` |
 | Composition/feature forwarding | `crates/teburu-functions/src/lib.rs` |
 | Catalog/coverage | `docs/functions/inventory.json`, dashboard, this directory |
 
 `teburu-calc` must never depend on `teburu-functions`. The facade composes the
-registry; `teburu-functions` re-exports composition helpers and forwards
-additive family features.
+registry. `teburu-functions` owns the implementations and family features.
 
 ## Registration template
 
@@ -54,7 +53,7 @@ Rules:
 
 ## Shared helpers
 
-Use `crate::helpers`/`super` helpers instead of duplicating ABI boilerplate:
+Use `teburu_calc::helpers`/`super` helpers instead of duplicating ABI boilerplate:
 
 - `arg_value` (evaluated/dereferenced), `arg_raw` (references preserved),
   `arg_number`, `arg_number_or`, `arg_text`, `arg_bool_or`.
@@ -199,13 +198,12 @@ private format parsers in a function.
 
 ## Feature families
 
-`teburu-calc` features: `family-all` (default umbrella), `logical`, `math`,
+`teburu-functions` features: `family-all` (default umbrella), `logical`, `math`,
 `statistical`, `text` (enables `format`), `date`, `lookup`, `array`, `lambda`,
 `financial`, `engineering`, `database`, `cube`, `web`, and `format`.
-`teburu-functions` forwards the same names, but its workspace dependency still
-inherits `teburu-calc` default features at MSRV 1.89; verify trimmed builds with
-`cargo check -p teburu-calc --no-default-features --features <family>`. Trimming
-features must leave the crate compiling and `with_builtins()` registering the
+Verify trimmed builds with
+`cargo check -p teburu-functions --no-default-features --features <family>`. Trimming
+features must leave the crate compiling and `builtin_registry()` registering the
 retained families; the default build must keep all existing tests passing.
 New completion functions live in their existing families: math (trig/matrix/
 `SUMSQ`/`PERCENTOF`/hidden-row aggregates), lookup (`GROUPBY`/`PIVOTBY`/
@@ -230,25 +228,25 @@ New completion functions live in their existing families: math (trig/matrix/
 
 Mirror the existing integration suites:
 
-- `crates/teburu-calc/tests/functions.rs` (core pilot)
-- `crates/teburu-calc/tests/functions_more.rs` (arrays/reference/date)
-- `crates/teburu-calc/tests/functions_wave.rs` (M6 text/math/date waves)
-- `crates/teburu-calc/tests/functions_wave1.rs` (M6-06 reshaping/info/reference)
-- `crates/teburu-calc/tests/functions_statistical.rs` (M6-10 statistical aggregates/conditionals)
-- `crates/teburu-calc/tests/functions_distributions.rs` (M6-11 distributions/tests/regression)
-- `crates/teburu-calc/tests/functions_locale.rs` (M6-16 locale/culture and extreme fixtures)
-- `crates/teburu-calc/tests/functions_accuracy.rs` (offline accuracy identities/inverse harness)
-- `crates/teburu-calc/tests/functions_financial.rs` (M6-12 TVM/cash-flow/depreciation/bonds)
-- `crates/teburu-calc/tests/functions_engineering.rs` (M6-13 base/bitwise/complex/Bessel/CONVERT)
-- `crates/teburu-calc/tests/functions_database.rs` (M6-14 `D*` functions and criteria)
-- `crates/teburu-calc/tests/functions_capability.rs` (M6-14 cube/web/external capabilities and FILTERXML)
-- `crates/teburu-calc/tests/functions_regex_text.rs` (M6-07 regex, `*B`, ASC/DBCS/JIS, limits/ReDoS)
-- `crates/teburu-calc/tests/functions_math_completion.rs` (trig/matrices/SUMSQ/PERCENTOF, hidden/nested SUBTOTAL/AGGREGATE, budgets)
-- `crates/teburu-calc/tests/functions_dynamic_completion.rs` (`GROUPBY`/`PIVOTBY`/`TRIMRANGE`)
-- `crates/teburu-calc/tests/functions_ets.rs` (`FORECAST.ETS*`)
-- `crates/teburu-calc/tests/functions_text_completion.rs` (`BAHTTEXT`/`PHONETIC`/`FORMATNUMBER`/AI capability functions)
-- `crates/teburu-calc/tests/functions_locale_matrix.rs` (M6-16 five-locale matrix)
-- `crates/teburu-calc/tests/functions_accuracy_completion.rs` (M6-17 identities, extremes, determinism, budgets)
+- `crates/teburu-functions/tests/functions.rs` (core pilot)
+- `crates/teburu-functions/tests/functions_more.rs` (arrays/reference/date)
+- `crates/teburu-functions/tests/functions_wave.rs` (M6 text/math/date waves)
+- `crates/teburu-functions/tests/functions_wave1.rs` (M6-06 reshaping/info/reference)
+- `crates/teburu-functions/tests/functions_statistical.rs` (M6-10 statistical aggregates/conditionals)
+- `crates/teburu-functions/tests/functions_distributions.rs` (M6-11 distributions/tests/regression)
+- `crates/teburu-functions/tests/functions_locale.rs` (M6-16 locale/culture and extreme fixtures)
+- `crates/teburu-functions/tests/functions_accuracy.rs` (offline accuracy identities/inverse harness)
+- `crates/teburu-functions/tests/functions_financial.rs` (M6-12 TVM/cash-flow/depreciation/bonds)
+- `crates/teburu-functions/tests/functions_engineering.rs` (M6-13 base/bitwise/complex/Bessel/CONVERT)
+- `crates/teburu-functions/tests/functions_database.rs` (M6-14 `D*` functions and criteria)
+- `crates/teburu-functions/tests/functions_capability.rs` (M6-14 cube/web/external capabilities and FILTERXML)
+- `crates/teburu-functions/tests/functions_regex_text.rs` (M6-07 regex, `*B`, ASC/DBCS/JIS, limits/ReDoS)
+- `crates/teburu-functions/tests/functions_math_completion.rs` (trig/matrices/SUMSQ/PERCENTOF, hidden/nested SUBTOTAL/AGGREGATE, budgets)
+- `crates/teburu-functions/tests/functions_dynamic_completion.rs` (`GROUPBY`/`PIVOTBY`/`TRIMRANGE`)
+- `crates/teburu-functions/tests/functions_ets.rs` (`FORECAST.ETS*`)
+- `crates/teburu-functions/tests/functions_text_completion.rs` (`BAHTTEXT`/`PHONETIC`/`FORMATNUMBER`/AI capability functions)
+- `crates/teburu-functions/tests/functions_locale_matrix.rs` (M6-16 five-locale matrix)
+- `crates/teburu-functions/tests/functions_accuracy_completion.rs` (M6-17 identities, extremes, determinism, budgets)
 - Unit tests next to the format engine, special functions, regex engine, and family modules.
 
 Use `Fixture::eval_*` helpers for formula-level behavior, and dependency-free

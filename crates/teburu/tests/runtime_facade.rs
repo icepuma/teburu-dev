@@ -757,7 +757,7 @@ fn runtime_validate_with_and_summary_counts_and_error_analysis_json_roundtrip() 
 
 #[test]
 fn phonetic_reads_the_stored_guides_from_the_microsoft_examples() {
-    use teburu::teburu_calc::{FunctionRegistry, Limits, MockEnvironment, Value, evaluate_formula};
+    use teburu::teburu_calc::{Limits, MockEnvironment, Value, evaluate_formula};
     use teburu::teburu_ooxml::{
         NamespaceFlavor, OoxmlWorkbookKind, fixtures::WorkbookFixtureBuilder,
     };
@@ -777,7 +777,7 @@ fn phonetic_reads_the_stored_guides_from_the_microsoft_examples() {
     }
     let file = ImportedWorkbook::from_bytes(&builder.build().unwrap()).unwrap();
     let workbook = file.workbook();
-    let registry = FunctionRegistry::with_builtins();
+    let registry = teburu::teburu_functions::builtin_registry();
     for (expr, expected) in [
         ("=PHONETIC(C4)", "トウキョウト"),
         ("=PHONETIC(B7)", "オオサカフ"),

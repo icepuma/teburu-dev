@@ -75,7 +75,7 @@ bun run test:e2e    # Playwright e2e; requires local Chromium/Chrome
 | Formula lexer/parser/AST | `crates/teburu-formula` |
 | Graph projection, indexes, cycles, traversal | `crates/teburu-graph` |
 | Binder, evaluator, function registry, calc sessions | `crates/teburu-calc` |
-| Function-family composition/extension surface | `crates/teburu-functions` |
+| Built-in worksheet functions, family features and registry composition | `crates/teburu-functions` |
 | Runtime bindings, input/capability requests, validation | `crates/teburu-runtime` |
 | VBA parser, interpreter, object model, sandbox capabilities | `crates/teburu-vba`; inventories/dashboards in `crates/teburu-vba/data/` |
 | OPC/ZIP, semantic import, lossless XML patching, emission | `crates/teburu-ooxml` |
@@ -94,6 +94,7 @@ Published crates must compile from their packaged `.crate` contents. Files embed
 
 ## Hard rules
 
+- Keep every Rust file (`*.rs`) **below 1,000 lines** after formatting. The maximum is 999 lines, including comments and blank lines. This repository rule also covers tests, examples, benchmarks, build scripts, `xtask` and fuzz targets.
 - No `unsafe` in logic crates (`unsafe_code = "forbid"`). Do not suppress `unsafe_code`.
 - Logic crates are deterministic and target-agnostic: no ambient I/O, clock, RNG, locale, or network. Inject clock/RNG/locale/environment/capability services.
 - No panics or silent fallbacks on untrusted input. Use typed errors, explicit limits, and fail-closed behavior.
@@ -105,6 +106,20 @@ Published crates must compile from their packaged `.crate` contents. Files embed
 - Keep AGPL-3.0-or-later metadata, license files, and source-offer URLs. The command `cargo xtask release prepare X.Y.Z` commits, pushes and opens a draft PR. Merging a release PR publishes the tested files. Require an explicit owner request for these actions or for direct publication.
 - Do not weaken gates or mark unexecuted checks as passed. Real Excel/VBA acceptance is currently unexecuted; keep that disclosure accurate.
 
+## Rust modules and file size
+
+- Split files by responsibility. Keep related types, operations and tests together. Move a distinct task into a named [child module](https://doc.rust-lang.org/book/ch07-05-separating-modules-into-different-files.html). Avoid numbered files, compressed formatting and removal of useful documentation to meet the limit.
+- Keep code in the owning crate. Prefer `foo.rs` with `foo/bar.rs` for new modules. Keep existing `mod.rs` layouts unless the change requires a move. Discuss new crates or changes to crate ownership with the user first.
+- Keep helpers private. Use the [narrowest visibility](https://doc.rust-lang.org/reference/visibility-and-privacy.html) that callers need, such as `pub(super)` for the parent module or `pub(crate)` for the crate. Preserve public import paths with explicit `pub use` declarations when moving items.
+- For large unit test suites, put `#[cfg(test)] mod tests;` in the parent and the tests in a child file. When splitting an integration suite, keep its existing Cargo test target and load related cases as submodules.
+
+After formatting, run this check from the repository root. It includes tracked files and new files that Git does not ignore. It prints each file that reaches line 1,000 and returns a nonzero status if any do.
+
+```bash
+git ls-files --cached --others --exclude-standard -z -- '*.rs' |
+  xargs -0 awk 'FNR == 1000 { print FILENAME; bad = 1 } END { exit bad }'
+```
+
 ## Rust style
 
 - Prefer `#[expect(..., reason = "...")]` over `#[allow]`.
@@ -112,7 +127,10 @@ Published crates must compile from their packaged `.crate` contents. Files embed
 - Keep functions small. Prefer private helpers or a small options struct over `#[allow(clippy::too_many_lines)]` or `#[allow(clippy::too_many_arguments)]`; if a long match/dispatch table is clearer intact, use `#[expect]` with a reason.
 - Declare helper items/types before statements, close to first use.
 - Keep module docs (`//!`) at the top of each file. Within a file: imports, public types/constants, inherent impls, trait impls, private helpers, then `#[cfg(test)] mod tests`.
-- Put code in the owning crate; use `pub(crate)` internally and re-export the public surface at the crate boundary. For new module trees prefer `foo.rs` + `foo/bar.rs` over `foo/mod.rs`; do not churn existing `mod.rs` layouts only for style.
+- Follow the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html) for naming and ownership. Borrow non-`Copy` inputs when the function only reads them. Use `&str` and `&[T]` when a string slice or a slice of elements is sufficient.
+- Use [`From`](https://doc.rust-lang.org/std/convert/trait.From.html) for obvious, lossless conversions that always succeed. Use `TryFrom` with a typed error when validation can fail.
+- Keep [Cargo features additive](https://doc.rust-lang.org/cargo/reference/features.html#feature-unification). When changing a feature, check the affected crate separately with its defaults, with `--no-default-features` where supported, and with the changed feature enabled in isolation. Workspace builds can hide missing dependencies.
+- Check [API compatibility](https://doc.rust-lang.org/cargo/reference/semver.html) when moving public items. Run `bash scripts/semver_gate.sh` and review any differences before updating the snapshot. Document intentional breaking changes in [the migration guide](docs/MIGRATION.md).
 - Unit tests live in-module under `#[cfg(test)]`; integration tests in `tests/`; use `teburu-testkit` helpers and fixtures.
 - Public fallible functions document `# Errors`; panicking functions document `# Panics`. Derive common traits eagerly; mark pure value-returning methods/constructors `#[must_use]` where helpful.
 - Workspace clippy lints are enforced in root `[workspace.lints.clippy]`; every crate keeps `[lints] workspace = true`. Do not enable all of pedantic or nursery.

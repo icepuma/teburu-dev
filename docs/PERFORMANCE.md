@@ -45,13 +45,13 @@ These are medians for this case. A match near the first row can favor a forward 
 | `=XLOOKUP(50000,A1:A50000,B1:B50000,0,0,m)` | 1.979 ms | 0.095 ms |
 
 To repeat the comparison, set column A to the row numbers 1 through 50,000 and B50000 to 42.
-Use [Fixture::eval_with](../crates/teburu-calc/tests/common/mod.rs) with the same workbook, built-in registry,
+Use [Fixture::eval_with](../crates/teburu-functions/tests/common/mod.rs) with the same workbook, built-in registry,
 default limits and mock environment. Time each call, including parsing. Exclude workbook construction.
 Alternate the order of the two modes, discard one warmup per mode and take the median of 21 calls per mode.
 Check that the results are 50,000 and 42 respectively.
 
 For a machine-independent check, run
-`cargo test --locked --all-features -p teburu-calc --test functions_more binary_lookup`.
+`cargo test --locked --all-features -p teburu-functions --test functions_more binary_lookup`.
 This test limits the evaluation steps and array size. It does not depend on elapsed time.
 
 ## Measured baseline (2026-12-15)

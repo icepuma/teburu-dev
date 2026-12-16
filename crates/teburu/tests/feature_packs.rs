@@ -1,7 +1,7 @@
 //! Facade feature-pack forwarding tests (M5-23).
 //!
 //! The default facade build enables `full-functions`, `runtime`, and `vba`.
-//! Per-family facade features forward additively to `teburu-calc` and
+//! Per-family facade features forward additively to
 //! `teburu-functions`; trimmed builds are verified with the commands documented
 //! in `docs/TESTKIT.md` / `docs/PERFORMANCE.md`:
 //!
@@ -11,11 +11,10 @@
 //! cargo check -p teburu --all-features
 //! ```
 
-use teburu::teburu_calc::FunctionRegistry;
-
+#[cfg(feature = "full-functions")]
 #[test]
 fn facade_default_full_registry_contains_representative_families() {
-    let registry: FunctionRegistry = teburu::teburu_functions::builtin_registry();
+    let registry = teburu::teburu_functions::builtin_registry();
     for name in [
         "IF",
         "SWITCH",
@@ -38,14 +37,10 @@ fn facade_default_full_registry_contains_representative_families() {
     ] {
         assert!(registry.contains(name), "missing default built-in {name}");
     }
-    assert_eq!(
-        registry.function_names(),
-        teburu::teburu_calc::FunctionRegistry::with_builtins().function_names()
-    );
 }
 
 #[test]
-fn facade_family_features_forward_to_calc() {
+fn facade_family_features_forward_to_functions() {
     let families = teburu::teburu_functions::enabled_families();
     let expected: &[(&str, &str)] = &[
         ("logical", "logical"),

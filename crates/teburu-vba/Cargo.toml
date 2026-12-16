@@ -13,10 +13,11 @@ description = "Sandboxed VBA interpreter, object bridge, forms, events, and host
 
 [features]
 default = ["full-functions"]
-full-functions = ["teburu-calc/family-all"]
+full-functions = ["teburu-functions/family-all"]
 fixtures = ["dep:zip"]
 
 [dependencies]
+teburu-functions = { workspace = true }
 cfb = { workspace = true }
 codepage = { workspace = true }
 encoding_rs = { workspace = true }

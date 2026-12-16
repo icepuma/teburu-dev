@@ -301,27 +301,3 @@ fn wildcard_match_chars(pattern: &[char], text: &[char]) -> bool {
     }
     p == pattern.len()
 }
-
-/// Evaluates the criteria argument at `arguments[criteria_index]` and
-/// constructs a [`Criteria`].
-#[cfg(any(feature = "math", feature = "statistical"))]
-pub(crate) fn criteria_arg(
-    ctx: &mut dyn crate::registry::FunctionContext,
-    arguments: &[crate::registry::CallArg<'_>],
-    criteria_index: usize,
-) -> crate::error::FunctionResult<Criteria> {
-    let value = crate::helpers::arg_value(ctx, arguments, criteria_index)?;
-    let locale = ctx.locale().clone();
-    let value = match value {
-        Value::Reference(reference) => {
-            let array = if reference.single_area().is_some() {
-                ctx.reference_to_array(&reference)?
-            } else {
-                return Err(ExcelError::Value.into());
-            };
-            array.get(0, 0).cloned().unwrap_or(Value::Empty)
-        }
-        other => other,
-    };
-    Ok(Criteria::from_value(&value, &locale)?)
-}

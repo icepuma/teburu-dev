@@ -1,0 +1,258 @@
+use super::{
+    AppError, BTreeMap, Read, Request, Response, SOURCE_OFFER_HTML, SOURCE_OFFER_URL, ServerConfig,
+    State, TcpStream, Write, create_session, delete_session, emit_session, export_session,
+    find_subslice, json, known_path, provide_capability_responses, provide_input_responses,
+    recalc_session, reset_session, run_workflow, schema_document, session_snapshot,
+    session_summary, set_inputs, validate_session,
+};
+
+pub(super) fn read_request(
+    stream: &mut TcpStream,
+    config: &ServerConfig,
+) -> Result<Request, AppError> {
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let header_end = loop {
+        if let Some(position) = find_subslice(&buffer, b"\r\n\r\n") {
+            break position;
+        }
+        if buffer.len() > config.max_header_bytes {
+            return Err(AppError::payload_too_large(
+                "request headers exceed max_header_bytes",
+            ));
+        }
+        let read = stream
+            .read(&mut chunk)
+            .map_err(|error| AppError::bad_request(format!("failed to read request: {error}")))?;
+        if read == 0 {
+            return Err(AppError::bad_request(
+                "connection closed before request headers completed",
+            ));
+        }
+        buffer.extend_from_slice(&chunk[..read]);
+    };
+    if header_end + 4 > config.max_header_bytes {
+        return Err(AppError::payload_too_large(
+            "request headers exceed max_header_bytes",
+        ));
+    }
+    let head = std::str::from_utf8(&buffer[..header_end])
+        .map_err(|_| AppError::bad_request("request headers are not valid UTF-8"))?;
+    let mut lines = head.split("\r\n");
+    let request_line = lines
+        .next()
+        .ok_or_else(|| AppError::bad_request("missing HTTP request line"))?;
+    let mut parts = request_line.split_whitespace();
+    let method = parts
+        .next()
+        .ok_or_else(|| AppError::bad_request("missing HTTP method"))?
+        .to_ascii_uppercase();
+    let target = parts
+        .next()
+        .ok_or_else(|| AppError::bad_request("missing HTTP request target"))?;
+    let version = parts
+        .next()
+        .ok_or_else(|| AppError::bad_request("missing HTTP version"))?;
+    if !matches!(version, "HTTP/1.1" | "HTTP/1.0") || parts.next().is_some() {
+        return Err(AppError::bad_request("malformed HTTP request line"));
+    }
+    let mut headers = BTreeMap::new();
+    for line in lines {
+        if line.is_empty() {
+            continue;
+        }
+        let (name, value) = line
+            .split_once(':')
+            .ok_or_else(|| AppError::bad_request("malformed HTTP header line"))?;
+        let name = name.trim().to_ascii_lowercase();
+        if name.is_empty() {
+            return Err(AppError::bad_request("empty HTTP header name"));
+        }
+        if headers
+            .insert(name.clone(), value.trim().to_owned())
+            .is_some()
+        {
+            return Err(AppError::bad_request(format!(
+                "duplicate HTTP header {name:?}"
+            )));
+        }
+    }
+    if headers.contains_key("transfer-encoding") {
+        return Err(AppError::bad_request(
+            "chunked Transfer-Encoding is not supported; send Content-Length",
+        ));
+    }
+    let content_length = match headers.get("content-length") {
+        Some(value) => value
+            .parse::<usize>()
+            .map_err(|_| AppError::bad_request("invalid Content-Length header"))?,
+        None => 0,
+    };
+    if content_length > config.max_body_bytes {
+        return Err(AppError::payload_too_large(format!(
+            "request body of {content_length} bytes exceeds max_body_bytes {}",
+            config.max_body_bytes
+        )));
+    }
+    let mut body = buffer[header_end + 4..].to_vec();
+    if body.len() > content_length {
+        body.truncate(content_length);
+    }
+    while body.len() < content_length {
+        let remaining = content_length - body.len();
+        let mut next = vec![0u8; remaining.min(8192)];
+        let read = stream
+            .read(&mut next)
+            .map_err(|error| AppError::bad_request(format!("failed to read body: {error}")))?;
+        if read == 0 {
+            return Err(AppError::bad_request(
+                "request body ended before Content-Length bytes",
+            ));
+        }
+        body.extend_from_slice(&next[..read]);
+    }
+    let (raw_path, raw_query) = target
+        .split_once('?')
+        .map_or((target, ""), |(path, query)| (path, query));
+    let path = percent_decode(raw_path)?;
+    let mut query = BTreeMap::new();
+    if !raw_query.is_empty() {
+        for pair in raw_query.split('&') {
+            let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+            query.insert(percent_decode(key)?, percent_decode(value)?);
+        }
+    }
+    Ok(Request {
+        method,
+        path,
+        query,
+        body,
+    })
+}
+
+pub(super) fn percent_decode(input: &str) -> Result<String, AppError> {
+    let bytes = input.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'%' => {
+                let Some(high) = bytes.get(index + 1).copied() else {
+                    return Err(AppError::bad_request("truncated percent escape in URL"));
+                };
+                let Some(low) = bytes.get(index + 2).copied() else {
+                    return Err(AppError::bad_request("truncated percent escape in URL"));
+                };
+                let high = hex_value(high)
+                    .ok_or_else(|| AppError::bad_request("invalid percent escape in URL"))?;
+                let low = hex_value(low)
+                    .ok_or_else(|| AppError::bad_request("invalid percent escape in URL"))?;
+                decoded.push((high << 4) | low);
+                index += 3;
+            }
+            byte => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8(decoded).map_err(|_| AppError::bad_request("URL is not valid UTF-8"))
+}
+
+const fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+pub(super) fn reason_phrase(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        201 => "Created",
+        204 => "No Content",
+        400 => "Bad Request",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        413 => "Payload Too Large",
+        422 => "Unprocessable Entity",
+        500 => "Internal Server Error",
+        503 => "Service Unavailable",
+        _ => "Unknown",
+    }
+}
+
+pub(super) fn write_response(stream: &mut TcpStream, response: Response) -> std::io::Result<()> {
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n",
+        response.status,
+        reason_phrase(response.status),
+        response.content_type,
+        response.body.len()
+    );
+    for (name, value) in response.headers {
+        head.push_str(&name);
+        head.push_str(": ");
+        head.push_str(&value);
+        head.push_str("\r\n");
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(&response.body)?;
+    stream.flush()
+}
+
+pub(super) fn route(
+    request: &Request,
+    state: &mut State,
+    config: &ServerConfig,
+) -> Result<Response, AppError> {
+    let segments: Vec<&str> = request
+        .path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    match (request.method.as_str(), segments.as_slice()) {
+        ("GET", [] | ["source-offer"]) => Ok(Response::html(200, SOURCE_OFFER_HTML)),
+        ("GET", ["health"]) => Response::json(
+            200,
+            &json!({
+                "schema": "teburu.webservice.health.v1",
+                "schema_version": 1,
+                "status": "ok",
+                "service": "teburu-webservice-example",
+                "version": teburu::VERSION,
+                "source_offer": SOURCE_OFFER_URL,
+            }),
+        ),
+        ("GET", ["v1", "schema"]) => Response::json(200, &schema_document(config)),
+        ("POST", ["v1", "sessions"]) => create_session(request, state),
+        ("GET", ["v1", "sessions", id]) => session_summary(state, id),
+        ("DELETE", ["v1", "sessions", id]) => delete_session(state, id),
+        ("GET", ["v1", "sessions", id, "snapshot"]) => session_snapshot(state, id),
+        ("POST", ["v1", "sessions", id, "validate"]) => validate_session(request, state, id),
+        ("POST", ["v1", "sessions", id, "inputs"]) => set_inputs(request, state, id),
+        ("POST", ["v1", "sessions", id, "recalc"]) => recalc_session(request, state, id),
+        ("POST", ["v1", "sessions", id, "run"]) => run_workflow(request, state, id),
+        ("POST", ["v1", "sessions", id, "responses", "inputs"]) => {
+            provide_input_responses(request, state, id)
+        }
+        ("POST", ["v1", "sessions", id, "responses", "capabilities"]) => {
+            provide_capability_responses(request, state, id)
+        }
+        ("POST", ["v1", "sessions", id, "reset"]) => reset_session(state, id),
+        ("GET", ["v1", "sessions", id, "export"]) => export_session(request, state, id),
+        ("POST", ["v1", "sessions", id, "emit"]) => emit_session(state, id),
+        _ => {
+            if known_path(&segments) {
+                Err(AppError::method_not_allowed(
+                    "method not allowed for this path",
+                ))
+            } else {
+                Err(AppError::not_found("unknown endpoint"))
+            }
+        }
+    }
+}

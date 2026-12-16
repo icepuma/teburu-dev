@@ -776,6 +776,9 @@ name = "teburu-functions"
 version = "0.2.0"
 dependencies = [
  "teburu-calc",
+ "teburu-core",
+ "teburu-formula",
+ "teburu-graph",
 ]
 
 [[package]]
@@ -804,6 +807,7 @@ version = "0.2.0"
 dependencies = [
  "teburu-calc",
  "teburu-core",
+ "teburu-functions",
  "teburu-graph",
 ]
 
@@ -814,6 +818,7 @@ dependencies = [
  "teburu-calc",
  "teburu-core",
  "teburu-formula",
+ "teburu-functions",
  "teburu-graph",
  "teburu-ooxml",
  "teburu-runtime",
@@ -830,6 +835,7 @@ dependencies = [
  "encoding_rs",
  "teburu-calc",
  "teburu-core",
+ "teburu-functions",
  "teburu-graph",
  "teburu-runtime",
  "zip",

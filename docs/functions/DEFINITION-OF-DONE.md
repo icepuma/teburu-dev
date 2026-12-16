@@ -78,7 +78,7 @@ disposition—never hidden.
       passes.
 - [ ] `RUSTDOCFLAGS="-D warnings" cargo doc -p teburu-calc -p teburu-functions
       --no-deps --all-features` passes.
-- [ ] `cargo check -p teburu-calc --all-features --target
+- [ ] `cargo check -p teburu-functions --all-features --target
       wasm32-unknown-unknown` passes.
 - [ ] `cargo run --locked --package xtask -- functions check` passes and the
       dashboard is regenerated.

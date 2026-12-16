@@ -1,6 +1,26 @@
 # Migration and compatibility guide
 
-The workspace targets 0.2.0. The next two sections describe changes since 0.1.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+The workspace targets 0.2.0. The first sections describe changes since 0.1.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+
+## Worksheet function registries
+
+The high-level `teburu` API still loads the default functions. Direct users
+of `teburu-calc` must select a registry when they create a session.
+
+- Move family features from `teburu-calc` to `teburu-functions`. Use the same
+  version for both crates. Disable default features to select individual families.
+- Replace `FunctionRegistry::default()` and `FunctionRegistry::with_builtins()`
+  with `teburu_functions::builtin_registry()`. Use `FunctionRegistry::new()`
+  for an empty registry. The facade re-exports `teburu_functions`.
+- Import `register_builtin_functions` and `builtins` from `teburu_functions`.
+- Pass the registry by value to `workbook_session_builder` or
+  `WorkbookSessionBuilder::new`. Remove the `.with_registry(&registry)` call.
+  Clone the registry first if you need it again.
+
+```rust
+let registry = teburu_functions::builtin_registry();
+let mut session = teburu_calc::workbook_session_builder(workbook, registry).build();
+```
 
 ## Worksheet sort objects
 

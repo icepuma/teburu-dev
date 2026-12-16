@@ -11,6 +11,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+teburu-functions = { path = "../crates/teburu-functions" }
 teburu-calc = { path = "../crates/teburu-calc" }
 teburu-core = { path = "../crates/teburu-core" }
 teburu-formula = { path = "../crates/teburu-formula" }

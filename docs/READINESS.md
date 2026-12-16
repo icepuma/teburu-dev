@@ -32,11 +32,11 @@ for new versions. The first upload through that configuration is still pending.
 | **G4-01** parse/bind or explicit opaque diagnostic | Met | `crates/teburu-formula/tests`, `crates/teburu-calc` binder tests, `docs/functions/PARITY-NOTES.md` |
 | **G4-02** dependency/shared translation fixtures + fuzz/property | Met | `crates/teburu-calc` dependency/shared-formula tests, `crates/teburu-formula/tests/fuzz_no_panic.rs`, fuzz targets |
 | **G4-03** bound IR/R1C1/policies documented | Met | `docs/functions/FORMAT-ENGINE.md`, `docs/functions/PARITY-NOTES.md`, ADR-0016, `docs/adr/README.md` |
-| **G5-01** engine dependency/incremental/dynamic/spill/lambda/cycle/limit suites | Met | `crates/teburu-calc/tests/{engine,spills,dynamic,array_lambda,iterative,limits}.rs` (workspace nextest green) |
-| **G5-02** pilot/semantic kernels conformance + parity register | Met | `docs/CONFORMANCE.md`, `crates/teburu-calc/tests`, `docs/UNVERIFIED-PARITY.md` |
+| **G5-01** engine dependency/incremental/dynamic/spill/lambda/cycle/limit suites | Met | `crates/teburu-functions/tests/{engine,spills,dynamic,incremental,iterative,graph_overlay}.rs` (workspace nextest green) |
+| **G5-02** pilot/semantic kernels conformance + parity register | Met | `docs/CONFORMANCE.md`, `crates/teburu-functions/tests`, `docs/UNVERIFIED-PARITY.md` |
 | **G5-03** function ABI/registry/authoring docs | Met | `docs/functions/AUTHORING.md`, `docs/functions/README.md`, `teburu-calc` registry tests |
 | **G6-01** 100% baseline accounted; CI gate | Met | `docs/functions/dashboard.md`, `inventory.json` (526 entries, 0 not-started), `xtask functions check` CI |
-| **G6-02** spec-derived fixtures/edge/error/array/locale tests | Met | `crates/teburu-calc/tests`, `docs/CONFORMANCE.md`, `docs/functions/PARITY-NOTES.md` |
+| **G6-02** spec-derived fixtures/edge/error/array/locale tests | Met | `crates/teburu-functions/tests`, `docs/CONFORMANCE.md`, `docs/functions/PARITY-NOTES.md` |
 | **G6-03** coverage dashboard/custom-function/refresh docs + parity register | Met | `docs/functions/dashboard.md`, `docs/functions/AUTHORING.md`, `docs/functions/README.md`, `docs/UNVERIFIED-PARITY.md` |
 | **G7-01** full bundle lossless; JSON/NDJSON/ZIP logical identity; graph-only | Met | `crates/teburu-wire/tests/bundle.rs`, `crates/teburu/tests/bundle_lossless.rs`, `codec_properties.rs`, `docs/schema/bundle-v1.md` |
 | **G7-02** graph incremental consistency; corrupt/newer fail closed; no DB | Met | `teburu-graph` tests, `teburu-wire` fail-closed tests, fuzz targets, dependency review |

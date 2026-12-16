@@ -232,7 +232,7 @@ fn workload_generators_are_deterministic_and_parseable() {
     assert!(teburu_ooxml::read_package(&table.bytes, &Limits::default()).is_ok());
 
     let linear = linear_formula_workbook(10).expect("linear");
-    let registry = teburu_calc::FunctionRegistry::with_builtins();
+    let registry = teburu_functions::builtin_registry();
     let mut env = teburu_calc::MockEnvironment::default();
     let eval = teburu_calc::evaluate_workbook(&linear, &registry, &mut env, &Limits::default())
         .expect("evaluate linear");

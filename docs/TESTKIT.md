@@ -109,8 +109,8 @@ request allowlists enforced and no ambient I/O.
 The facade `teburu` exposes additive features:
 
 - `default = ["full-functions", "runtime", "vba"]`;
-- `full-functions = ["teburu-calc/family-all", "teburu-functions/family-all"]`;
-- per-family features forward to both `teburu-calc` and `teburu-functions`:
+- `full-functions = ["teburu-functions/family-all"]`;
+- per-family features forward to `teburu-functions`:
   `logical`, `math`, `statistical`, `text`, `format`, `date`, `lookup`,
   `array`, `lambda`, `financial`, `engineering`, `database`, `cube`, `web`;
 - `runtime` and `vba` are facade capability-pack markers (the runtime/VBA
@@ -118,9 +118,9 @@ The facade `teburu` exposes additive features:
 
 The root workspace declares `teburu-calc` and `teburu-functions` with
 `default-features = false`, so facade features actually trim
-`FunctionRegistry::with_builtins()`. `teburu-runtime`, `teburu-vba`, and
+`teburu_functions::builtin_registry()`. `teburu-runtime`, `teburu-vba`, and
 `teburu-wire` gained a minimal `full-functions` default feature
-(`= ["teburu-calc/family-all"]` / forwarded `full-functions`) so standalone
+(`= ["teburu-functions/family-all"]` / forwarded `full-functions`) so standalone
 uses of those crates keep the previous default registry, while the facade
 inherits them with `default-features = false` from the workspace entry and
 turns families on only through `teburu`'s features.
@@ -141,13 +141,11 @@ Notes/limits:
   `cargo run --locked --package xtask -- functions check` (existing gate);
   `crates/teburu/tests/feature_packs.rs` additionally checks facade forwarding
   and default full-registry composition. Running facade tests with dev-deps
-  loads `teburu-testkit` (which enables `teburu-calc/family-all` for tests), so
+  loads `teburu-testkit` (which enables `teburu-functions/family-all` for tests), so
   trimmed builds are verified with `cargo check --lib` plus
-  `cargo tree -e features,no-dev -i teburu-calc` (confirming only the requested
+  `cargo tree -e features,no-dev -i teburu-functions` (confirming only the requested
   family features are enabled and `family-all` is absent), or by building a
   consumer crate depending on `teburu` with `default-features = false`.
-  Physical movement of built-in functions into `teburu-functions` remains the
-  tracked M5-23 refactor follow-up (see `docs/functions/README.md`).
 - `runtime`/`vba` facade markers do not yet remove the runtime/VBA crates
   from the dependency graph; feature-gating those modules is a follow-up.
 

@@ -2,7 +2,7 @@
 
 This directory owns Teburu's checked-in worksheet-function catalog, coverage
 dashboard, authoring rules, and per-function Definition of Done. The function
-registry in `teburu-calc` is the implementation authority; the inventory is the
+registry in `teburu-functions` is the implementation authority; the inventory is the
 catalog/baseline authority.
 
 ## Files
@@ -94,57 +94,26 @@ functions), and stale dashboards. `not_started` is allowed for
 waves not yet delivered; a 1.0 gate will additionally require every catalog
 entry to be accounted for by an implemented/capability/excluded disposition.
 
-## Architecture status (M5-23 / M6 refactor gap)
+## Registry and feature packs (M5-23)
 
-The built-in implementations still live in `teburu-calc::builtins`; full
-extraction into `teburu-functions` was deliberately not attempted in this slice
-because moving the registry ABI across crates would touch the binder/evaluator
-composition owned by other slices. What landed instead:
-
-- additive `teburu-calc` family features (`family-all`, `logical`, `math`,
-  `statistical`, `text`/`format`, `date`, `lookup`, `array`, `lambda`,
-  `financial`, `engineering`, `database`, `cube`, `web`) with unchanged default
-  behavior and tests;
-- `teburu-functions` as the composition/re-export layer (`builtin_registry`,
-  `register_builtin_functions`, `builtin_function_names`,
-  `enabled_families`) with forwarding features. Because the workspace
-  dependency inherits `teburu-calc`'s default features (the MSRV 1.89 workspace
-  manifest rejects overriding `default-features = false` on an inherited
-  dependency), use `teburu-calc` directly when a truly trimmed build is
-  required; the additive calc features are the supported trimming mechanism in
-  this slice. A root/workspace or facade feature mapping is a follow-up owned by
-  those crates (root `Cargo.toml` was intentionally untouched here).
-
-The remaining M5-23 gap is the physical move of family modules out of
-`teburu-calc`; it should be tracked as a refactor once the facade's registry
-composition is co-owned.
-
-### Feature-pack verification commands and results (M5-23 partial)
-
-Verified locally (all compile cleanly, no warnings, with `--locked`):
+`teburu-calc` defines the function ABI and evaluates formulas with a caller-supplied
+registry. [teburu-functions](../../crates/teburu-functions/src/lib.rs) owns
+the built-in families, their feature flags and their integration tests.
+Use `teburu_functions::builtin_registry()` for the selected families or
+`register_builtin_functions` to populate an existing registry. The default
+`family-all` feature selects all families. Cargo combines features across
+dependencies, so check individual packs in isolation.
 
 ```bash
-for f in logical math statistical text date lookup array lambda financial \
-         engineering database cube web format; do
-  cargo check -p teburu-calc --no-default-features --features "$f"
+cargo test --locked -p teburu-functions --no-default-features --lib
+for f in logical math statistical text date lookup array lambda financial engineering database cube web format; do
+  cargo test --locked -p teburu-functions --no-default-features --features "$f" --lib
 done
-cargo check -p teburu-calc --no-default-features
-cargo check -p teburu-functions --all-features
-cargo check -p teburu-functions --no-default-features
-cargo check -p teburu-functions --no-default-features --features math
+cargo test --locked -p teburu-functions --all-features
+cargo test --locked -p teburu --test feature_packs
 ```
 
-- Every individual additive family feature in `teburu-calc` compiles and
-  registers only its retained modules (`format` also compiles standalone and is
-  implied by `text`); `--no-default-features` compiles with an empty builtin
-  registry.
-- `teburu-functions` forwarding features are syntactically wired for every
-  family, but because its workspace dependency on `teburu-calc` inherits
-  default features (and MSRV 1.89 rejects overriding `default-features = false`
-  on an inherited workspace dependency), a truly trimmed `teburu-functions`
-  build requires either depending on `teburu-calc` directly or changing the
-  root workspace/facade dependency feature mapping (out of scope here; root
-  `Cargo.toml` was not modified).
+See the [migration guide](../MIGRATION.md) for direct users of the calculation API.
 
 ## Current coverage (M6 waves 1-10 + completion slice)
 
@@ -176,7 +145,7 @@ Delivered in the M6-06/M6-10/M6-11 slice:
   `RSQ`/`STEYX`/`PEARSON`) plus all legacy compatibility entries.
 - Shared deterministic special-function kernels in `teburu_calc::special` and
   locale/accuracy test matrices in
-  `crates/teburu-calc/tests/functions_{wave1,statistical,distributions,locale,accuracy}.rs`.
+  `crates/teburu-functions/tests/functions_{wave1,statistical,distributions,locale,accuracy}.rs`.
 
 Delivered in the M6-07/M6-12/M6-13/M6-14 slice:
 
@@ -215,7 +184,7 @@ Delivered in the M6 completion slice (zero `not_started`):
   documented domain/error behavior); `SUBTOTAL`/`AGGREGATE` now honor injected
   hidden/filtered row hooks and nested aggregate suppression. A column name
   such as `Sales[SUBTOTAL(9)]` does not suppress the cell value
-  (`crates/teburu-calc/tests/functions_math_completion.rs`).
+  (`crates/teburu-functions/tests/functions_math_completion.rs`).
 - Use `A1.:D8` to trim leading blank rows and columns, `A1:.D8` for trailing
   blanks and `A1.:.D8` for both. The printer writes equivalent `TRIMRANGE`
   calls. Use the function to set different row and column modes.

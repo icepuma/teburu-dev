@@ -11,7 +11,7 @@ These checks compare documented capabilities. They do not measure other engines 
 |---|---|---|
 | Read and write XLSX | [IronCalc](https://github.com/ironcalc/IronCalc) | Run the [ZIP bundle example](../../README.md#quick-start). It checks byte identity after an unedited round trip. [Edit tests](../../crates/teburu-ooxml/tests/matrix_conformance.rs) check preservation after a change. |
 | Read binary Excel files | [Calamine readers](https://docs.rs/calamine/latest/calamine/) | Teburu only imports [OOXML workbooks](../FAQ.md#what-formats-are-supported). XLS and XLSB remain outside the current scope. |
-| Search sorted data | [Microsoft XMATCH](https://support.microsoft.com/en-gb/excel/functions/xmatch-function) and [XLOOKUP](https://support.microsoft.com/en-us/excel/functions/xlookup-function) | Run the [binary lookup tests](../../crates/teburu-calc/tests/functions_more.rs). Check CALC-012 in the [parity register](../UNVERIFIED-PARITY.md) for limitations. |
+| Search sorted data | [Microsoft XMATCH](https://support.microsoft.com/en-gb/excel/functions/xmatch-function) and [XLOOKUP](https://support.microsoft.com/en-us/excel/functions/xlookup-function) | Run the [binary lookup tests](../../crates/teburu-functions/tests/functions_more.rs). Check CALC-012 in the [parity register](../UNVERIFIED-PARITY.md) for limitations. |
 | Resume a calculation after a host request | [Teburu workflow example](../../crates/teburu/examples/workflow_inputs.rs) | Run `cargo run --locked -p teburu --example workflow_inputs`. Check that the state changes from `input_required` to `completed` and that the result is 30. |
 
 ## Executive summary

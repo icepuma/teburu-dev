@@ -19,7 +19,7 @@ harness = false
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 teburu = { workspace = true, features = ["default"] }
-teburu-calc = { workspace = true, features = ["family-all"] }
+teburu-calc = { workspace = true }
 teburu-core = { workspace = true }
 teburu-formula = { workspace = true }
 teburu-graph = { workspace = true }

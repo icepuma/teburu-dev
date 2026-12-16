@@ -13,9 +13,10 @@ description = "Workbook runtime bindings, inputs, capability requests, validatio
 
 [features]
 default = ["full-functions"]
-full-functions = ["teburu-calc/family-all"]
+full-functions = ["teburu-functions/family-all"]
 
 [dependencies]
+teburu-functions = { workspace = true }
 teburu-core = { workspace = true }
 teburu-graph = { workspace = true }
 teburu-calc = { workspace = true }

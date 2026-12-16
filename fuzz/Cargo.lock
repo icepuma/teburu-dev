@@ -486,6 +486,14 @@ name = "teburu-formula"
 version = "0.2.0"
 
 [[package]]
+name = "teburu-functions"
+version = "0.2.0"
+dependencies = [
+ "teburu-calc",
+ "teburu-core",
+]
+
+[[package]]
 name = "teburu-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -493,6 +501,7 @@ dependencies = [
  "teburu-calc",
  "teburu-core",
  "teburu-formula",
+ "teburu-functions",
  "teburu-ooxml",
  "teburu-vba",
  "teburu-wire",
@@ -523,6 +532,7 @@ version = "0.2.0"
 dependencies = [
  "teburu-calc",
  "teburu-core",
+ "teburu-functions",
  "teburu-graph",
 ]
 
@@ -535,6 +545,7 @@ dependencies = [
  "encoding_rs",
  "teburu-calc",
  "teburu-core",
+ "teburu-functions",
  "teburu-graph",
  "teburu-runtime",
 ]
