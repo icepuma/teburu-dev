@@ -27001,6 +27001,7 @@ pub fn teburu_vba::project::VbaProject::stream(&self, &str) -> core::option::Opt
 pub fn teburu_vba::project::VbaProject::streams(&self) -> &[teburu_vba::container::StreamInfo]
 pub fn teburu_vba::project::VbaProject::verify_password(&self, &str) -> teburu_vba::error::VbaResult<bool>
 pub fn teburu_vba::project::VbaProject::warnings(&self) -> &[teburu_vba::VbaWarning]
+pub fn teburu_vba::project::VbaProject::with_module_source(&self, &str, alloc::string::String, core::option::Option<&str>) -> teburu_vba::error::VbaResult<Self>
 impl core::clone::Clone for teburu_vba::project::VbaProject
 pub fn teburu_vba::project::VbaProject::clone(&self) -> Self
 impl core::fmt::Debug for teburu_vba::project::VbaProject
@@ -36251,6 +36252,7 @@ pub fn teburu_vba::project::VbaProject::stream(&self, &str) -> core::option::Opt
 pub fn teburu_vba::project::VbaProject::streams(&self) -> &[teburu_vba::container::StreamInfo]
 pub fn teburu_vba::project::VbaProject::verify_password(&self, &str) -> teburu_vba::error::VbaResult<bool>
 pub fn teburu_vba::project::VbaProject::warnings(&self) -> &[teburu_vba::VbaWarning]
+pub fn teburu_vba::project::VbaProject::with_module_source(&self, &str, alloc::string::String, core::option::Option<&str>) -> teburu_vba::error::VbaResult<Self>
 impl core::clone::Clone for teburu_vba::project::VbaProject
 pub fn teburu_vba::project::VbaProject::clone(&self) -> Self
 impl core::fmt::Debug for teburu_vba::project::VbaProject
