@@ -118,10 +118,10 @@ impl CellStyles {
         let mut slot = None;
         scan_xml(part, bytes, limits, |e, depth, pos| {
             let name = e.local_name().into_inner();
-            match depth {
-                3 => scheme = name == "clrScheme",
-                4 => slot = KEYS.iter().position(|k| *k == name),
-                5 if scheme && let Some(index) = slot => {
+            match (depth, slot) {
+                (3, _) => scheme = name == "clrScheme",
+                (4, _) => slot = KEYS.iter().position(|k| *k == name),
+                (5, Some(index)) if scheme => {
                     let key = match name {
                         "srgbClr" => "val",
                         "sysClr" => "lastClr",
