@@ -26,7 +26,6 @@ export default defineConfig({
         button: { cursor: 'pointer' },
         'button:disabled': { cursor: 'default', opacity: 0.5 },
         'a:hover': { color: 'token(colors.pine)' },
-        'button, a': { transition: 'background .15s, color .15s' },
         'a, button, .row': { display: 'inline-flex', alignItems: 'center', gap: '8px' },
         'small, .mono': { fontFamily: '"IBM Plex Mono", monospace', fontSize: '13px' },
         p: { color: 'token(colors.muted)', lineHeight: 1.6 },

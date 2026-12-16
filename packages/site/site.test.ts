@@ -2,13 +2,19 @@ import { test, expect } from 'bun:test'
 import { chromium } from 'playwright'
 
 test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async () => {
+    const policy = (await Bun.file('dist/_headers').text()).match(
+        /Content-Security-Policy: (.+)/,
+    )?.[1]
+    if (!policy) throw new Error('Missing production content security policy')
     const browser = await chromium.launch()
     const server = Bun.serve({
         hostname: '127.0.0.1',
         port: 0,
         fetch(request) {
             const path = new URL(request.url).pathname
-            return new Response(Bun.file('dist' + (path === '/' ? '/index.html' : path)))
+            return new Response(Bun.file('dist' + (path === '/' ? '/index.html' : path)), {
+                headers: { 'Content-Security-Policy': policy },
+            })
         },
     })
     const page = await browser.newPage({ colorScheme: 'light' })
@@ -17,6 +23,16 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
     const file = page.locator('input[type=file]')
     const cell = (address: string) => page.getByRole('button', { name: address, exact: true })
     const wait = (text: string) => page.getByText(text, { exact: true }).first().waitFor()
+    const checkChevron = async (label: string) => {
+        const select = page.getByRole('combobox', { name: label, exact: true })
+        await select.evaluate(async (el) => {
+            const image = new Image()
+            const url = getComputedStyle(el).backgroundImage.match(/^url\("(.+)"\)$/)?.[1]
+            if (!url) throw new Error('Missing dropdown chevron')
+            image.src = url
+            await image.decode()
+        })
+    }
     page.on('pageerror', console.error)
     try {
         await page.goto(server.url.href)
@@ -101,11 +117,15 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await page.unroute(sampleUrl)
         await click('Try the sample workbook')
         await cell('D2').waitFor()
+        await checkChevron('Sheet')
+        await checkChevron('More views')
         expect(await colors()).toEqual(indigo)
         if (process.env.SITE_SCREENSHOTS)
             await page.screenshot({ path: '/tmp/teburu-night-grid.png' })
         await theme.click()
         expect(await colors()).toEqual(paper)
+        await checkChevron('Sheet')
+        await checkChevron('More views')
         if (process.env.SITE_SCREENSHOTS) {
             await page.screenshot({ path: '/tmp/teburu-desktop.png' })
             await page.setViewportSize({ width: 390, height: 844 })
@@ -182,7 +202,9 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         const macro = page.getByRole('combobox', { name: 'Macro', exact: true })
         const source = page.getByLabel('VBA source', { exact: true })
         const original = await source.inputValue()
+        await checkChevron('Macro')
         await theme.click()
+        await checkChevron('Macro')
         expect(await colors()).toEqual(indigo)
         expect(await source.inputValue()).toBe(original)
         if (process.env.SITE_SCREENSHOTS)
@@ -190,6 +212,9 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await theme.click()
         expect(original).toContain('Add = a + b')
         expect(await macro.evaluate((el) => getComputedStyle(el).appearance)).toBe('none')
+        await page.emulateMedia({ forcedColors: 'active' })
+        expect(await macro.evaluate((el) => getComputedStyle(el).appearance)).toBe('auto')
+        await page.emulateMedia({ forcedColors: 'none' })
         expect(await page.locator('h3').count()).toBe(0)
         await click('Run macro')
         await wait('Result 5')
