@@ -12,6 +12,19 @@
 
 ## Follow-up verification
 
+On 2026-12-16, the [XML tests](../../crates/teburu-calc/tests/functions_capability.rs)
+reproduced invalid prefix acceptance and missing namespace predicates.
+The [VBA tests](../../crates/teburu-vba/tests/vba_object_model_v3.rs) reproduced
+unsupported line settings and patterned fills. They also check worksheet sort
+priority, field deletion and rejection of invalid sort settings before writes.
+The [nested total test](../../crates/teburu-calc/tests/functions_math_completion.rs)
+reproduced a sum of 5 instead of 8 when a column name resembled a call.
+The [inventory](../CONFORMANCE.md#tests-for-open-cases)
+now lists 21 worksheet functions and 62 VBA entries as open.
+Desktop acceptance remains open.
+
+### Earlier verification
+
 **M12-16** — The initial release is now 0.1.0. The 1.0 readiness entries below record earlier work. Stable API guarantees start at 1.0. The release PR verifies 0.1.0 before publication.
 
 **M1-16 and M11-23** — The [cuenv release jobs](../../jobs_release.cue)
@@ -39,7 +52,7 @@ reproduced errors for function and sort vectors. The [date tests](../../crates/t
 reproduced a 365.5-day denominator for a one-day interval across New Year.
 The [VBA tests](../../crates/teburu-vba/tests/vba_object_model_v3.rs) cover
 merge safety, note shapes and table column settings. **21 worksheet functions
-and 65 VBA entries** remain open. The workspace checks passed with 2,215 tests,
+and 65 VBA entries** were open at that point. The workspace checks passed with 2,215 tests,
 zero skips, nine workbook round trips and the quick benchmarks. Rust 1.89,
 wasm32 and the API snapshot checks passed. Desktop acceptance has not run.
 

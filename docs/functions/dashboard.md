@@ -610,7 +610,7 @@ reason/ADR fields.
 ### web
 
 - **[ENCODEURL](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `supported`
-- **[FILTERXML](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `conformance_pending` — Bounded XPath supports numeric, position, string and boolean predicates and ordered unions. Namespace axes and general XPath expressions remain open (WEB-002).
+- **[FILTERXML](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `conformance_pending` — Validates namespace bindings and supports name(), local-name(), namespace-uri(), prefix wildcards and normalize-space() in predicates. Namespace axes and general XPath expressions remain open (WEB-002).
 - **[WEBSERVICE](../../crates/teburu-calc/src/builtins/capability_web.rs)** — `capability_gated` — Requires injected host network capability with URL validation, optional network.allowlist, request/response size caps, and simulated latency/timeout; returns #N/A with diagnostic when absent, #GETTING_DATA while pending, #VALUE! for invalid/denied/timeout responses.
 
 ## Review log
@@ -627,6 +627,7 @@ reason/ADR fields.
 - **2026-12-15** (Codex) — Tested group and pivot subtotals, parent percentages, measure sorts and bounded XPath predicates. Desktop comparison remains open.
 - **2026-12-15** (Codex) — PHONETIC supports stored OOXML guides and partial spans. Verified the Microsoft Tokyo and Osaka examples through workbook import. OS language settings and automatic reading generation are outside the stored-guide contract. No desktop Excel run.
 - **2026-12-15** (Codex) — Verified AMORLINC for all four bases, leap days, a partial final payment and exhausted salvage. Added VDB switch and grouping vector tests. No desktop Excel run.
+- **2026-12-16** (Codex) — FILTERXML tests cover namespace scope, duplicate expanded names, XML character validity and normalized text. Full XPath and desktop Excel comparison remain open.
 
 ## State model
 

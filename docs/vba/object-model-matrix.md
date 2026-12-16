@@ -87,6 +87,8 @@
 | `Range.FormatConditions` (`Count`, `Item`, `Add(Type,Operator,Formula1,Formula2)`, `Delete`) and `FormatCondition` (`Type`, `Operator`, `Formula1`, `Formula2`, `Enabled`, `StopIfTrue`, `Priority`, `NumberFormat`, `Interior.Color/ColorIndex/Pattern/PatternColorIndex`, `Font.Bold/Italic/Underline/Strikethrough/Color/ColorIndex/Name/Size`, `Delete`, `Modify`) | S | Supported types xlCellValue(1)/xlExpression(2); other CF types typed `vba.object.format_condition_type_unsupported`; priority >=1; effect log; Core/Document fail closed. |
 | `Range.Comment` (Nothing when absent), `AddComment(Text[,Author])`, `ClearComments`; `Comment.Text`, `Author`, `Visible`, `Delete` | S | Note metadata per cell; single-cell/length limits; Memory effect log; Core/Document fail closed. |
 | `Range.Sort(Key1, Order1, Key2, Order2, Key3, Order3, Header, MatchCase, ...)` | S | Deterministic stable multi-key sort on Memory host (Range/numeric/address keys, xlAscending/xlDescending, Header xlYes/xlNo/xlGuess, MatchCase); effect log; invalid keys/order/header VBA 5; Core/Document fail closed. |
+| `Worksheet.Sort` | S | Use `SetRange` with a single area outside tables. Set `Header` to xlYes or xlNo (default) and `MatchCase` as required. Only `Apply` changes the memory workbook. Settings last until host replacement. Only top-to-bottom normal value sorts are supported. |
+| `Sort.SortFields`, `SortField` | S | Use `Clear`, then `Add` or `Add2` with up to 64 single-column keys. Read fields with `Item`, `Count` or `For Each`. Use `Key`, `ModifyKey`, `Order`, `Priority` and `Delete`. Removed references fail with VBA 1004. Custom orders, subfields, colors and icons are unsupported. |
 | `Range.AutoFilter(Field, Criteria1, Operator, Criteria2, VisibleDropDown)`; `Worksheet.AutoFilter`/`AutoFilterMode`/`ShowAllData`; `AutoFilter.Range`/`ShowAllData` | S | Stores range/field criteria/operator/criteria2/dropdown metadata (replacing same field); invalid field/operator VBA 5; effect log; Core/Document fail closed. |
 | `Range.Select`, `Activate` | S | No-op returns True (no UI selection). |
 | `Range.Copy`, `Cut` | P | Interactive clipboard of range shapes/formats not represented (fail closed). |
@@ -98,6 +100,29 @@
 | `Range.Merge [Across]`, `UnMerge`, `MergeArea`, `MergeCells` | S | Memory host only. Merge one rectangle or each row. Reject partial overlaps, covered cell writes and merges that would discard data. Use a single cell for MergeArea. Mixed MergeCells returns Null. |
 | `Worksheet.Comments` | S | Enumerate notes in memory. Use Count, one-based Item and Comment.Parent. |
 | `Comment.Shape` | S | Memory host only. The note and its shape share text and visibility. Use Shape controls for size, position, fill and line. Deleting either removes both. Threaded comments are outside this model. |
+
+### Sort rows with two keys
+
+This example keeps row 1 in place. It sorts by quantity in column B, highest first.
+For equal quantities it sorts by name in column A. Column C moves with each row.
+
+```vb
+Sub SortOrders()
+    Dim s As Object
+    Set s = Sheet1.Sort
+    s.SortFields.Clear
+    s.SortFields.Add Key:=Sheet1.Range("B2:B4"), Order:=xlDescending
+    s.SortFields.Add Key:=Sheet1.Range("A2:A4"), Order:=xlAscending
+    s.SetRange Sheet1.Range("A1:C4")
+    s.Header = xlYes
+    s.MatchCase = False
+    s.Apply
+End Sub
+```
+
+Use `Clear` before a new sort to remove the previous keys. If you reuse a
+field after `Clear` or `Delete`, the interpreter returns error 1004.
+See the [executable examples](../../crates/teburu-vba/tests/vba_object_model_v3.rs).
 
 ## Names / ListObjects / ListColumns / ListRows
 
@@ -130,7 +155,8 @@
 | `Worksheet.Shapes`, `Shapes.Count`, `Shapes(name|index)`, `Shapes.AddShape(Type, Left, Top, Width, Height)` | S | Auto `ShapeN` names; geometry finite/non-negative; type positive; Memory host effect log; Core/Document fail closed. |
 | `Shape.Name`, `Type`, `Left`, `Top`, `Width`, `Height`, `Visible`, `ZOrderPosition`, `AlternativeText`, `Title`, `TextFrame.Text`, `TextFrame.Characters.Text`, `Delete` | S | Metadata get/set/delete with validation; `TextFrame.Characters` yields same text handle; effect log. |
 | `Shapes.Range(Index)` | S | In memory, use a name, one-based index or one-dimensional array. Count, Item and For Each follow the selector order. |
-| `Shape.Line`, `Shape.Fill` | P | Solid paint supports visibility, ForeColor.RGB, BackColor.RGB and transparency from 0 to 1. Lines also have weight in points. Dash styles, gradients and textures remain open. |
+| `Shape.Line` | S | In memory, set Style, DashStyle, InsetPen, Pattern, Weight, colors, visibility and transparency. Set BeginArrowheadStyle, Length and Width independently of the end arrowhead. |
+| `Shape.Fill` | P | Use `s.Fill.Patterned msoPatternDiagonalCross` or `s.Fill.Solid`. Both retain ForeColor.RGB and BackColor.RGB. Type returns 2 for patterned or 1 for solid. Gradients, pictures and textures remain open. |
 | `Shape.Nodes`, `Hyperlink`, `Group`, `Worksheet.Drawings` | P | These objects and operations return typed errors. |
 | `Worksheet.ChartObjects`, `ChartObjects.Count/Item/Add(Left,Top,Width,Height)`, `ChartObject.Name`, `Left/Top/Width/Height/Visible`, `Chart`, `Delete` | S | Auto `Chart N` names; geometry validation; effect log; Core/Document fail closed. |
 | `Chart.ChartType`, `HasTitle`, `ChartTitle.Text` (`ChartTitle` metadata handle), `Title` convenience, `Left/Top/Width/Height/Visible`, `SeriesCollection` count, `ChartTitle` text sets HasTitle | S | Metadata get/set; series count metadata only (no chart calculation engine). |

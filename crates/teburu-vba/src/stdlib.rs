@@ -402,6 +402,14 @@ pub(crate) fn intrinsic_constant(lower_name: &str) -> Option<Value> {
         "xltotalscalculationstddev" => Value::Long(7),
         "xltotalscalculationvar" => Value::Long(8),
         "xltotalscalculationcustom" => Value::Long(9),
+        "xlsortonvalues" | "xlsortnormal" => Value::Long(0),
+        "xltoptobottom"
+        | "xlsortcolumns"
+        | "xlpinyin"
+        | "xlsortoncellcolor"
+        | "xlsorttextasnumbers" => Value::Long(1),
+        "xllefttoright" | "xlsortrows" | "xlstroke" | "xlsortonfontcolor" => Value::Long(2),
+        "xlsortonicon" => Value::Long(3),
         "xlascending" => Value::Long(1),
         "xldescending" => Value::Long(2),
         "xlguess" => Value::Long(0),
@@ -468,6 +476,84 @@ pub(crate) fn intrinsic_constant(lower_name: &str) -> Option<Value> {
         "msotextbox" => Value::Long(17),
         "msochart" => Value::Long(3),
         "msoline" => Value::Long(9),
+        "msopatternmixed"
+        | "msolinestylemixed"
+        | "msolinedashstylemixed"
+        | "msoarrowheadstylemixed"
+        | "msoarrowheadwidthmixed"
+        | "msoarrowheadlengthmixed" => Value::Long(-2),
+        "xlcreatorexcel" => Value::Long(i32::from_be_bytes(*b"XCEL")),
+        "msolinesolid" | "msolinesingle" | "msoarrowheadnone" | "msoarrowheadshort"
+        | "msoarrowheadnarrow" | "msopattern5percent" => Value::Long(1),
+        "msolinesquaredot"
+        | "msolinethinthin"
+        | "msoarrowheadtriangle"
+        | "msoarrowheadlengthmedium"
+        | "msoarrowheadwidthmedium"
+        | "msopattern10percent"
+        | "msofillpatterned" => Value::Long(2),
+        "msolinerounddot"
+        | "msolinethinthick"
+        | "msoarrowheadopen"
+        | "msoarrowheadlong"
+        | "msoarrowheadwide"
+        | "msopattern20percent" => Value::Long(3),
+        "msolinedash" | "msolinethickthin" | "msoarrowheadstealth" | "msopattern25percent" => {
+            Value::Long(4)
+        }
+        "msolinedashdot"
+        | "msolinethickbetweenthin"
+        | "msoarrowheaddiamond"
+        | "msopattern30percent" => Value::Long(5),
+        "msolinedashdotdot" | "msoarrowheadoval" | "msopattern40percent" => Value::Long(6),
+        "msolinelongdash" | "msopattern50percent" => Value::Long(7),
+        "msolinelongdashdot" | "msopattern60percent" => Value::Long(8),
+        "msopattern70percent" => Value::Long(9),
+        "msopattern75percent" => Value::Long(10),
+        "msopattern80percent" => Value::Long(11),
+        "msopattern90percent" => Value::Long(12),
+        "msopatterndarkhorizontal" => Value::Long(13),
+        "msopatterndarkvertical" => Value::Long(14),
+        "msopatterndarkdownwarddiagonal" => Value::Long(15),
+        "msopatterndarkupwarddiagonal" => Value::Long(16),
+        "msopatternsmallcheckerboard" => Value::Long(17),
+        "msopatterntrellis" => Value::Long(18),
+        "msopatternlighthorizontal" => Value::Long(19),
+        "msopatternlightvertical" => Value::Long(20),
+        "msopatternlightdownwarddiagonal" => Value::Long(21),
+        "msopatternlightupwarddiagonal" => Value::Long(22),
+        "msopatternsmallgrid" => Value::Long(23),
+        "msopatterndotteddiamond" => Value::Long(24),
+        "msopatternwidedownwarddiagonal" => Value::Long(25),
+        "msopatternwideupwarddiagonal" => Value::Long(26),
+        "msopatterndashedupwarddiagonal" => Value::Long(27),
+        "msopatterndasheddownwarddiagonal" => Value::Long(28),
+        "msopatternnarrowvertical" => Value::Long(29),
+        "msopatternnarrowhorizontal" => Value::Long(30),
+        "msopatterndashedvertical" => Value::Long(31),
+        "msopatterndashedhorizontal" => Value::Long(32),
+        "msopatternlargeconfetti" => Value::Long(33),
+        "msopatternlargegrid" => Value::Long(34),
+        "msopatternhorizontalbrick" => Value::Long(35),
+        "msopatternlargecheckerboard" => Value::Long(36),
+        "msopatternsmallconfetti" => Value::Long(37),
+        "msopatternzigzag" => Value::Long(38),
+        "msopatternsoliddiamond" => Value::Long(39),
+        "msopatterndiagonalbrick" => Value::Long(40),
+        "msopatternoutlineddiamond" => Value::Long(41),
+        "msopatternplaid" => Value::Long(42),
+        "msopatternsphere" => Value::Long(43),
+        "msopatternweave" => Value::Long(44),
+        "msopatterndottedgrid" => Value::Long(45),
+        "msopatterndivot" => Value::Long(46),
+        "msopatternshingle" => Value::Long(47),
+        "msopatternwave" => Value::Long(48),
+        "msopatternhorizontal" => Value::Long(49),
+        "msopatternvertical" => Value::Long(50),
+        "msopatterncross" => Value::Long(51),
+        "msopatterndownwarddiagonal" => Value::Long(52),
+        "msopatternupwarddiagonal" => Value::Long(53),
+        "msopatterndiagonalcross" => Value::Long(54),
         "msopicture" => Value::Long(13),
         _ => return None,
     })

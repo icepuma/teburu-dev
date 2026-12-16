@@ -11,6 +11,11 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+- Added [worksheet sort fields](docs/MIGRATION.md#worksheet-sort-objects) to the VBA memory host.
+- Fixed missing values in `SUBTOTAL` and `AGGREGATE` when a table column name looks like a function call.
+- Added namespace checks, prefix wildcards and text normalization to `FILTERXML`.
+- Added VBA line styles, arrowheads and patterned fills to the memory host. See the [Rust migration notes](docs/MIGRATION.md#shape-settings-and-xml-namespaces).
+
 ## [0.1.0] - 2026-12-15
 
 - Build and test CLI archives for Linux, macOS and Windows on release PRs. Publish the tested files on merge. Include the Cargo archives for optional crates.io publication.

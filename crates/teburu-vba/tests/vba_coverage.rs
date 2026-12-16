@@ -813,7 +813,7 @@ fn embedded_inventories_audit_zero_not_started_and_deterministic_samples() {
     assert_eq!(audit.summary.runtime.not_started, 0);
     assert_eq!(audit.summary.object_model.not_started, 0);
     assert_eq!(audit.summary.language.conformance_pending, 3);
-    assert_eq!(audit.summary.object_model.conformance_pending, 61);
+    assert_eq!(audit.summary.object_model.conformance_pending, 58);
     assert!(audit.sandbox_blocked_audited >= 30);
     assert!(audit.capability_audited >= 40);
     assert_eq!(audit.sample.len(), 20);

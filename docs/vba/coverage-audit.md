@@ -42,8 +42,8 @@ cargo test -p teburu-vba --test vba_coverage --test vba_object_model_v3
 |---|---:|---:|---:|---:|---:|---:|
 | Language | 118 | 109 | 3 | 3 | 3 | **0** |
 | Runtime library | 169 | 130 | 26 | 12 | 1 | **0** |
-| Object model | 410 | 316 | 17 | 16 | 61 | **0** |
-| **Total** | **697** | **555** | **46** | **31** | **65** | **0** |
+| Object model | 410 | 319 | 17 | 16 | 58 | **0** |
+| **Total** | **697** | **558** | **46** | **31** | **62** | **0** |
 
 There are no silent stubs or unexplained `not_started` placeholders. Every entry has non-empty
 notes; `conformance_pending` rows carry explicit reasons (`parity_unverified`, `partial`,

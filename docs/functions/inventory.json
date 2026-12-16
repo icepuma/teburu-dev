@@ -86,6 +86,11 @@
       "date": "2026-12-15",
       "reviewer": "Codex",
       "note": "Verified AMORLINC for all four bases, leap days, a partial final payment and exhausted salvage. Added VDB switch and grouping vector tests. No desktop Excel run."
+    },
+    {
+      "date": "2026-12-16",
+      "reviewer": "Codex",
+      "note": "FILTERXML tests cover namespace scope, duplicate expanded names, XML character validity and normalized text. Full XPath and desktop Excel comparison remain open."
     }
   ],
   "functions": [
@@ -3242,7 +3247,7 @@
       "state": "conformance_pending",
       "implementation": "registry",
       "module": "crates/teburu-calc/src/builtins/capability_web.rs",
-      "reason": "Bounded XPath supports numeric, position, string and boolean predicates and ordered unions. Namespace axes and general XPath expressions remain open (WEB-002).",
+      "reason": "Validates namespace bindings and supports name(), local-name(), namespace-uri(), prefix wildcards and normalize-space() in predicates. Namespace axes and general XPath expressions remain open (WEB-002).",
       "adr": null
     },
     {

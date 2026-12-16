@@ -3,7 +3,7 @@
 //! * `ENCODEURL`: pure deterministic RFC 3986 percent-encoding of UTF-8 bytes.
 //! * `FILTERXML`: bounded in-house XML parser (no DTD/entity expansion) and
 //!   XPath subset (absolute/descendant paths, wildcards, indexed/last and
-//!   numeric, string and bounded boolean predicates, attribute selection).
+//!   numeric, string and bounded boolean predicates, namespace tests, attribute selection).
 //! * `WEBSERVICE`: requires the injected `network` host capability with
 //!   deterministic URL validation, allowlist, request/response size, and
 //!   simulated latency/timeout limits. No ambient network access is performed.
@@ -15,7 +15,8 @@
 //! * `HYPERLINK`: pure link/friendly-name value helper (no navigation side
 //!   effect, as no host UI capability exists in the calculation engine).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use teburu_core::value::ExcelError;
 
 use crate::coerce::Locale;
@@ -205,6 +206,7 @@ struct XmlNode {
     id: usize,
     last: usize,
     name: String,
+    namespace: Option<Rc<str>>,
     attrs: Vec<(String, String)>,
     text: String,
     children: Vec<XmlNode>,
@@ -222,10 +224,18 @@ struct XmlParser {
     node_count: usize,
 }
 
+// XML 1.0 Char production, for both literal data and numeric references.
+fn xml_char(c: char) -> bool {
+    matches!(c,'\t'|'\n'|'\r'|' '..='\u{d7ff}'|'\u{e000}'..='\u{fffd}'|'\u{10000}'..)
+}
+
 impl XmlParser {
     fn new(input: &str) -> Result<Self, XmlError> {
         if input.len() > MAX_XML_BYTES {
             return Err(XmlError::Limit("xml_size", MAX_XML_BYTES as u64));
+        }
+        if !input.chars().all(xml_char) {
+            return Err(XmlError::Invalid);
         }
         let mut chars: Vec<char> = input.chars().collect();
         if chars.first() == Some(&'\u{FEFF}') {
@@ -288,8 +298,19 @@ impl XmlParser {
             return Err(XmlError::Invalid);
         }
         let name: String = self.chars[start..self.pos].iter().collect();
-        let first = name.chars().next().ok_or(XmlError::Invalid)?;
-        if !(first.is_alphabetic() || first == '_' || first == ':') {
+        let valid = |part: &str| {
+            let mut chars = part.chars();
+            chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
+                && chars.all(|c| {
+                    c.is_alphanumeric()
+                        || matches!(c, '_' | '-' | '.' | '\u{b7}' | '\u{300}'..='\u{36f}')
+                })
+        };
+        if !valid(local_name(&name))
+            || name
+                .split_once(':')
+                .is_some_and(|(prefix, _)| !valid(prefix))
+        {
             return Err(XmlError::Invalid);
         }
         Ok(name)
@@ -328,7 +349,7 @@ impl XmlParser {
                     let value =
                         u32::from_str_radix(&entity[2..], 16).map_err(|_| XmlError::Invalid)?;
                     let ch = char::from_u32(value).ok_or(XmlError::Invalid)?;
-                    if (0xD800..=0xDFFF).contains(&value) || value == 0 {
+                    if !xml_char(ch) {
                         return Err(XmlError::Invalid);
                     }
                     output.push(ch);
@@ -336,7 +357,7 @@ impl XmlParser {
                 _ if entity.starts_with('#') => {
                     let value = entity[1..].parse::<u32>().map_err(|_| XmlError::Invalid)?;
                     let ch = char::from_u32(value).ok_or(XmlError::Invalid)?;
-                    if (0xD800..=0xDFFF).contains(&value) || value == 0 {
+                    if !xml_char(ch) {
                         return Err(XmlError::Invalid);
                     }
                     output.push(ch);
@@ -350,9 +371,11 @@ impl XmlParser {
     fn parse_attrs(&mut self) -> Result<Vec<(String, String)>, XmlError> {
         let mut attrs = Vec::new();
         loop {
+            let before = self.pos;
             self.skip_ws();
             match self.peek() {
                 Some('/' | '>') | None => break,
+                _ if self.pos == before => return Err(XmlError::Invalid),
                 _ => {}
             }
             if attrs.len() >= MAX_XML_ATTRS {
@@ -421,6 +444,7 @@ impl XmlParser {
                 parts: Vec::new(),
                 id,
                 last: id,
+                namespace: None,
                 name,
                 attrs,
                 text: String::new(),
@@ -509,6 +533,7 @@ impl XmlParser {
             offset,
             id,
             last: self.node_count,
+            namespace: None,
             name,
             attrs,
             text,
@@ -531,7 +556,8 @@ impl XmlParser {
                 break;
             }
         }
-        let root = self.parse_element(0)?;
+        let mut root = self.parse_element(0)?;
+        root.resolve_namespaces(&mut vec![("xml".into(), Rc::from(XML_NS))])?;
         loop {
             self.skip_ws();
             if self.starts_with("<?") {
@@ -550,7 +576,62 @@ impl XmlParser {
     }
 }
 
+const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
+
 impl XmlNode {
+    // Declarations apply to the entire start tag, even attributes before them.
+    // Share URI storage across descendants and restore outer bindings on exit.
+    fn resolve_namespaces(
+        &mut self,
+        bindings: &mut Vec<(String, Rc<str>)>,
+    ) -> Result<(), XmlError> {
+        let outer = bindings.len();
+        for (name, uri) in &self.attrs {
+            let prefix = if name == "xmlns" {
+                ""
+            } else if let Some(prefix) = name.strip_prefix("xmlns:") {
+                prefix
+            } else {
+                continue;
+            };
+            if prefix == "xmlns"
+                || (!prefix.is_empty() && uri.is_empty())
+                || (prefix == "xml") != (uri == XML_NS)
+                || uri == "http://www.w3.org/2000/xmlns/"
+            {
+                return Err(XmlError::Invalid);
+            }
+            bindings.push((prefix.into(), Rc::from(uri.as_str())));
+        }
+        self.attrs
+            .retain(|(key, _)| key != "xmlns" && !key.starts_with("xmlns:"));
+        let resolve = |prefix: &str| {
+            bindings
+                .iter()
+                .rev()
+                .find(|(key, _)| key == prefix)
+                .map(|(_, uri)| uri)
+        };
+        self.namespace = if let Some((prefix, _)) = self.name.split_once(':') {
+            Some(resolve(prefix).ok_or(XmlError::Invalid)?.clone())
+        } else {
+            resolve("").cloned()
+        };
+        let mut expanded = BTreeSet::new();
+        for (key, _) in &self.attrs {
+            if let Some((prefix, local)) = key.split_once(':')
+                && !expanded.insert((resolve(prefix).ok_or(XmlError::Invalid)?, local))
+            {
+                return Err(XmlError::Invalid);
+            }
+        }
+        for child in &mut self.children {
+            child.resolve_namespaces(bindings)?;
+        }
+        bindings.truncate(outer);
+        Ok(())
+    }
+
     fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
@@ -578,6 +659,10 @@ enum Predicate {
 #[derive(Debug, Clone)]
 enum Field {
     Element,
+    Name,
+    LocalName,
+    Namespace,
+    Normalized,
     Text,
     Attribute(String),
     Child(String),
@@ -692,11 +777,14 @@ fn quoted(raw: &str) -> Result<String, ExcelError> {
 
 fn predicate_field(text: &str) -> Result<Field, ExcelError> {
     let key = text.trim();
-    if key == "." {
-        return Ok(Field::Element);
-    }
-    if key == "text()" {
-        return Ok(Field::Text);
+    match key {
+        "." => return Ok(Field::Element),
+        "text()" => return Ok(Field::Text),
+        "name()" => return Ok(Field::Name),
+        "local-name()" => return Ok(Field::LocalName),
+        "namespace-uri()" => return Ok(Field::Namespace),
+        "normalize-space()" | "normalize-space(.)" => return Ok(Field::Normalized),
+        _ => {}
     }
     let name = key.strip_prefix('@').unwrap_or(key);
     if !name.starts_with(|c: char| c.is_alphabetic() || c == '_')
@@ -910,6 +998,14 @@ fn parse_xpath(expression: &str) -> Result<Vec<XPathStep>, ExcelError> {
     Ok(steps)
 }
 
+fn name_matches(query: &str, name: &str) -> bool {
+    query == "*"
+        || query == name
+        || query
+            .strip_suffix(":*")
+            .is_some_and(|prefix| name.split_once(':').is_some_and(|(p, _)| p == prefix))
+}
+
 fn local_name(name: &str) -> &str {
     name.split_once(':').map_or(name, |(_, local)| local)
 }
@@ -940,6 +1036,29 @@ impl Predicate {
                 let string_fn = matches!(test, Test::Contains(_) | Test::StartsWith(_));
                 match field {
                     Field::Element => matches(&node.text),
+                    Field::Normalized => {
+                        let mut words = node.text.split_ascii_whitespace();
+                        let mut normalized = words.next().unwrap_or("").to_owned();
+                        for word in words {
+                            normalized.push(' ');
+                            normalized.push_str(word);
+                        }
+                        if matches!(test, Test::Exists) {
+                            !normalized.is_empty()
+                        } else {
+                            matches(&normalized)
+                        }
+                    }
+                    Field::Name => matches(&node.name),
+                    Field::LocalName => matches(local_name(&node.name)),
+                    Field::Namespace => {
+                        let uri = node.namespace.as_deref().unwrap_or("");
+                        if matches!(test, Test::Exists) {
+                            !uri.is_empty()
+                        } else {
+                            matches(uri)
+                        }
+                    }
                     Field::Attribute(name) => match node.attr(name) {
                         Some(s) => matches(s),
                         None => string_fn && matches(""),
@@ -1002,7 +1121,7 @@ fn evaluate_xpath<'a>(
                 }
                 if attribute {
                     for (j, (key, value)) in parent.attrs.iter().enumerate() {
-                        if step.name == "*" || *key == step.name {
+                        if name_matches(&step.name, key) {
                             result.insert((parent.offset, j + 1), value);
                         }
                     }
@@ -1010,9 +1129,7 @@ fn evaluate_xpath<'a>(
                 }
                 siblings.clear();
                 siblings.extend(parent.children.iter().filter(|c| {
-                    step.kind == StepName::Wildcard
-                        || c.name == step.name
-                        || local_name(&c.name) == step.name
+                    name_matches(&step.name, &c.name) || local_name(&c.name) == step.name
                 }));
                 for predicate in &step.predicates {
                     let last = siblings.len();

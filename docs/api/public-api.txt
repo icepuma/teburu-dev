@@ -6658,6 +6658,7 @@ impl core::marker::Unpin for teburu_formula::lexer::Token
 impl core::marker::UnsafeUnpin for teburu_formula::lexer::Token
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_formula::lexer::Token
 impl core::panic::unwind_safe::UnwindSafe for teburu_formula::lexer::Token
+pub fn teburu_formula::lexer::formula_mentions_function(&str, &[&str]) -> bool
 pub fn teburu_formula::lexer::lex(&str) -> core::result::Result<alloc::vec::Vec<teburu_formula::lexer::Token>, teburu_formula::error::ParseError>
 pub fn teburu_formula::lexer::lex_with_limits(&str, &teburu_formula::limits::Limits) -> core::result::Result<alloc::vec::Vec<teburu_formula::lexer::Token>, teburu_formula::error::ParseError>
 pub mod teburu_formula::limits
@@ -25185,6 +25186,13 @@ pub teburu_vba::object_model::HostObject::ShapeTextFrame::name: alloc::string::S
 pub teburu_vba::object_model::HostObject::ShapeTextFrame::sheet: alloc::string::String
 pub teburu_vba::object_model::HostObject::Shapes
 pub teburu_vba::object_model::HostObject::Shapes::sheet: alloc::string::String
+pub teburu_vba::object_model::HostObject::Sort
+pub teburu_vba::object_model::HostObject::Sort::sheet: alloc::string::String
+pub teburu_vba::object_model::HostObject::SortField
+pub teburu_vba::object_model::HostObject::SortField::id: usize
+pub teburu_vba::object_model::HostObject::SortField::sheet: alloc::string::String
+pub teburu_vba::object_model::HostObject::SortFields
+pub teburu_vba::object_model::HostObject::SortFields::sheet: alloc::string::String
 pub teburu_vba::object_model::HostObject::TextStream(teburu_vba::object_model::TextStreamState)
 pub teburu_vba::object_model::HostObject::Validation
 pub teburu_vba::object_model::HostObject::Validation::range: teburu_core::address::RangeRef
@@ -25336,6 +25344,30 @@ impl core::marker::Unpin for teburu_vba::object_model::ApplicationState
 impl core::marker::UnsafeUnpin for teburu_vba::object_model::ApplicationState
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_vba::object_model::ApplicationState
 impl core::panic::unwind_safe::UnwindSafe for teburu_vba::object_model::ApplicationState
+pub struct teburu_vba::object_model::Arrowhead
+pub teburu_vba::object_model::Arrowhead::length: i32
+pub teburu_vba::object_model::Arrowhead::style: i32
+pub teburu_vba::object_model::Arrowhead::width: i32
+impl core::clone::Clone for teburu_vba::object_model::Arrowhead
+pub fn teburu_vba::object_model::Arrowhead::clone(&self) -> Self
+impl core::cmp::Eq for teburu_vba::object_model::Arrowhead
+impl core::cmp::PartialEq for teburu_vba::object_model::Arrowhead
+pub fn teburu_vba::object_model::Arrowhead::eq(&self, &Self) -> bool
+impl core::default::Default for teburu_vba::object_model::Arrowhead
+pub fn teburu_vba::object_model::Arrowhead::default() -> Self
+impl core::fmt::Debug for teburu_vba::object_model::Arrowhead
+pub fn teburu_vba::object_model::Arrowhead::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for teburu_vba::object_model::Arrowhead
+impl core::marker::StructuralPartialEq for teburu_vba::object_model::Arrowhead
+impl core::marker::Forget for teburu_vba::object_model::Arrowhead
+impl core::marker::Freeze for teburu_vba::object_model::Arrowhead
+impl core::marker::Move for teburu_vba::object_model::Arrowhead
+impl core::marker::Send for teburu_vba::object_model::Arrowhead
+impl core::marker::Sync for teburu_vba::object_model::Arrowhead
+impl core::marker::Unpin for teburu_vba::object_model::Arrowhead
+impl core::marker::UnsafeUnpin for teburu_vba::object_model::Arrowhead
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_vba::object_model::Arrowhead
+impl core::panic::unwind_safe::UnwindSafe for teburu_vba::object_model::Arrowhead
 pub struct teburu_vba::object_model::AutoFilterCriterion
 pub teburu_vba::object_model::AutoFilterCriterion::criteria1: core::option::Option<alloc::string::String>
 pub teburu_vba::object_model::AutoFilterCriterion::criteria2: core::option::Option<alloc::string::String>
@@ -26079,10 +26111,15 @@ impl core::panic::unwind_safe::RefUnwindSafe for teburu_vba::object_model::Range
 impl core::panic::unwind_safe::UnwindSafe for teburu_vba::object_model::RangeObject
 pub struct teburu_vba::object_model::ShapeInfo
 pub teburu_vba::object_model::ShapeInfo::alternative_text: alloc::string::String
+pub teburu_vba::object_model::ShapeInfo::begin_arrowhead: teburu_vba::object_model::Arrowhead
+pub teburu_vba::object_model::ShapeInfo::dash_style: i32
+pub teburu_vba::object_model::ShapeInfo::end_arrowhead: teburu_vba::object_model::Arrowhead
 pub teburu_vba::object_model::ShapeInfo::fill: teburu_vba::object_model::ShapePaint
 pub teburu_vba::object_model::ShapeInfo::height: f64
+pub teburu_vba::object_model::ShapeInfo::inset_pen: bool
 pub teburu_vba::object_model::ShapeInfo::left: f64
 pub teburu_vba::object_model::ShapeInfo::line: teburu_vba::object_model::ShapePaint
+pub teburu_vba::object_model::ShapeInfo::line_style: i32
 pub teburu_vba::object_model::ShapeInfo::line_weight: f64
 pub teburu_vba::object_model::ShapeInfo::name: alloc::string::String
 pub teburu_vba::object_model::ShapeInfo::shape_type: i32
@@ -26113,6 +26150,7 @@ impl core::panic::unwind_safe::UnwindSafe for teburu_vba::object_model::ShapeInf
 pub struct teburu_vba::object_model::ShapePaint
 pub teburu_vba::object_model::ShapePaint::background: i32
 pub teburu_vba::object_model::ShapePaint::foreground: i32
+pub teburu_vba::object_model::ShapePaint::pattern: core::option::Option<i32>
 pub teburu_vba::object_model::ShapePaint::transparency: f64
 pub teburu_vba::object_model::ShapePaint::visible: bool
 impl core::clone::Clone for teburu_vba::object_model::ShapePaint
@@ -30045,6 +30083,13 @@ pub teburu_vba::HostObject::ShapeTextFrame::name: alloc::string::String
 pub teburu_vba::HostObject::ShapeTextFrame::sheet: alloc::string::String
 pub teburu_vba::HostObject::Shapes
 pub teburu_vba::HostObject::Shapes::sheet: alloc::string::String
+pub teburu_vba::HostObject::Sort
+pub teburu_vba::HostObject::Sort::sheet: alloc::string::String
+pub teburu_vba::HostObject::SortField
+pub teburu_vba::HostObject::SortField::id: usize
+pub teburu_vba::HostObject::SortField::sheet: alloc::string::String
+pub teburu_vba::HostObject::SortFields
+pub teburu_vba::HostObject::SortFields::sheet: alloc::string::String
 pub teburu_vba::HostObject::TextStream(teburu_vba::object_model::TextStreamState)
 pub teburu_vba::HostObject::Validation
 pub teburu_vba::HostObject::Validation::range: teburu_core::address::RangeRef
@@ -35319,10 +35364,15 @@ impl !core::panic::unwind_safe::RefUnwindSafe for teburu_vba::resume::SessionSta
 impl !core::panic::unwind_safe::UnwindSafe for teburu_vba::resume::SessionStateSnapshot
 pub struct teburu_vba::ShapeInfo
 pub teburu_vba::ShapeInfo::alternative_text: alloc::string::String
+pub teburu_vba::ShapeInfo::begin_arrowhead: teburu_vba::object_model::Arrowhead
+pub teburu_vba::ShapeInfo::dash_style: i32
+pub teburu_vba::ShapeInfo::end_arrowhead: teburu_vba::object_model::Arrowhead
 pub teburu_vba::ShapeInfo::fill: teburu_vba::object_model::ShapePaint
 pub teburu_vba::ShapeInfo::height: f64
+pub teburu_vba::ShapeInfo::inset_pen: bool
 pub teburu_vba::ShapeInfo::left: f64
 pub teburu_vba::ShapeInfo::line: teburu_vba::object_model::ShapePaint
+pub teburu_vba::ShapeInfo::line_style: i32
 pub teburu_vba::ShapeInfo::line_weight: f64
 pub teburu_vba::ShapeInfo::name: alloc::string::String
 pub teburu_vba::ShapeInfo::shape_type: i32

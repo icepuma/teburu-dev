@@ -2,6 +2,23 @@
 
 Teburu 0.1.0 is in initial development. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
 
+## Worksheet sort objects
+
+Add `Sort`, `SortFields` and `SortField` to exhaustive matches on `HostObject`.
+See the [object model matrix](vba/object-model-matrix.md) for supported settings.
+The sort settings stay in the interpreter. Only the sorted cells persist in the memory workbook.
+
+## Shape settings and XML namespaces
+
+Use `ShapeInfo::new(name, shape_type)` for the default line and arrowheads.
+Rust code that uses struct literals must supply `line_style`, `dash_style`,
+`inset_pen`, `begin_arrowhead` and `end_arrowhead`. Set `ShapePaint.pattern`
+to `None` for solid paint or use `..ShapePaint::default()`.
+
+`FILTERXML` now rejects undeclared prefixes and duplicate attributes with
+the same namespace and local name. Namespace declarations no longer appear
+in `@*`. See the [function examples](functions/README.md).
+
 ## Schema and data compatibility
 
 | Schema | Version | Evolution policy | Migration/refusal behavior |

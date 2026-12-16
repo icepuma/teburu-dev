@@ -3367,7 +3367,7 @@
           "name": "FILTERXML",
           "state": "conformance_pending",
           "module": "crates/teburu-calc/src/builtins/capability_web.rs",
-          "reason": "Bounded XPath supports numeric, position, string and boolean predicates and ordered unions. Namespace axes and general XPath expressions remain open (WEB-002)."
+          "reason": "Validates namespace bindings and supports name(), local-name(), namespace-uri(), prefix wildcards and normalize-space() in predicates. Namespace axes and general XPath expressions remain open (WEB-002)."
         },
         {
           "name": "WEBSERVICE",
@@ -4421,7 +4421,7 @@
       "name": "FILTERXML",
       "state": "conformance_pending",
       "module": "crates/teburu-calc/src/builtins/capability_web.rs",
-      "reason": "Bounded XPath supports numeric, position, string and boolean predicates and ordered unions. Namespace axes and general XPath expressions remain open (WEB-002)."
+      "reason": "Validates namespace bindings and supports name(), local-name(), namespace-uri(), prefix wildcards and normalize-space() in predicates. Namespace axes and general XPath expressions remain open (WEB-002)."
     },
     {
       "name": "FIND",
