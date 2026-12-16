@@ -9,7 +9,7 @@ You can check the result without Excel or a registry account.
 |---|---|---|
 | Run a model from a script | [Calculate a quote and trace an error](CLI.md#calculate-a-quote-and-trace-an-error) | Check the exit code and the JSON report. Exit 3 means the workflow needs a response. |
 | Build a Rust service | [Native service example](../crates/teburu/examples/native_service.rs) | Compare outputs before and after a batch of inputs. See [runtime sessions](RUNTIME.md). |
-| Run the workbook viewer | [Site tasks](../CONTRIBUTING.md#workbook-viewer) | Run `cuenv t site-check`. |
+| Run the workbook viewer | [Site tasks](../CONTRIBUTING.md#workbook-viewer) | Run `cuenv t site-check`. Pushes to `main` deploy the site after the site checks pass. |
 | Use a browser Worker | [Browser guide](WASM.md) | Run `bun run test:e2e` in [the package](../packages/teburu-wasm/README.md). |
 | Save or restore a workbook | [Fidelity levels](FIDELITY.md) | Compare bytes for an unchanged file. For an edit, check the emission report and reopen the output. |
 | Check feature support | [Functions](functions/dashboard.md), [VBA](VBA.md), [formats](FAQ.md) | Read [unverified cases](UNVERIFIED-PARITY.md) before relying on Excel compatibility. |

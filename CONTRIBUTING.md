@@ -37,7 +37,7 @@ Each task builds the full WASM package and installs locked dependencies. To inst
 run `bun install --frozen-lockfile` and `bunx playwright install chromium --only-shell` in
 `packages/site`. The CI browser job reuses the full WASM artifact.
 
-To publish, run **Deploy teburu.dev** in GitHub Actions on `main`. The workflow builds and checks the site, then publishes the tested directory with `cf`. Only the last step uses the Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Pull requests do not publish.
+Every push to `main`, including a pull request merge, starts **Deploy teburu.dev**. You can also run it manually on `main` to redeploy. The workflow builds and checks the site, then publishes the tested directory with `cf`. Only the last step uses the Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Pull requests do not publish.
 
 The **Browser playground** demonstrates the workbook engine. For application integration,
 see the [Rust guide](crates/teburu/RUST-EMBEDDING.md) or the [TypeScript guide](docs/WASM.md).

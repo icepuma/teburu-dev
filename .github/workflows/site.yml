@@ -3,6 +3,9 @@
 
 name: Deploy teburu.dev
 on:
+  push:
+    branches:
+    - main
   workflow_dispatch: {}
 concurrency:
   group: teburu-dev-production
@@ -13,7 +16,7 @@ jobs:
       contents: read
     name: Check and publish teburu.dev
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     timeout-minutes: 45
     steps:
     - name: Checkout

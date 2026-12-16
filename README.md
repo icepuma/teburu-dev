@@ -15,7 +15,7 @@ Version 0.1.0 is an initial development release. Public APIs can change before 1
 
 Real desktop Excel and VBA acceptance has not been executed. Behaviors implemented from specifications and synthetic fixtures remain tracked as unverified in [docs/UNVERIFIED-PARITY.md](docs/UNVERIFIED-PARITY.md). Wild-corpus macros are parsed read-only and never run automatically.
 
-Try the [workbook viewer](https://teburu.dev) or [run it locally](CONTRIBUTING.md#workbook-viewer). Files stay in your browser.
+Try the [workbook viewer](https://teburu.dev) or [run it locally](CONTRIBUTING.md#workbook-viewer). Files stay in your browser. [Site deployment](CONTRIBUTING.md#workbook-viewer) runs automatically after a merge to `main`.
 
 ## Quick start
 

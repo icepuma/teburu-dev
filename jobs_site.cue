@@ -3,7 +3,7 @@ package cuenv
 let t = tasks
 
 ci: pipelines: site: #Pipeline & {
-	when: manual: true
+	when:        {branch: ["main"], manual: true}
 	concurrency: {group: "teburu-dev-production", cancelInProgress: false}
 	provider: github: {name: "Deploy teburu.dev", file: "site"}
 	tasks: [t."site-production"]
@@ -13,7 +13,7 @@ tasks: "site-production": #Job & {
 	command: "bun"
 	args:    ["run", "--cwd", "packages/site", "check"]
 	ci: github: {
-		if:             "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
+		if:             "github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
 		jobName:        "Check and publish teburu.dev"
 		timeoutMinutes: 45
 		permissions: contents: "read"
