@@ -97,3 +97,22 @@ fn direct_cells_do_not_bypass_xml_or_semantic_checks() {
         assert!(compare(&xml, 5, 2).is_err());
     }
 }
+
+#[test]
+fn direct_styled_blanks_and_shared_strings_match_events() {
+    let xml = r#"<worksheet><sheetData><row r="1"><c r="A1" s="0"/><c r="B1" s="7" t="s"><v>0</v></c><c r="C1"><v>12</v></c></row></sheetData></worksheet>"#;
+    let data = compare(xml, 5, 3).unwrap();
+    let a = CellAddr::parse_a1("A1").unwrap();
+    let b = CellAddr::parse_a1("B1").unwrap();
+    assert_eq!(data.get(a).unwrap().style_index(), Some(0));
+    assert_eq!(data.get(b).unwrap().style_index(), Some(7));
+    assert_eq!(data.phonetic(b), Some("reading"));
+    assert!(matches!(
+        compare(xml, 5, 1),
+        Err(OoxmlError::CellLimitExceeded { .. })
+    ));
+    assert!(matches!(
+        compare(&xml.replace("<v>0", "<v>1"), 5, 3),
+        Err(OoxmlError::SharedStringOutOfRange { .. })
+    ));
+}

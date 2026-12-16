@@ -38,7 +38,7 @@ The table lists direct workspace dependencies in production builds.
 
 ### Worksheet storage
 
-The [worksheet importer](../crates/teburu-ooxml/src/import/sheet.rs) reads complete, simple UTF-8 numeric and shared-string cells directly from the buffered row. The XML event reader handles other cells, UTF-16, and cells that cross buffer boundaries. Both paths check address order, numeric values, dictionary indexes, and the workbook cell limit. Direct reads require sufficient XML depth for both the cell and its value.
+The [worksheet importer](../crates/teburu-ooxml/src/import/sheet.rs) reads complete, simple UTF-8 numeric cells, shared strings, styled blanks and formulas with optional numeric cached values directly from the buffered row. The XML event reader handles other cells, UTF-16, and cells that cross buffer boundaries. Both paths check address order, numeric values, dictionary indexes, and the workbook cell limit. Direct reads require sufficient XML depth for both the cell and its value.
 
 The [column builder](../crates/teburu-core/src/sheet/columns.rs) groups cells in bands of 256 rows. Each column has separate presence bitmaps for numbers and unstyled shared text. Each block has one common numeric style. Text uses `u32` indexes into a workbook dictionary. Blocks with fewer than eight values, style exceptions, formulas, cells with metadata, and edits use [sorted sparse blocks](../crates/teburu-core/src/sheet/blocks.rs). Both stores contribute to row-major iteration and bounds.
 

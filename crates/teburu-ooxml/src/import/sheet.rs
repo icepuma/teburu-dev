@@ -569,7 +569,8 @@ fn parse_formula_kind(
 #[derive(Clone, Copy)]
 enum Scalar<'a> {
     Number(&'a str, Option<u32>),
-    Text(&'a str),
+    Text(&'a str, Option<u32>),
+    StyledBlank(u32),
     Formula(&'a str, Option<&'a str>, Option<u32>),
 }
 

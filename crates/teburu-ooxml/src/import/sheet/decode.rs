@@ -109,6 +109,11 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
     } else {
         (input, None)
     };
+    if let Some(style) = style
+        && let Some(tail) = input.strip_prefix(b"/>")
+    {
+        return Some((reference, Scalar::StyledBlank(style), tail));
+    }
     if let Some(body) = input
         .strip_prefix(b"><f>")
         .or_else(|| input.strip_prefix(b" t=\"n\"><f>"))
@@ -142,9 +147,6 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
         ));
     }
     let (raw, shared) = if let Some(raw) = input.strip_prefix(b" t=\"s\"><v>") {
-        if style.is_some() {
-            return None;
-        }
         (raw, true)
     } else {
         (
@@ -167,7 +169,7 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
     Some((
         reference,
         if shared {
-            Scalar::Text(text)
+            Scalar::Text(text, style)
         } else {
             Scalar::Number(text, style)
         },
@@ -202,20 +204,31 @@ fn store_scalar(
             cells.check_budget()?;
             cells.data.push_number(addr, value, style)
         }
-        Scalar::Text(text) => {
+        Scalar::StyledBlank(style) => {
+            cells.check_budget()?;
+            let cell = Cell::from_value(CellValue::Empty).with_style_index(style);
+            cells.data.push(addr, cell, None)
+        }
+        Scalar::Text(text, style) => {
             let index = shared_index(part, addr, text)?;
+            let out_of_range = || OoxmlError::SharedStringOutOfRange {
+                part: part.to_owned(),
+                index,
+                count: shared.len(),
+            };
             let id = u32::try_from(index)
                 .ok()
                 .filter(|&id| (id as usize) < shared.len())
-                .ok_or_else(|| OoxmlError::SharedStringOutOfRange {
-                    part: part.to_owned(),
-                    index,
-                    count: shared.len(),
-                })?;
+                .ok_or_else(out_of_range)?;
             cells.check_budget()?;
-            cells
-                .data
-                .push_shared(addr, id, shared.guides.get(&index).cloned())
+            let guide = shared.guides.get(&index).cloned();
+            if let Some(style) = style {
+                let value = shared.get(index).ok_or_else(out_of_range)?;
+                let cell = Cell::from_value(CellValue::text(value)).with_style_index(style);
+                cells.data.push(addr, cell, guide)
+            } else {
+                cells.data.push_shared(addr, id, guide)
+            }
         }
     };
     if ok {
@@ -259,7 +272,9 @@ pub(super) fn finish_cell(
             CellType::Number if !value_text.trim().is_empty() => {
                 Some(Scalar::Number(value_text.trim(), indexes.style))
             }
-            CellType::SharedString if indexes.style.is_none() => Some(Scalar::Text(&value_text)),
+            CellType::SharedString if indexes.style.is_none() => {
+                Some(Scalar::Text(&value_text, None))
+            }
             _ => None,
         };
         if let Some(scalar) = scalar {

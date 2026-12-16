@@ -19,6 +19,16 @@ enum Key {
 }
 
 impl Key {
+    // Approximate searches compare only values of the same type.
+    fn lane(&self) -> Option<usize> {
+        match self {
+            Self::Number(_) => Some(0),
+            Self::Text(_) => Some(1),
+            Self::Bool(_) => Some(2),
+            Self::Blank => None,
+        }
+    }
+
     fn new(value: &Value) -> Option<Self> {
         match value {
             Value::Number(n) if n.is_finite() => {
@@ -43,7 +53,7 @@ struct Table {
     area: Area,
     horizontal: bool,
     exact: HashMap<Key, usize, BuildHasherDefault<DefaultHasher>>,
-    ordered: Vec<Key>,
+    ordered: [Vec<(Key, usize)>; 3],
     text: usize,
     formulas: bool,
 }
@@ -81,7 +91,7 @@ impl Evaluator<'_> {
             area: area.clone(),
             horizontal,
             exact: HashMap::default(),
-            ordered: Vec::new(),
+            ordered: Default::default(),
             text: 0,
             formulas: false,
         };
@@ -93,7 +103,6 @@ impl Evaluator<'_> {
                 table.formulas = true;
             }
         }
-        let mut sorted = true;
         for i in 0..len {
             let addr = CellAddr::new(
                 top.row() + if horizontal { 0 } else { i as u32 },
@@ -120,14 +129,14 @@ impl Evaluator<'_> {
                     return None;
                 }
             }
-            sorted &= key != Key::Blank
-                && table.ordered.last().is_none_or(|last| {
-                    std::mem::discriminant(last) == std::mem::discriminant(&key) && last <= &key
-                });
-            if sorted {
-                table.ordered.push(key.clone());
-            } else {
-                table.ordered.clear();
+            if let Some(lane) = key.lane() {
+                // A later key <= an earlier one wins every search that could
+                // select the earlier key. Each position is pushed and popped at most once.
+                let ordered = &mut table.ordered[lane];
+                while ordered.last().is_some_and(|(last, _)| last >= &key) {
+                    ordered.pop();
+                }
+                ordered.push((key.clone(), i));
             }
             table.exact.entry(key).or_insert(i);
         }
@@ -196,14 +205,9 @@ impl Evaluator<'_> {
             return None;
         }
         let result = if approximate {
-            let first = table.ordered.first()?;
-            if std::mem::discriminant(first) != std::mem::discriminant(&key) {
-                return None;
-            }
-            table
-                .ordered
-                .partition_point(|candidate| candidate <= &key)
-                .checked_sub(1)
+            let ordered = &table.ordered[key.lane()?];
+            let end = ordered.partition_point(|(candidate, _)| candidate <= &key);
+            ordered[..end].last().map(|(_, i)| *i)
         } else {
             table.exact.get(&key).copied()
         };

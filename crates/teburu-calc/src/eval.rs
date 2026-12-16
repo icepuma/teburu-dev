@@ -538,6 +538,10 @@ impl<'a> Evaluator<'a> {
         diagnostics
     }
 
+    pub(crate) fn diagnostic_count(&self) -> usize {
+        self.diagnostics.len()
+    }
+
     pub(crate) fn take_all_diagnostics(&mut self) -> Vec<Diagnostic> {
         self.take_diagnostics()
     }
