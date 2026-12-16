@@ -50,13 +50,21 @@ mod expressions;
 mod forms;
 mod host_io;
 mod indexed;
+mod initialization;
 mod instructions;
 mod lifetime;
+mod limits;
+mod lvalue;
 mod members;
+mod op;
 mod procedures;
 mod program;
 mod resolution;
 mod statements;
+
+pub use limits::ExecutionLimits;
+use lvalue::{LValue, convert_for_slot};
+pub(crate) use op::Op;
 
 pub use error::RuntimeError;
 
@@ -96,76 +104,6 @@ use crate::value::{
     ArrayDim, Decimal, ObjectRef, UdtFieldValue, UdtValue, Value, ValueError, VbaArray, VbaType,
     error_number, vba_error_description,
 };
-
-/// Execution resource limits for one interpreter instance.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExecutionLimits {
-    /// Maximum fuel/step ticks per [`Interpreter::run`] invocation.
-    pub max_steps: u64,
-    /// Maximum nested procedure call depth.
-    pub max_call_depth: usize,
-    /// Maximum array cells per array allocation.
-    pub max_array_cells: usize,
-    /// Maximum byte length of a produced string.
-    pub max_string_bytes: usize,
-    /// Maximum entries in a `Collection`.
-    pub max_collection_items: usize,
-    /// Maximum heap objects (classes + collections) per interpreter instance.
-    pub max_objects: usize,
-}
-
-impl Default for ExecutionLimits {
-    fn default() -> Self {
-        Self {
-            max_steps: 10_000_000,
-            max_call_depth: 256,
-            max_array_cells: 1_000_000,
-            max_string_bytes: 16 * 1024 * 1024,
-            max_collection_items: 100_000,
-            max_objects: 100_000,
-        }
-    }
-}
-
-impl From<&Limits> for ExecutionLimits {
-    fn from(limits: &Limits) -> Self {
-        let defaults = Self::default();
-        Self {
-            max_steps: limits.max_vba_steps,
-            max_array_cells: usize::try_from(limits.max_array_cells).unwrap_or(usize::MAX),
-            max_string_bytes: usize::try_from(limits.max_input_bytes).unwrap_or(usize::MAX),
-            ..defaults
-        }
-    }
-}
-
-impl ExecutionLimits {
-    /// Validates resource limits are non-zero.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`RuntimeError::Unsupported`] with code
-    /// `vba.runtime.invalid_limits` when a limit is zero.
-    pub fn validate(&self) -> Result<(), RuntimeError> {
-        for (field, value) in [
-            ("max_steps", self.max_steps),
-            ("max_call_depth", self.max_call_depth as u64),
-            ("max_array_cells", self.max_array_cells as u64),
-            ("max_string_bytes", self.max_string_bytes as u64),
-            ("max_collection_items", self.max_collection_items as u64),
-            ("max_objects", self.max_objects as u64),
-        ] {
-            if value == 0 {
-                return Err(RuntimeError::Unsupported {
-                    code: "vba.runtime.invalid_limits",
-                    feature: field.to_string(),
-                    detail: format!("execution limit '{field}' must be greater than zero"),
-                });
-            }
-        }
-        Ok(())
-    }
-}
 
 #[derive(Debug, Clone)]
 pub(crate) struct CompiledModule {
@@ -355,122 +293,6 @@ pub(crate) struct CompiledProcedure {
     pub source_module_name: String,
 }
 
-#[expect(
-    dead_code,
-    reason = "retained for runtime metadata, diagnostics, or host compatibility"
-)]
-#[derive(Debug, Clone)]
-pub(crate) enum Op {
-    Assign {
-        target: Expr,
-        value: Expr,
-        set: bool,
-        span: Span,
-    },
-    CallStmt {
-        expr: Expr,
-        span: Span,
-    },
-    Jump {
-        target: usize,
-    },
-    JumpIfFalse {
-        cond: Expr,
-        target: usize,
-        span: Span,
-    },
-    JumpIfTrue {
-        cond: Expr,
-        target: usize,
-        span: Span,
-    },
-    SetTemp {
-        slot: usize,
-        value: Expr,
-    },
-    ForInit {
-        variable: String,
-        start: Expr,
-        end: Expr,
-        step: Option<Expr>,
-        span: Span,
-    },
-    ForTest {
-        exit_target: usize,
-        span: Span,
-    },
-    ForNext {
-        test_target: usize,
-        span: Span,
-    },
-    ForEachInit {
-        variable: String,
-        collection: Expr,
-        span: Span,
-    },
-    ForEachTest {
-        exit_target: usize,
-        span: Span,
-    },
-    ForEachNext {
-        test_target: usize,
-        span: Span,
-    },
-    WithPush {
-        expr: Expr,
-        span: Span,
-    },
-    WithPop,
-    GoSub {
-        target: usize,
-    },
-    ReturnFromGoSub {
-        span: Span,
-    },
-    ReDim {
-        preserve: bool,
-        decls: Vec<ReDimDecl>,
-        base: u8,
-        span: Span,
-    },
-    Erase {
-        targets: Vec<Expr>,
-        span: Span,
-    },
-    OnError {
-        action: OnErrorAction,
-        span: Span,
-    },
-    Resume {
-        kind: ResumeKind,
-        span: Span,
-    },
-    RaiseError {
-        number: Expr,
-        span: Span,
-    },
-    File {
-        statement: crate::ast::FileStmt,
-        span: Span,
-    },
-    RaiseEvent {
-        name: String,
-        args: Vec<crate::ast::Arg>,
-        span: Span,
-    },
-    Unsupported {
-        operation: String,
-        detail: String,
-        span: Span,
-    },
-    InvalidLabel {
-        target: String,
-        span: Span,
-    },
-    EndProgram,
-    Nop,
-}
-
 enum FixupKind {
     Jump,
     GoSub,
@@ -548,96 +370,6 @@ pub struct Program {
     procedures: Vec<Rc<CompiledProcedure>>,
     udt_defs: BTreeMap<String, Rc<UdtDef>>,
     diagnostics: Vec<SymbolDiagnostic>,
-}
-
-#[derive(Debug, Clone)]
-enum LValue {
-    Cell {
-        cell: Rc<RefCell<Value>>,
-        ty: VbaType,
-    },
-    ArrayElem {
-        array: Rc<RefCell<VbaArray>>,
-        indices: Vec<i32>,
-    },
-    UdtField {
-        udt: Rc<RefCell<UdtValue>>,
-        field_lower: String,
-        ty: VbaType,
-    },
-}
-
-impl LValue {
-    fn get(&self) -> Result<Value, RuntimeError> {
-        match self {
-            Self::Cell { cell, .. } => Ok(cell.borrow().clone()),
-            Self::ArrayElem { array, indices } => {
-                let array_ref = array.borrow();
-                Ok(array_ref.get(indices)?)
-            }
-            Self::UdtField {
-                udt, field_lower, ..
-            } => {
-                let udt_ref = udt.borrow();
-                let field = udt_ref.fields.get(field_lower).ok_or_else(|| {
-                    RuntimeError::vba(error_number::OBJECT_UNSUPPORTED, "UDT field not found")
-                })?;
-                Ok(field.value.clone())
-            }
-        }
-    }
-
-    fn set(&self, value: Value) -> Result<(), RuntimeError> {
-        match self {
-            Self::Cell { cell, ty } => {
-                let converted = convert_for_slot(value, ty)?;
-                *cell.borrow_mut() = converted;
-                Ok(())
-            }
-            Self::ArrayElem { array, indices } => {
-                let base_type = array.borrow().base_type.clone();
-                let converted = if matches!(base_type, VbaType::Variant) {
-                    value
-                } else {
-                    value.coerce_to(&base_type)?
-                };
-                array.borrow_mut().set_raw(indices, converted)?;
-                Ok(())
-            }
-            Self::UdtField {
-                udt,
-                field_lower,
-                ty,
-            } => {
-                let converted = convert_for_slot(value, ty)?;
-                let mut udt_ref = udt.borrow_mut();
-                let field = udt_ref.fields.get_mut(field_lower).ok_or_else(|| {
-                    RuntimeError::vba(error_number::OBJECT_UNSUPPORTED, "UDT field not found")
-                })?;
-                field.value = converted;
-                Ok(())
-            }
-        }
-    }
-
-    fn cell(&self) -> Option<Rc<RefCell<Value>>> {
-        match self {
-            Self::Cell { cell, .. } => Some(Rc::clone(cell)),
-            _ => None,
-        }
-    }
-}
-
-fn convert_for_slot(value: Value, ty: &VbaType) -> Result<Value, RuntimeError> {
-    match ty {
-        VbaType::Variant | VbaType::Empty => Ok(value),
-        VbaType::Array(_) => match value {
-            Value::Array(_) | Value::Empty => Ok(value),
-            _ => Err(ValueError::type_mismatch("array variable requires an array value").into()),
-        },
-        VbaType::Null => Ok(Value::Null),
-        other => Ok(value.coerce_to(other)?),
-    }
 }
 
 #[expect(
@@ -1046,85 +778,6 @@ impl Interpreter {
             .collect();
         self.invoke_procedure(proc_index, &prepared, owner.map(ObjectRef::Class))?;
         Ok(cells.iter().map(|cell| cell.borrow().clone()).collect())
-    }
-
-    fn initialize_module_state(&mut self) {
-        let module_count = self.program.modules.len();
-        self.module_state = (0..module_count)
-            .map(|_| ModuleState {
-                vars: BTreeMap::new(),
-            })
-            .collect();
-        for module_idx in 0..module_count {
-            if self.program.modules[module_idx].kind == ModuleKind::Class {
-                continue;
-            }
-            let globals = self.program.modules[module_idx].globals.clone();
-            for global in globals {
-                let value = self.initial_value_for_global(&global);
-                let cell = Rc::new(RefCell::new(value));
-                self.module_state[module_idx]
-                    .vars
-                    .insert(global.name_lower, cell);
-            }
-        }
-    }
-
-    fn initial_value_for_global(&self, global: &GlobalDef) -> Value {
-        if global.is_array {
-            if let Some(bounds) = &global.fixed_bounds
-                && let Ok(array) = VbaArray::new(bounds.clone(), global.ty.clone())
-            {
-                return Value::Array(Rc::new(RefCell::new(array)));
-            }
-            return Value::Array(Rc::new(RefCell::new(VbaArray::unallocated(
-                global.ty.clone(),
-            ))));
-        }
-        self.default_value_for_type(&global.ty)
-    }
-
-    pub(crate) fn default_value_for_type(&self, ty: &VbaType) -> Value {
-        match ty {
-            VbaType::UserDefined(name) => {
-                let lower = name.to_ascii_lowercase();
-                if let Some(def) = self.program.udt_defs.get(&lower) {
-                    let mut udt = UdtValue::empty(&def.name);
-                    for field in &def.fields {
-                        let value = if field.is_array {
-                            match &field.fixed_bounds {
-                                Some(bounds) => VbaArray::new(bounds.clone(), field.ty.clone())
-                                    .map_or_else(
-                                        |_| {
-                                            Value::Array(Rc::new(RefCell::new(
-                                                VbaArray::unallocated(field.ty.clone()),
-                                            )))
-                                        },
-                                        |array| Value::Array(Rc::new(RefCell::new(array))),
-                                    ),
-                                None => Value::Array(Rc::new(RefCell::new(VbaArray::unallocated(
-                                    field.ty.clone(),
-                                )))),
-                            }
-                        } else {
-                            self.default_value_for_type(&field.ty)
-                        };
-                        udt.fields.insert(
-                            field.name_lower.clone(),
-                            UdtFieldValue {
-                                name: field.name.clone(),
-                                field_type: field.ty.clone(),
-                                value,
-                            },
-                        );
-                    }
-                    Value::Udt(Rc::new(RefCell::new(udt)))
-                } else {
-                    ty.default_value()
-                }
-            }
-            other => other.default_value(),
-        }
     }
 
     pub(crate) fn tick(&mut self) -> Result<(), RuntimeError> {

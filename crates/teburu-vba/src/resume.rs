@@ -24,7 +24,15 @@
 //! the mock transport in [`crate::network`]). Library calls that never touch a
 //! host are deterministic by construction.
 
+mod error;
 mod journal;
+mod snapshot;
+
+pub use error::SessionError;
+pub use snapshot::{
+    InteractionRequestSnapshot, JournalOutcomeSnapshot, JournalRecordSnapshot,
+    SessionStateSnapshot, SessionTaskSnapshot,
+};
 
 use journal::{
     journal_record_from_snapshot, reply_kind_name, snapshot_journal_record, snapshot_task,
@@ -285,111 +293,6 @@ impl fmt::Display for SessionState {
     }
 }
 
-/// Serializable mirror of a session task.
-#[derive(Debug, Clone, PartialEq)]
-pub enum SessionTaskSnapshot {
-    /// Macro procedure invocation.
-    Procedure {
-        /// Procedure name (optionally module-qualified).
-        name: String,
-        /// VBA argument values.
-        args: Vec<Value>,
-    },
-    /// Explicit event dispatch.
-    Event {
-        /// Workbook/application event.
-        event: crate::events::WorkbookEvent,
-        /// Extra positional event arguments.
-        args: Vec<Value>,
-    },
-}
-
-/// Serializable mirror of a journaled interaction request.
-#[derive(Debug, Clone, PartialEq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "variant shapes mirror host/protocol objects; boxing would obscure them"
-)]
-pub enum InteractionRequestSnapshot {
-    /// `InputBox` prompt request.
-    Prompt(VbaInputRequest),
-    /// `MsgBox` message request.
-    Message(VbaMessage),
-    /// Capability request.
-    Capability(crate::capability::CapabilityRequest),
-    /// Injected clock lookup.
-    Clock,
-    /// Injected timer lookup.
-    Timer,
-    /// Injected RNG seed lookup.
-    RandomSeed,
-}
-
-/// Serializable mirror of a journaled interaction outcome.
-#[derive(Debug, Clone, PartialEq)]
-pub enum JournalOutcomeSnapshot {
-    /// Prompt text response.
-    Input(String),
-    /// Message button response.
-    Message(u32),
-    /// Capability result.
-    Capability(crate::capability::CapabilityResult),
-    /// Clock response.
-    Clock(Option<f64>),
-    /// Timer response.
-    Timer(Option<f64>),
-    /// RNG seed response.
-    RandomSeed(Option<u64>),
-    /// Cancelled interaction.
-    Cancelled,
-    /// Denied interaction with code/detail.
-    Denied {
-        /// Stable denial code.
-        code: String,
-        /// Human-readable detail.
-        detail: String,
-    },
-    /// Timeout with detail.
-    Timeout {
-        /// Timeout detail.
-        detail: String,
-    },
-}
-
-/// One serializable journal record.
-#[derive(Debug, Clone, PartialEq)]
-pub struct JournalRecordSnapshot {
-    /// The resolved request.
-    pub request: InteractionRequestSnapshot,
-    /// The resolution outcome.
-    pub outcome: JournalOutcomeSnapshot,
-    /// Deterministic events emitted by the interaction.
-    pub events: Vec<ExecutionEvent>,
-}
-
-/// Public, serializable observable state of a [`VbaSession`].
-///
-/// Restoring this state into a fresh interpreter whose persistent state equals
-/// the original pre-run baseline (same project and workbook document) recreates
-/// a session that resumes identically from its journal.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SessionStateSnapshot {
-    /// Session lifecycle state.
-    pub state: SessionState,
-    /// Task being executed, if any.
-    pub task: Option<SessionTaskSnapshot>,
-    /// Resolved interaction journal in order.
-    pub journal: Vec<JournalRecordSnapshot>,
-    /// Pending interaction, if suspended.
-    pub pending: Option<PendingInteraction>,
-    /// Logical steps recorded at the last suspension boundary.
-    pub recorded_steps: u64,
-    /// Resume count applied so far.
-    pub resumes: usize,
-    /// Current execution report.
-    pub report: ExecutionReport,
-}
-
 /// Structured execution report exposed after every session transition.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExecutionReport {
@@ -503,89 +406,6 @@ impl SessionOutcome {
         matches!(self, Self::Completed(_))
     }
 }
-
-/// Session API error (invalid/mismatched responses, replay divergence, limits).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SessionError {
-    /// No pending interaction exists or the session is not running.
-    NotWaiting {
-        /// Current session state.
-        state: SessionState,
-    },
-    /// Reply kind does not match the pending interaction kind.
-    MismatchedReply {
-        /// Expected pending kind name.
-        expected: &'static str,
-        /// Supplied reply kind name.
-        got: &'static str,
-    },
-    /// Reply request id does not match the pending request id.
-    MismatchedId {
-        /// Expected id.
-        expected: String,
-        /// Supplied id.
-        got: String,
-    },
-    /// Maximum resume count exceeded.
-    ResumeLimitExceeded {
-        /// Configured limit.
-        limit: usize,
-    },
-    /// The replayed execution diverged from the deterministic journal.
-    ReplayDiverged {
-        /// Detail.
-        detail: String,
-    },
-    /// A snapshot does not fit the current session (pending/task mismatch).
-    InvalidSnapshot(String),
-}
-
-impl SessionError {
-    /// Returns a stable diagnostic code.
-    #[must_use]
-    pub const fn code(&self) -> &'static str {
-        match self {
-            Self::NotWaiting { .. } => "vba.session.not_waiting",
-            Self::MismatchedReply { .. } => "vba.session.mismatched_reply",
-            Self::MismatchedId { .. } => "vba.session.mismatched_id",
-            Self::ResumeLimitExceeded { .. } => "vba.session.resume_limit_exceeded",
-            Self::ReplayDiverged { .. } => "vba.session.replay_diverged",
-            Self::InvalidSnapshot(_) => "vba.session.invalid_snapshot",
-        }
-    }
-}
-
-impl fmt::Display for SessionError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotWaiting { state } => {
-                write!(
-                    formatter,
-                    "session is not waiting for input (state {state:?})"
-                )
-            }
-            Self::MismatchedReply { expected, got } => {
-                write!(
-                    formatter,
-                    "reply '{got}' does not match pending {expected} request"
-                )
-            }
-            Self::MismatchedId { expected, got } => {
-                write!(
-                    formatter,
-                    "reply id '{got}' does not match pending id '{expected}'"
-                )
-            }
-            Self::ResumeLimitExceeded { limit } => {
-                write!(formatter, "resume limit {limit} exceeded")
-            }
-            Self::ReplayDiverged { detail } => write!(formatter, "replay diverged: {detail}"),
-            Self::InvalidSnapshot(detail) => write!(formatter, "invalid snapshot: {detail}"),
-        }
-    }
-}
-
-impl std::error::Error for SessionError {}
 
 /// Task executed by a session.
 #[derive(Debug, Clone, PartialEq)]

@@ -327,10 +327,11 @@ fn convert_metric_and_binary_prefixes() {
     close(num(&fixture, "=CONVERT(1,\"m\",\"cm\")"), 100.0, 1e-9);
     close(num(&fixture, "=CONVERT(1,\"kg\",\"g\")"), 1000.0, 1e-9);
     close(
-        num(&fixture, "=CONVERT(1,\"kibyte\",\"byte\")"),
-        1024.0,
+        num(&fixture, "=CONVERT(1,\"kbyte\",\"byte\")"),
+        1000.0,
         1e-9,
     );
+    assert_eq!(err(&fixture, "=CONVERT(1,\"kft\",\"ft\")"), ExcelError::Na);
 }
 
 #[test]
