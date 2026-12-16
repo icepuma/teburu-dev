@@ -106,6 +106,29 @@ data (`{kind:"error", value:"#DIV/0!"}`), never thrown.
 
 ## Displaying cells
 
+Use `workbook.readCells(sheet, "A1:L30")` for a grid page. This reads only
+stored cells in row order. Each result is an array of tuples
+`[address, value, formula, styleIndex]`. The value includes the most recent
+calculation result when available. The formula and style index can be null.
+For larger ranges, continue after the last address in each full batch.
+
+```ts
+let after: string | undefined
+for (;;) {
+  const batch = workbook.readCells(sheet, "A1:L500", after)
+  for (const [address, value] of batch) console.log(address, value)
+  if (batch.length < 1024) break
+  after = batch[batch.length - 1]![0]
+}
+```
+
+The [site viewer](../site) preloads WebAssembly. It shows saved values first
+and recalculates in a worker after the first frame. Saved results can be
+missing or out of date during this interval. Search scans the selected sheet
+on request. Select **More → Performance** to see local timings, cell counts
+and WebAssembly memory capacity. **Copy measurements** copies these metrics
+without file names, formulas or cell values.
+
 Use `workbook.cell(sheet, address)` to read one cell. The returned
 `CellSnapshot.styleIndex` is the index of its explicit format, or `null`
 if none is set. Use index 0 for the default format.

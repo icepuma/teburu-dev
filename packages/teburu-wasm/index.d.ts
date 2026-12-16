@@ -227,6 +227,9 @@ export interface WorkbookSnapshot {
   evaluatedCells: number;
 }
 
+/** One stored cell from a compact row-major scan. */
+export type RangeCell = [address: string, value: OutputValueDto, formula: string | null, styleIndex: number | null];
+
 export interface CellSnapshot {
   sheet: string;
   cell: string;
@@ -554,6 +557,7 @@ export declare class Workbook {
   formatNumber(value: number, code: string): string | undefined;
   snapshot(): WorkbookSnapshot;
   cell(sheet: string, cell: string): CellSnapshot;
+  readCells(sheet: string, range: string, after?: string | null): RangeCell[];
   getValue(sheet: string, cell: string): OutputValueDto;
   getFormula(sheet: string, cell: string): string | undefined;
   setValue(sheet: string, cell: string, value: HostInput): CellEditOutcome;

@@ -91,8 +91,8 @@ function compile(dir: string, features?: string) {
     '--enable-extended-const',
   ];
   // Keep large single-caller functions separate to limit compressed code growth.
-  const inlineFlags = optFlag === '-O3' ? ['--one-caller-inline-max-function-size=50'] : [];
-  execFileSync(wasmOpt, [optFlag, ...featureFlags, ...inlineFlags, wasmPath, '-o', wasmPath], { stdio: 'inherit' });
+  const speedFlags = optFlag === '-O3' ? ['--one-caller-inline-max-function-size=50', '--merge-similar-functions'] : [];
+  execFileSync(wasmOpt, [optFlag, ...featureFlags, ...speedFlags, wasmPath, '-o', wasmPath], { stdio: 'inherit' });
 }
 
 function findWasmOpt() {

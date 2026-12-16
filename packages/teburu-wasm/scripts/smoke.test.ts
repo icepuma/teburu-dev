@@ -149,6 +149,12 @@ test('Workbook import, info, graph, recalc, edit, emit, and bundle parity', () =
     assert.equal(workbook.isF0Eligible(), true);
     assert.equal(Number(workbook.revision()), 0);
 
+    const first = workbook.readCells('Sheet1', 'A1:C3');
+    assert.deepEqual(first.map(([address]) => address), ['A1', 'B1', 'C1', 'A2', 'A3']);
+    assert.deepEqual(workbook.readCells('Sheet1', 'A1:C3', 'B1'), first.slice(2));
+    assert.deepEqual(workbook.readCells('Sheet1', 'A1:C3', 'A3'), []);
+    assert.throws(() => workbook.readCells('Sheet1', 'A1:C3', 'D1'));
+    assert.throws(() => workbook.readCells('Sheet1', 'invalid'));
     const graph = workbook.graph();
     const a3 = workbook.cellNode('Sheet1', 'A3');
     assert.ok(a3);
@@ -168,6 +174,7 @@ test('Workbook import, info, graph, recalc, edit, emit, and bundle parity', () =
     assert.equal(workbook.nodeById(a3.id).label, a3.label);
 
     const recalc = workbook.recalculate();
+    assert.deepEqual(workbook.readCells('Sheet1', 'A3:A3')[0][1], { kind: 'number', value: 19 });
     assert.equal(recalc.diagnostics.length, 0);
     assert.deepEqual(
       {

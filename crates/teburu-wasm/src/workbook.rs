@@ -13,7 +13,7 @@ use teburu::bundle::{
     export_graph_only_json, import_bundle_json, import_bundle_zip_bytes,
 };
 use teburu::teburu_calc::{FunctionRegistry, WorkbookEvaluation, WorkbookEvaluator};
-use teburu::teburu_core::address::CellAddr;
+use teburu::teburu_core::address::{CellAddr, RangeRef};
 use teburu::teburu_core::diagnostic::Diagnostic;
 use teburu::teburu_core::document::{CellEdit, WorkbookDocument};
 use teburu::teburu_core::ids::NodeId;
@@ -282,6 +282,49 @@ impl WorkbookHandle {
         cell_json(self, sheet, cell)
             .and_then(json_to_js)
             .map_err(|error| error.to_js())
+    }
+
+    /// Reads up to 1024 stored cells in row order, strictly after the optional cursor.
+    /// Each row contains address, effective value, raw formula and style index.
+    #[wasm_bindgen(js_name = "readCells")]
+    pub fn read_cells(
+        &self,
+        sheet: &str,
+        range: &str,
+        after: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let result = (|| -> Result<JsonValue, WasmError> {
+            let worksheet = find_sheet(self, sheet)?;
+            let mut range = RangeRef::parse_a1(range)
+                .map_err(|error| WasmError::invalid_argument(error.to_string()))?;
+            let cursor = after.map(|a| parse_cell_addr(&a)).transpose()?;
+            if let Some(addr) = cursor {
+                if !range.contains(addr) {
+                    return Err(WasmError::invalid_argument("cursor outside range"));
+                }
+                // Resume at the start of this row so later rows keep their left edge.
+                range = CellAddr::new(addr.row(), range.top_left().col())
+                    .and_then(|start| RangeRef::from_addrs(start, range.bottom_right()))
+                    .map_err(|error| WasmError::invalid_argument(error.to_string()))?;
+            }
+            let mut rows = Vec::new();
+            for (addr, cell) in worksheet
+                .data()
+                .iter_range_compact(range)
+                .filter(|(addr, _)| cursor.is_none_or(|last| *addr > last))
+                .take(1024)
+            {
+                let value = cell_output(self, worksheet.id(), addr, cell.cached_value())?;
+                rows.push(json!([
+                    addr.to_a1(),
+                    value,
+                    cell.formula().map(teburu::teburu_core::Formula::raw_text),
+                    cell.style_index()
+                ]));
+            }
+            Ok(JsonValue::Array(rows))
+        })();
+        result.and_then(json_to_js).map_err(|error| error.to_js())
     }
 
     /// Returns the effective value of a cell as an `OutputValueDto` object.
@@ -862,7 +905,7 @@ fn cell_json(workbook: &WorkbookHandle, sheet: &str, cell: &str) -> Result<JsonV
             }),
         ),
     };
-    let effective = effective_value_json(workbook, sheet, addr)?;
+    let effective = cell_output(workbook, worksheet.id(), addr, cell_ref.cached_value())?;
     Ok(json!({
         "sheet": sheet,
         "cell": addr.to_a1(),
@@ -875,13 +918,12 @@ fn cell_json(workbook: &WorkbookHandle, sheet: &str, cell: &str) -> Result<JsonV
     }))
 }
 
-fn effective_value_json(
+fn cell_output(
     workbook: &WorkbookHandle,
-    sheet: &str,
+    sheet_id: &teburu::teburu_core::ids::SheetId,
     addr: CellAddr,
+    cached: Option<&teburu::teburu_core::value::CellValue>,
 ) -> Result<JsonValue, WasmError> {
-    let worksheet = find_sheet(workbook, sheet)?;
-    let sheet_id = worksheet.id();
     if let Some(evaluation) = &workbook.evaluation
         && let Some(value) = evaluation.cell_value(sheet_id, addr)
     {
@@ -889,18 +931,7 @@ fn effective_value_json(
             .map_err(|error| WasmError::invalid_argument(error.to_string()))?;
         return output_value_json(&output);
     }
-    let Some(cell_ref) = worksheet.data().get_compact(addr) else {
-        return output_value_json(&OutputValue::Empty);
-    };
-    match cell_ref.content() {
-        teburu::teburu_core::sheet::CellContent::Value(value) => {
-            output_value_json(&raw_output_from_cell(value))
-        }
-        teburu::teburu_core::sheet::CellContent::Formula(formula) => match formula.cached_value() {
-            Some(value) => output_value_json(&raw_output_from_cell(value)),
-            None => output_value_json(&OutputValue::Empty),
-        },
-    }
+    output_value_json(&cached.map_or(OutputValue::Empty, raw_output_from_cell))
 }
 
 fn effective_cell_value_json(
@@ -909,7 +940,14 @@ fn effective_cell_value_json(
     cell: &str,
 ) -> Result<JsonValue, WasmError> {
     let addr = parse_cell_addr(cell)?;
-    effective_value_json(workbook, sheet, addr)
+    let worksheet = find_sheet(workbook, sheet)?;
+    let cell = worksheet.data().get_compact(addr);
+    cell_output(
+        workbook,
+        worksheet.id(),
+        addr,
+        cell.as_ref().and_then(|c| c.cached_value()),
+    )
 }
 
 fn info_json(workbook: &WorkbookHandle) -> Result<JsonValue, WasmError> {
