@@ -121,9 +121,12 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
             window.dispatchEvent(new DragEvent('drop', { dataTransfer }))
         })
         await wait('Choose a workbook of 50 MiB or less.')
-        const sampleUrl = '**/*macro*.xlsm'
+        // Hold the sample download until Cancel is clicked, regardless of the asset name.
+        const sampleUrl = '**/*.xlsm'
         await page.route(sampleUrl, () => {})
+        const sampleRequest = page.waitForRequest(sampleUrl)
         await click('Try the sample workbook')
+        await sampleRequest
         await click('Cancel')
         expect(await page.getByRole('button', { name: 'Choose file' }).isEnabled()).toBe(true)
         await page.unroute(sampleUrl)
