@@ -57,7 +57,9 @@ js-sys = "0.3.107"
 wasm-bindgen-test = "0.3.80"
 console_error_panic_hook = "0.1.7"
 sha2 = "0.11.3"
-zip = { version = "9.9.0", default-features = false }
+# ZIP writes use level 6. The aggregate deflate feature also links Zopfli
+# for higher compression levels that Teburu never requests.
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]

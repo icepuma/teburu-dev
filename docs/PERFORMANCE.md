@@ -27,7 +27,52 @@ and detailed in the report.
 | Browser load/startup | instantiate WASM package + import a small workbook in Worker | ≤200 ms cold on modern laptop/desktop; no main-thread UI blocking |
 | Fuel/limits | specified per-call fuel/array/spill/pass/regex/VBA limits | always enforced deterministically; limit exhaustion returns typed diagnostics, never hangs/panics |
 
-WASM size profiles: speed-first (`opt-level=2`, LTO, `wasm-opt -O2`) is the default; optional size-first (`-Oz`/feature packs) trade throughput for download size. Browser measurements must note browser version/platform; native measurements note CPU/OS/toolchain and use release builds.
+WASM builds use LTO. Core uses Rust `opt-level="z"` and Binaryen `-Oz`.
+The other packs use Rust `opt-level="s"` and Binaryen `-O2`. The optional size profile uses Rust
+`opt-level="z"` and Binaryen `-Oz`. Browser measurements must note browser version/platform; native measurements note CPU/OS/toolchain and use release builds.
+
+## Full-size checks
+
+See the [scale results](benchmarks/REPORT.md#scale-checks) for the direct
+100,000-formula measurement, workbook import, dependency queries, property
+records and ZIP throughput. Run the following command on an idle machine.
+
+```sh
+cargo run --release --locked -p teburu-bench --example scale
+```
+
+The one-shot evaluator can reuse a bound expression across rows when every
+formula applies the same arithmetic to a same-row input in a different column.
+It checks all formulas before evaluation. It uses the normal operators, fuel
+and trace limits. Mixed formulas, overlays and sessions keep the scheduler.
+
+Use `ImportedWorkbook::packed_graph()` to build all records and indexes
+in one call. For one sheet with same-row arithmetic references, the graph
+can borrow cell contents and share sheet data. It stores a separate edge
+for every reference occurrence. The scale example reads all typed records
+and queries both dependency directions. On the smaller workbook it also
+compares every converted record with the owned graph outside the timer.
+Workbooks with tables, external links, cross-row formulas or unsupported
+expressions use the general projection. The measured rates apply to the
+arithmetic workloads only.
+
+The existing `graph()` method returns an owned graph.
+For a single sheet with local point references in arithmetic expressions,
+the graph stores cell dependencies and a snapshot of the workbook. Use
+`cell_node_id`, `direct_precedents` and `direct_dependents` to query linked
+cells. The first request for full properties builds sorted node and edge
+records. Single ID lookups use binary search. General traversal and queries
+by node kind build the adjacency and lookup tables on first use. Graph
+clones share both stages. The `ooxml.graph_build` benchmark includes every
+record. The scale example also measures a cold build with traversal indexes.
+
+On native systems, a large single sheet with local arithmetic references
+can use up to eight row batches. Each batch builds cells and references
+together. The merge processes batches in row order and interns shared
+references once. Node and edge sorting can run concurrently. All workers
+finish before the caller gets the result. Large graphs can also release
+property maps in parallel when the last owner drops the graph. The time
+measurements include that work. WASM uses one thread.
 
 ## Sorted lookup measurements
 
@@ -319,22 +364,18 @@ and reused results to see how much work remains.
 
 ## Profiling follow-ups
 
-- **Calc:** precompiled/bytecode formula representation for 100k full recalc
-  (4,000-formula full recalc is ~5.68 ms, projected ~142 ms/100k vs ≤100 ms);
-  matrix/regression solver and special function hot paths; spill/dynamic
-  stabilization overhead. Lookup/criteria 50k rows target is met (18.23 ms).
-- **OOXML/bundle:** property graph projection speed (2.5 MiB/s vs 10 MB/s
-  target) and large dense import throughput (7.3 MiB/s vs 10 MB/s); add 1–5 MB
-  workbook and 10 MB bundle/ZIP workloads; streaming parse/part-lazy loading;
-  token diff large-sheet thresholds; canonical JSON/base64/blob hashing hot
-  paths at 10 MB scale.
+- Extend the 100,000-formula test to mixed expressions and dynamic spills.
+  Profile matrix operations and special functions separately.
+- Extend packed records to more formula types. The [scale checks](benchmarks/REPORT.md#scale-checks)
+  cover imports and packed graphs at 1 MB and 5 MB and an 18 MB ZIP bundle.
+  The original owned graph still exceeds the time limit at 1 MB.
 - **Runtime/VBA:** larger typical-model runtime benchmark; batched range I/O /
   host dispatch for `Range` writes; (`WorkbookRuntime` already uses incremental
   calc sessions); snapshot/journal memory bounds via external RSS profiling.
 - **WASM/browser:** per-feature-pack trimmed builds (core/functions/runtime/full)
   and size gates (`xtask wasm size --check` / `docs/benchmarks/wasm-sizes.json`);
   browser/Worker timing and memory baseline (`browser-bench.ts` /
-  `docs/benchmarks/browser-baseline.json`); further trim core/full packs to close
-  the justified size deviations above.
+  `docs/benchmarks/browser-baseline.json`); reduce the raw core size while
+  preserving the workbook API.
 - **Memory:** external RSS/heap profiling and 1M-cell dense/sparse workloads
   without introducing `unsafe` into workspace crates.

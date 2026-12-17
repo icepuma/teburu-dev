@@ -8,11 +8,14 @@
 
 mod build;
 mod overlay;
+mod packed;
+pub use packed::{PackedEdgeRef, PackedGraph, PackedNodeRef};
 mod ranges;
 mod structured;
 mod walker;
 
 use build::build_projection_parts;
+pub(crate) use build::{expand, name_counts};
 use overlay::apply_computation_overlay_to_assembler;
 use ranges::{
     build_ref_range_spec, dynamic_spec, external_range_spec, single_sheet_range_spec,
@@ -158,13 +161,13 @@ impl WorkbookGraph {
             cells_by_sheet_addr,
             ..
         } = assembler;
-        WorkbookGraph::from_assembled(
+        WorkbookGraph::expanded(crate::graph::Records::from_assembled(
             nodes.into_values().collect(),
             edges.into_values().collect(),
             range_keys,
             range_membership,
             cells_by_sheet_addr,
-        )
+        ))
     }
 
     /// Alias for [`Self::apply_computation_overlay`] emphasizing rebuild from
@@ -553,13 +556,13 @@ fn insert_cell_value_properties(
 
 fn cell_node_properties(
     sheet: &SheetMeta,
-    addr: CellAddr,
+    address: String,
     cell: &Cell,
 ) -> BTreeMap<String, GraphValue> {
     let mut properties = BTreeMap::new();
     put_str(&mut properties, "sheet_id", sheet.id.as_str());
     put_str(&mut properties, "sheet_name", &sheet.name);
-    put_str(&mut properties, "address", &addr.to_a1());
+    properties.insert("address".to_owned(), GraphValue::String(address));
     if let Some(style_index) = cell.style_index() {
         put_u32_int(&mut properties, "style_index", style_index);
     }

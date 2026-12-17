@@ -343,7 +343,7 @@ Rules and stability:
 ### 4.2 Ordering
 
 - `nodes` are stored in strictly ascending `NodeId` order; `edges` in strictly ascending `EdgeId` order.
-- All property maps and indexes are `BTreeMap`s; no randomized hash map is iterated in outputs.
+- Property maps are `BTreeMap`s. Internal indexes preserve deterministic output order.
 - Outgoing adjacency lists are sorted by `(to NodeId, edge kind declaration order, ordinal, edge id)`; incoming adjacency lists by `(from NodeId, edge kind declaration order, ordinal, edge id)`.
 - Diagnostics are sorted by `teburu_core::Diagnostic` ordering (code, severity, category, primary, message, related, notes) and deduplicated.
 - Traversal outputs are sorted by ascending `NodeId` unless documented otherwise (topological order uses deterministic `NodeId` tie-break).
@@ -399,7 +399,11 @@ Identical keys always resolve to one `Range` node with identical properties (pro
    - Unknown tables/columns or non-contiguous/resolvable-impossible forms remain `unresolved` with a deterministic `resolution_reason` and warning.
 8. External references create `external` ranges linked to declared or synthetic `ExternalWorkbook` nodes; undeclared links warn (`TB-GRAPH-EXTERNAL-UNDECLARED`).
 9. Unresolved static references (missing sheet, reversed/missing 3D span, unknown defined name/table/column, out-of-table anchor) emit `TB-GRAPH-REFERENCE-UNRESOLVED` warnings and unresolved target nodes; dynamic `INDIRECT`/`OFFSET` references emit dynamic markers without warnings.
-10. Finalize deterministic sorted node/edge vectors, indexes, adjacency lists, and derived cell-dependency views.
+10. Finalize deterministic sorted node and edge vectors. Build indexes,
+    adjacency lists and derived cell dependencies on demand. Implementations
+    can combine cell creation and reference extraction in a single pass.
+    The [native row batches](../PERFORMANCE.md#full-size-checks) share the
+    same range interning and ordering rules.
 
 ### 6.1 Calc-aware computation overlay merge (`M7-01`/`M7-02`)
 
@@ -433,13 +437,28 @@ All projection diagnostics have category `graph` (`DiagnosticCategory::Graph`) a
 
 `WorkbookGraph` is immutable and exposes:
 
-- **Nodes/edges:** `nodes()`, `edges()` (ID-sorted slices); `node(&NodeId)`, `edge(&EdgeId)` (`BTreeMap` O(log N)); `nodes_of_kind`, `node_ids_of_kind`, `edges_of_kind`.
+- **Nodes/edges:** `nodes()`, `edges()` (ID-sorted slices); `node(&NodeId)`, `edge(&EdgeId)` (binary search, O(log N)); `nodes_of_kind`, `node_ids_of_kind`, `edges_of_kind`.
 - **Domain lookups:** `workbook_node`, `sheet_node(&SheetId)`, `sheet_node_by_name(&str)` (case-insensitive), `cell_node(&SheetId, CellAddr)`, `cell_node_id`, `cell_node_by_name`, `cell_node_by_a1`, `range_node(&RangeKey)`, `range_node_id`, `range_keys()` (sorted key iteration), `range_key_for_node(&NodeId)` (O(log R)).
 - **Adjacency:** `outgoing_edges(&NodeId)` / `incoming_edges(&NodeId)` iterate deterministic sorted adjacency slices; `neighbors(&NodeId)` returns sorted deduplicated adjacent node IDs; unknown node IDs yield empty results.
 - **Range membership:** resolved range nodes store compact `(sheet_ids, bounds)` coverage. Present cells are queried through per-sheet `BTreeMap<CellAddr, NodeId>` address indexes; blank cells are never stored or expanded.
 - **Derived cell dependency indexes:** compact sorted vectors of precedent/dependent present-cell indices for each cell, built from `references` edges, resolved range membership, and `defines` chains. They are internal indexes, not graph nodes/edges, and only contain links between present cells.
 
-Memory characteristics: nodes and edges live in sorted `Vec`s with `BTreeMap` ID indexes; indexes store node/edge IDs or vector positions; adjacency lists are `Vec<Vec<usize>>` (CSR-like compactness per node); range membership is O(R) records; derived cell-dependency links are O(number of present-cell dependency relationships) and may be dense for dense formulas, but never proportional to blank cells in huge ranges. `memory_estimate_bytes()` provides a deterministic estimate for diagnostics.
+Nodes and edges use sorted vectors. A prefix directory narrows the search
+for a node during traversal. The lookup compares the full ID even when only
+one node has that prefix. Incoming and outgoing edges each use a flat vector
+of edge positions and an offset per node. These indexes use O(N + E) space.
+Range membership uses O(R) records. Derived dependency links can be dense
+but only connect present cells. `memory_estimate_bytes()` estimates the
+storage in use without forcing construction of the traversal indexes.
+
+`PackedGraph` is an alternative in-memory representation of v1. It stores
+the full SHA-256 digests, typed cell and point data, shared sheet metadata,
+edge positions and occurrence ordinals. Both adjacency directions and ID
+order are ready at construction. The borrowed record views expose this
+layout. Conversion to owned records formats labels, IDs and property maps
+without parsing formulas again. General projections keep their v1 records
+and diagnostics. The wire format is unchanged.
+
 
 Complexity summary:
 

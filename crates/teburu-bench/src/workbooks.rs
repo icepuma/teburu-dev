@@ -38,7 +38,8 @@ pub(super) fn prepare_graph_build(quick: bool) -> Result<Prepared, String> {
     Ok(Prepared {
         step: Box::new(move || {
             let graph = imported.graph();
-            Ok(graph.node_count() as u64 * 1_000_003 + graph.edge_count() as u64)
+            // Include materialization even when a compact index can answer counts.
+            Ok(graph.nodes().len() as u64 * 1_000_003 + graph.edges().len() as u64)
         }),
         input_bytes,
         output_bytes: 0,

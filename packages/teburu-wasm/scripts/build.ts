@@ -61,6 +61,21 @@ function compile(dir: string, features?: string) {
     throw new Error(`Expected wasm-pack 0.15.x, found ${version}`);
   }
   const profile = process.env.TEBURU_WASM_PROFILE || 'release';
+  // Keep the computation-heavy packs on the balanced profile. Core and
+  // explicit size builds optimize for download size at both compiler stages.
+  const core = features?.trim() === '';
+  const small = core || process.env.TEBURU_WASM_SIZE === '1';
+  const wasmOpt = profile === 'release' ? findWasmOpt() : null;
+  // Merge large specializations in core. Keep small wasm-bindgen
+  // descriptors out of this pass. Its interpreter cannot follow the
+  // indirect calls LLVM introduces when merging those functions.
+  const coreFlags = [
+    process.env.CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS,
+    '-Cllvm-args=--enable-global-merge-func',
+    '-Cllvm-args=--global-merging-min-merges=2',
+    '-Cllvm-args=--global-merging-max-params=12',
+    '-Cllvm-args=--global-merging-min-instrs=65',
+  ].filter(Boolean).join(' ');
   const cargo = ['--locked'];
   if (features !== undefined) {
     cargo.push('--no-default-features');
@@ -74,18 +89,25 @@ function compile(dir: string, features?: string) {
     cwd: root,
     stdio: 'inherit',
     // Keep the smaller release profile local to the WASM build.
-    env: profile === 'release' ? { ...process.env, CARGO_PROFILE_RELEASE_OPT_LEVEL: '2' } : process.env,
+    env: profile === 'release' ? {
+      ...process.env,
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: small ? 'z' : 's',
+      // Binaryen needs names to place related functions together for gzip.
+      ...(core && wasmOpt ? {
+        CARGO_PROFILE_RELEASE_STRIP: 'none',
+        CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: coreFlags,
+      } : {}),
+    } : process.env,
   });
 
   if (profile !== 'release') return;
   const wasmPath = path.join(dir, binary);
-  const wasmOpt = findWasmOpt();
   if (!wasmOpt) {
     if (process.env.CI || process.env.TEBURU_WASM_SIZE === '1') throw new Error('Install Binaryen or set WASM_OPT');
     console.warn('[teburu-wasm] wasm-opt unavailable, using unoptimized local output');
     return;
   }
-  const optFlag = process.env.TEBURU_WASM_SIZE === '1' ? '-Oz' : '-O2';
+  const optFlag = small ? '-Oz' : '-O2';
   const featureFlags = [
     '--enable-bulk-memory',
     '--enable-nontrapping-float-to-int',
@@ -95,13 +117,20 @@ function compile(dir: string, features?: string) {
     '--enable-multivalue',
     '--enable-extended-const',
   ];
-  // Limit inlining of both single-caller and lightweight functions in the speed build.
-  const speedFlags = optFlag === '-O2' ? [
+  // Limit inlining in the speed packs and the core size passes.
+  const tuning = core || !small ? [
     '--one-caller-inline-max-function-size=10',
     '--flexible-inline-max-function-size=10',
     '--merge-similar-functions',
+    '--code-folding',
+    '--duplicate-function-elimination',
+    '--converge',
   ] : [];
-  execFileSync(wasmOpt, [optFlag, ...featureFlags, ...speedFlags, wasmPath, '-o', wasmPath], { stdio: 'inherit' });
+  // Group similar functions for gzip. Restructure control flow before the
+  // final size pass on core only. Other packs retain the speed profile.
+  const layout = core ? ['--reorder-functions-by-name', '-Oz', '--flatten', '--rereloop', '-Oz'] : [optFlag];
+  const strip = core ? ['--strip-debug', '--strip-producers'] : [];
+  execFileSync(wasmOpt, [...featureFlags, ...layout, ...tuning, ...strip, wasmPath, '-o', wasmPath], { stdio: 'inherit' });
 }
 
 function findWasmOpt() {

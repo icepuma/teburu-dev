@@ -12,6 +12,46 @@ and [crates.io publication](https://github.com/icepuma/teburu-dev/actions/runs/4
 completed. All 13 crates now require [trusted publishing](RELEASE.md#trusted-publishing)
 for new versions. The first upload through that configuration is still pending.
 
+## Local release rehearsal on 2026-12-17
+
+The working tree used version 0.2.0. No tag, release PR, registry upload or
+publication occurred. These local files include uncommitted changes. The
+source offer identifies the base commit. Use the [release PR workflow](RELEASE.md)
+to create a clean, revision-matched set before distribution.
+
+- `cargo run --locked -p xtask -- ci` passed, including 2,389 tests with no
+  skips and nine workbook round trips. The public API snapshot matched.
+  The semver script completed against v0.1.0. Its major-change classification
+  skips compatibility lints for the 0.2.0 version change.
+- Rust 1.89.0 checked all targets and features. The dependency audit and
+  29 release script tests passed. The version, license and tag checks passed.
+- `cargo publish --dry-run --workspace --locked --allow-dirty` built and
+  verified all 13 crate archives in a separate target directory. The registry
+  check found all 13 uploads pending. The macOS ARM64 CLI passed its extracted
+  archive checks for version, calculation, emission and ZIP bundle restoration.
+- The npm tarball passed the unpacked ESM test. The browser, Worker, bundler,
+  reproducibility, size and timing checks passed. See the [measurements](benchmarks/REPORT.md#scale-checks).
+- All 20 local SHA-256 checks passed. The files included 13 crates, one CLI
+  archive, an npm tarball, a working-tree source archive, a 128-component
+  CycloneDX SBOM, two licenses and the source offer.
+- The remaining five native CLI targets, PR artifact identity, attestations,
+  trusted uploads and clean installs from public registries need separate
+  release evidence. M12-16 and G12-03 stay open. The original audit and
+  waivers below are historical.
+
+## Local performance checks after the rehearsal
+
+On 2026-12-17 the updated graph and ZIP implementation passed
+`cargo run --locked -p xtask -- ci` with 2,392 tests, no skips and nine
+round trips. An earlier NDJSON import timing check failed while other builds
+ran. The repeat passed with the same threshold. The WASM package passed
+`bun run ci`, `bun run test:e2e` and `bun run bench:browser -- --check`.
+The [scale checks](benchmarks/REPORT.md#scale-checks) meet the graph time
+limit with packed records on both workbooks. Owned property maps still
+exceed the time limit. Core WASM still exceeds the raw size limit. The earlier rehearsal files
+and checksums predate these changes. The five other native targets remain
+unverified for this working tree.
+
 ## Gate evidence matrix
 
 | Gate | Status | Evidence |

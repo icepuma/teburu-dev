@@ -16,7 +16,7 @@ crc32fast = { workspace = true }
 quick-xml = { workspace = true }
 teburu-core = { workspace = true }
 teburu-formula = { workspace = true }
-zip = { workspace = true, features = ["deflate", "unreserved"] }
+zip = { workspace = true, features = ["unreserved"] }
 
 [lints]
 workspace = true

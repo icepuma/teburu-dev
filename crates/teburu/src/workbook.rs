@@ -12,7 +12,7 @@ use teburu_core::document::{FidelityReport, WorkbookDocument};
 use teburu_core::limits::Limits;
 use teburu_core::package::Package;
 use teburu_core::workbook::Workbook;
-use teburu_graph::{GraphBuildResult, WorkbookGraph};
+use teburu_graph::{GraphBuildResult, PackedGraph, WorkbookGraph};
 use teburu_ooxml::{
     EmitOptions, EmittedWorkbook, EmittedWorkbookView, OoxmlCapabilities, OoxmlInfo, OoxmlPackage,
     emit_document, emit_document_borrowed, read_document_owned,
@@ -150,6 +150,13 @@ impl ImportedWorkbook {
     #[must_use]
     pub fn build_graph(&self) -> GraphBuildResult {
         WorkbookGraph::from_document(&self.document)
+    }
+
+    /// Builds all typed property records and adjacency indexes. The graph
+    /// borrows this workbook until dropped. Use `build_graph` for owned slices.
+    #[must_use]
+    pub fn packed_graph(&self) -> PackedGraph<'_> {
+        PackedGraph::from_document(&self.document)
     }
 
     /// Returns the projected property graph (discarding build diagnostics).
