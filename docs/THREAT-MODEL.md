@@ -75,7 +75,7 @@ Teburu assumes workbook/macro files, bundles, JSON manifests/runtime responses, 
 | Threat | Abuse case | Mitigation / evidence |
 |---|---|---|
 | Malicious/unsafe fixtures | Committed malware/PII/archive bombs/non-redistributable wild files, auto-run macros | Wild corpus manifest/hash/license/terms/screening/quarantine governance (ADR-0010), `xtask fixtures verify`/`wild verify`, parse-only tests, adversarial fixtures quarantined and fail-closed. |
-| Dependency/license compromise | Non-AGPL-compatible dependency, duplicate crates, wildcard/unknown registry source | `deny.toml`/`cargo-deny`, dependency allowlist per crate (`xtask deps check`), from-scratch engine policy, Dependabot updates, audit. |
+| Dependency/license compromise | Non-AGPL-compatible dependency, duplicate crates, wildcard/unknown registry source | `deny.toml`/`cargo-deny`, dependency allowlist per crate (`xtask deps check`), from-scratch engine policy, Dependabot security alerts, audit. |
 | CI/release compromise | Unpinned actions, excessive token permissions, untrusted PR code, stale artifacts | Actions pinned by commit SHA, least-privilege permissions, concurrency/timeouts, `--locked`, release dry-run/provenance/checksums/AGPL notices. |
 
 ## Residual risks and deferred acceptance

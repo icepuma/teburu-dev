@@ -206,7 +206,7 @@ Spikes are throwaway code with recorded findings and go/no-go recommendations; p
 - [x] **M1-05** Add `rustfmt.toml` using stable options only, `.editorconfig`, `.gitignore`, and `.gitattributes` (LF policy, binary/fixture handling).
 - [x] **M1-06** Add AGPL-3.0-or-later license compliance files: full `LICENSE` text, SPDX identifier in Cargo/npm metadata and source headers as chosen, copyright/notice policy, source-availability/network-use guidance with webservice §13 source-offer via `https://github.com/icepuma/teburu-dev`, complete Cargo package metadata (repository URL), and a root `README.md` linking to this plan; confirm package name availability for `teburu*` crates.
 - [x] **M1-07** Add `CONTRIBUTING.md` (including DCO/sign-off or CLA decision and license-header policy), `CODE_OF_CONDUCT.md`, `SECURITY.md` (including vulnerability reporting for macro sandbox escapes), `SUPPORT.md`, `CHANGELOG.md`, issue/PR templates, `CODEOWNERS`, and conventions for commits/PRs/ADR references.
-- [x] **M1-08** Add dependency update automation (Dependabot or Renovate) covering Cargo, GitHub Actions, and npm with grouped, scheduled, reviewable updates.
+- [x] **M1-08** Added scheduled dependency updates for Cargo, GitHub Actions and Bun. On 2026-12-17 the owner retired automatic update PRs and selected Dependabot security alerts only. See [Contributing](../../CONTRIBUTING.md).
 
 ### M1.2 Quality, CI, and release plumbing
 
