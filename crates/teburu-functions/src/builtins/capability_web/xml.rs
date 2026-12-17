@@ -1,9 +1,13 @@
+mod axis;
+mod expression;
+mod namespace;
 use super::{
     BTreeMap, BTreeSet, CallArg, Comparison, EvalError, ExcelError, Field, FunctionContext,
     FunctionError, FunctionResult, MAX_XML_ATTRS, MAX_XML_BYTES, MAX_XML_DEPTH, MAX_XML_NODES,
     MAX_XPATH_CHARS, Position, Predicate, Rc, StepName, Test, Value, XPathStep, XmlError, XmlNode,
     XmlParser, arg_text,
 };
+pub(super) use axis::Axis;
 
 // XML 1.0 Char production, for both literal data and numeric references.
 fn xml_char(c: char) -> bool {
@@ -226,6 +230,7 @@ impl XmlParser {
                 id,
                 last: id,
                 namespace: None,
+                declarations: Vec::new(),
                 name,
                 attrs,
                 text: String::new(),
@@ -315,6 +320,7 @@ impl XmlParser {
             id,
             last: self.node_count,
             namespace: None,
+            declarations: Vec::new(),
             name,
             attrs,
             text,
@@ -382,6 +388,7 @@ impl XmlNode {
             {
                 return Err(XmlError::Invalid);
             }
+            self.declarations.push((prefix.into(), uri.clone()));
             bindings.push((prefix.into(), Rc::from(uri.as_str())));
         }
         self.attrs
@@ -653,22 +660,7 @@ fn parse_xpath(expression: &str) -> Result<Vec<XPathStep>, ExcelError> {
             index += 1;
         }
         let raw_name: String = chars[start..index].iter().collect();
-        let raw_name = raw_name.trim().to_owned();
-        if raw_name.is_empty() {
-            return Err(ExcelError::Value);
-        }
-        let (kind, name) = if raw_name == "*" {
-            (StepName::Wildcard, "*".to_owned())
-        } else if raw_name == "text()" {
-            (StepName::Text, raw_name)
-        } else if let Some(attr) = raw_name.strip_prefix('@') {
-            if attr.is_empty() {
-                return Err(ExcelError::Value);
-            }
-            (StepName::Attribute, attr.to_owned())
-        } else {
-            (StepName::Element, raw_name)
-        };
+        let (axis, kind, name) = axis::parse(raw_name.trim())?;
         let mut predicates = Vec::new();
         while index < chars.len() && chars[index] == '[' {
             index += 1;
@@ -705,6 +697,7 @@ fn parse_xpath(expression: &str) -> Result<Vec<XPathStep>, ExcelError> {
             predicates.push(parse_predicate(&raw_pred, 0)?);
         }
         steps.push(XPathStep {
+            axis,
             descendant,
             kind,
             name,
@@ -814,15 +807,22 @@ fn evaluate_xpath<'a>(
     tree: &[&'a XmlNode],
     steps: &[XPathStep],
     result: &mut BTreeMap<(usize, usize), &'a str>,
-) -> Result<(), ExcelError> {
+) -> FunctionResult<()> {
     let mut nodes = vec![tree[0]];
     let mut siblings = Vec::new();
+    let mut budget = MAX_XML_BYTES;
     for (i, step) in steps.iter().enumerate() {
+        if step.kind == StepName::Namespace {
+            if i + 1 != steps.len() {
+                return Err(ExcelError::Value.into());
+            }
+            return namespace::select(tree, &nodes, step, result);
+        }
         let attribute = step.kind == StepName::Attribute;
         if (attribute || step.kind == StepName::Text)
             && (i + 1 != steps.len() || !step.predicates.is_empty())
         {
-            return Err(ExcelError::Value);
+            return Err(ExcelError::Value.into());
         }
         let mut next = Vec::new();
         let mut visited = 0;
@@ -841,15 +841,17 @@ fn evaluate_xpath<'a>(
                 if attribute {
                     for (j, (key, value)) in parent.attrs.iter().enumerate() {
                         if name_matches(&step.name, key) {
-                            result.insert((parent.offset, j + 1), value);
+                            result.insert((parent.offset, MAX_XML_BYTES + j + 1), value);
                         }
                     }
                     continue;
                 }
                 siblings.clear();
-                siblings.extend(parent.children.iter().filter(|c| {
+                step.axis
+                    .collect(tree, parent, &mut siblings, &mut budget)?;
+                siblings.retain(|c| {
                     name_matches(&step.name, &c.name) || local_name(&c.name) == step.name
-                }));
+                });
                 for predicate in &step.predicates {
                     let last = siblings.len();
                     let mut position = 0;
@@ -863,6 +865,7 @@ fn evaluate_xpath<'a>(
             visited = end + 1;
         }
         next.sort_unstable_by_key(|n| n.id);
+        next.dedup_by_key(|n| n.id);
         nodes = next;
     }
     for node in nodes {
@@ -905,17 +908,7 @@ pub(super) fn fn_filterxml(
     };
     let mut tree = Vec::with_capacity(document.last + 1);
     document.preorder(&mut tree);
-    let mut result = BTreeMap::new();
-    for union in split_union(&xpath) {
-        let steps = parse_xpath(&union)?;
-        let work: usize = steps.iter().map(|step| 1 + step.predicates.len()).sum();
-        ctx.consume_fuel((tree.len() * work) as u64)?;
-        evaluate_xpath(&tree, &steps, &mut result)?;
-    }
-    let values: Vec<_> = result
-        .into_values()
-        .map(|text| Value::Text(text.to_owned()))
-        .collect();
+    let values = expression::evaluate(ctx, &tree, &xpath)?;
     match values.len() {
         0 => Ok(Value::Error(ExcelError::Value)),
         1 => Ok(values

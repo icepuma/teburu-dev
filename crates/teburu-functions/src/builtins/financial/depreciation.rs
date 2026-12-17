@@ -184,7 +184,8 @@ pub(super) fn fn_vdb(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Fun
         let dep = if no_switch {
             ddb_dep
         } else {
-            let remaining_life = (life - period_start).max(1.0);
+            // This is an annual rate. The overlap below prorates a final stub.
+            let remaining_life = life - period_start;
             let straight = (book - salvage).max(0.0) / remaining_life;
             ddb_dep.max(straight)
         };
@@ -267,7 +268,10 @@ pub(super) fn fn_amordegrc(
         return Err(ExcelError::Num.into());
     }
     let period_int = period.trunc() as i64;
-    let life = if rate > 0.0 { 1.0 / rate } else { 0.0 };
+    if rate == 0.0 {
+        return Ok(number_value(0.0));
+    }
+    let life = 1.0 / rate;
     if (life < 3.0 && life.fract() != 0.0) || (life > 4.0 && life < 5.0) {
         return Err(ExcelError::Num.into());
     }
@@ -289,18 +293,26 @@ pub(super) fn fn_amordegrc(
     let mut dep = (finite_number(cost * adjusted_rate)? * initial_fraction)
         .round()
         .min(depreciable);
+    // A partial opening period leaves a final stub. The last two
+    // accounting periods charge half and then all of the remaining balance.
+    let last = (life - initial_fraction).max(0.0).ceil() as i64;
     let mut accumulated = dep;
-    for _ in 0..period_int {
+    for current in 1..=period_int {
         if accumulated >= depreciable {
             return Ok(number_value(0.0));
         }
         ctx.consume_fuel(1)?;
-        dep = ((cost - accumulated) * adjusted_rate)
-            .round()
-            .min(depreciable - accumulated);
-        if dep == 0.0 {
-            return Ok(number_value(0.0));
-        }
+        let remaining = depreciable - accumulated;
+        dep = if current >= last {
+            remaining
+        } else {
+            let current_rate = if current == last - 1 {
+                0.5
+            } else {
+                adjusted_rate
+            };
+            ((cost - accumulated) * current_rate).round().min(remaining)
+        };
         accumulated += dep;
     }
     Ok(number_value(dep))

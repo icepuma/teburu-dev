@@ -363,3 +363,30 @@ fn parses_defined_names_global_local_builtin_hidden_and_comments() {
     assert_eq!(names[5].refers_to(), "Data!$A$1&\"<x>\"");
     assert_eq!(workbook.validate(), Ok(()));
 }
+
+#[test]
+fn scoped_name_only_edit_survives_emission_and_preserves_attributes() {
+    let bytes = build_xlsx(
+        r#"<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets>
+<definedNames><definedName name="Rate">1</definedName>
+<definedName name="Rate" localSheetId="0" hidden="1" comment="keep">Data!$A$1</definedName></definedNames>"#,
+        &[("rId1", "worksheet", "worksheets/sheet1.xml")],
+        &[("xl/worksheets/sheet1.xml", "<sheetData/>")],
+        &[("/xl/worksheets/sheet1.xml", WORKSHEET_CT)],
+    );
+    let limits = Limits::default();
+    let (_, mut doc) = read_document_owned(bytes, &limits).unwrap();
+    let scope = doc.workbook().defined_names()[1].scope().clone();
+    assert!(doc.set_name_reference(&scope, "missing", "1").is_err());
+    assert!(!doc.has_committed_edits());
+    doc.set_name_reference(&scope, "rate", "Data!$A$2<3")
+        .unwrap();
+    assert!(doc.has_committed_edits());
+    let saved = teburu_ooxml::emit_document_with_default_options(&doc, &limits).unwrap();
+    let wb = import_bytes(saved.bytes()).unwrap();
+    let names = wb.defined_names();
+    assert_eq!(names[0].refers_to(), "1");
+    assert_eq!(names[1].refers_to(), "Data!$A$2<3");
+    assert!(names[1].is_hidden());
+    assert_eq!(names[1].comment(), Some("keep"));
+}

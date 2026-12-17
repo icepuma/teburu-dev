@@ -212,7 +212,9 @@ impl Default for ValidationRule {
 /// Conditional-formatting rule metadata (cell-value or expression rules).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConditionalFormatRule {
-    /// Rule type (`1` cell value, `2` expression).
+    /// Number of colors for a color scale.
+    pub color_scale_points: Option<u8>,
+    /// Rule type (1 cell value, 2 expression, 3 color scale, 4 data bar, 6 icon set).
     pub rule_type: i32,
     /// Comparison operator for cell-value rules (`1..=8`).
     pub operator: Option<i32>,
@@ -351,7 +353,11 @@ pub struct ShapeInfo {
     pub alternative_text: String,
     /// Shape title.
     pub title: String,
-    /// Solid interior paint.
+    /// Gradient or media metadata. File identifiers never trigger I/O.
+    pub fill_source: Option<super::FillSource>,
+    /// Freeform vertices and curve control points.
+    pub nodes: Vec<super::ShapeNode>,
+    /// Interior paint.
     pub fill: ShapePaint,
     /// Outline paint.
     pub line: ShapePaint,
@@ -367,6 +373,8 @@ pub struct ShapeInfo {
     pub end_arrowhead: Arrowhead,
     /// Line weight in points.
     pub line_weight: f64,
+    /// Hyperlink address, subaddress and screen tip.
+    pub hyperlink: Option<(String, String, String)>,
     /// Shape text (for text-bearing shapes).
     pub text: String,
 }
@@ -378,6 +386,9 @@ impl ShapeInfo {
         Self {
             name: name.into(),
             shape_type,
+            hyperlink: None,
+            fill_source: None,
+            nodes: Vec::new(),
             fill: ShapePaint {
                 foreground: 0xffffff,
                 ..ShapePaint::default()

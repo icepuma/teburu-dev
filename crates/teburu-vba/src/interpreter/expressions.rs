@@ -80,12 +80,28 @@ impl Interpreter {
                 Ok(())
             }
             ExprKind::WithMember { name, bang } => {
-                let with_value = frame
+                let (with_value, _) = frame
                     .with_stack
                     .last()
                     .cloned()
                     .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
-                self.eval_value_member_call(frame, &with_value, name, *bang, &[], expr.span, true)?;
+                if let Some((index, this)) =
+                    self.interface_member(frame, expr, &with_value, name, |group| {
+                        super::select_procedure_from_group(group, true)
+                    })?
+                {
+                    self.invoke_procedure(index, &[], Some(this))?;
+                } else {
+                    self.eval_value_member_call(
+                        frame,
+                        &with_value,
+                        name,
+                        *bang,
+                        &[],
+                        expr.span,
+                        true,
+                    )?;
+                }
                 Ok(())
             }
             _ => {
@@ -150,6 +166,13 @@ impl Interpreter {
                         }
                     } else {
                         let base = self.eval_expr(frame, object)?;
+                        if let Some((index, this)) =
+                            self.interface_member(frame, object, &base, name, |group| {
+                                group.getter().or_else(|| group.function())
+                            })?
+                        {
+                            return self.invoke_procedure(index, &[], Some(this));
+                        }
                         match self.get_member_value(frame, &base, name, *bang) {
                             Ok(value) => value,
                             Err(error) => {
@@ -171,12 +194,20 @@ impl Interpreter {
                     }
                 }
                 ExprKind::WithMember { name, bang } => {
-                    let with_value = frame
+                    let (with_value, _) = frame
                         .with_stack
                         .last()
                         .cloned()
                         .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
-                    self.get_member_value(frame, &with_value, name, *bang)?
+                    if let Some((index, this)) =
+                        self.interface_member(frame, expr, &with_value, name, |group| {
+                            group.getter().or_else(|| group.function())
+                        })?
+                    {
+                        self.invoke_procedure(index, &[], Some(this))?
+                    } else {
+                        self.get_member_value(frame, &with_value, name, *bang)?
+                    }
                 }
                 ExprKind::Call { callee, args } => {
                     self.eval_call(frame, callee, args, expr.span, false)?

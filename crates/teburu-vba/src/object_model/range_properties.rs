@@ -32,7 +32,7 @@ pub(super) fn get_range_member(
                 cells_to_array(&converted)
             }
         }
-        "formula" | "formula2" => {
+        "formula" | "formula2" | "formular1c1" => {
             let rows = state
                 .host
                 .range_formulas(&range.sheet, primary)
@@ -46,7 +46,17 @@ pub(super) fn get_range_member(
                 let mut out_row = Vec::new();
                 for (col_index, formula) in row.iter().enumerate() {
                     let text = if let Some(text) = formula {
-                        text.clone()
+                        if lower == "formular1c1" {
+                            let origin = CellAddr::new(
+                                primary.top_left().row() + row_index as u32,
+                                primary.top_left().col() + col_index as u32,
+                            )
+                            .map_err(|e| vba_error(1004, e.to_string()))?;
+                            teburu_calc::translate::to_r1c1(text, origin)
+                                .map_err(|e| vba_error(1004, e.to_string()))?
+                        } else {
+                            text.clone()
+                        }
                     } else {
                         let value = values
                             .get(row_index)
@@ -69,12 +79,6 @@ pub(super) fn get_range_member(
                 cells_to_array(&converted)
             }
         }
-        "formular1c1" => Err(ObjectError::Unsupported {
-            code: "vba.object.r1c1_unsupported",
-            feature: "Range.FormulaR1C1".to_string(),
-            detail: "R1C1 formula access is unsupported in the A1-scoped VBA bridge (ADR-0016)"
-                .to_string(),
-        }),
         "locked" | "formulahidden" => ranges::protection(state, range, lower, None),
         "address" => Ok(Value::String(range_address(range, true, true, false))),
         "row" => Ok(Value::Long(primary.top_left().row() as i32)),
@@ -341,26 +345,26 @@ pub(super) fn set_range_member(
         "locked" | "formulahidden" => {
             ranges::protection(state, range, lower, Some(value)).map(|_| ())
         }
-        "value" | "value2" | "formula" | "formula2" => {
+        "value" | "value2" | "formula" | "formula2" | "formular1c1" => {
             ranges::check_areas(range)?;
             if range.areas.len() > 1 && matches!(value, Value::Array(_)) {
                 return Err(vba_error(13, "Array assignment requires one area"));
             }
-            let write = if lower.starts_with("formula") {
-                write_range_formulas
-            } else {
-                write_range_values
-            };
             for area in &range.areas {
-                write(state, &range.sheet, *area, value)?;
+                if lower.starts_with("formula") {
+                    write_range_formulas(
+                        state,
+                        &range.sheet,
+                        *area,
+                        value,
+                        lower == "formular1c1",
+                    )?;
+                } else {
+                    write_range_values(state, &range.sheet, *area, value)?;
+                }
             }
             Ok(())
         }
-        "formular1c1" => Err(ObjectError::Unsupported {
-            code: "vba.object.r1c1_unsupported",
-            feature: "Range.FormulaR1C1".to_string(),
-            detail: "R1C1 formula assignment is unsupported (ADR-0016)".to_string(),
-        }),
         "numberformat" => {
             let text = value_to_string(value)?;
             if text.is_empty() || text.len() > 255 || text.contains('\0') {
@@ -434,11 +438,12 @@ fn write_range_formulas(
     sheet: &str,
     range: RangeRef,
     value: &Value,
+    r1c1: bool,
 ) -> Result<(), ObjectError> {
     let rows = range.row_count();
     let cols = range.col_count();
     // Build a matrix of source Values matching the target range.
-    let matrix: Vec<Vec<Value>> = match value {
+    let mut matrix: Vec<Vec<Value>> = match value {
         Value::Array(_) => {
             let cells = array_to_cells(value)?;
             let input_rows = cells.len();
@@ -462,6 +467,23 @@ fn write_range_formulas(
         }
         scalar => vec![vec![scalar.clone(); cols as usize]; rows as usize],
     };
+    if r1c1 {
+        for (r, row) in matrix.iter_mut().enumerate() {
+            for (c, value) in row.iter_mut().enumerate() {
+                if let Value::String(text) = value
+                    && text.trim_start().starts_with('=')
+                {
+                    let origin = CellAddr::new(
+                        range.top_left().row() + r as u32,
+                        range.top_left().col() + c as u32,
+                    )
+                    .map_err(|e| vba_error(1004, e.to_string()))?;
+                    *text = teburu_calc::translate::from_r1c1(text, origin)
+                        .map_err(|e| vba_error(1004, e.to_string()))?;
+                }
+            }
+        }
+    }
     for (row_offset, row) in matrix.iter().enumerate() {
         for (col_offset, cell_value) in row.iter().enumerate() {
             let addr = CellAddr::new(
@@ -509,7 +531,7 @@ fn write_range_formulas(
     Ok(())
 }
 
-fn current_region(
+pub(super) fn current_region(
     state: &ObjectModelState,
     sheet: &str,
     range: RangeRef,

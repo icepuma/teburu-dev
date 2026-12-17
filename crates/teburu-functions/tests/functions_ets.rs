@@ -470,3 +470,70 @@ fn ets_bounds_expanded_timeline_and_charges_season_search() {
         Err(EvalError::FuelExhausted { .. })
     ));
 }
+
+#[test]
+fn seasonal_linear_signal_preserves_slope_phase_and_scale() {
+    let f = Fixture::new(&["Sheet1"]);
+    // 10 + 2*t plus repeating offsets [3,-4,1], starting at t=0.
+    let y = "{13,8,15,19,14,21,25,20,27,31,26,33}";
+    let x = "{1,2,3,4,5,6,7,8,9,10,11,12}";
+    for scale in ["1", "1E-10", "1E8"] {
+        let series = format!("{y}*{scale}");
+        assert_eq!(
+            f.eval_number(
+                "Sheet1",
+                &format!("=FORECAST.ETS.SEASONALITY({series},{x})")
+            ),
+            3.
+        );
+        for (t, expected) in [(13, 37.), (14, 32.), (15, 39.), (19, 49.)] {
+            assert_close(
+                f.eval_number(
+                    "Sheet1",
+                    &format!("=FORECAST.ETS({t},{series},{x})/{scale}"),
+                ),
+                expected,
+            );
+        }
+    }
+}
+
+#[test]
+fn final_shock_has_analytic_statistics_and_prediction_radius() {
+    let f = Fixture::new(&["Sheet1"]);
+    // Seven observations on y=10, followed by 14. Only the last
+    // residual is nonzero, so every grid candidate ties at SSE=16.
+    let args = "{10,10,10,10,10,10,10,14},{1,2,3,4,5,6,7,8}";
+    let expected = [
+        0.1,
+        0.05,
+        0.,
+        1.,
+        100. / 21.,
+        4. / 7.,
+        4. / 7_f64.sqrt(),
+        1.,
+    ];
+    for (index, value) in expected.into_iter().enumerate() {
+        assert_close(
+            f.eval_number(
+                "Sheet1",
+                &format!("=FORECAST.ETS.STAT({args},{},0)", index + 1),
+            ),
+            value,
+        );
+    }
+    // Level 10.4, slope 0.02 and two steps to target.
+    assert_close(
+        f.eval_number("Sheet1", &format!("=FORECAST.ETS(10,{args},0)")),
+        10.44,
+    );
+    let radius = 1.959963984540054 * (16_f64 / 7. * 8. / 7. * 11. / 8.).sqrt();
+    assert_close(
+        f.eval_number(
+            "Sheet1",
+            &format!("=FORECAST.ETS.CONFINT(10,{args},0.95,0)"),
+        ),
+        radius,
+    );
+}

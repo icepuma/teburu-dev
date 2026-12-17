@@ -131,6 +131,19 @@ pub fn capability_request_to_runtime(
                     path: runtime_vfs_path(path),
                 })
             }
+            VfsOperation::SetAttributes { path, attributes } => {
+                let params = BTreeMap::from([
+                    ("path".into(), runtime_vfs_path(path)),
+                    ("attributes".into(), attributes.to_string()),
+                ]);
+                return Ok(custom_request(
+                    id,
+                    request,
+                    "vba.vfs.set_attributes",
+                    params,
+                    origin,
+                ));
+            }
             VfsOperation::Stat { path } => {
                 let mut params = BTreeMap::new();
                 params.insert("path".to_string(), runtime_vfs_path(path));
@@ -480,6 +493,18 @@ fn decode_custom_result(
                     _ => 0.0,
                 };
                 Ok(CapabilityResult::Vfs(VfsResult::Metadata {
+                    attributes: match fields.get("attributes") {
+                        None => 0,
+                        Some(InputValue::Integer(n)) if (0..=55).contains(n) && n & 8 == 0 => {
+                            *n as u8
+                        }
+                        _ => {
+                            return Err(VbaProtocolError::new(
+                                "vba.protocol.invalid_custom_result",
+                                "Invalid VFS attributes",
+                            ));
+                        }
+                    },
                     is_dir,
                     len,
                     modified,
@@ -493,7 +518,9 @@ fn decode_custom_result(
                 ),
             )),
         },
-        VfsOperation::ChDir { .. } | VfsOperation::RemoveDir { .. } => match value {
+        VfsOperation::SetAttributes { .. }
+        | VfsOperation::ChDir { .. }
+        | VfsOperation::RemoveDir { .. } => match value {
             InputValue::Empty | InputValue::Bool(true) => Ok(CapabilityResult::Vfs(VfsResult::Ok)),
             InputValue::Bool(false) => Ok(CapabilityResult::Denied {
                 code: "vba.vfs.failed".to_string(),

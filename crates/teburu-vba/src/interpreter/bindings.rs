@@ -308,7 +308,8 @@ impl Interpreter {
         }
         let object = match lower {
             "application" => HostObject::Application,
-            "activeworkbook" | "thisworkbook" => HostObject::Workbook,
+            "activeworkbook" => return Some(self.model.active_book()),
+            "thisworkbook" => HostObject::Workbook,
             "activechart" => return Some(self.model.active_chart()),
             "activesheet" => {
                 let sheet = self.model.active_sheet_name();

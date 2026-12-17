@@ -60,7 +60,7 @@ Teburu assumes workbook/macro files, bundles, JSON manifests/runtime responses, 
 | Protected project cracking | Brute force/wrong password execution/modify bytes | Host-supplied password verification (MS-OVBA hash/SHA-1) only; wrong/missing typed error; no cracking/brute force; bytes preserved. |
 | Privilege via host object factories | Malicious ProgID/COM object or property invoking OS features | Explicit allowlisted factories only (Dictionary/VFS FSO/ADODB.Stream/transport XMLHTTP etc.), typed member dispatch/errors, no arbitrary COM; limits/tests. |
 | Excel object model state escape | Out-of-bounds Range/Sheets/writes, unsupported actions silently succeed | Typed/validated indexes/addresses/bounds; fail-closed `vba.object.unrepresentable` for unmodeled V3 metadata/structural ops; no silent no-ops. |
-| Form designer parsing | Malformed/oversized binary/text designer streams | Bounded synthetic designer parser with typed errors; binary VB6 designer streams unsupported/fail closed. |
+| Form designer parsing | Malformed or oversized streams | Bounded text and binary site readers reject unsupported layouts. Project bytes remain unchanged. |
 
 ### Browser/WASM and example webservice
 

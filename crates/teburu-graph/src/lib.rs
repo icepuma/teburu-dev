@@ -92,8 +92,9 @@ pub use overlay::{
     SpillAnchorState, SpillChildState, SpillOverlay,
 };
 pub use projection::{
-    GraphBuildResult, build_workbook_graph, build_workbook_graph_from_workbook,
-    build_workbook_graph_from_workbook_with_overlay, build_workbook_graph_with_overlay,
+    GraphBuildResult, PackedEdgeRef, PackedGraph, PackedNodeRef, build_workbook_graph,
+    build_workbook_graph_from_workbook, build_workbook_graph_from_workbook_with_overlay,
+    build_workbook_graph_with_overlay,
 };
 pub use traversal::{Direction, Subgraph, TopologicalOrderError};
 pub use validate::{GraphInvariantError, validate_graph};

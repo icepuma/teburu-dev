@@ -11,8 +11,8 @@
 mod patch;
 mod scan;
 
-pub(crate) use patch::patch_worksheet_with_changes;
 use patch::patch_worksheet_with_layout;
+pub(crate) use patch::{patch_worksheet_with_changes, worksheet_child_order};
 pub(crate) use scan::scan_worksheet_xml;
 
 use std::collections::BTreeMap;

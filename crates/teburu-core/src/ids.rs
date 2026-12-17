@@ -47,7 +47,7 @@ use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use crate::sha256::{Sha256, encode_hex};
+use crate::sha256::{Sha256, append_hex};
 
 /// Version tag included in every ID derivation domain string.
 pub const ID_SCHEME_VERSION: &str = "teburu.id.v1";
@@ -116,7 +116,7 @@ pub fn derive_digest(domain: IdDomain, parts: &[&[u8]]) -> [u8; 32] {
 fn format_id(prefix: &str, digest: &[u8; 32]) -> String {
     let mut out = String::with_capacity(prefix.len() + ID_HEX_LEN);
     out.push_str(prefix);
-    out.push_str(&encode_hex(digest));
+    append_hex(&mut out, digest);
     out
 }
 

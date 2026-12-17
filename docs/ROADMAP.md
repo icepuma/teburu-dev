@@ -6,17 +6,12 @@ Maintenance cadence and triage process are in [MAINTENANCE.md](MAINTENANCE.md).
 
 ## 1. Calculation and performance follow-ups
 
-- **Compiled formula execution for 100k full recalc (M6-19/M12-08):** current
-  4,000-formula full recalc is ~5.68 ms (projected ~142 ms/100k vs ≤100 ms SLO);
-  add a simple-formula/bytecode fast path while preserving fuel/depth/error
-  semantics.
-- **Import/graph throughput:** property graph build ~2.5 MiB/s and large dense
-  import ~7.3 MiB/s vs the 10 MB/s SLO; add 1–5 MB workbook and 10 MB
-  bundle/ZIP workloads, profile graph projection/XML scanning, and keep the
-  native/WASM latency, memory, and noise-aware benchmark gates current.
-- **WASM size trimming:** close remaining core/full pack deviations from the
-  original 2 MB/800 KB and 8 MB/3 MB targets while retaining feature packs and
-  the hard regression budgets in `docs/benchmarks/wasm-sizes.json`.
+- **Calculation and graph scaling (M6-19/M12-08).** Extend the tested arithmetic
+  column case to mixed formula sheets. Packed graphs meet both scale targets.
+  Reduce the cost of constructing owned property maps. See the [scale checks](benchmarks/REPORT.md#scale-checks).
+- **WASM size.** The full pack meets both original goals. Core meets the
+  800 KB gzip goal. Reduce core to 2 MB raw while preserving the workbook
+  API and the [size checks](benchmarks/wasm-sizes.json).
 - **Prior-art benchmark automation:** run comparable local workloads for
   Formualizer/IronCalc/calamine/Elixcee/WolfXL where licenses and build
   reproducibility permit, publishing methodology and caveats alongside

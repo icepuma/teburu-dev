@@ -496,13 +496,20 @@ fn cell_misc_info_types_and_errors() {
 #[test]
 fn info_defaults_and_capability_overrides() {
     let fixture = Fixture::new(&["Sheet1"]);
-    assert_eq!(fixture.eval_text("Sheet1", "=INFO(\"origin\")"), "$A$1");
+    assert_eq!(fixture.eval_text("Sheet1", "=INFO(\"origin\")"), "$A:$A$1");
     assert_eq!(
         fixture.eval_text("Sheet1", "=INFO(\"recalc\")"),
         "Automatic"
     );
-    assert_eq!(fixture.eval_text("Sheet1", "=INFO(\"system\")"), "pcdos");
-    for key in ["memavail", "memused", "totmem"] {
+    for key in [
+        "memavail",
+        "memused",
+        "totmem",
+        "directory",
+        "osversion",
+        "system",
+        "release",
+    ] {
         assert_eq!(
             fixture.eval_error("Sheet1", &format!(r#"=INFO("{key}")"#)),
             ExcelError::Na
@@ -663,5 +670,35 @@ fn workbook_counts_and_cell_properties_use_typed_overrides() {
             expected,
             "{formula}"
         );
+    }
+}
+
+#[test]
+fn info_uses_workbook_mode_and_explicit_host_properties() {
+    use teburu_core::workbook::{CalcMode, CalcSettings};
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.workbook
+        .set_calc_settings(CalcSettings::default().with_mode(CalcMode::Manual));
+    assert_eq!(f.eval_text("Sheet1", r#"=INFO("recalc")"#), "Manual");
+    let registry = teburu_functions::builtin_registry();
+    for (property, answer) in [
+        ("SYSTEM", "mac"),
+        ("ORIGIN", "$A:$D$9"),
+        ("RELEASE", "16.0"),
+        ("DIRECTORY", "sandbox"),
+        ("RECALC", "Automatic"),
+    ] {
+        let mut env =
+            MockEnvironment::default().with_capability(format!("INFO.{property}"), answer);
+        let result = f
+            .eval_with(
+                "Sheet1",
+                &format!(r#"=INFO("{property}")"#),
+                &mut env,
+                &teburu_calc::Limits::default(),
+                &registry,
+            )
+            .unwrap();
+        assert_eq!(result.value, Value::Text(answer.into()));
     }
 }

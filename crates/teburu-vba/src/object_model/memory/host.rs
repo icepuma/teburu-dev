@@ -13,6 +13,10 @@ impl WorkbookHost for MemoryWorkbook {
         Box::new(self.clone())
     }
 
+    fn local_edits(&mut self) -> Option<&mut MemoryWorkbook> {
+        self.local_edits.then_some(self)
+    }
+
     fn workbook_name(&self) -> String {
         self.name.clone()
     }
@@ -39,6 +43,22 @@ impl WorkbookHost for MemoryWorkbook {
         Ok(())
     }
 
+    fn cell_visible(&self, sheet: &str, addr: CellAddr) -> Result<bool, HostError> {
+        Ok(!self
+            .memory_sheet(sheet)?
+            .filtered_rows
+            .contains(&addr.row()))
+    }
+    fn filter_rows(&mut self, sheet: &str, rows: &[u32]) -> Result<(), HostError> {
+        self.memory_sheet_mut(sheet)?.filtered_rows = rows.iter().copied().collect();
+        self.revision += 1;
+        self.record_effect(
+            "advanced_filter.set",
+            sheet.to_string(),
+            format!("hidden={}", rows.len()),
+        );
+        Ok(())
+    }
     fn cell(&self, sheet: &str, addr: CellAddr) -> Result<Option<CellSnapshot>, HostError> {
         let index = self
             .sheet_index(sheet)
@@ -401,16 +421,20 @@ impl WorkbookHost for MemoryWorkbook {
         Ok(())
     }
 
+    fn rule_ranges(
+        &self,
+        sheet: &str,
+        validation: bool,
+        same: bool,
+    ) -> Result<Vec<RangeRef>, HostError> {
+        self.select_rules(sheet, validation, same)
+    }
     fn validation(
         &self,
         sheet: &str,
         range: RangeRef,
     ) -> Result<Option<ValidationRule>, HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
+        let name = self.canonical_sheet(sheet)?;
         Ok(self.validations.get(&(name, range)).cloned())
     }
 
@@ -433,11 +457,7 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn delete_validation(&mut self, sheet: &str, range: RangeRef) -> Result<(), HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
+        let name = self.canonical_sheet(sheet)?;
         self.validations.remove(&(name.clone(), range));
         self.revision += 1;
         self.record_effect("validation.delete", format!("{name}!{range}"), "");
@@ -449,11 +469,7 @@ impl WorkbookHost for MemoryWorkbook {
         sheet: &str,
         range: RangeRef,
     ) -> Result<Vec<ConditionalFormatRule>, HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
+        let name = self.canonical_sheet(sheet)?;
         Ok(self
             .format_conditions
             .get(&(name, range))
@@ -561,11 +577,7 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn sheet_protection(&self, sheet: &str) -> Result<SheetProtection, HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
+        let name = self.canonical_sheet(sheet)?;
         Ok(self
             .sheet_protections
             .get(&name)
@@ -578,11 +590,7 @@ impl WorkbookHost for MemoryWorkbook {
         sheet: &str,
         protection: &SheetProtection,
     ) -> Result<(), HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
+        let name = self.canonical_sheet(sheet)?;
         self.sheet_protections
             .insert(name.clone(), protection.clone());
         self.revision += 1;
@@ -733,7 +741,24 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn shapes(&self, sheet: &str) -> Result<Vec<ShapeInfo>, HostError> {
-        Ok(self.memory_sheet(sheet)?.all_shapes().cloned().collect())
+        let ws = self.memory_sheet(sheet)?;
+        let grouped = ws.grouped_names();
+        Ok(ws
+            .all_shapes()
+            .filter(|s| !grouped.contains(s.name.as_str()))
+            .cloned()
+            .collect())
+    }
+    fn group_shapes(&mut self, sheet: &str, names: &[String]) -> Result<String, HostError> {
+        self.join_shapes(sheet, names)
+    }
+    fn group_items(
+        &mut self,
+        sheet: &str,
+        name: &str,
+        ungroup: bool,
+    ) -> Result<Vec<String>, HostError> {
+        self.members(sheet, name, ungroup)
     }
 
     fn shape(&self, sheet: &str, name: &str) -> Result<Option<ShapeInfo>, HostError> {
@@ -812,27 +837,19 @@ impl WorkbookHost for MemoryWorkbook {
             .iter()
             .position(|s| s.name.eq_ignore_ascii_case(name))
             .ok_or_else(|| HostError::InvalidArgument(format!("shape '{name}' not found")))?;
-        ws.shapes.remove(i);
+        ws.remove_drawing(i)?;
         self.revision += 1;
         self.record_effect("shape.delete", format!("{sheet_name}!{name}"), "");
         Ok(())
     }
 
     fn charts(&self, sheet: &str) -> Result<Vec<ChartInfo>, HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
+        let name = self.canonical_sheet(sheet)?;
         Ok(self.charts.get(&name).cloned().unwrap_or_default())
     }
 
     fn add_chart(&mut self, sheet: &str, chart: &ChartInfo) -> Result<(), HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
+        let name = self.canonical_sheet(sheet)?;
         validate_chart(chart).map_err(HostError::InvalidArgument)?;
         let list = self.charts.entry(name.clone()).or_default();
         if list
@@ -858,11 +875,7 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn update_chart(&mut self, sheet: &str, chart: &ChartInfo) -> Result<(), HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
+        let name = self.canonical_sheet(sheet)?;
         validate_chart(chart).map_err(HostError::InvalidArgument)?;
         let list = self.charts.entry(name.clone()).or_default();
         let Some(existing) = list
@@ -904,11 +917,7 @@ impl WorkbookHost for MemoryWorkbook {
     }
 
     fn auto_filter(&self, sheet: &str) -> Result<Option<AutoFilterInfo>, HostError> {
-        let name = self.sheets[self
-            .sheet_index(sheet)
-            .ok_or_else(|| HostError::UnknownSheet(sheet.to_string()))?]
-        .name
-        .clone();
+        let name = self.canonical_sheet(sheet)?;
         Ok(self.auto_filters.get(&name).cloned())
     }
 

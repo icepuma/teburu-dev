@@ -291,3 +291,21 @@ fn groupby_array_and_fuel_budgets_are_typed() {
     );
     assert!(matches!(result, Err(EvalError::FuelExhausted { .. })));
 }
+
+#[test]
+fn automatic_headers_depend_on_values_and_the_number_of_fields() {
+    let f = Fixture::new(&["Sheet1"]);
+    for (fields, values, mode) in [
+        (r#"{"Key";"A";"B"}"#, r#"{"Cost";3;7}"#, 1),
+        (r#"{"Region","Key";1,"A";2,"B"}"#, r#"{"Cost";3;7}"#, 3),
+        (r#"{"Key";"A";"B"}"#, r#"{"Cost","Tax";3,1;7,2}"#, 3),
+        (r#"{"Key";"A";"B"}"#, "{2;3;7}", 0),
+        (r#"{"Key";"A";"B"}"#, r#"{"Cost";"a";7}"#, 0),
+    ] {
+        let auto = format!("=GROUPBY({fields},{values},COUNTA,,0)");
+        let explicit = format!("=GROUPBY({fields},{values},COUNTA,{mode},0)");
+        let actual = array_value(f.eval("Sheet1", &auto).value);
+        let expected = array_value(f.eval("Sheet1", &explicit).value);
+        assert_eq!(actual, expected, "{auto}");
+    }
+}

@@ -103,7 +103,7 @@ impl Interpreter {
                 self.member_lvalue(frame, &base, name)
             }
             ExprKind::WithMember { name, .. } => {
-                let Some(base) = frame.with_stack.last().cloned() else {
+                let Some((base, _)) = frame.with_stack.last().cloned() else {
                     return Ok(None);
                 };
                 self.member_lvalue(frame, &base, name)

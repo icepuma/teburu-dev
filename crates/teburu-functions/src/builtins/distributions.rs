@@ -1,6 +1,10 @@
 //! M6-11 statistical distributions, inverses, and hypothesis tests.
 //!
-//! All probability kernels delegate to [`teburu_calc::special`] and validate their
+//! LOGISTIC.DIST and LAPLACE.DIST use location and positive scale.
+//! UNIFORM.DIST accepts the closed interval between distinct ordered bounds.
+//! These four-argument extensions select the CDF when cumulative is true,
+//! otherwise the density. Out-of-domain inputs return `#NUM!`.
+//! The special-function kernels delegate to [`teburu_calc::special`] and validate their
 //! domains before computing. Non-finite or out-of-domain intermediate results
 //! are mapped to `#NUM!`/`#VALUE!` error values by the wrappers (never leaked as
 //! NaN/infinity). Legacy compatibility names (`NORMDIST`, `NORMSDIST`,

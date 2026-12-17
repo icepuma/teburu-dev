@@ -278,7 +278,8 @@ impl Interpreter {
                 if matches!(value, Value::Object(None)) {
                     return Err(RuntimeError::vba_error(error_number::OBJECT_NOT_SET));
                 }
-                frame.with_stack.push(value);
+                let view = self.receiver_class(frame, expr).map(str::to_owned);
+                frame.with_stack.push((value, view));
                 Ok(OpOutcome::Next)
             }
             Op::WithPop => {

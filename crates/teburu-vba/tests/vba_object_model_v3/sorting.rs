@@ -148,14 +148,14 @@ fn autofilter_method_and_invalid_arguments_fail_typed() {
     for statement in [
         "Sheet1.Range(\"A1:C4\").AutoFilter Field:=9",
         "Sheet1.Range(\"A1:C4\").AutoFilter Field:=1, Operator:=99",
-        "Sheet1.Range(\"A1\").AdvancedFilter 1",
+        "Sheet1.Range(\"A1\").AdvancedFilter 99",
     ] {
         let source = format!("Sub S()\n{statement}\nEnd Sub\n");
         let mut interpreter = object_interpreter(&source);
         interpreter.set_workbook_host(Box::new(sort_workbook()));
         let error = interpreter.run("S", &[]).unwrap_err();
         if statement.contains("AdvancedFilter") {
-            assert_eq!(error.code(), "vba.object.advanced_filter_unsupported");
+            assert_eq!(error.vba_number(), Some(1004));
         } else {
             assert_eq!(error.vba_number(), Some(5), "statement {statement}");
         }
@@ -228,4 +228,33 @@ fn window_invalid_values_are_rejected() {
         let error = run_obj_err(&source, "S");
         assert_eq!(error.vba_number(), Some(number), "statement {statement}");
     }
+}
+
+#[test]
+fn advanced_filter_copies_unique_matches_and_restores_visibility() {
+    let source = r#"Function Main() As String
+    Dim r As Range, test As Range
+    Set r = Sheet1.Range("A1:B5")
+    Set test = Sheet1.Range("D1:E3")
+    Sheet1.Range("A1").Value = "City"
+    Sheet1.Range("B1").Value = "Count"
+    Sheet1.Range("A2:A4").Value = "Boston"
+    Sheet1.Range("B2:B3").Value = 7
+    Sheet1.Range("B4").Value = 4
+    Sheet1.Range("A5").Value = "York"
+    Sheet1.Range("B5").Value = 1
+    Sheet1.Range("D1").Value = "City"
+    Sheet1.Range("E1").Value = "Count"
+    Sheet1.Range("D2").Value = "Bo"
+    Sheet1.Range("E2").Value = ">5"
+    Sheet1.Range("D3").Value = "York"
+    r.AdvancedFilter xlFilterCopy, test, Sheet1.Range("G1"), True
+    Main = Sheet1.Range("G2").Value & "|" & Sheet1.Range("H3").Value
+    r.AdvancedFilter xlFilterInPlace, test, , True
+    Main = Main & "|" & r.SpecialCells(xlCellTypeVisible).Count
+    Sheet1.ShowAllData
+    Main = Main & "|" & r.SpecialCells(xlCellTypeVisible).Count
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "Boston|1|6|10");
 }

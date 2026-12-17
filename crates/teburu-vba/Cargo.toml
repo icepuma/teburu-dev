@@ -25,7 +25,7 @@ teburu-calc = { workspace = true }
 teburu-core = { workspace = true }
 teburu-graph = { workspace = true }
 teburu-runtime = { workspace = true }
-zip = { workspace = true, optional = true, features = ["deflate"] }
+zip = { workspace = true, optional = true }
 
 [lints]
 workspace = true

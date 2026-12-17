@@ -23,7 +23,7 @@ teburu-core = { workspace = true }
 teburu-graph = { workspace = true }
 teburu-runtime = { workspace = true }
 teburu-vba = { workspace = true }
-zip = { workspace = true, features = ["deflate"] }
+zip.workspace = true
 
 [lints]
 workspace = true

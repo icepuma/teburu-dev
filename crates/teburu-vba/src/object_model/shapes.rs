@@ -74,7 +74,7 @@ impl ShapePaint {
 /// A live handle to a shape's line, fill or one of its colors.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PaintHandle {
-    sheet: String,
+    pub(super) sheet: String,
     name: String,
     line: bool,
     foreground: Option<bool>,
@@ -138,8 +138,12 @@ impl PaintHandle {
             (None, "application") => Ok(allocate(state, HostObject::Application)),
             (None, "creator") => Ok(Value::Long(i32::from_be_bytes(*b"XCEL"))),
             (None, "pattern") => Ok(Value::Long(paint.pattern.unwrap_or(-2))),
-            (None, "type") if !self.line => {
-                Ok(Value::Long(if paint.pattern.is_some() { 2 } else { 1 }))
+            (None, "type") if !self.line => Ok(Value::Long(shape.fill_source.as_ref().map_or(
+                if paint.pattern.is_some() { 2 } else { 1 },
+                super::FillSource::code,
+            ))),
+            (None, _) if !self.line && shape.fill_source.is_some() => {
+                super::fills::property(shape.fill_source.as_ref(), member)
             }
             (None, "insetpen") if self.line => {
                 Ok(Value::Long(if shape.inset_pen { -1 } else { 0 }))
@@ -204,6 +208,7 @@ impl PaintHandle {
         if self.line || self.foreground.is_some() {
             return Err(method_unsupported("Shape format", name));
         }
+        let mut source = None;
         let pattern = match name.to_ascii_lowercase().as_str() {
             "solid" => {
                 super::bind_args(name, &[], 0, args)?;
@@ -216,10 +221,14 @@ impl PaintHandle {
                     .ok_or_else(|| vba_error(449, "Pattern is required"))?;
                 Some(value_to_i64(code)? as i32)
             }
-            _ => return Err(method_unsupported("Shape format", name)),
+            method => {
+                source = Some(super::fills::parse(method, args)?);
+                None
+            }
         };
         let mut shape = get_shape_record(state, &self.sheet, &self.name)?;
         shape.fill.pattern = pattern;
+        shape.fill_source = source;
         self.save(state, &shape)?;
         Ok(Value::Empty)
     }

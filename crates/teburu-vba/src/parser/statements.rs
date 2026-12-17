@@ -662,10 +662,24 @@ impl Parser {
             }
             "reset" => FileStmt::Reset,
             "lock" | "unlock" => {
-                self.skip_to_line_end();
-                FileStmt::Unsupported {
-                    operation: lower.to_string(),
-                    detail: format!("file {lower} is not supported by the sandboxed VFS"),
+                let number = self.parse_file_number()?;
+                let (start, end) = if !self.consume_kind(&TokenKind::Comma) {
+                    (None, None)
+                } else if self.consume_keyword(Keyword::To) {
+                    (None, Some(self.parse_expr()?))
+                } else {
+                    let start = self.parse_expr()?;
+                    let end = self
+                        .consume_keyword(Keyword::To)
+                        .then(|| self.parse_expr())
+                        .transpose()?;
+                    (Some(start), end)
+                };
+                FileStmt::Lock {
+                    number,
+                    start,
+                    end,
+                    unlock: lower == "unlock",
                 }
             }
             _ => {

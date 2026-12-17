@@ -50,7 +50,7 @@ teburu-wire = { workspace = true }
 [dev-dependencies]
 serde_json = { workspace = true }
 teburu-testkit = { workspace = true }
-zip = { workspace = true, features = ["deflate"] }
+zip.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true

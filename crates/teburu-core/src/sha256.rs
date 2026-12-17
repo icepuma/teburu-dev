@@ -73,13 +73,17 @@ pub fn sha256_hex(data: &[u8]) -> String {
 
 /// Encodes bytes as lowercase hexadecimal text.
 pub(crate) fn encode_hex(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
+    append_hex(&mut out, bytes);
+    out
+}
+
+pub(crate) fn append_hex(out: &mut String, bytes: &[u8]) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     for &byte in bytes {
         out.push(char::from(HEX[usize::from(byte >> 4)]));
         out.push(char::from(HEX[usize::from(byte & 0x0f)]));
     }
-    out
 }
 
 #[cfg(test)]

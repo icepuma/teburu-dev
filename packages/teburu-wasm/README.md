@@ -63,9 +63,12 @@ bun run test:e2e         # Playwright browser e2e (Chromium/Chrome)
 bun run bench:browser -- --check
 ```
 
-The default speed build limits inlining for single-caller and lightweight functions to keep the compressed package within its size budget.
+The default WASM build uses Rust `opt-level="s"` and limits inlining for single-caller and lightweight functions to keep the compressed package within its size budget.
 
-Size-oriented builds: `TEBURU_WASM_SIZE=1 bun run build` uses `wasm-opt -Oz`.
+The core pack uses Rust `opt-level="z"` with `wasm-opt -O2`.
+`bun run build:packs core` checks import, ZIP bundle restoration, exact emission
+and arithmetic on the generated core module. Use `TEBURU_WASM_SIZE=1 bun run build`
+for Rust `opt-level="z"` with `wasm-opt -Oz`.
 CI and size builds require Binaryen. If `wasm-opt` fails, the script stops
 before it replaces any pack files. Only the default `pkg` output generates
 the JavaScript entry points and worker demo.
@@ -105,8 +108,6 @@ Use `new Workbook(bytes)` or `Workbook.import(bytes, options?)`; constructors
 validate archive limits. Every fallible export throws a `TeburuError` (`name`,
 `code`, `message`, `details`). Excel errors such as `#DIV/0!` are returned as
 data (`{kind:"error", value:"#DIV/0!"}`), never thrown.
-
-All release packs use Rust optimization level 2 and `wasm-opt -O2` by default.
 
 ## Recalculate after a value edit
 

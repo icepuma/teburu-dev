@@ -720,3 +720,160 @@ End Function
         Value::String("0|1|1|True|2|0|3".into())
     );
 }
+
+#[test]
+fn typed_interfaces_select_private_implementations_and_reject_invalid_assignments() {
+    let module = |name: &str, kind, source: &str| ParsedModule {
+        name: name.into(),
+        kind,
+        module: parse_module(source).unwrap(),
+    };
+    let contract = "Public Function Read() As Long\nEnd Function\n";
+    let p = Program::from_parsed(vec![
+        module("IFirst", ModuleKind::Class, contract),
+        module("ISecond", ModuleKind::Class, contract),
+        module("Other", ModuleKind::Class, contract),
+        module(
+            "Both",
+            ModuleKind::Class,
+            r#"Implements IFirst
+Implements ISecond
+Private Function IFirst_Read() As Long
+IFirst_Read = 1
+End Function
+Private Function ISecond_Read() As Long
+ISecond_Read = 2
+End Function
+Public Function Read() As Long
+Read = 3
+End Function"#,
+        ),
+        module(
+            "Runner",
+            ModuleKind::Standard,
+            r#"Function Via(ByVal arg As ISecond) As Long
+Via = arg.Read()
+End Function
+Function Main() As String
+Dim a As IFirst, b As ISecond, obj As Both
+Set obj = New Both
+Set a = obj
+Set b = obj
+Main = a.Read & "|" & b.Read() & "|" & obj.Read & "|" & Via(obj)
+With b
+    Main = Main & "|" & .Read & "|" & .Read()
+End With
+On Error Resume Next
+Set a = New Other
+Main = Main & "|" & Err.Number & "|" & a.Read
+End Function"#,
+        ),
+    ]);
+    assert_eq!(
+        Interpreter::new(p).run("Main", &[]).unwrap(),
+        Value::String("1|2|3|2|2|2|13|1".into())
+    );
+}
+
+#[test]
+fn implementing_methods_does_not_inherit_the_source_event_interface() {
+    let module = |name: &str, kind, source: &str| ParsedModule {
+        name: name.into(),
+        kind,
+        module: parse_module(source).unwrap(),
+    };
+    let p = Program::from_parsed(vec![
+        module(
+            "Source",
+            ModuleKind::Class,
+            r#"Public Event Tick()
+Public Sub Fire()
+    RaiseEvent Tick
+End Sub"#,
+        ),
+        module(
+            "Other",
+            ModuleKind::Class,
+            r#"Implements Source
+Private Sub Source_Fire()
+End Sub"#,
+        ),
+        module(
+            "Listener",
+            ModuleKind::Class,
+            r#"Public WithEvents Watched As Source
+Public Hits As Long
+Private Sub Watched_Tick()
+    Hits = Hits + 1
+End Sub
+Public Function TryChange() As Long
+    On Error Resume Next
+    Set Watched = New Other
+    TryChange = Err.Number
+End Function"#,
+        ),
+        module(
+            "MainModule",
+            ModuleKind::Standard,
+            r#"Function Main() As String
+    Dim listener As New Listener, original As New Source
+    Set listener.Watched = original
+    Main = CStr(listener.TryChange())
+    On Error Resume Next
+    Set listener.Watched = New Other
+    Main = Main & "|" & Err.Number
+    On Error GoTo 0
+    original.Fire
+    listener.Watched.Fire
+    Main = Main & "|" & listener.Hits
+End Function"#,
+        ),
+    ]);
+    assert_eq!(
+        Interpreter::new(p).run("Main", &[]).unwrap(),
+        Value::String("459|459|2".into())
+    );
+}
+
+#[test]
+fn explicit_chart_events_target_one_document_and_preserve_cancel() {
+    let source = r#"Private Sub Chart_Select(ByVal ElementID As Long, ByVal Arg1 As Long, ByVal Arg2 As Long)
+    If ElementID + Arg1 + Arg2 <> 6 Then Err.Raise 5
+End Sub
+Private Sub Chart_MouseUp(ByVal Button As Long, ByVal Shift As Long, ByVal x As Long, ByVal y As Long)
+    If y <> 50 Then Err.Raise 5
+End Sub
+Private Sub Chart_BeforeRightClick(Cancel As Boolean)
+    Cancel = True
+End Sub"#;
+    let mut i = Interpreter::new(document_program(source, source));
+    i.enable_object_model();
+    let r = i
+        .trigger_chart_event("Sheet1", "select", &[1, 2, 3])
+        .unwrap();
+    assert_eq!(r.handlers, ["Sheet1.Chart_Select"]);
+    assert!(
+        i.trigger_chart_event("Sheet1", "BeforeRightClick", &[])
+            .unwrap()
+            .cancelled
+    );
+    assert_eq!(
+        i.trigger_chart_event("Sheet1", "MouseUp", &[1, 0, 20, 50])
+            .unwrap()
+            .handlers
+            .len(),
+        1
+    );
+    assert!(i.trigger_chart_event("Sheet1", "MouseUp", &[]).is_err());
+    assert!(
+        i.trigger_chart_event("Missing", "Select", &[1, 2, 3])
+            .is_err()
+    );
+    i.object_model_mut().set_events_enabled(false);
+    assert!(
+        i.trigger_chart_event("Sheet1", "Select", &[1, 2, 3])
+            .unwrap()
+            .handlers
+            .is_empty()
+    );
+}

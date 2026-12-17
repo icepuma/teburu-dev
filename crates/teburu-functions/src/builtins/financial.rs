@@ -28,8 +28,7 @@
 //!   `#DIV/0!`), never panics or `NaN`/infinity outputs.
 //! * Odd first/last coupon pricing (`ODDFPRICE`/`ODDFYIELD`/`ODDLPRICE`/
 //!   `ODDLYIELD`) splits accrual at coupon boundaries. Odd last yield uses
-//!   simple interest. Basis and month-end conventions remain
-//!   `conformance_pending` in `docs/functions/PARITY-NOTES.md` (`FIN-*`).
+//!   simple interest. Basis and month-end conventions are documented in `docs/functions/PARITY-NOTES.md` (`FIN-*`).
 
 mod cash_flows;
 mod coupons;

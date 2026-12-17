@@ -146,3 +146,30 @@ fn supplemental_distributions_extremes_bounds_and_errors() {
         }
     }
 }
+
+#[test]
+fn supplemental_quantiles_densities_and_small_scales() {
+    let f = Fixture::new(&["Sheet1"]);
+    // Evaluate at exact quartiles from inverse CDF identities.
+    for (name, args, density) in [
+        ("LOGISTIC", "7-2*LN(3),7,2", 3. / 32.),
+        ("LAPLACE", "7-2*LN(2),7,2", 1. / 8.),
+        ("UNIFORM", "4,2,10", 1. / 8.),
+    ] {
+        for (flag, expected) in [("TRUE", 0.25), ("FALSE", density)] {
+            assert_close(
+                f.eval_number("Sheet1", &format!("={name}.DIST({args},{flag})")),
+                expected,
+            );
+        }
+    }
+    // exp(-750) underflows, but dividing by a tiny scale restores a
+    // normal density. Compare after cancelling the scale in log space.
+    for (name, multiplier) in [("LOGISTIC", 1.), ("LAPLACE", 2.)] {
+        let actual = f.eval_number(
+            "Sheet1",
+            &format!("={name}.DIST(7.5E-298,0,1E-300,FALSE)*{multiplier}*1E26"),
+        );
+        assert_close(actual, (-750. + 326. * std::f64::consts::LN_10).exp());
+    }
+}

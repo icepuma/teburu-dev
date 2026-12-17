@@ -27,7 +27,7 @@ catalog/baseline authority.
 - **Scope:** 523 baseline canonical worksheet-function entries after normalizing
   the page's `BETA.INVn` typo and treating `CONCATENATE` as the registry alias of
   `CONCAT`, plus 3 supplemental M6-11 distribution entries (`LOGISTIC.DIST`,
-  `LAPLACE.DIST`, `UNIFORM.DIST`) recorded as `conformance_pending`; the
+  `LAPLACE.DIST`, `UNIFORM.DIST`) supported as Teburu extensions; the
   inventory currently contains 526 entries.
 - **Known source limitation:** the alphabetical reference page lists names,
   categories, descriptions, and version markers but **not per-function
@@ -118,7 +118,7 @@ See the [migration guide](../MIGRATION.md) for direct users of the calculation A
 ## Current coverage (M6 waves 1-10 + completion slice)
 
 See `dashboard.md` for the live counts. The default feature build registers 521
-canonical functions across 526 catalog entries (486 `supported`, 21
+canonical functions across 526 catalog entries (507 `supported`, 0
 `conformance_pending`, 16 `capability_gated`, 3 `excluded_by_adr`, and 0
 `not_started`; `LET`/`LAMBDA` are evaluator special forms and the three
 add-in/automation entries are excluded by ADR-0004/ADR-0025).
@@ -155,8 +155,7 @@ Delivered in the M6-07/M6-12/M6-13/M6-14 slice:
   `DISC`, `DURATION`, `INTRATE`, `MDURATION`, `PRICE*`, `RECEIVED`, `TBILL*`,
   `YIELD*`, odd first/last coupon variants), `ISPMT`, `EFFECT`/`NOMINAL`,
   `DOLLARDE`/`DOLLARFR` with deterministic bounded Newton/bisection solvers;
-  odd-coupon/VDB/AMORDEGRC entries are `conformance_pending` with documented
-  approximations (`FIN-*`).
+  odd coupons, VDB and AMORDEGRC use local conventions (`FIN-*`).
 - Engineering (54): two's-complement base conversions, bounded bitwise
   functions, complex/`IM*` functions with strict parsing and `i`/`j` suffix
   formatting, deterministic Bessel series/asymptotic, `ERF*`/`ERFC*`, `DELTA`,
@@ -165,7 +164,7 @@ Delivered in the M6-07/M6-12/M6-13/M6-14 slice:
 - Database (12): all `D*` functions over database/field/criteria ranges using
   the shared criteria engine with field/header/blank/error semantics (`DB-001`).
 - Web/cube/external capability functions (14): `ENCODEURL`, pure bounded
-  `FILTERXML` (conformance_pending XPath subset), `WEBSERVICE` transport mock
+  `FILTERXML` (bounded XPath expressions), `WEBSERVICE` transport mock
   with allowlist/size/timeout limits, cube/OLAP `CUBE*`, `STOCKHISTORY`,
   `IMAGE`, `RTD`, `FIELDVALUE`, `ENTITY`, `GETPIVOTDATA`, `HYPERLINK`;
   capability-gated entries return Excel-compatible unavailable errors plus
@@ -201,22 +200,28 @@ Delivered in the M6 completion slice (zero `not_started`):
   Use `=GROUPBY(A2:B20,C2:C20,D1:E1,0,0,F1:F2)`. Error cells count for
   `COUNTA` only. For variance or standard deviation, use `VAR.S` and `STDEV.S`
   for a sample, or `VAR.P` and `STDEV.P` for the population.
+- Use `teburu::presentation::evaluate` to read direct styles, protection and column widths for `CELL`. Apply its returned plan to save `FORMATNUMBER` preferences.
 - Use `=FILTERXML(A1,"//item[@cost>=10 and @ready='yes'][last()]")` for
   the last matching item under each parent. Predicates run from left to right.
   For XML with prefixes, use `=FILTERXML(A1,"//*[local-name()='item' and namespace-uri()='urn:shop']")`.
   This selects the same namespace even if the prefix changes. Use `//p:*` for
   the literal prefix `p`. A bare name matches the local name in any namespace.
   Use `[normalize-space()='in stock']` to compare text with repeated spaces.
-  The result retains the original spaces. General XPath and namespace axes
-  remain outside the supported subset.
+  The result retains the original spaces. Use `/r/item/namespace::p` to read the URI for prefix `p`.
+  Use `/r/namespace::*[name()='']` for the default namespace.
+  This axis must be the last step. Each selection allows 65,536 units of work
+  (one per binding plus the matched prefix and URI bytes) and 8,192 results.
+  Use `//item[2]/preceding-sibling::item[1]` to select the previous item.
+  Use `concat(count(//price),'-',sum(//price))` for scalar output.
+  Arithmetic operators, variables and extension functions are unsupported.
 - Time-series forecasting: `FORECAST.ETS`, `FORECAST.ETS.CONFINT`,
   `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT` with deterministic additive
   Holt/Holt-Winters fitting, seasonality detection, missing-data completion,
   duplicate aggregation, and statistics/confidence layout
-  (`conformance_pending`; `functions_ets.rs`).
+  (local model tested in `functions_ets.rs`).
 - Text/capability completion: `BAHTTEXT` (Thai baht/satang text),
   `PHONETIC` (stored readings with uncovered text preserved), `FORMATNUMBER` (shared format-engine validation,
-  value-preserving, `conformance_pending`), and capability-gated Microsoft 365
+  value-preserving, with opt-in display preferences), and capability-gated Microsoft 365
   service functions `DETECTLANGUAGE` (`ai`) and `TRANSLATE` (`transform`) with
   deterministic mock payload contracts, `#N/A` + diagnostic when absent, and no
   ambient network (`functions_text_completion.rs`, ADR-0025).
@@ -229,9 +234,9 @@ Delivered in the M6 completion slice (zero `not_started`):
   (`functions_accuracy_completion.rs`, `PARITY-NOTES.md` `NEW-*`/`LOCALE-*`/
   `AUDIT-*`).
 
-`LOGISTIC.DIST`, `LAPLACE.DIST`, and `UNIFORM.DIST` remain supplemental
-`conformance_pending` entries from M6-11. All `conformance_pending` entries
-carry explicit reasons in `inventory.json`; capability-gated entries declare
+`LOGISTIC.DIST`, `LAPLACE.DIST`, and `UNIFORM.DIST` use the four-argument
+signatures in [the local contract](PARITY-NOTES.md#local-support).
+Capability-gated entries declare
 capabilities and deterministic mock contracts (ADR-0025).
 
 ## How to verify a function

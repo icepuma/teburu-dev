@@ -131,23 +131,23 @@ pub(super) fn emission_report_json(emitted: &teburu::teburu_ooxml::EmittedWorkbo
 }
 
 pub(crate) fn node_json(node: &Node) -> JsonValue {
-    json!({
-        "id": node.id.to_string(),
-        "kind": node.kind.as_str(),
-        "label": node.label,
-        "properties": properties_json(&node.properties),
-    })
+    let mut record = serde_json::Map::new();
+    record.insert("id".into(), node.id.as_str().into());
+    record.insert("kind".into(), node.kind.as_str().into());
+    record.insert("label".into(), node.label.as_str().into());
+    record.insert("properties".into(), properties_json(&node.properties));
+    JsonValue::Object(record)
 }
 
 pub(crate) fn edge_json(edge: &Edge) -> JsonValue {
-    json!({
-        "id": edge.id.to_string(),
-        "from": edge.from.to_string(),
-        "to": edge.to.to_string(),
-        "kind": edge.kind.as_str(),
-        "ordinal": edge.ordinal,
-        "properties": properties_json(&edge.properties),
-    })
+    let mut record = serde_json::Map::new();
+    record.insert("id".into(), edge.id.as_str().into());
+    record.insert("from".into(), edge.from.as_str().into());
+    record.insert("to".into(), edge.to.as_str().into());
+    record.insert("kind".into(), edge.kind.as_str().into());
+    record.insert("ordinal".into(), edge.ordinal.into());
+    record.insert("properties".into(), properties_json(&edge.properties));
+    JsonValue::Object(record)
 }
 
 pub(crate) fn properties_json(properties: &BTreeMap<String, GraphValue>) -> JsonValue {

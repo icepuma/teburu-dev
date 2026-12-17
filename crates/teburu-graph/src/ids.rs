@@ -2,8 +2,8 @@
 //!
 //! Every node and edge ID is built from the core [`NodeId`] / [`EdgeId`]
 //! SHA-256 derivation helpers with the graph schema tag [`GRAPH_SCHEMA_ID`] as
-//! the first hashed part. Node kind/edge kind tags are supplied through
-//! [`NodeId::derive_typed`] / [`EdgeId::derive_typed`], so a `cell` node and a
+//! the first hashed part. Node kind/edge kind tags are supplied as
+//! the first domain-specific part, so a `cell` node and a
 //! `sheet` node with identical semantic parts never collide.
 //!
 //! # Rules
@@ -29,7 +29,7 @@
 //! derivation input.
 
 use teburu_core::address::CellAddr;
-use teburu_core::ids::{EdgeId, NodeId, SheetId, WorkbookId};
+use teburu_core::ids::{EdgeId, NodeId, SheetId, WorkbookId, derive_digest};
 use teburu_core::workbook::DefinedNameScope;
 
 use crate::model::{EdgeKind, NodeKind, RangeKey};
@@ -37,13 +37,23 @@ use crate::model::{EdgeKind, NodeKind, RangeKey};
 /// Version tag included in every graph node/edge derivation.
 pub const GRAPH_SCHEMA_ID: &str = "teburu.graph.v1";
 
-fn derive_node(kind: NodeKind, parts: &[&str]) -> NodeId {
-    let mut all: Vec<&[u8]> = Vec::with_capacity(parts.len() + 1);
-    all.push(GRAPH_SCHEMA_ID.as_bytes());
-    for part in parts {
-        all.push(part.as_bytes());
+fn derive_node<const N: usize>(kind: NodeKind, parts: &[&str; N]) -> NodeId {
+    NodeId::from_digest(node_digest(kind, parts))
+}
+
+pub(crate) fn node_digest<const N: usize>(kind: NodeKind, parts: &[&str; N]) -> [u8; 32] {
+    // All schema-v1 nodes have at most five parts. Keep the two framing
+    // tags and borrowed bytes on the stack, including the cell hot path.
+    const {
+        assert!(N <= 5);
     }
-    NodeId::derive_typed(kind.as_str(), &all)
+    let mut all = [b"".as_slice(); 7];
+    all[0] = kind.as_str().as_bytes();
+    all[1] = GRAPH_SCHEMA_ID.as_bytes();
+    for (out, part) in all[2..].iter_mut().zip(parts) {
+        *out = part.as_bytes();
+    }
+    derive_digest(NodeId::DOMAIN, &all[..N + 2])
 }
 
 /// Derives the ID of a [`NodeKind::Workbook`] node.
@@ -61,9 +71,13 @@ pub fn sheet_node_id(workbook_id: &WorkbookId, sheet_id: &SheetId) -> NodeId {
 /// Derives the ID of a [`NodeKind::Cell`] node from sheet and A1 address.
 #[must_use]
 pub fn cell_node_id(workbook_id: &WorkbookId, sheet_id: &SheetId, addr: CellAddr) -> NodeId {
+    cell_id_at(workbook_id, sheet_id, &addr.to_a1())
+}
+
+pub(crate) fn cell_id_at(workbook_id: &WorkbookId, sheet_id: &SheetId, address: &str) -> NodeId {
     derive_node(
         NodeKind::Cell,
-        &[workbook_id.as_str(), sheet_id.as_str(), &addr.to_a1()],
+        &[workbook_id.as_str(), sheet_id.as_str(), address],
     )
 }
 
@@ -151,14 +165,19 @@ pub fn undeclared_external_workbook_node_id(workbook_id: &WorkbookId, target: &s
 /// Derives the ID of a directed edge from source, target, kind, and ordinal.
 #[must_use]
 pub fn edge_id(from: &NodeId, to: &NodeId, kind: EdgeKind, ordinal: u32) -> EdgeId {
-    let ordinal_text = ordinal.to_string();
-    EdgeId::derive_typed(
-        kind.as_str(),
+    EdgeId::from_digest(edge_digest(from, to, kind, ordinal))
+}
+
+pub(crate) fn edge_digest(from: &NodeId, to: &NodeId, kind: EdgeKind, ordinal: u32) -> [u8; 32] {
+    let ordinal_text = (ordinal != 0).then(|| ordinal.to_string());
+    derive_digest(
+        EdgeId::DOMAIN,
         &[
+            kind.as_str().as_bytes(),
             GRAPH_SCHEMA_ID.as_bytes(),
             from.as_str().as_bytes(),
             to.as_str().as_bytes(),
-            ordinal_text.as_bytes(),
+            ordinal_text.as_deref().unwrap_or("0").as_bytes(),
         ],
     )
 }

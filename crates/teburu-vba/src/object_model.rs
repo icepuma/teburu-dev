@@ -17,6 +17,8 @@
 
 use crate::value::{ArrayDim, ObjectRef, Value, VbaArray, VbaType, error_number};
 
+mod advanced_filter;
+mod books;
 mod collections;
 mod comments;
 mod conversion;
@@ -29,14 +31,25 @@ mod form_controls;
 mod formatting;
 mod host;
 mod http;
+mod hyperlinks;
 mod memory;
+mod nodes;
+pub use nodes::ShapeNode;
+mod fills;
+pub use fills::FillSource;
 mod objects;
+mod output;
+mod scheduling;
+pub use output::{OutputKind, OutputRequest};
+mod presentation;
+pub use presentation::PresentationHost;
 mod properties;
 mod range_methods;
 mod range_properties;
 mod ranges;
 mod records;
 mod references;
+mod search_format;
 mod shapes;
 mod sort;
 mod streams;
@@ -320,6 +333,9 @@ impl ObjectError {
 
 /// Object model runtime state owned by the interpreter.
 pub struct ObjectModelState {
+    books: books::Books,
+    services: scheduling::Services,
+    output: output::OutputQueue,
     enabled: bool,
     host: Box<dyn WorkbookHost>,
     app: ApplicationState,
@@ -327,6 +343,7 @@ pub struct ObjectModelState {
     window_state: i32,
     active_chart: Option<usize>,
     search: ranges::SearchOptions,
+    formats: [search_format::Style; 2],
     sorts: BTreeMap<String, sort::Settings>,
     objects: Vec<HostObject>,
     forms: BTreeMap<String, FormDefinition>,
@@ -351,6 +368,9 @@ impl fmt::Debug for ObjectModelState {
 impl Clone for ObjectModelState {
     fn clone(&self) -> Self {
         Self {
+            books: self.books.clone(),
+            services: self.services.clone(),
+            output: self.output.clone(),
             enabled: self.enabled,
             host: self.host.clone_box(),
             app: self.app.clone(),
@@ -358,6 +378,7 @@ impl Clone for ObjectModelState {
             window_state: self.window_state,
             active_chart: self.active_chart,
             search: self.search,
+            formats: self.formats.clone(),
             sorts: self.sorts.clone(),
             objects: self.objects.clone(),
             forms: self.forms.clone(),
@@ -380,11 +401,15 @@ impl ObjectModelState {
     pub fn new(host: Box<dyn WorkbookHost>) -> Self {
         let enable_events = host.enable_events();
         Self {
+            books: books::Books::default(),
+            services: Default::default(),
+            output: output::OutputQueue::default(),
             enabled: true,
             visible: true,
             window_state: -4143,
             active_chart: None,
             search: ranges::SearchOptions::default(),
+            formats: Default::default(),
             sorts: BTreeMap::new(),
             host,
             app: ApplicationState {
@@ -438,6 +463,8 @@ impl ObjectModelState {
         self.app.enable_events = host.enable_events();
         self.active_chart = None;
         self.sorts.clear();
+        self.books = books::Books::default();
+        self.output = output::OutputQueue::default();
         self.host = host;
     }
 

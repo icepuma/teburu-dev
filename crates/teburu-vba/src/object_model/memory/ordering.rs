@@ -33,6 +33,7 @@ impl MemoryWorkbook {
                 format!("criteria={}", info.criteria.len()),
             );
         } else {
+            self.memory_sheet_mut(&name)?.filtered_rows.clear();
             self.auto_filters.remove(&name);
             self.revision += 1;
             self.record_effect("autofilter.clear", name, "");

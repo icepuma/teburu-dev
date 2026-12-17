@@ -190,6 +190,7 @@ impl Interpreter {
                 let number = args[1]
                     .to_rounded_i64(1, 511)
                     .map_err(|_| RuntimeError::vba(52, "invalid file number"))?;
+                self.check_region(number as u16, 0, usize::MAX)?;
                 let handle = self.open_file_handle_mut(number as u16, "Input")?;
                 if handle.mode != FileMode::Input {
                     return Err(RuntimeError::vba(54, "Input requires For Input"));
@@ -218,18 +219,35 @@ impl Interpreter {
                 }
                 let path = args[0].to_vba_string().map_err(RuntimeError::from)?;
                 match self.vfs_call(VfsOperation::Stat { path }, "GetAttr")? {
-                    VfsResult::Metadata { is_dir, .. } => {
-                        Ok(Value::Long(if is_dir { 16 } else { 0 }))
-                    }
+                    VfsResult::Metadata {
+                        is_dir, attributes, ..
+                    } => Ok(Value::Long(if is_dir { 16 } else { i32::from(attributes) })),
                     _ => Err(RuntimeError::vba(57, "GetAttr failed")),
                 }
             }
-            "setattr" => Err(RuntimeError::Unsupported {
-                code: "vba.capability.file_attributes_unsupported",
-                feature: original.to_string(),
-                detail: "SetAttr (file attributes) is not supported by the sandboxed VFS"
-                    .to_string(),
-            }),
+            "setattr" => {
+                let [path, mask] = args else {
+                    return Err(RuntimeError::vba(
+                        450,
+                        "SetAttr expects a path and attributes",
+                    ));
+                };
+                let path = path.to_vba_string().map_err(RuntimeError::from)?;
+                let attributes = mask
+                    .to_rounded_i64(0, 39)
+                    .map_err(|_| RuntimeError::vba(5, "Invalid attributes"))?
+                    as u8;
+                if attributes & !39 != 0 {
+                    return Err(RuntimeError::vba(5, "Invalid attributes"));
+                }
+                if self.open_files.values().any(|file| file.same_path(&path)) {
+                    return Err(RuntimeError::vba(55, "File already open"));
+                }
+                match self.vfs_call(VfsOperation::SetAttributes { path, attributes }, "SetAttr")? {
+                    VfsResult::Ok => Ok(Value::Empty),
+                    _ => Err(RuntimeError::vba(57, "SetAttr failed")),
+                }
+            }
             "name" | "kill" | "mkdir" | "rmdir" | "chdir" | "chdrive" | "filecopy" | "reset" => {
                 Err(RuntimeError::vba(
                     error_number::INVALID_CALL,
@@ -257,13 +275,8 @@ impl Interpreter {
             .transpose()
             .map_err(|_| RuntimeError::vba(5, "invalid Dir attributes"))?
             .unwrap_or(0);
-        if attributes & 16 != 0 {
-            return Err(RuntimeError::Unsupported {
-                code: "vba.capability.file_attributes_unsupported",
-                feature: "Dir(attributes)".to_string(),
-                detail: "directory attribute filtering is not supported by the VFS bridge"
-                    .to_string(),
-            });
+        if attributes & !55 != 0 {
+            return Err(RuntimeError::vba(5, "Invalid Dir attributes"));
         }
         if let Some(first) = args.first() {
             let pattern = match first {
@@ -292,10 +305,24 @@ impl Interpreter {
                     VfsResult::Listing(entries) => entries,
                     _ => Vec::new(),
                 };
-                let matched: Vec<String> = entries
+                let mut matched = Vec::new();
+                for name in entries
                     .into_iter()
                     .filter(|name| wildcard_match(&file_pattern, name))
-                    .collect();
+                {
+                    let path = format!("{directory}/{name}");
+                    let VfsResult::Metadata {
+                        is_dir,
+                        attributes: bits,
+                        ..
+                    } = self.vfs_call(VfsOperation::Stat { path }, "Dir")?
+                    else {
+                        return Err(RuntimeError::vba(57, "Dir metadata unavailable"));
+                    };
+                    if (!is_dir || attributes & 16 != 0) && i64::from(bits & 6) & !attributes == 0 {
+                        matched.push(name);
+                    }
+                }
                 let first_entry = matched.first().cloned();
                 self.dir_iter = Some(DirIteration {
                     pattern: file_pattern,

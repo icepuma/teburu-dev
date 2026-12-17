@@ -141,7 +141,7 @@ pub(crate) fn dispatch_event_interpreter(
     event: &WorkbookEvent,
     extra_args: &[Value],
 ) -> Result<Value, RuntimeError> {
-    let report = dispatch_event_impl(interpreter, event, extra_args)?;
+    let report = dispatch_event_impl(interpreter, event, extra_args, None)?;
     let _ = report;
     Ok(Value::Empty)
 }
@@ -153,6 +153,7 @@ fn dispatch_event_impl(
     interpreter: &mut Interpreter,
     event: &WorkbookEvent,
     extra_args: &[Value],
+    chart: Option<(&str, Option<usize>)>,
 ) -> Result<EventDispatchReport, RuntimeError> {
     let limits = interpreter.event_limits().clone();
     let mut report = EventDispatchReport {
@@ -286,14 +287,31 @@ fn dispatch_event_impl(
                 )?;
             }
             WorkbookEvent::Custom { name } => {
-                let targets = handlers_in_document_like_modules(interpreter, name);
+                let (targets, cancel) = if let Some((module, cancel)) = chart {
+                    let index = interpreter
+                        .program_modules()
+                        .iter()
+                        .position(|m| {
+                            m.kind == crate::module::ModuleKind::Document
+                                && m.name.eq_ignore_ascii_case(module)
+                        })
+                        .ok_or_else(|| RuntimeError::vba(9, "Missing chart document module"))?;
+                    (
+                        handlers_for_proc_in_module(interpreter, name, index)
+                            .into_iter()
+                            .collect(),
+                        cancel,
+                    )
+                } else {
+                    (handlers_in_document_like_modules(interpreter, name), None)
+                };
                 invoke_handlers(
                     interpreter,
                     &targets,
                     extra_args,
                     &limits,
                     &mut report,
-                    None,
+                    cancel,
                 )?;
             }
         }
@@ -459,7 +477,53 @@ impl Interpreter {
     ) -> Result<EventDispatchReport, RuntimeError> {
         self.reset_interaction();
         self.reset_run_state();
-        dispatch_event_impl(self, event, &[])
+        dispatch_event_impl(self, event, &[], None)
+    }
+
+    /// Deliver an explicit chart event to one chart document module.
+    /// Supply the event suffix and the numeric arguments in VBA order.
+    /// The dispatcher supplies Cancel for BeforeDoubleClick and BeforeRightClick.
+    ///
+    /// # Errors
+    /// Invalid event names, argument counts, missing modules, handler errors
+    /// and event limits return a typed runtime error.
+    pub fn trigger_chart_event(
+        &mut self,
+        module: &str,
+        event: &str,
+        args: &[i32],
+    ) -> Result<EventDispatchReport, RuntimeError> {
+        let (suffix, count, cancellable) = match event.to_ascii_lowercase().as_str() {
+            "activate" => ("Activate", 0, false),
+            "deactivate" => ("Deactivate", 0, false),
+            "calculate" => ("Calculate", 0, false),
+            "resize" => ("Resize", 0, false),
+            "select" => ("Select", 3, false),
+            "serieschange" => ("SeriesChange", 2, false),
+            "mousedown" => ("MouseDown", 4, false),
+            "mousemove" => ("MouseMove", 4, false),
+            "mouseup" => ("MouseUp", 4, false),
+            "beforedoubleclick" => ("BeforeDoubleClick", 3, true),
+            "beforerightclick" => ("BeforeRightClick", 0, true),
+            _ => return Err(RuntimeError::vba(5, "Unknown chart event")),
+        };
+        if args.len() != count {
+            return Err(RuntimeError::vba(450, "Invalid chart event arguments"));
+        }
+        let mut values: Vec<_> = args.iter().copied().map(Value::Long).collect();
+        if cancellable {
+            values.push(Value::Bool(false));
+        }
+        self.reset_interaction();
+        self.reset_run_state();
+        dispatch_event_impl(
+            self,
+            &WorkbookEvent::Custom {
+                name: format!("Chart_{suffix}"),
+            },
+            &values,
+            Some((module, cancellable.then_some(count))),
+        )
     }
 
     /// Dispatches an automatic `SheetChange` event from a macro mutation,
@@ -472,7 +536,7 @@ impl Interpreter {
             sheet: sheet.to_string(),
             range,
         };
-        let _ = dispatch_event_impl(self, &event, &[]);
+        let _ = dispatch_event_impl(self, &event, &[], None);
     }
 
     /// Dispatches an automatic `SheetCalculate` event from a recalc boundary,
@@ -484,7 +548,7 @@ impl Interpreter {
         let event = WorkbookEvent::SheetCalculate {
             sheet: sheet.to_string(),
         };
-        let _ = dispatch_event_impl(self, &event, &[]);
+        let _ = dispatch_event_impl(self, &event, &[], None);
     }
 
     /// Returns the last event dispatch report.

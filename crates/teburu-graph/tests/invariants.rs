@@ -599,3 +599,56 @@ fn manual_node_and_edge_constructors_work_with_validation() {
     assert_eq!(validate_graph(&[node], &[edge]), Ok(()));
     let _ = DefinedNameScope::Workbook;
 }
+
+#[test]
+fn shared_property_records_preserve_links_before_and_after_traversal() {
+    let wb_id = workbook_id("shared-projection");
+    let mut sheet = make_sheet(&wb_id, "Data");
+    let id = sheet.id().clone();
+    for row in 1..=4096 {
+        set_number(&mut sheet, &format!("A{row}"), f64::from(row));
+    }
+    // These IDs share the cached prefix and sort in reverse address order.
+    set_number(&mut sheet, "A56771", 3.0);
+    set_number(&mut sheet, "A68168", 4.0);
+    set_formula(&mut sheet, "B1", "=A1*2");
+    let mut workbook = Workbook::new(wb_id);
+    workbook.add_sheet(sheet).expect("sheet");
+    let graph = WorkbookGraph::from_workbook(&workbook).graph;
+    let shared = graph.clone();
+    let source = graph.cell_node_id(&id, addr("A1")).expect("input");
+    let output = graph.cell_node_id(&id, addr("B1")).expect("formula");
+    let compact = graph.memory_estimate_bytes();
+    assert_eq!(
+        graph.direct_dependents(source),
+        std::slice::from_ref(output)
+    );
+    assert_eq!(graph.nodes().len(), graph.node_count());
+    assert_eq!(graph.edges().len(), graph.edge_count());
+    assert!(std::ptr::eq(graph.nodes(), shared.nodes()));
+    assert!(std::ptr::eq(graph.edges(), shared.edges()));
+    let records = graph.memory_estimate_bytes();
+    assert!(records > compact);
+    let first = graph.cell_node_id(&id, addr("A56771")).expect("first");
+    let last = graph.cell_node_id(&id, addr("A68168")).expect("last");
+    assert_eq!(&first.as_str()[..11], &last.as_str()[..11]);
+    assert!(first > last);
+    assert_eq!(graph.validate(), Ok(()));
+    for node in graph.nodes() {
+        assert_eq!(graph.node(&node.id), Some(node));
+    }
+    for edge in graph.edges() {
+        assert_eq!(graph.edge(&edge.id), Some(edge));
+    }
+    assert_eq!(graph.memory_estimate_bytes(), records);
+    assert_eq!(shared.nodes_of_kind(NodeKind::Cell).count(), 4099);
+    assert!(graph.memory_estimate_bytes() > records);
+    assert_eq!(
+        graph.direct_dependents(source),
+        std::slice::from_ref(output)
+    );
+    assert_eq!(
+        graph.direct_precedents(output),
+        std::slice::from_ref(source)
+    );
+}

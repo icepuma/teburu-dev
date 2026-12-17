@@ -215,6 +215,12 @@ fn vfs_operation_to_dto(operation: &teburu_vba::VfsOperation) -> VbaVfsOperation
         teburu_vba::VfsOperation::Remove { path } => {
             VbaVfsOperationDto::Remove { path: path.clone() }
         }
+        teburu_vba::VfsOperation::SetAttributes { path, attributes } => {
+            VbaVfsOperationDto::SetAttributes {
+                path: path.clone(),
+                attributes: *attributes,
+            }
+        }
         teburu_vba::VfsOperation::Stat { path } => VbaVfsOperationDto::Stat { path: path.clone() },
         teburu_vba::VfsOperation::ChDir { path } => {
             VbaVfsOperationDto::ChDir { path: path.clone() }
@@ -264,6 +270,16 @@ fn vfs_operation_from_dto(
         VbaVfsOperationDto::Remove { path } => {
             validate_vfs_path(path)?;
             teburu_vba::VfsOperation::Remove { path: path.clone() }
+        }
+        VbaVfsOperationDto::SetAttributes { path, attributes } => {
+            validate_vfs_path(path)?;
+            if attributes & !39 != 0 {
+                return Err(invalid("vba vfs", "Invalid file attributes"));
+            }
+            teburu_vba::VfsOperation::SetAttributes {
+                path: path.clone(),
+                attributes: *attributes,
+            }
         }
         VbaVfsOperationDto::Stat { path } => {
             validate_vfs_path(path)?;

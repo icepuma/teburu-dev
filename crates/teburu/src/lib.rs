@@ -58,6 +58,7 @@
 pub mod bundle;
 pub mod embedding;
 pub mod error;
+pub mod presentation;
 pub mod runtime;
 pub mod vba;
 pub mod workbook;

@@ -153,18 +153,26 @@ fn count_non_empty_with_options(
                     if aggregate_target_excluded(ctx, &sheet_id, addr, options) {
                         continue;
                     }
+                    if options.ignore_errors
+                        && matches!(ctx.cell_value(&sheet_id, addr)?, Value::Error(_))
+                    {
+                        continue;
+                    }
                     count += 1;
                 }
             }
             Value::Array(array) => {
                 for value in array.values() {
                     ctx.consume_fuel(1)?;
-                    if !matches!(value, Value::Missing) {
+                    if !matches!(value, Value::Missing | Value::Empty)
+                        && !(options.ignore_errors && matches!(value, Value::Error(_)))
+                    {
                         count += 1;
                     }
                 }
             }
             Value::Empty | Value::Missing => {}
+            Value::Error(_) if options.ignore_errors => {}
             _ => count += 1,
         }
     }

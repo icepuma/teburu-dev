@@ -102,6 +102,7 @@ pub(super) fn file_effect_kind(kind: teburu::teburu_vba::FileEffectKind) -> &'st
         teburu::teburu_vba::FileEffectKind::CreateDir => "create_dir",
         teburu::teburu_vba::FileEffectKind::Remove => "remove",
         teburu::teburu_vba::FileEffectKind::Copy => "copy",
+        teburu::teburu_vba::FileEffectKind::SetAttributes => "set_attributes",
         teburu::teburu_vba::FileEffectKind::Rename => "rename",
     }
 }

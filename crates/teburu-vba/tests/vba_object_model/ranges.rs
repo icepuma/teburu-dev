@@ -288,8 +288,10 @@ fn range_formula_r1c1_and_formatting_wave_a_supported_with_search_fail_closed() 
         "End Function\n",
     );
     let mut interpreter = object_interpreter(source);
-    let error = interpreter.run("Main", &[]).expect_err("r1c1 unsupported");
-    assert_eq!(error.code(), "vba.object.r1c1_unsupported");
+    assert_eq!(
+        interpreter.run("Main", &[]).unwrap(),
+        Value::String("=R1C1".into())
+    );
 
     let supported = concat!(
         "Function Main() As String\n",
@@ -311,7 +313,7 @@ fn range_formula_r1c1_and_formatting_wave_a_supported_with_search_fail_closed() 
     for (source, code) in [
         (
             "Sub F()\nSheet1.Range(\"A1\").AdvancedFilter 1\nEnd Sub\n",
-            "vba.object.advanced_filter_unsupported",
+            "vba.runtime.vba_error",
         ),
         (
             "Sub F()\nSheet1.Range(\"A1\").Find \"x\", SearchFormat:=True\nEnd Sub\n",
@@ -322,7 +324,7 @@ fn range_formula_r1c1_and_formatting_wave_a_supported_with_search_fail_closed() 
             "vba.object.search_unsupported",
         ),
         (
-            "Sub F()\nSheet1.Range(\"A1\").SpecialCells xlCellTypeVisible\nEnd Sub\n",
+            "Sub F()\nSheet1.Range(\"A1\").SpecialCells 999\nEnd Sub\n",
             "vba.object.special_cells_unsupported",
         ),
     ] {
@@ -388,5 +390,19 @@ fn names_collection_add_read_delete_and_refers_to() {
     assert_eq!(
         value,
         Value::String("Total|=Sheet1!$A$1|1|=Sheet1!$B$2|0".to_string())
+    );
+}
+
+#[test]
+fn r1c1_fill_resolves_each_destination_before_writing() {
+    let source = r#"Function Main() As String
+    Sheet1.Range("B2:C2").FormulaR1C1 = "=RC[-1]+R1C1"
+    On Error Resume Next
+    Sheet1.Range("B2:C2").FormulaR1C1 = "=RC[16382]"
+    Main = Err.Number & "|" & Sheet1.Range("B2").Formula & "|" & Sheet1.Range("C2").Formula & "|" & Sheet1.Range("C2").FormulaR1C1
+End Function"#;
+    assert_eq!(
+        object_interpreter(source).run("Main", &[]).unwrap(),
+        Value::String("1004|=A2+$A$1|=B2+$A$1|=RC[-1]+R1C1".into())
     );
 }

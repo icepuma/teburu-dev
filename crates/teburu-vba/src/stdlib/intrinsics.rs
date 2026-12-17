@@ -128,6 +128,12 @@ pub(crate) fn intrinsic_constant(lower_name: &str) -> Option<Value> {
         "vbdefaultbutton3" => Value::Long(512),
         "vbdefaultbutton4" => Value::Long(768),
         "vbapplicationmodal" => Value::Long(0),
+        "vbnormal" => Value::Long(0),
+        "vbreadonly" => Value::Long(1),
+        "vbhidden" => Value::Long(2),
+        "vbsystem" => Value::Long(4),
+        "vbdirectory" => Value::Long(16),
+        "vbarchive" => Value::Long(32),
         "vbsystemmodal" => Value::Long(4096),
         "vbmsgboxhelp" => Value::Long(16384),
         "vbmsgboxforeground" => Value::Long(65536),
@@ -135,7 +141,11 @@ pub(crate) fn intrinsic_constant(lower_name: &str) -> Option<Value> {
         "vbmsgboxrtlreading" => Value::Long(1_048_576),
         // Common Excel object-model enum constants (xl*/mso*) available in
         // VBA host projects without explicit Const declarations.
-        "xla1" | "xlwhole" | "xlbyrows" | "xlnext" | "xland" | "xlrows" => Value::Long(1),
+        "xldisabled" => Value::Long(0),
+        "xlerrorhandler" => Value::Long(2),
+        "xlinterrupt" | "xla1" | "xlwhole" | "xlbyrows" | "xlnext" | "xland" | "xlrows" => {
+            Value::Long(1)
+        }
         "xlpart" | "xlbycolumns" | "xlprevious" | "xlor" | "xlcolumns" => Value::Long(2),
         "xlvalues" => Value::Long(-4163),
         "xlformulas" | "xlcelltypeformulas" => Value::Long(-4123),
@@ -143,6 +153,13 @@ pub(crate) fn intrinsic_constant(lower_name: &str) -> Option<Value> {
         "xlcelltypeblanks" | "xllogical" => Value::Long(4),
         "xlcelltypelastcell" => Value::Long(11),
         "xlcelltypecomments" | "xlcomments" => Value::Long(-4144),
+        "xlcelltypeallformatconditions" => Value::Long(-4172),
+        "xlcelltypesameformatconditions" => Value::Long(-4173),
+        "xlcelltypeallvalidation" => Value::Long(-4174),
+        "xlcelltypesamevalidation" => Value::Long(-4175),
+        "msogroup" => Value::Long(6),
+        "xlfilterinplace" => Value::Long(1),
+        "xlfiltercopy" => Value::Long(2),
         "xlcelltypevisible" => Value::Long(12),
         "xlerrors" => Value::Long(16),
         "xlnumbers" => Value::Long(1),
@@ -222,6 +239,24 @@ pub(crate) fn intrinsic_constant(lower_name: &str) -> Option<Value> {
         "xlvalidalertstop" => Value::Long(1),
         "xlvalidalertwarning" => Value::Long(2),
         "xlvalidalertinformation" => Value::Long(2),
+        "xlreplaceformula" | "xltypepdf" | "msosegmentline" | "msoeditingauto" => Value::Long(0),
+        "xlreplaceformula2"
+        | "xltypexps"
+        | "xlarrangestyletiled"
+        | "msogradienthorizontal"
+        | "msosegmentcurve"
+        | "msoeditingcorner" => Value::Long(1),
+        "msogradientvertical" | "msoeditingsmooth" => Value::Long(2),
+        "xlcolorscale" | "msofillgradient" | "msogradientdiagonalup" | "msoeditingsymmetric" => {
+            Value::Long(3)
+        }
+        "xldatabar" | "msofilltextured" | "msogradientdiagonaldown" => Value::Long(4),
+        "msogradientfromcorner" | "msofreeform" => Value::Long(5),
+        "xliconsets" | "xliconset" | "msofillpicture" | "msogradientfromtitle" => Value::Long(6),
+        "xlarrangestylecascade" | "msogradientfromcenter" => Value::Long(7),
+        "xlarrangestylehorizontal" => Value::Long(-4128),
+        "xlarrangestylevertical" => Value::Long(-4166),
+        "xlworksheet" => Value::Long(-4167),
         "xlcellvalue" => Value::Long(1),
         "xlexpression" => Value::Long(2),
         "xlcolumnclustered" => Value::Long(51),

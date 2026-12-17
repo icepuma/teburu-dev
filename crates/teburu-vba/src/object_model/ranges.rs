@@ -87,7 +87,7 @@ pub(super) fn special_cells(
         .map(value_to_i64)
         .transpose()?
         .unwrap_or(23);
-    if !matches!(kind, 2 | 4 | -4123 | -4144 | 11) {
+    if !matches!(kind, 2 | 4 | -4123 | -4144 | 11 | 12 | -4175..=-4172) {
         return Err(ObjectError::unsupported_code(
             "vba.object.special_cells_unsupported",
             "Range.SpecialCells",
@@ -113,12 +113,30 @@ pub(super) fn special_cells(
         ))));
     }
     check_areas(range)?;
+    let rules = if (-4175..=-4172).contains(&kind) {
+        let rules = state
+            .host
+            .rule_ranges(sheet, kind <= -4174, matches!(kind, -4175 | -4173))
+            .map_err(host_error_vba)?;
+        let cells: u64 = range.areas.iter().map(|area| area.cell_count()).sum();
+        check_size(cells.saturating_mul(rules.len() as u64)).map_err(host_error_vba)?;
+        Some(rules)
+    } else {
+        None
+    };
     let mut areas = Vec::new();
     let mut run: Option<RangeRef> = None;
     for &area in &range.areas {
         for (row, col) in coordinates(area) {
             let addr = CellAddr::new(row, col).map_err(|_| vba_error(5, "Invalid address"))?;
-            let matched = if kind == -4144 {
+            let matched = if let Some(rules) = &rules {
+                rules.iter().any(|area| area.contains(addr))
+            } else if kind == 12 {
+                state
+                    .host
+                    .cell_visible(sheet, addr)
+                    .map_err(host_error_vba)?
+            } else if kind == -4144 {
                 state
                     .host
                     .comment(sheet, addr)
@@ -191,6 +209,7 @@ fn append_run(areas: &mut Vec<RangeRef>, run: RangeRef) -> Result<(), ObjectErro
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SearchOptions {
     look_in: i64,
+    match_byte: bool,
     partial: bool,
     columns: bool,
 }
@@ -199,6 +218,7 @@ impl Default for SearchOptions {
     fn default() -> Self {
         Self {
             look_in: -4123,
+            match_byte: false,
             partial: true,
             columns: false,
         }
@@ -256,10 +276,15 @@ pub(super) fn find_cell(
         .map(value_to_i64)
         .transpose()?
         .unwrap_or(state.search.look_in);
+    let search = flag(&bound[8])?;
+    let match_byte = bound[7]
+        .as_ref()
+        .map(value_truthy)
+        .transpose()?
+        .unwrap_or(state.search.match_byte);
     if range.areas.len() != 1
         || !matches!(look_in, -4123 | -4163 | -4144)
-        || flag(&bound[7])?
-        || flag(&bound[8])?
+        || (search && state.formats[0].empty())
     {
         return Err(unsupported("Range.Find"));
     }
@@ -274,6 +299,7 @@ pub(super) fn find_cell(
             .as_ref()
             .ok_or_else(|| vba_error(449, "Find requires What"))?,
     )?;
+    let what = fold(what, match_byte);
     let pattern = if partial { format!("*{what}*") } else { what };
     let matcher = teburu_calc::criteria::WildcardPattern::new(&pattern, flag(&bound[6])?);
     let first = area.top_left();
@@ -288,6 +314,7 @@ pub(super) fn find_cell(
     };
     state.search = SearchOptions {
         look_in,
+        match_byte,
         partial,
         columns,
     };
@@ -328,7 +355,9 @@ pub(super) fn find_cell(
                 _ => cell_to_display_text(&cell.value),
             }
         };
-        if matcher.matches(&text) {
+        if matcher.matches(&fold(text, match_byte))
+            && (!search || state.formats[0].matches(state, &range.sheet, addr)?)
+        {
             let hit = RangeRef::single(teburu_core::CellRef::new(addr));
             return Ok(Value::Object(Some(state.alloc_range(&range.sheet, hit))));
         }
@@ -402,13 +431,27 @@ pub(super) fn replace(
         2,
         args,
     )?;
+    let match_byte = bound[5]
+        .as_ref()
+        .map(value_truthy)
+        .transpose()?
+        .unwrap_or(state.search.match_byte);
+    let search = flag(&bound[6])?;
+    let format = flag(&bound[7])?;
     if range.areas.len() != 1
-        || flag(&bound[5])?
-        || flag(&bound[6])?
-        || flag(&bound[7])?
-        || bound[8].is_some()
+        || (search && state.formats[0].empty())
+        || (format && state.formats[1].empty())
     {
         return Err(unsupported("Range.Replace"));
+    }
+    // Formula and Formula2 share raw A1 storage in this bridge.
+    if bound[8]
+        .as_ref()
+        .map(value_to_i64)
+        .transpose()?
+        .is_some_and(|v| !matches!(v, 0 | 1))
+    {
+        return Err(vba_error(5, "Invalid FormulaVersion"));
     }
     check_areas(range)?;
     let required = |i: usize| {
@@ -420,12 +463,13 @@ pub(super) fn replace(
     };
     let partial = second(&bound[2], state.search.partial)?;
     let columns = second(&bound[3], state.search.columns)?;
-    let matcher = replacement_pattern(&required(0)?, partial, flag(&bound[4])?)?;
+    let matcher = replacement_pattern(&fold(required(0)?, match_byte), partial, flag(&bound[4])?)?;
     let replacement = required(1)?;
     let replacement_len = replacement.encode_utf16().count();
     if replacement_len > 32767 || replacement.contains('\0') {
         return Err(vba_error(1004, "Invalid replacement text"));
     }
+    state.search.match_byte = match_byte;
     state.search.partial = partial;
     state.search.columns = columns;
     let mut changes = Vec::new();
@@ -446,27 +490,24 @@ pub(super) fn replace(
         if text.is_empty() {
             continue;
         }
-        let mut size = 0;
-        let (output, count) = matcher
-            .replace(&text, None, |found, _| {
-                if found.start == found.end {
-                    return String::new();
-                }
-                size += replacement_len;
-                if size > 32767 {
-                    String::new()
-                } else {
-                    replacement.clone()
-                }
-            })
-            .map_err(|_| vba_error(1004, "Replace search limit exceeded"))?;
-        if count == 0 {
+        if search && !state.formats[0].matches(state, &range.sheet, addr)? {
             continue;
         }
-        if size > 32767 || output.encode_utf16().count() > 32767 {
-            return Err(vba_error(1004, "Replacement exceeds cell limits"));
-        }
+        let Some(output) = substitute(&matcher, &text, match_byte, &replacement, replacement_len)?
+        else {
+            continue;
+        };
         if output == text {
+            if format {
+                changes.push((
+                    addr,
+                    state
+                        .host
+                        .cell(&range.sheet, addr)
+                        .map_err(host_error_vba)?
+                        .ok_or_else(|| vba_error(1004, "Cell disappeared"))?,
+                ));
+            }
             continue;
         }
         remaining = remaining
@@ -495,10 +536,14 @@ pub(super) fn replace(
     if changes.is_empty() {
         return Ok(Value::Bool(false));
     }
-    state
-        .host
-        .apply_replacements(&range.sheet, changes)
-        .map_err(host_error_vba)?;
+    if format {
+        super::search_format::apply(state, &range.sheet, changes)?;
+    } else {
+        state
+            .host
+            .apply_replacements(&range.sheet, changes)
+            .map_err(host_error_vba)?;
+    }
     Ok(Value::Bool(true))
 }
 
@@ -552,4 +597,72 @@ pub(super) fn set_merge(
         .host
         .set_merge(&range.sheet, range.primary(), across)
         .map_err(host_error_vba)
+}
+
+fn fold(text: String, exact: bool) -> String {
+    if exact || text.is_ascii() {
+        text
+    } else {
+        teburu_calc::coerce::to_halfwidth(&text)
+    }
+}
+
+fn substitute(
+    matcher: &teburu_calc::regex::Regex,
+    text: &str,
+    exact: bool,
+    replacement: &str,
+    len: usize,
+) -> Result<Option<String>, ObjectError> {
+    let folded = fold(text.to_owned(), exact);
+    let matches = matcher
+        .find_all(&folded)
+        .map_err(|_| vba_error(1004, "Replace search limit exceeded"))?;
+    if matches.is_empty() {
+        return Ok(None);
+    }
+    // Regex positions are character offsets. A voiced kana can occupy two
+    // folded positions. Never replace only half of one original character.
+    let mut offsets = Vec::new();
+    let expanded = folded.chars().count() != text.chars().count();
+    for (i, c) in text.char_indices() {
+        offsets.push(Some(i));
+        if expanded
+            && teburu_calc::coerce::to_halfwidth(&c.to_string())
+                .chars()
+                .count()
+                == 2
+        {
+            offsets.push(None);
+        }
+    }
+    offsets.push(Some(text.len()));
+    let mut last = 0;
+    let mut out = String::new();
+    let mut size = 0;
+    let mut changed = false;
+    for m in matches {
+        let (Some(a), Some(b)) = (offsets[m.start], offsets[m.end]) else {
+            continue;
+        };
+        if a == b {
+            continue;
+        }
+        changed = true;
+        size += len;
+        if size > 32767 {
+            return Err(vba_error(1004, "Replacement exceeds cell limits"));
+        }
+        out.push_str(&text[last..a]);
+        out.push_str(replacement);
+        last = b;
+    }
+    if !changed {
+        return Ok(None);
+    }
+    out.push_str(&text[last..]);
+    if out.encode_utf16().count() > 32767 {
+        return Err(vba_error(1004, "Replacement exceeds cell limits"));
+    }
+    Ok(Some(out))
 }

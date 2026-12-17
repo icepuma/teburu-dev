@@ -67,7 +67,6 @@ Diagnostics are stable, typed, and deterministic. There are three main error sur
 | `vba.capability.vfs_denied` / `vfs_unavailable` | VFS policy/mount failure |
 | `vba.capability.file_unavailable` / `file_statement_gated` / `file_statement_unsupported` | File operation unavailable/unsupported |
 | `vba.capability.file_handle_unavailable` | `FileAttr(file, 2)` OS file-handle query (sandbox has no ambient OS handles) |
-| `vba.capability.file_attributes_unsupported` | `SetAttr`/`Dir(attributes)` (`conformance_pending`: VFS attributes unmodelled) |
 | `vba.capability.http_denied` | Network policy denial (`vba.network.*` detail) |
 | `vba.capability.clipboard_denied` | Clipboard capability denial |
 | `vba.capability.external_data_unavailable` | External data source missing |
@@ -93,6 +92,7 @@ Diagnostics are stable, typed, and deterministic. There are three main error sur
   - `vba.session.invalid_snapshot` — restored snapshot failed session state validation.
 - **VBA capabilities custom names** (runtime `CapabilityKind::Custom`): `vba.vfs.append`, `vba.vfs.stat`, `vba.vfs.chdir`, `vba.vfs.curdir`, `vba.vfs.rmdir`, `vba.file_picker`, `vba.host_control`.
 - **Wire errors (`RuntimeWireError`):** `Json`, `MalformedDocument`, `UnsupportedSchema`, `UnsupportedSchemaVersion`, `Base64`, `NonFiniteNumber`, `InvalidValue` (also `Validation`/`InvalidSchema` for runtime-v1 documents). Schema envelopes and fail-closed rules are normative in [docs/schema/vba-v1.md](../schema/vba-v1.md).
+- **Output grants** leave the default print and export denials in place until the host grants the exact operation. An invalid request queues no snapshot. A fifth pending snapshot raises error 7.
 - **Runtime host failures:** `RuntimeWorkbookHost` maps document edit errors (unknown sheet, invalid reference/formula, edit blocked on signed/opaque workbooks, resource limits) through `HostError`; unrepresentable V3 metadata/table/name mutations and `Clear` with format removal use `HostError::Unrepresentable` -> `vba.object.unrepresentable`.
 
 ## VFS/network/form/event/object codes
@@ -103,7 +103,7 @@ Diagnostics are stable, typed, and deterministic. There are three main error sur
 - **Events:** `vba.events.depth_limit`, `vba.events.handler_limit`.
 - **Object model (`HostError::code` / `ObjectError`):**
   - `vba.object.unknown_sheet`, `vba.object.invalid_reference`, `vba.object.unsupported_operation`, `vba.object.invalid_argument`, `vba.object.range_too_large`, `vba.object.edit_blocked`, `vba.object.evaluation_failed`, `vba.object.unrepresentable` (new V3 metadata persistence fail-closed).
-  - `vba.object.unsupported_member`, `vba.object.r1c1_unsupported` (ADR-0016), `vba.object.format_condition_type_unsupported`, `vba.object.advanced_filter_unsupported`, `vba.object.search_unsupported`, `vba.object.special_cells_unsupported`, `vba.object.worksheet_function_unavailable`, FSO `vba.object.fso_member_unsupported`, picker/run/XMLHTTP/Clipboard/Form bridge-required codes.
+  - `vba.object.unsupported_member`, `vba.object.format_condition_type_unsupported`, `vba.object.search_unsupported`, `vba.object.special_cells_unsupported`, `vba.object.worksheet_function_unavailable`, FSO `vba.object.fso_member_unsupported`, picker/run/XMLHTTP/Clipboard/Form bridge-required codes.
 - **Session:** `vba.session.not_waiting`, `vba.session.mismatched_reply`, `vba.session.mismatched_id`, `vba.session.resume_limit_exceeded`, `vba.session.replay_diverged`, `vba.session.invalid_snapshot`.
 - **Coverage validation:** `CoverageError` variants (`InvalidJson`, `InvalidField`, `UnknownStatus`, `InvalidReason`, `DuplicateName`, `UnknownAdr`, `InvalidSource`, `SchemaMismatch`, `UnaccountedBuiltin`, `UnknownSupportedBuiltin`, `DuplicateBuiltinName`, `MissingRequired`, `DashboardDrift`, `Io`).
 

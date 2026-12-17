@@ -12,6 +12,47 @@
 
 ## Follow-up verification
 
+The M10-24 [local edit tests](../../crates/teburu-vba/tests/vba_object_model_v3/local_edits.rs)
+cover overlapping cuts, cross-sheet paste, rollback and table row and column
+insertion. The [R1C1 tests](../../crates/teburu-calc/src/translate/r1c1.rs)
+cover 3D sheet qualifiers in both directions. The calculation and VBA suites
+passed 610 tests with all features enabled. Desktop Excel acceptance remains
+unexecuted.
+
+On 2026-12-17, [M12-08 scale measurements](../benchmarks/REPORT.md#scale-checks)
+covered 100,000 formulas, large workbook graphs and a ZIP bundle above 10 MB.
+The [local M12-15 rehearsal](../READINESS.md#local-release-rehearsal-on-2026-12-17)
+checked version 0.2.0 with no publication. M12-16 and G12-03 remain open.
+
+On 2026-12-17 the inventory changed from 19 to zero pending entries.
+The [worksheet tests](../CONFORMANCE.md#tests-for-open-cases) cover 15 local
+functions. The [Application tests](../../crates/teburu-vba/tests/vba_object_model/application.rs)
+cover four host entries. All 19 remain in the [comparison register](../UNVERIFIED-PARITY.md).
+Desktop acceptance remains unexecuted.
+
+On 2026-12-17 the inventory changed from 35 to 19 open entries.
+The [presentation tests](../../crates/teburu/tests/presentation.rs) cover 12 file and host entries plus CELL and FORMATNUMBER.
+The [form tests](../../crates/teburu-vba/tests/vba_capabilities/binary.rs) check flat binary sites.
+The [XPath tests](../../crates/teburu-functions/tests/functions_capability.rs) check element axes and nested functions.
+The [scope limits](../vba/object-model-matrix.md#native-presentation-export) apply. Desktop acceptance remains unexecuted.
+
+On 2026-12-17 the inventory changed from 67 to 35 open entries.
+The [local tests](../../crates/teburu-vba/tests/vba_object_model_v3/local_edits.rs)
+cover memory operations and eight requests for host action.
+The [event tests](../../crates/teburu-vba/tests/vba_events.rs) cover chart callbacks.
+The [name test](../../crates/teburu-ooxml/tests/import/shared.rs) saves and reloads a hidden local name.
+The [XPath tests](../../crates/teburu-functions/tests/functions_capability.rs) cover namespace selection and its work limit.
+At this stage XPath expressions, structural file edits and desktop Excel acceptance remained open.
+
+On 2026-12-16, the [inventory](../CONFORMANCE.md#tests-for-open-cases)
+changed from 83 to 67 open entries. That left 18 worksheet functions and 49 VBA entries.
+The [function tests](../../crates/teburu-functions/tests/functions_math_completion.rs)
+check nested totals and filter input. The [pivot tests](../../crates/teburu-functions/tests/functions_dynamic_completion/grouping.rs)
+check percentage bases at crossed subtotals and margins.
+The [runtime tests](../../crates/teburu-vba/tests/vba_runtime_gaps.rs) check
+decimal arithmetic, locks and attributes. The [object tests](../../crates/teburu-vba/tests/vba_object_model_v3.rs)
+check metadata in memory. Desktop Excel and VBA acceptance remain open.
+
 M6-11 follow-up, 2026-12-16. The [regression tests](../../crates/teburu-functions/tests/functions_distributions/regression.rs)
 reproduced an incorrect `RSQ` result of `1` for constant Y values. They now
 check for `#DIV/0!` when either series is constant after blank pairs are
@@ -25,7 +66,7 @@ priority, field deletion and rejection of invalid sort settings before writes.
 The [nested total test](../../crates/teburu-functions/tests/functions_math_completion.rs)
 reproduced a sum of 5 instead of 8 when a column name resembled a call.
 The [inventory](../CONFORMANCE.md#tests-for-open-cases)
-now lists 21 worksheet functions and 62 VBA entries as open.
+then listed 21 worksheet functions and 62 VBA entries as open.
 Desktop acceptance remains open.
 
 ### Earlier verification
@@ -673,7 +714,7 @@ Each wave requires the full per-function DoD; split wave items into per-function
 - [x] **M12-05** Complete the full synthetic conformance campaign across function waves, semantic kernels, runtime diagnostics, all VBA V1–V3 layers + sandboxed capability behaviors, and 100% coverage of VBA runtime-library/object-model inventories; ensure ambiguities/unverified-Excel-parity items are documented in the register with risk acceptance by the owner. Evidence: `docs/CONFORMANCE.md` campaign scope/suite matrix + 2026-12-15 run (`cargo nextest --workspace --all-features --profile ci`: 2111 passed/0 skipped; 526 function entries 0 not_started/27 conformance_pending; VBA inventories 697 entries: 118 language, 169 runtime, 410 object model, 0 not_started; native/WASM kernel goldens), `scripts/conformance_campaign.sh`, `xtask conformance check` (cross-checks every conformance_pending function and VBA-001..VBA-015 against `docs/UNVERIFIED-PARITY.md`, verifies report/README links + owner risk acceptance; wired into CI `fmt` and nightly), reconciled parity-register entries with `docs/functions/PARITY-NOTES.md`, and explicit 1.0 owner risk acceptance (`@icepuma`, 2026-12-15) with deferred Excel/VBA acceptance still unexecuted.
 - [x] **M12-06** Stress-test with generated large/feature-rich synthetic workbooks/macro projects **and the curated wild corpus from [demo-set-1](../../fixtures/wild/demo-set-1/README.md)** (provenance/license/terms/PII/malware checks in the manifest; parse-only for wild macros unless explicitly sandbox-tested): import, graph, runtime, VBA, lossless export/import, emit, re-import via own validators; fix or fail closed; no open P0/P1. Evidence: `docs/STRESS.md` campaign scope + 2026-12-15 run (generated dense `dense_xlsx(320,32)` 10,240 cells/320 formulas and feature-rich `.xlsm` with 24 VBA modules/500-iteration macro through validator→import→graph→evaluate/runtime→VBA→JSON/NDJSON/ZIP bundle round-trip→emit→re-import; curated `demo-set-1` 100 files/2,093,248 bytes: 99 packages → 83 imported + 16 typed fail-closed, 82 evaluation/runtime ok + 1 typed failure, 12 VBA parts → 10 parsed read-only + 2 typed parse failures, raw `vbaProject.bin` parsed read-only, wild macros never executed; all 83 imported packages passed own validator, deterministic graph rebuild, bundle round-trips, F0 emit and re-import), `crates/teburu/tests/stress_campaign.rs`, `scripts/stress_campaign.sh`, `xtask stress check` (manifest count/report/harness/README gate wired into CI `fmt` and nightly `conformance-wild`), no open P0/P1 findings.
 - [x] **M12-07** Finalize the deferred Excel/VBA acceptance packs: synthetic + selected wild fixture sets, step-by-step checklists, and optional Office.js/COM harness scripts for when real Excel becomes available; mark unexecuted status and residual risk explicitly in release notes. Evidence: `crates/teburu-testkit/testdata/excel_acceptance_pack.json` (synthetic + selected wild cases, all unexecuted), `docs/EXCEL-ACCEPTANCE.md` + `docs/vba/excel-acceptance-vba.md` step-by-step checklists, optional non-CI-gating harnesses `scripts/office-js/open_and_check.ts` + `scripts/com/open_and_check.ps1` (existence/unexecuted validated by `crates/teburu-testkit/tests/acceptance_pack.rs`), and explicit unexecuted/residual-risk disclosure in `CHANGELOG.md` and `docs/RELEASE.md`.
-- [x] **M12-08** Optimize remaining hot spots until M0 performance SLOs are met (**performance is a release gate**): enforce stable native + WASM latency/throughput/memory gates, keep CI benchmark noise under control, publish benchmark report including prior-art baselines (Formualizer/IronCalc/calamine/Elixcee where comparable), and retain optional size profiles. Evidence: native `xtask bench --quick --check`/nightly full checks, browser/WASM latency+size gates (`xtask wasm size --check`, `browser-baseline.json` noise-aware thresholds), external memory RSS profiling (`scripts/memory_profile.sh`), updated benchmark report with prior-art external-context table and comparability caveats (`docs/benchmarks/REPORT.md`), optional `-Oz`/feature size profiles (`TEBURU_WASM_SIZE=1`), and 50k lookup/1M-cell RSS targets met; remaining documented performance deviations (100k recalc projection, graph/large-dense throughput, 1–5 MB/10 MB scale workloads) are explicitly accepted for 1.0 under owner waiver W1 in [docs/READINESS.md](../READINESS.md) and tracked in [docs/ROADMAP.md](../ROADMAP.md)/M6-19.
+- [x] **M12-08** Optimize remaining hot spots until M0 performance SLOs are met (**performance is a release gate**): enforce stable native + WASM latency/throughput/memory gates, keep CI benchmark noise under control, publish benchmark report including prior-art baselines (Formualizer/IronCalc/calamine/Elixcee where comparable), and retain optional size profiles. Evidence: native `xtask bench --quick --check`/nightly full checks, browser/WASM latency+size gates (`xtask wasm size --check`, `browser-baseline.json` noise-aware thresholds), external memory RSS profiling (`scripts/memory_profile.sh`), updated benchmark report with prior-art external-context table and comparability caveats (`docs/benchmarks/REPORT.md`), optional `-Oz`/feature size profiles (`TEBURU_WASM_SIZE=1`), and 50k lookup/1M-cell RSS targets met; the [scale checks](../benchmarks/REPORT.md#scale-checks) now cover 100k arithmetic formulas, 1–5 MB workbooks, graph records with and without traversal indexes, and an 18 MB ZIP bundle. The packed property graph meets the original throughput target on both workbooks. Remaining performance deviations (owned property map construction and raw core size) are explicitly accepted for 1.0 under owner waiver W1 in [docs/READINESS.md](../READINESS.md) and tracked in [docs/ROADMAP.md](../ROADMAP.md)/M6-19.
   - 2026-12-16 — [Scalar edits and range reads](../PERFORMANCE.md#incremental-calculation-in-the-browser). In Chromium 160.0.8195.19, compared the local full WASM packages from PR #23 and the updated branch on the generated finance-edit workbook. For each of 30 edits, all 13,436 results matched between builds and against full calculation. Both builds reported zero diagnostics. Median incremental times for Data6!A1, Data1!A1 and Data5!A1000 decreased from 4.2, 5.9 and 17.1 ms to 0.3, 1.9 and 8.6 ms. These edits evaluated 16, 502 and 1,771 formulas respectively. The broad edit copied zero array cells compared with 69,052 before. WASM memory after the sequence decreased from 37.6 to 36.3 MiB. In a separate local production site run, the 30 edits took 25.0 to 29.5 ms from form submission to the first animation frame callback after the grid showed the new value. The original workbook and device were unavailable.
   - 2026-12-16 — [Incremental calculation in the browser](../PERFORMANCE.md#incremental-calculation-in-the-browser). Compared profiled full and incremental calculation in separate Chromium 160.0.8195.19 workers with the full WASM package. All 13,436 synthetic finance results matched after each of 20 edits. Neither path emitted diagnostics. Median calculation time for Data6!A1 decreased from 27.5 to 4.0 ms (221 formulas evaluated). For Data1!A1 it decreased from 27.1 to 5.7 ms (767 formulas). WASM memory after the sequence was 33.3 MiB for full calculation and 36.6 MiB for incremental calculation. The original workbook was unavailable.
   - 2026-12-16 — [Shared formulas across columns](../PERFORMANCE.md#full-recalculation-on-native-rust-and-chromium). Compared local WASM builds before and after the change in Chromium 160.0.8195.19. Calculated numbers by sheet and address and diagnostics matched across 14 synthetic cases. For horizontal shared formulas, median import time decreased from 7.9 to 1.8 ms and full calculation time decreased from 39.8 to 24.8 ms. The finance case took 25.9 and 26.2 ms for full calculation. These tests did not measure incremental edits.

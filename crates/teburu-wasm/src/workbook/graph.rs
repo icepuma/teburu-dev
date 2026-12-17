@@ -15,13 +15,21 @@ impl WorkbookHandle {
                 .as_ref()
                 .ok_or_else(|| WasmError::invalid_state("graph is unavailable"))?;
             let diagnostics = diagnostics_json(&diagnostics)?;
-            Ok(json!({
-                "nodes": graph.nodes().iter().map(node_json).collect::<Vec<_>>(),
-                "edges": graph.edges().iter().map(edge_json).collect::<Vec<_>>(),
-                "diagnostics": diagnostics,
-                "nodeCount": graph.node_count(),
-                "edgeCount": graph.edge_count(),
-            }))
+            // Move the JSON arrays into the snapshot. Serializing them again
+            // would copy every property while both arrays are still live.
+            let mut snapshot = serde_json::Map::new();
+            snapshot.insert(
+                "nodes".into(),
+                JsonValue::Array(graph.nodes().iter().map(node_json).collect()),
+            );
+            snapshot.insert(
+                "edges".into(),
+                JsonValue::Array(graph.edges().iter().map(edge_json).collect()),
+            );
+            snapshot.insert("diagnostics".into(), diagnostics);
+            snapshot.insert("nodeCount".into(), graph.node_count().into());
+            snapshot.insert("edgeCount".into(), graph.edge_count().into());
+            Ok(JsonValue::Object(snapshot))
         })();
         result.and_then(json_to_js).map_err(|error| error.to_js())
     }

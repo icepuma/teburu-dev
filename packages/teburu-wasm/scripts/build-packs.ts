@@ -5,7 +5,7 @@
 //   pkg-runtime    full functions + runtime bindings
 //   pkg            full package (functions + runtime + VBA/forms; default)
 //
-// Each pack uses the same pinned wasm-pack/release profile as `bun run build`.
+// All packs use the pinned wasm-pack. Core uses the smaller Rust profile.
 // `pkg/` is the distributable package; `pkg-*` directories are measurement
 // artifacts and are ignored by git.
 import { build } from './build.ts';
@@ -32,4 +32,5 @@ for (const pack of packs) {
   if (requested.size && !requested.has(pack.name)) continue;
   console.log(`[teburu-wasm] building ${pack.name} pack -> ${pack.outDir}/`);
   build(pack.outDir, pack.features);
+  if (pack.name === 'core') await import('./core-smoke.ts');
 }

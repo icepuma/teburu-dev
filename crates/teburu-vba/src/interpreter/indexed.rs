@@ -172,14 +172,42 @@ impl Interpreter {
                     return Ok(());
                 }
                 let base = self.eval_expr(frame, object)?;
+                if let Some((index, this)) =
+                    self.interface_member(frame, object, &base, name, |group| {
+                        if set { group.setter() } else { group.letter() }
+                    })?
+                {
+                    return self.write_interface_property(
+                        frame,
+                        index,
+                        this,
+                        args,
+                        value,
+                        callee.span,
+                    );
+                }
                 self.assign_value_member_indexed(frame, &base, name, *bang, args, value, set)
             }
             ExprKind::WithMember { name, bang } => {
-                let base = frame
+                let (base, _) = frame
                     .with_stack
                     .last()
                     .cloned()
                     .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
+                if let Some((index, this)) =
+                    self.interface_member(frame, callee, &base, name, |group| {
+                        if set { group.setter() } else { group.letter() }
+                    })?
+                {
+                    return self.write_interface_property(
+                        frame,
+                        index,
+                        this,
+                        args,
+                        value,
+                        callee.span,
+                    );
+                }
                 self.assign_value_member_indexed(frame, &base, name, *bang, args, value, set)
             }
             _ => Err(RuntimeError::vba(

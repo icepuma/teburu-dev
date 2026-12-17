@@ -118,6 +118,8 @@ pub enum VbaFileEffectKindDto {
     Copy,
     /// File/directory renamed.
     Rename,
+    /// File attributes changed.
+    SetAttributes,
 }
 
 /// Observable file effect.

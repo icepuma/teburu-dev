@@ -404,3 +404,74 @@ fn grouping_variance_uses_sample_and_population_denominators() {
         ]
     );
 }
+
+#[test]
+fn pivot_crossed_subtotals_and_margins_use_the_selected_basis() {
+    let f = Fixture::new(&["Sheet1"]);
+    // The top-left parent has 8 units. Its row has 14 and its column has 18.
+    for (mode, crossed, right, bottom) in [
+        (0, 8. / 18., 11. / 24., 1.),
+        (1, 8. / 14., 1., 14. / 24.),
+        (2, 8. / 24., 11. / 24., 14. / 24.),
+        (3, 8. / 18., 11. / 14., 1.),
+        (4, 8. / 14., 1., 14. / 18.),
+    ] {
+        for depth in [2, -2] {
+            let formula = format!(
+                "=PIVOTBY({{1,1;1,2;2,1;1,1;1,1}},{{1,1;1,1;1,1;1,2;2,1}},{{1;3;10;4;6}},PERCENTOF,0,{depth},,{depth},,,{mode})"
+            );
+            let (rows, cols, cells) = array_value(f.eval("Sheet1", &formula).value);
+            assert_eq!((rows, cols), (6, 8));
+            let (leaf, parent, total) = if depth > 0 { (0, 2, 5) } else { (2, 1, 0) };
+            for (r, c, expected) in [
+                (parent, parent, crossed),
+                (leaf, total, right),
+                (total, leaf, bottom),
+                (total, total, 1.),
+            ] {
+                assert_eq!(
+                    cells[r * cols + 2 + c],
+                    Value::Number(expected),
+                    "{formula} at {r},{c}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn automatic_headers_include_horizontal_measure_captions() {
+    let f = Fixture::new(&["Sheet1"]);
+    let (r, c, values) = array_value(
+        f.eval(
+            "Sheet1",
+            r#"=GROUPBY({"Key";1;1},{"Cost";3;7},HSTACK(SUM,MAX),,0)"#,
+        )
+        .value,
+    );
+    assert_eq!((r, c), (2, 3));
+    assert_eq!(
+        values,
+        vec![
+            Value::Text("Key".into()),
+            Value::Text("Cost - SUM".into()),
+            Value::Text("Cost - MAX".into()),
+            Value::Number(1.),
+            Value::Number(10.),
+            Value::Number(7.)
+        ]
+    );
+    let (r, c, values) = array_value(
+        f.eval(
+            "Sheet1",
+            r#"=PIVOTBY({"Key";1;1},{"Region";2;2},{"Cost";3;7},HSTACK(SUM,MAX),,0,,0)"#,
+        )
+        .value,
+    );
+    assert_eq!((r, c), (3, 3));
+    assert_eq!(values[1], Value::Number(2.));
+    assert_eq!(values[4], Value::Text("Cost - SUM".into()));
+    assert_eq!(values[5], Value::Text("Cost - MAX".into()));
+    assert_eq!(values[7], Value::Number(10.));
+    assert_eq!(values[8], Value::Number(7.));
+}

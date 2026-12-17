@@ -183,6 +183,13 @@ impl WorkbookBundle {
         graph: &WorkbookGraph,
         limits: &BundleLimits,
     ) -> Result<Self, BundleError> {
+        if !document.changed_name_indices().is_empty() {
+            return Err(BundleError::InvalidField {
+                context: "document.change",
+                field: "defined_names",
+                reason: "Emit and reload the workbook before bundling name edits".to_owned(),
+            });
+        }
         let revision = document.revision();
         let changes = document
             .changes()
@@ -260,6 +267,13 @@ impl WorkbookBundle {
         persist_computed_values: bool,
         limits: &BundleLimits,
     ) -> Result<Self, BundleError> {
+        if !document.changed_name_indices().is_empty() {
+            return Err(BundleError::InvalidField {
+                context: "document.change",
+                field: "defined_names",
+                reason: "Emit and reload the workbook before bundling name edits".to_owned(),
+            });
+        }
         let revision = document.revision();
         let changes = document
             .changes()

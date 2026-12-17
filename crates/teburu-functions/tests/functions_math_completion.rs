@@ -709,3 +709,47 @@ fn nested_totals_distinguish_column_names_from_calls() {
         assert_eq!(eval.value, Value::Number(expected), "{formula}");
     }
 }
+
+#[test]
+fn aggregate_filter_criteria_intersect_and_counta_honors_errors() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    for row in 1..=4 {
+        f.set_number("Sheet1", &format!("A{row}"), f64::from(row));
+    }
+    f.set_formula("Sheet1", "A5", "=1/0");
+    let values = [1., 2., 3., 4.].map(Value::Number);
+    let regions = ["East", "West", "East", "East"].map(|s| Value::Text(s.into()));
+    let mut env = MockEnvironment::default()
+        .with_filter_criterion("Sheet1", 1, &values, &Value::Text(">1".into()))
+        .unwrap()
+        .with_filter_criterion("Sheet1", 1, &regions, &Value::Text("E*".into()))
+        .unwrap()
+        .with_hidden_row("Sheet1", 4);
+    let registry = teburu_functions::builtin_registry();
+    for (formula, expected) in [
+        ("=SUBTOTAL(9,A1:A4)", 7.),
+        ("=SUBTOTAL(109,A1:A4)", 3.),
+        ("=AGGREGATE(9,3,A1:A5)", 3.),
+        ("=AGGREGATE(3,3,A1:A5)", 1.),
+        ("=AGGREGATE(3,1,A1:A5)", 2.),
+        ("=AGGREGATE(3,6,A1:A5)", 4.),
+        ("=AGGREGATE(3,6,{1,#N/A,2})", 2.),
+    ] {
+        assert_eq!(
+            f.eval_with("Sheet1", formula, &mut env, &Limits::default(), &registry)
+                .unwrap()
+                .value,
+            Value::Number(expected),
+            "{formula}"
+        );
+    }
+    assert!(!formula_mentions_function(
+        "=Sheet1!SUBTOTAL(9,A1)",
+        &["SUBTOTAL"]
+    ));
+    assert!(!formula_mentions_function("=SUBTOTAL(", &["SUBTOTAL"]));
+    assert!(formula_mentions_function(
+        "=IF(TRUE,SUBTOTAL(9,A2:A5),0)",
+        &["SUBTOTAL"]
+    ));
+}

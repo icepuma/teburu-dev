@@ -13,6 +13,7 @@ use super::{
 pub struct DocumentWorkbookHost {
     document: WorkbookDocument,
     active_sheet: String,
+    caption: Option<String>,
 }
 
 impl DocumentWorkbookHost {
@@ -28,6 +29,7 @@ impl DocumentWorkbookHost {
         Self {
             document,
             active_sheet,
+            caption: None,
         }
     }
 
@@ -70,6 +72,7 @@ impl WorkbookHost for DocumentWorkbookHost {
         Box::new(Self {
             document: self.document.clone(),
             active_sheet: self.active_sheet.clone(),
+            caption: self.caption.clone(),
         })
     }
 
@@ -80,6 +83,23 @@ impl WorkbookHost for DocumentWorkbookHost {
             .title
             .clone()
             .unwrap_or_else(|| "Book1".to_string())
+    }
+
+    fn windows(&self) -> Result<Vec<super::WindowInfo>, HostError> {
+        Ok(vec![super::WindowInfo {
+            caption: self.caption.clone().unwrap_or_else(|| self.workbook_name()),
+            active_sheet: self.active_sheet.clone(),
+            ..Default::default()
+        }])
+    }
+
+    fn set_window(&mut self, index: usize, window: &super::WindowInfo) -> Result<(), HostError> {
+        self.caption = Some(super::windows::session_caption(
+            index,
+            window,
+            &self.active_sheet,
+        )?);
+        Ok(())
     }
 
     fn sheet_names(&self) -> Vec<String> {
@@ -109,6 +129,14 @@ impl WorkbookHost for DocumentWorkbookHost {
         Ok(())
     }
 
+    fn cell_visible(&self, sheet: &str, addr: CellAddr) -> Result<bool, HostError> {
+        let (id, _) = self.sheet_id_and_name(sheet)?;
+        let sheet = self
+            .document
+            .sheet(&id)
+            .ok_or_else(|| HostError::UnknownSheet(sheet.into()))?;
+        Ok(!sheet.data().is_row_hidden(addr.row()))
+    }
     fn cell(&self, sheet: &str, addr: CellAddr) -> Result<Option<CellSnapshot>, HostError> {
         let (id, _) = self.sheet_id_and_name(sheet)?;
         Ok(self.document.cell(&id, addr).map(|cell| CellSnapshot {
@@ -235,6 +263,48 @@ impl WorkbookHost for DocumentWorkbookHost {
                 hidden: name.is_hidden(),
             })
             .collect()
+    }
+
+    fn define_name_full(
+        &mut self,
+        name: &str,
+        refers_to: &str,
+        scope_sheet: Option<&str>,
+        hidden: bool,
+    ) -> Result<(), HostError> {
+        let workbook = self.document.workbook();
+        let scope = match scope_sheet {
+            None => DefinedNameScope::Workbook,
+            Some(sheet) => DefinedNameScope::Sheet(
+                workbook
+                    .sheet_by_name(sheet)
+                    .ok_or_else(|| HostError::InvalidArgument(sheet.to_owned()))?
+                    .id()
+                    .clone(),
+            ),
+        };
+        let Some(existing) = workbook.defined_name(&scope, name) else {
+            if scope_sheet.is_none() && !hidden {
+                return self.define_name(name, refers_to);
+            }
+            return Err(HostError::Unrepresentable(
+                "cannot create a local or hidden name".to_owned(),
+            ));
+        };
+        if existing.is_hidden() != hidden {
+            return Err(HostError::Unrepresentable(
+                "cannot change name visibility".to_owned(),
+            ));
+        }
+        self.document
+            .set_name_reference(
+                &scope,
+                name,
+                refers_to.strip_prefix('=').unwrap_or(refers_to),
+            )
+            .map_err(|err| HostError::EditBlocked(err.to_string()))?;
+
+        Ok(())
     }
 
     fn define_name(&mut self, name: &str, refers_to: &str) -> Result<(), HostError> {

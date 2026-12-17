@@ -6,6 +6,71 @@ release-gating per ADR-0012). This report and
 [`baseline.json`](./baseline.json) are generated from the checked-in harness;
 timings are machine-specific and are not absolute claims about other hardware.
 
+## Scale checks
+
+On 2026-12-17 the [scale example](../../crates/teburu-bench/examples/scale.rs)
+ran on macOS ARM64 with Rust 1.100.1 in release mode. Repeat with
+`cargo run --release --locked -p teburu-bench --example scale`. These are
+medians of five calls, including result destruction. Fixture and registry
+construction are outside the timed sections. MB means 1,000,000 bytes.
+
+| Workload | Median | Result |
+|---|---:|---|
+| Full cold calculation of 100,000 independent arithmetic formulas | 17.173 ms | Below 100 ms. Before the change the same test took 107.549 ms. |
+| Edit A1 in the prepared 100,000-formula session | 0.925 ms | One formula evaluated, below 5 ms |
+| Import 1,071,266 bytes, 320,000 cells | 25.562 ms | 41.91 MB/s |
+| Build compact dependencies and query both directions, same workbook | 26.685 ms | 40.14 MB/s |
+| Build packed property graph, read all records and query both directions | 42.656 ms | 25.11 MB/s |
+| Build owned graph and access every property record, same workbook | 192.367 ms | 5.57 MB/s |
+| Build owned graph, access every property record and initialize traversal indexes | 268.815 ms | 3.99 MB/s |
+| Import 5,066,994 bytes, 1,500,000 cells | 123.365 ms | 41.07 MB/s |
+| Build compact dependencies and query both directions, larger workbook | 141.545 ms | 35.80 MB/s |
+| Build packed property graph, read all records and query both directions, larger workbook | 245.440 ms | 20.64 MB/s |
+| Export 18,259,434-byte ZIP bundle | 1,595.814 ms | 11.44 MB/s |
+| Import ZIP and restore 100,000 cells | 1,479.202 ms | 12.34 MB/s |
+
+Both workbooks use one arithmetic column, nine input columns and a defined
+name. The packed graph includes both adjacency indexes. It meets the
+100 ms/MB target on both workbooks. The sums of the import and packed
+graph medians are 68.218 ms and 368.805 ms. The corresponding limits
+are 107.127 ms and 506.699 ms. The [compact graph](../PERFORMANCE.md#full-size-checks)
+measures dependency queries separately.
+
+On the smaller workbook all 352,004 nodes and 352,003 edges matched the
+owned graph. Conversion to owned v1 records and comparison ran outside
+the packed graph timer. Both owned builds still exceed 107.127 ms.
+The previous implementation took 607.466 ms to produce records and
+948.371 ms to produce records with traversal indexes.
+The `ooxml.graph_build` benchmark reads the node and edge slices. The scale
+example also requests the workbook node and outgoing edges in a separate
+cold build to include the index cost. The ZIP rows measure compressed bytes.
+
+The WASM build used wasm-pack 0.15.0. All four packs passed
+`cargo run --locked -p xtask -- wasm size --check` with unchanged limits.
+
+| Pack | Raw bytes | gzip bytes | Brotli bytes |
+|---|---:|---:|---:|
+| Core | 2,388,796 | 789,602 | 627,897 |
+| Functions | 3,767,493 | 1,284,782 | 912,923 |
+| Runtime | 5,050,677 | 1,659,404 | 1,146,543 |
+| Full | 6,920,635 | 2,406,052 | 1,677,931 |
+
+The previous core build measured 2,484,444 bytes raw and 781,587 bytes gzip.
+The new build saves 95,648 raw bytes. Core meets the 800,000-byte gzip
+goal and exceeds the raw goal by 388,796 bytes. Full meets both original
+goals. The optimized core retained all 66 WASM exports. On the quote,
+kernels, macro and form-macro fixtures, graphs, workbook bytes and JSON
+and ZIP bundles matched the build before Binaryen optimization. No macro
+was run in this comparison. Browser initialization took 20.7 ms on the
+main thread and 16.6 ms in a Worker.
+
+In a copy with function names retained, the code section measured 2,143,089
+bytes. The data section measured 226,824 bytes. Grouping function body
+sizes by Rust symbol prefix attributed 355,123 bytes to B-tree collections,
+122,941 to slice sorting and 295,976 to Serde and serde_json. These are
+estimates of code distribution. The workbook still needs those operations.
+The next size work is to share implementations across more record types.
+
 ## Measurement setup
 
 - **Harness:** `teburu-bench` deterministic std-time harness (no `unsafe`,
@@ -180,7 +245,7 @@ size checks enforce a 5% + 32 KiB regression allowance plus hard budgets.
 | Browser load/startup & timings | ≤200 ms cold instantiate+import small workbook; browser timing harness | cold init 37.7 ms main / 24.3 ms Worker; import/graph/recalc/emit/runtime/VBA/Worker metrics recorded in `browser-baseline.json` (all ≤2.7 ms median except cold init) | **Met on the tested fixture.** `--check` enforces M0 budgets (cold init ≤200 ms median main/Worker; runtime input loop p95 ≤50 ms) plus noise-aware regression limits; real larger-model browser profiling remains a follow-up. |
 | Fuel/limits | deterministic typed exhaustion, never hang/panic | All budget tests pass (calc/runtime/VBA); benchmark loops run under deterministic fuel | **Met.** |
 
-### Notable deviations and follow-ups
+### Deviations and follow-ups at the 2026-12-15 baseline
 
 1. **100k-formula full recalculation still misses target** (see row above):
    full recalc improved ~9.7× total (55.05 ms → 5.68 ms for 4,000 formulas,

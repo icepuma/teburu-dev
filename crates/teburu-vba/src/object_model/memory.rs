@@ -1,5 +1,7 @@
 //! In-memory workbook and worksheet storage.
 
+pub(super) mod edits;
+mod groups;
 mod host;
 mod ordering;
 mod ranges_write;
@@ -17,6 +19,8 @@ use super::{
 /// Deterministic in-memory workbook bridge for tests and headless scenarios.
 #[derive(Debug, Clone)]
 pub struct MemoryWorkbook {
+    local_edits: bool,
+    clipboard: Option<edits::Clipboard>,
     name: String,
     sheets: Vec<MemorySheet>,
     active_sheet: String,
@@ -48,8 +52,10 @@ struct MemoryNote {
     shape: ShapeInfo,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct MemorySheet {
+    groups: BTreeMap<String, Vec<String>>,
+    filtered_rows: std::collections::BTreeSet<u32>,
     notes: BTreeMap<CellAddr, MemoryNote>,
     shapes: Vec<ShapeInfo>,
     name: String,
@@ -95,17 +101,13 @@ impl MemoryWorkbook {
             ..WindowInfo::default()
         };
         Self {
+            local_edits: false,
+            clipboard: None,
             name,
             sheets: vec![MemorySheet {
                 name: "Sheet1".to_string(),
-                visibility: "visible".to_string(),
-                cells: BTreeMap::new(),
-                notes: BTreeMap::new(),
-                shapes: Vec::new(),
-                merges: BTreeMap::new(),
-                protection: BTreeMap::new(),
-                tab_color: None,
-                right_to_left: false,
+                visibility: "visible".into(),
+                ..MemorySheet::default()
             }],
             active_sheet: "Sheet1".to_string(),
             names: Vec::new(),
@@ -131,6 +133,14 @@ impl MemoryWorkbook {
         }
     }
 
+    /// Allow macros to edit this in-memory workbook structure and use a
+    /// private range clipboard. This never grants access to a file or OS clipboard.
+    #[must_use]
+    pub fn with_local_edits(mut self) -> Self {
+        self.local_edits = true;
+        self
+    }
+
     /// Adds a worksheet.
     ///
     /// # Errors
@@ -141,14 +151,8 @@ impl MemoryWorkbook {
         if !self.sheets.iter().any(|sheet| sheet.name == name) {
             self.sheets.push(MemorySheet {
                 name: name.clone(),
-                visibility: "visible".to_string(),
-                cells: BTreeMap::new(),
-                notes: BTreeMap::new(),
-                shapes: Vec::new(),
-                merges: BTreeMap::new(),
-                protection: BTreeMap::new(),
-                tab_color: None,
-                right_to_left: false,
+                visibility: "visible".into(),
+                ..MemorySheet::default()
             });
             if self.sheets.len() == 1 {
                 self.active_sheet = name;
@@ -298,6 +302,49 @@ impl MemoryWorkbook {
         Ok(&mut self.sheets[index])
     }
 
+    fn select_rules(
+        &self,
+        sheet: &str,
+        validation: bool,
+        same: bool,
+    ) -> Result<Vec<RangeRef>, HostError> {
+        fn select<T: PartialEq>(
+            rules: &BTreeMap<(String, RangeRef), T>,
+            sheet: &str,
+            active: Option<CellAddr>,
+        ) -> Vec<RangeRef> {
+            let on_sheet = rules.iter().filter(|((name, _), _)| name == sheet);
+            let target = active.and_then(|addr| {
+                on_sheet
+                    .clone()
+                    .find(|((_, area), _)| area.contains(addr))
+                    .map(|(_, rule)| rule)
+            });
+            on_sheet
+                .filter(|(_, rule)| active.is_none() || Some(*rule) == target)
+                .map(|((_, area), _)| *area)
+                .collect()
+        }
+        let name = self.canonical_sheet(sheet)?;
+        let active = if same {
+            let windows = self.windows()?;
+            let window = windows
+                .first()
+                .ok_or_else(|| HostError::InvalidArgument("No active window".into()))?;
+            Some(
+                CellAddr::parse_a1(&window.active_cell)
+                    .map_err(|e| HostError::InvalidReference(e.to_string()))?,
+            )
+        } else {
+            None
+        };
+        Ok(if validation {
+            select(&self.validations, &name, active)
+        } else {
+            select(&self.format_conditions, &name, active)
+        })
+    }
+
     fn canonical_sheet(&self, sheet: &str) -> Result<String, HostError> {
         self.sheet_index(sheet)
             .map(|index| self.sheets[index].name.clone())
@@ -398,5 +445,85 @@ impl MemorySheet {
             }
         }
         Ok(())
+    }
+}
+
+impl MemoryWorkbook {
+    pub(super) fn reset_identity(&mut self, name: String) {
+        for window in &mut self.windows {
+            window.caption.clone_from(&name);
+        }
+        self.name = name;
+        self.clipboard = None;
+        self.effects.clear();
+        self.revision = 0;
+    }
+}
+
+impl MemoryWorkbook {
+    pub(super) fn metadata_for(base: &dyn WorkbookHost) -> Self {
+        let mut wb = Self::new(base.workbook_name());
+        wb.sheets.clear();
+        for sheet in base.sheet_names() {
+            let visibility = base.sheet_visibility(&sheet);
+            wb = wb.with_sheet(sheet);
+            if let (Ok(state), Some(slot)) = (visibility, wb.sheets.last_mut()) {
+                slot.visibility = state;
+            }
+        }
+        wb.active_sheet = base.active_sheet();
+        wb.windows[0].active_sheet = base.active_sheet();
+        wb
+    }
+    /// Distinct cells with staged direct formatting.
+    pub fn formatted_cells(&self) -> std::collections::BTreeSet<(&str, u32, u32)> {
+        self.interiors
+            .keys()
+            .chain(self.fonts.keys())
+            .chain(self.number_formats.keys())
+            .map(|(s, r, c)| (s.as_str(), *r, *c))
+            .chain(self.borders.keys().map(|(s, r, c, _)| (s.as_str(), *r, *c)))
+            .chain(
+                self.sheets
+                    .iter()
+                    .flat_map(|s| s.protection.keys().map(|(r, c)| (s.name.as_str(), *r, *c))),
+            )
+            .collect()
+    }
+    /// Only explicitly staged components, without host display defaults.
+    #[must_use]
+    pub fn staged_font(&self, sheet: &str, a: CellAddr) -> Option<&FontFormat> {
+        self.fonts.get(&(sheet.to_owned(), a.row(), a.col()))
+    }
+    /// Direct number format, if set.
+    #[must_use]
+    pub fn staged_number(&self, sheet: &str, a: CellAddr) -> Option<&str> {
+        self.number_formats
+            .get(&(sheet.to_owned(), a.row(), a.col()))
+            .map(String::as_str)
+    }
+    /// Direct borders indexed by Excel edge constant.
+    #[must_use]
+    pub fn staged_edge(&self, sheet: &str, a: CellAddr, edge: i32) -> Option<&BorderFormat> {
+        self.borders
+            .get(&(sheet.to_owned(), a.row(), a.col(), edge))
+    }
+    /// Validation rules indexed by worksheet and range.
+    pub fn validation_entries(
+        &self,
+    ) -> impl Iterator<Item = (&(String, RangeRef), &ValidationRule)> {
+        self.validations.iter()
+    }
+    /// Conditional rules indexed by worksheet and range.
+    pub fn conditional_entries(
+        &self,
+    ) -> impl Iterator<Item = (&(String, RangeRef), &Vec<ConditionalFormatRule>)> {
+        self.format_conditions.iter()
+    }
+    /// Drawing shapes, excluding note callouts.
+    pub fn drawing_shapes(&self) -> impl Iterator<Item = (&str, &ShapeInfo)> {
+        self.sheets
+            .iter()
+            .flat_map(|s| s.shapes.iter().map(|shape| (s.name.as_str(), shape)))
     }
 }

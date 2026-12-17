@@ -106,6 +106,7 @@ pub(crate) struct OpenVbaFile {
     pub content: Vec<u8>,
     pub position: usize,
     pub record_len: usize,
+    pub locks: std::collections::BTreeMap<u64, u64>,
     pub dirty: bool,
 }
 

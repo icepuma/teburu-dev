@@ -22,7 +22,7 @@
 //!
 //! Excel's proprietary AAA solver, exact confidence-interval scaling, and
 //! candidate seasonality heuristics are not published; behavior is therefore
-//! recorded as `conformance_pending` in `docs/functions/PARITY-NOTES.md`
+//! documented independently in `docs/functions/PARITY-NOTES.md`
 //! (`NEW-004`). Limits: `MAX_ETS_POINTS` (10,000 observations -> typed
 //! `EvalError::ResourceLimitExceeded` resource `ets_points`) and evaluation
 //! fuel consumed per model-grid simulation.
@@ -319,17 +319,35 @@ fn detect_seasonality(ctx: &mut dyn FunctionContext, values: &[f64]) -> Function
     if n < 4 {
         return Ok(0);
     }
-    let residuals = detrended_residuals(values);
+    // Keep detection independent of the measurement unit.
+    let scale = values.iter().map(|x| x.abs()).fold(0.0, f64::max);
+    if scale == 0.0 {
+        return Ok(0);
+    }
+    let scaled: Vec<_> = values.iter().map(|v| v / scale).collect();
+    let residuals = detrended_residuals(&scaled);
     let energy: f64 = residuals.iter().map(|value| value * value).sum();
-    if !energy.is_finite() || energy <= 1e-12 {
+    if !energy.is_finite() || energy <= f64::EPSILON.powi(2) * n as f64 * 64. {
         return Ok(0);
     }
     let max_period = (n / 2).min(MAX_AUTO_SEASONALITY);
 
     let mut best_period = 0usize;
     let mut best_score = 0.0f64;
+    // Reserve the entire bounded search so that an exact match cannot
+    // change the fuel requirement for a given input length.
+    ctx.consume_fuel((2..=max_period).map(|p| (n - p) as u64).sum())?;
     for period in 2..=max_period {
-        ctx.consume_fuel((n - period) as u64)?;
+        // An exact repeated pattern can contain a linear trend. The
+        // shortest lag with constant differences is its fundamental period.
+        let shift = scaled[period] - scaled[0];
+        if scaled
+            .iter()
+            .zip(&scaled[period..])
+            .all(|(a, b)| (b - a - shift).abs() <= 16. * f64::EPSILON)
+        {
+            return Ok(period);
+        }
         let mut covariance = 0.0;
         let mut norm = 0.0;
         for index in 0..(n - period) {
@@ -368,21 +386,15 @@ fn simulate(values: &[f64], season_len: usize, alpha: f64, beta: f64, gamma: f64
         let first_mean = values[..season_len].iter().sum::<f64>() / season_len as f64;
         let second_mean =
             values[season_len..2 * season_len].iter().sum::<f64>() / season_len as f64;
-        level = first_mean;
         trend = (second_mean - first_mean) / season_len as f64;
+        // The cycle mean describes its midpoint. Remove the slope from
+        // each phase and start forecasting at the end of the first cycle.
+        let half = (season_len - 1) as f64 / 2.0;
+        level = first_mean + half * trend;
         for index in 0..season_len {
-            seasonal[index] = values[index] - level;
+            seasonal[index] = values[index] - (first_mean + (index as f64 - half) * trend);
         }
-        let seasonal_mean = seasonal.iter().sum::<f64>() / season_len as f64;
-        for value in &mut seasonal {
-            *value -= seasonal_mean;
-        }
-        for index in 0..season_len {
-            let forecast = level + seasonal[index];
-            fitted.push(forecast);
-            let error = values[index] - forecast;
-            sse += error * error;
-        }
+        fitted.extend_from_slice(&values[..season_len]);
         for index in season_len..n {
             let seasonal_component = seasonal[index % season_len];
             let forecast = level + trend + seasonal_component;

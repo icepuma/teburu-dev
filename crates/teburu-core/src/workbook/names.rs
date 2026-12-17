@@ -179,3 +179,30 @@ fn validate_defined_name_refers_to(name: &str, refers_to: &str) -> Result<(), Wo
     }
     Ok(())
 }
+
+impl super::Workbook {
+    /// Changes only the formula of an existing name in the exact scope.
+    ///
+    /// # Errors
+    /// Returns an error for an unknown name or invalid reference text.
+    pub fn set_name_reference(
+        &mut self,
+        scope: &DefinedNameScope,
+        name: &str,
+        reference: &str,
+    ) -> Result<usize, WorkbookError> {
+        let folded = super::fold_name(name);
+        let (index, entry) = self
+            .defined_names
+            .iter_mut()
+            .enumerate()
+            .find(|(_, entry)| entry.scope() == scope && super::fold_name(entry.name()) == folded)
+            .ok_or_else(|| WorkbookError::InvalidDefinedName {
+                name: name.to_owned(),
+                reason: "unknown name in scope",
+            })?;
+        validate_defined_name_refers_to(name, reference)?;
+        reference.clone_into(&mut entry.refers_to);
+        Ok(index)
+    }
+}

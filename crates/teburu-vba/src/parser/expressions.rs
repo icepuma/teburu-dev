@@ -421,7 +421,7 @@ impl Parser {
             });
         }
         if let Some(token) = self.peek().cloned()
-            && matches!(token.kind, TokenKind::Identifier)
+            && matches!(token.kind, TokenKind::Identifier | TokenKind::Keyword(_))
             && let Some(next) = self.peek_at(1)
             && next.kind == TokenKind::ColonEq
         {

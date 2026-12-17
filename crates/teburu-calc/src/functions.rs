@@ -386,11 +386,45 @@ pub fn is_capability_function(name: &str) -> bool {
 
 /// Returns whether `formula` contains a call to any function in `names`.
 ///
-/// Uses the formula lexer to skip quoted text and structured references.
-/// This is a lexical check and does not resolve names or validate the formula.
+/// Skip formulas without parentheses. Only unqualified call nodes in
+/// a valid formula count. A sheet-qualified name can refer to a local lambda.
 #[must_use]
 pub fn formula_mentions_function(formula: &str, names: &[&str]) -> bool {
-    teburu_formula::lexer::formula_mentions_function(formula, names)
+    use teburu_formula::{ExprKind, FunctionPrefix, parse_function_prefixes};
+    if names.is_empty() || !formula.contains('(') {
+        return false;
+    }
+    let Ok(parsed) = teburu_formula::parse_formula(formula) else {
+        return false;
+    };
+    let mut pending = vec![parsed.expr()];
+    while let Some(expr) = pending.pop() {
+        match &expr.kind {
+            ExprKind::Call { callee, args } => {
+                if let ExprKind::Name(name) = &callee.kind
+                    && name.qualifier.is_none()
+                    && let (prefixes, base) = parse_function_prefixes(&name.text)
+                    && !prefixes.contains(&FunctionPrefix::Xlpm)
+                    && names.iter().any(|target| base.eq_ignore_ascii_case(target))
+                {
+                    return true;
+                }
+                pending.push(callee);
+                pending.extend(args);
+            }
+            ExprKind::Unary { operand, .. }
+            | ExprKind::Percent(operand)
+            | ExprKind::Spill(operand)
+            | ExprKind::ImplicitIntersection(operand) => pending.push(operand),
+            ExprKind::Binary { left, right, .. } => {
+                pending.push(left);
+                pending.push(right);
+            }
+            ExprKind::Array(array) => pending.extend(array.rows.iter().flatten()),
+            _ => {}
+        }
+    }
+    false
 }
 
 fn is_in_sorted(sorted: &[&str], value: &str) -> bool {

@@ -137,32 +137,34 @@ impl WorkbookGraph {
         indices.dedup();
         indices
             .into_iter()
-            .filter_map(|index| self.nodes.get(index).map(|node| node.id.clone()))
+            .filter_map(|index| self.indexes().nodes.get(index).map(|node| node.id.clone()))
             .collect()
     }
 
     fn cell_indices_in_order(&self) -> &[usize] {
-        self.nodes_by_kind
+        self.indexes()
+            .nodes_by_kind
             .get(&NodeKind::Cell)
             .map_or(&[], Vec::as_slice)
     }
 
     fn referencing_cell_indices(&self, target_index: usize) -> Vec<usize> {
         let mut cells = Vec::new();
-        let Some(edges) = self.incoming.get(target_index) else {
+        let Some(edges) = self.indexes().incoming.get(target_index) else {
             return cells;
         };
         for &edge_position in edges {
-            let Some(edge) = self.edges.get(edge_position) else {
+            let Some(edge) = self.indexes().edges.get(edge_position) else {
                 continue;
             };
             if edge.kind != crate::model::EdgeKind::References {
                 continue;
             }
-            let Some(&from_index) = self.node_index.get(&edge.from) else {
+            let Some(from_index) = self.indexes().position(&edge.from) else {
                 continue;
             };
             if self
+                .indexes()
                 .nodes
                 .get(from_index)
                 .is_some_and(|node| node.kind == NodeKind::Cell)
@@ -189,16 +191,20 @@ impl WorkbookGraph {
     /// (precomputed index) and O(cells covered) for range/name inputs.
     #[must_use]
     pub fn direct_precedents(&self, node: &NodeId) -> Vec<NodeId> {
-        let Some(&index) = self.node_index.get(node) else {
+        if let Some(links) = self.compact_links(node, false) {
+            return links;
+        }
+        let Some(index) = self.indexes().position(node) else {
             return Vec::new();
         };
-        match self.nodes[index].kind {
+        match self.indexes().nodes[index].kind {
             NodeKind::Cell => self
+                .indexes()
                 .cell_dependency_precedents
                 .get(index)
                 .map_or_else(Vec::new, |list| self.indices_to_ids(list.clone())),
             NodeKind::Range | NodeKind::DefinedName | NodeKind::Table | NodeKind::TableColumn => {
-                self.indices_to_ids(self.resolve_node_cells(index))
+                self.indices_to_ids(self.indexes().resolve_node_cells(index))
             }
             NodeKind::Workbook | NodeKind::Sheet | NodeKind::ExternalWorkbook => Vec::new(),
         }
@@ -219,15 +225,18 @@ impl WorkbookGraph {
     /// present cells).
     #[must_use]
     pub fn direct_dependents(&self, node: &NodeId) -> Vec<NodeId> {
-        let Some(&index) = self.node_index.get(node) else {
+        if let Some(links) = self.compact_links(node, true) {
+            return links;
+        }
+        let Some(index) = self.indexes().position(node) else {
             return Vec::new();
         };
         let mut result = BTreeSet::new();
-        match self.nodes[index].kind {
+        match self.indexes().nodes[index].kind {
             NodeKind::Cell => {
-                if let Some(list) = self.cell_dependency_dependents.get(index) {
+                if let Some(list) = self.indexes().cell_dependency_dependents.get(index) {
                     for &dependent in list {
-                        if let Some(target) = self.nodes.get(dependent) {
+                        if let Some(target) = self.indexes().nodes.get(dependent) {
                             result.insert(target.id.clone());
                         }
                     }
@@ -235,14 +244,14 @@ impl WorkbookGraph {
             }
             NodeKind::Range | NodeKind::Table | NodeKind::TableColumn => {
                 for from_index in self.referencing_cell_indices(index) {
-                    if let Some(target) = self.nodes.get(from_index) {
+                    if let Some(target) = self.indexes().nodes.get(from_index) {
                         result.insert(target.id.clone());
                     }
                 }
-                for cell_index in self.resolve_node_cells(index) {
-                    if let Some(list) = self.cell_dependency_dependents.get(cell_index) {
+                for cell_index in self.indexes().resolve_node_cells(index) {
+                    if let Some(list) = self.indexes().cell_dependency_dependents.get(cell_index) {
                         for &dependent in list {
-                            if let Some(target) = self.nodes.get(dependent) {
+                            if let Some(target) = self.indexes().nodes.get(dependent) {
                                 result.insert(target.id.clone());
                             }
                         }
@@ -251,7 +260,7 @@ impl WorkbookGraph {
             }
             NodeKind::DefinedName => {
                 for from_index in self.referencing_cell_indices(index) {
-                    if let Some(target) = self.nodes.get(from_index) {
+                    if let Some(target) = self.indexes().nodes.get(from_index) {
                         result.insert(target.id.clone());
                     }
                 }
@@ -279,11 +288,11 @@ impl WorkbookGraph {
         }
         while let Some(current) = queue.pop_front() {
             result.insert(current.clone());
-            if let Some(&index) = self.node_index.get(&current)
-                && let Some(list) = self.cell_dependency_precedents.get(index)
+            if let Some(index) = self.indexes().position(&current)
+                && let Some(list) = self.indexes().cell_dependency_precedents.get(index)
             {
                 for &precedent_index in list {
-                    if let Some(precedent) = self.nodes.get(precedent_index)
+                    if let Some(precedent) = self.indexes().nodes.get(precedent_index)
                         && visited.insert(precedent.id.clone())
                     {
                         queue.push_back(precedent.id.clone());
@@ -311,11 +320,11 @@ impl WorkbookGraph {
         }
         while let Some(current) = queue.pop_front() {
             result.insert(current.clone());
-            if let Some(&index) = self.node_index.get(&current)
-                && let Some(list) = self.cell_dependency_dependents.get(index)
+            if let Some(index) = self.indexes().position(&current)
+                && let Some(list) = self.indexes().cell_dependency_dependents.get(index)
             {
                 for &dependent_index in list {
-                    if let Some(dependent) = self.nodes.get(dependent_index)
+                    if let Some(dependent) = self.indexes().nodes.get(dependent_index)
                         && visited.insert(dependent.id.clone())
                     {
                         queue.push_back(dependent.id.clone());
@@ -345,11 +354,11 @@ impl WorkbookGraph {
         }
         while let Some(current) = queue.pop_front() {
             result.insert(current.clone());
-            if let Some(&index) = self.node_index.get(&current)
-                && let Some(list) = self.cell_dependency_dependents.get(index)
+            if let Some(index) = self.indexes().position(&current)
+                && let Some(list) = self.indexes().cell_dependency_dependents.get(index)
             {
                 for &dependent_index in list {
-                    if let Some(dependent) = self.nodes.get(dependent_index)
+                    if let Some(dependent) = self.indexes().nodes.get(dependent_index)
                         && visited.insert(dependent.id.clone())
                     {
                         queue.push_back(dependent.id.clone());
@@ -384,6 +393,7 @@ impl WorkbookGraph {
             visited.insert(start);
             while let Some((node, edge_cursor)) = stack.last_mut() {
                 let adjacency: &[usize] = self
+                    .indexes()
                     .cell_dependency_precedents
                     .get(*node)
                     .map_or(&[], Vec::as_slice);
@@ -411,6 +421,7 @@ impl WorkbookGraph {
             while let Some(node) = stack.pop() {
                 component.push(node);
                 let adjacency: &[usize] = self
+                    .indexes()
                     .cell_dependency_dependents
                     .get(node)
                     .map_or(&[], Vec::as_slice);
@@ -429,7 +440,7 @@ impl WorkbookGraph {
             .map(|component| {
                 component
                     .into_iter()
-                    .filter_map(|index| self.nodes.get(index).map(|node| node.id.clone()))
+                    .filter_map(|index| self.indexes().nodes.get(index).map(|node| node.id.clone()))
                     .collect()
             })
             .collect()
@@ -449,8 +460,8 @@ impl WorkbookGraph {
                 continue;
             }
             if let Some(node) = component.first()
-                && let Some(&index) = self.node_index.get(node)
-                && let Some(precedents) = self.cell_dependency_precedents.get(index)
+                && let Some(index) = self.indexes().position(node)
+                && let Some(precedents) = self.indexes().cell_dependency_precedents.get(index)
                 && precedents.contains(&index)
             {
                 cyclic.push(component);
@@ -478,10 +489,11 @@ impl WorkbookGraph {
     /// Returns [`TopologicalOrderError`] when one or more cell cycles exist.
     pub fn topological_order(&self) -> Result<Vec<NodeId>, TopologicalOrderError> {
         let cells = self.cell_indices_in_order();
-        let mut indegree = vec![0usize; self.nodes.len()];
+        let mut indegree = vec![0usize; self.indexes().nodes.len()];
         let mut ready: BinaryHeap<Reverse<usize>> = BinaryHeap::new();
         for &index in cells {
             let count = self
+                .indexes()
                 .cell_dependency_precedents
                 .get(index)
                 .map_or(0, Vec::len);
@@ -492,10 +504,10 @@ impl WorkbookGraph {
         }
         let mut order = Vec::with_capacity(cells.len());
         while let Some(Reverse(index)) = ready.pop() {
-            if let Some(node) = self.nodes.get(index) {
+            if let Some(node) = self.indexes().nodes.get(index) {
                 order.push(node.id.clone());
             }
-            if let Some(dependents) = self.cell_dependency_dependents.get(index) {
+            if let Some(dependents) = self.indexes().cell_dependency_dependents.get(index) {
                 for &dependent in dependents {
                     if dependent >= indegree.len() {
                         continue;
@@ -531,7 +543,7 @@ impl WorkbookGraph {
         let mut visited = BTreeSet::new();
         let mut queue: VecDeque<(usize, usize)> = VecDeque::new();
         for seed in seeds {
-            if let Some(&index) = self.node_index.get(seed)
+            if let Some(index) = self.indexes().position(seed)
                 && visited.insert(seed.clone())
             {
                 queue.push_back((index, 0));
@@ -543,7 +555,7 @@ impl WorkbookGraph {
             }
             let mut visit_edge = |edge_position: usize, next_index: Option<usize>| {
                 if let Some(next_index) = next_index
-                    && let Some(node) = self.nodes.get(next_index)
+                    && let Some(node) = self.indexes().nodes.get(next_index)
                     && visited.insert(node.id.clone())
                 {
                     queue.push_back((next_index, distance + 1));
@@ -551,24 +563,26 @@ impl WorkbookGraph {
                 let _ = edge_position;
             };
             if matches!(direction, Direction::Outgoing | Direction::Both)
-                && let Some(edges) = self.outgoing.get(index)
+                && let Some(edges) = self.indexes().outgoing.get(index)
             {
                 for &edge_position in edges {
                     let next_index = self
+                        .indexes()
                         .edges
                         .get(edge_position)
-                        .and_then(|edge| self.node_index.get(&edge.to).copied());
+                        .and_then(|edge| self.indexes().position(&edge.to));
                     visit_edge(edge_position, next_index);
                 }
             }
             if matches!(direction, Direction::Incoming | Direction::Both)
-                && let Some(edges) = self.incoming.get(index)
+                && let Some(edges) = self.indexes().incoming.get(index)
             {
                 for &edge_position in edges {
                     let next_index = self
+                        .indexes()
                         .edges
                         .get(edge_position)
-                        .and_then(|edge| self.node_index.get(&edge.from).copied());
+                        .and_then(|edge| self.indexes().position(&edge.from));
                     visit_edge(edge_position, next_index);
                 }
             }
@@ -585,7 +599,7 @@ impl WorkbookGraph {
     pub fn induced_subgraph(&self, nodes: &[NodeId]) -> Subgraph {
         let selected: BTreeSet<NodeId> = nodes
             .iter()
-            .filter(|id| self.node_index.contains_key(*id))
+            .filter(|id| self.indexes().position(id).is_some())
             .cloned()
             .collect();
         let selected_nodes: Vec<Node> = selected
@@ -593,6 +607,7 @@ impl WorkbookGraph {
             .filter_map(|id| self.node(id).cloned())
             .collect();
         let selected_edges: Vec<Edge> = self
+            .indexes()
             .edges
             .iter()
             .filter(|edge| selected.contains(&edge.from) && selected.contains(&edge.to))

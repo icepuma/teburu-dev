@@ -38,24 +38,50 @@ pub(super) fn call_format_conditions_method(
                 state.alloc(object),
             ))))
         }
-        Some("add") => {
-            let bound = bind_args(
-                "FormatConditions.Add",
-                &["Type", "Operator", "Formula1", "Formula2"],
-                2,
-                args,
-            )?;
+        Some(method @ ("add" | "addcolorscale" | "adddatabar" | "addiconsetcondition")) => {
+            let mut scale = None;
+            let specialized = match method {
+                "addcolorscale" => {
+                    let params = bind_args(method, &["ColorScaleType"], 1, args)?;
+                    let n = value_to_i64(
+                        params[0]
+                            .as_ref()
+                            .ok_or_else(|| vba_error(449, "Missing scale type"))?,
+                    )?;
+                    if !matches!(n, 2 | 3) {
+                        return Err(vba_error(5, "Expected two or three colors"));
+                    }
+                    scale = Some(n as u8);
+                    Some(3)
+                }
+                "adddatabar" | "addiconsetcondition" => {
+                    bind_args(method, &[], 0, args)?;
+                    Some(if method == "adddatabar" { 4 } else { 6 })
+                }
+                _ => None,
+            };
+            let bound = if let Some(code) = specialized {
+                vec![Some(Value::Long(code)), None, None, None]
+            } else {
+                bind_args(
+                    "FormatConditions.Add",
+                    &["Type", "Operator", "Formula1", "Formula2"],
+                    1,
+                    args,
+                )?
+            };
             let rule_type = validate_validation_type(value_to_i64(
                 bound[0]
                     .as_ref()
                     .ok_or_else(|| vba_error(449, "Type is required"))?,
             )?)?;
-            if rule_type != 1 && rule_type != 2 {
+            let visual = matches!(rule_type, 3 | 4 | 6) && bound[1..].iter().all(Option::is_none);
+            if rule_type != 1 && rule_type != 2 && !visual {
                 return Err(ObjectError::Unsupported {
                     code: "vba.object.format_condition_type_unsupported",
                     feature: "FormatConditions.Add".to_string(),
                     detail: format!(
-                        "conditional formatting type {rule_type} is not representable (supported: xlCellValue=1, xlExpression=2)"
+                        "conditional formatting type {rule_type} is not representable with these arguments"
                     ),
                 });
             }
@@ -66,7 +92,7 @@ pub(super) fn call_format_conditions_method(
             };
             let formula1 = match bound[2].as_ref() {
                 Some(value) => Some(value_to_string(value)?),
-                None if rule_type == 2 => None,
+                None if rule_type == 2 || visual => None,
                 None => return Err(vba_error(5, "FormatConditions.Add requires Formula1")),
             };
             let formula2 = match bound[3].as_ref() {
@@ -86,6 +112,11 @@ pub(super) fn call_format_conditions_method(
             let priority = rules.iter().map(|rule| rule.priority).max().unwrap_or(0) + 1;
             rules.push(ConditionalFormatRule {
                 rule_type,
+                color_scale_points: if rule_type == 3 {
+                    Some(scale.unwrap_or(3))
+                } else {
+                    None
+                },
                 operator,
                 formula1,
                 formula2,
@@ -182,6 +213,11 @@ pub(super) fn call_windows_method(
             let windows = state.host.windows().map_err(host_error_vba)?;
             let index = match args.first().and_then(|arg| arg.value.as_ref()) {
                 None => 0usize,
+                Some(Value::String(caption)) => windows
+                    .iter()
+                    .position(|w| w.caption.eq_ignore_ascii_case(caption))
+                    .or_else(|| caption.parse::<usize>().ok()?.checked_sub(1))
+                    .ok_or_else(|| vba_error(9, "unknown window"))?,
                 Some(value) => {
                     let position = value_to_i64(value)?;
                     if position < 1 || position as usize > windows.len() {
@@ -242,6 +278,7 @@ pub(super) fn call_shapes_method(
             let names = shapes::names(state, sheet)?;
             shapes::select(state, sheet, &names, args, method == Some("range"))
         }
+        Some("addpolyline") => super::nodes::add(state, sheet, args),
         Some("addshape") => {
             let bound = bind_args(
                 "Shapes.AddShape",
@@ -292,9 +329,11 @@ pub(super) fn call_shapes_method(
             let existing = state.host.shapes(sheet).map_err(host_error_vba)?;
             let mut counter = existing.len() + 1;
             let mut shape_name = format!("Shape{counter}");
-            while existing
-                .iter()
-                .any(|shape| shape.name.eq_ignore_ascii_case(&shape_name))
+            while state
+                .host
+                .shape(sheet, &shape_name)
+                .map_err(host_error_vba)?
+                .is_some()
             {
                 counter += 1;
                 shape_name = format!("Shape{counter}");

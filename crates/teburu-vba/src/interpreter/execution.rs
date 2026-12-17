@@ -5,6 +5,43 @@ use super::{
 };
 
 impl Interpreter {
+    /// Run one due timer only when its name matches the host authorization.
+    /// No implicit dispatch occurs. A failed invocation consumes the timer.
+    ///
+    /// # Errors
+    /// Rejects missing or mismatched timers and targets other than a public
+    /// parameterless Sub in a standard module. Propagates execution errors.
+    pub fn run_ready_procedure(&mut self, authorized: &str) -> Result<(), RuntimeError> {
+        if !self
+            .model
+            .ready_procedure()
+            .is_some_and(|s| s.eq_ignore_ascii_case(authorized))
+        {
+            return Err(RuntimeError::vba(1004, "No matching ready procedure"));
+        }
+        let (module, name) = authorized
+            .split_once('.')
+            .map_or((None, authorized), |(m, n)| (Some(m), n));
+        let index = self.program.find_run_procedure(module, name)?;
+        let procedure =
+            self.program.procedures.get(index).ok_or_else(|| {
+                RuntimeError::vba_error(error_number::SUB_OR_FUNCTION_NOT_DEFINED)
+            })?;
+        if procedure.kind != ProcedureKind::Sub
+            || procedure.visibility != super::Visibility::Public
+            || !procedure.params.is_empty()
+            || self
+                .program
+                .modules
+                .get(procedure.module_idx)
+                .is_none_or(|m| m.kind != super::ModuleKind::Standard)
+        {
+            return Err(RuntimeError::vba(5, "Invalid OnTime target"));
+        }
+        self.model.take_ready_procedure();
+        self.run(authorized, &[]).map(|_| ())
+    }
+
     /// Runs a named procedure (optionally `Module.Proc`) with positional
     /// arguments passed by value, returning its result.
     ///
@@ -32,7 +69,9 @@ impl Interpreter {
                 span: Span::new(0, 0, 1, 1, 1, 1),
             })
             .collect();
-        let result = self.invoke_procedure(proc_index, &prepared, None)?;
+        let result = self.invoke_procedure(proc_index, &prepared, None);
+        self.model.reset_cancel_key();
+        let result = result?;
         if self.stopped {
             Ok(Value::Empty)
         } else {
@@ -162,7 +201,11 @@ impl Interpreter {
                 break;
             }
             let op = &code.ops[pc];
-            let step_result = self.execute_op(&mut frame, &code, pc, op);
+            let step_result = match self.model.poll_cancel_key() {
+                Some(1) => Ok(OpOutcome::EndProgram),
+                Some(2) => Err(RuntimeError::vba(18, "User interrupt occurred")),
+                _ => self.execute_op(&mut frame, &code, pc, op),
+            };
             match step_result {
                 Ok(OpOutcome::Next) => {
                     pc += 1;
@@ -333,6 +376,9 @@ impl Interpreter {
             };
             let is_omitted = supplied.is_some_and(|arg| arg.value.is_none())
                 || (supplied.is_none() && param.optional);
+            if !is_omitted && !param.is_array {
+                self.check_class(param.declared_class.as_deref(), &cell)?;
+            }
             let cell = if !is_omitted
                 && param.pass_mode == PassMode::ByRef
                 && let Some(arg) = supplied

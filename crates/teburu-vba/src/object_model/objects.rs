@@ -70,8 +70,24 @@ pub enum CollectionKind {
 pub enum HostObject {
     /// `Application`.
     Application,
+    /// Application.FindFormat or ReplaceFormat and their style properties.
+    SearchFormat {
+        /// True for ReplaceFormat.
+        replace: bool,
+        /// Interior, Font or the root format.
+        part: &'static str,
+    },
     /// Active/this workbook.
     Workbook,
+    /// Handle in a separate in-memory workbook.
+    OtherBook {
+        /// Workbook slot.
+        book: usize,
+        /// Object slot within that workbook.
+        slot: usize,
+    },
+    /// Selected worksheets, kept in worksheet order.
+    SelectedSheets(Vec<String>),
     /// Collection.
     Collection {
         /// Collection kind.
@@ -277,12 +293,28 @@ pub enum HostObject {
     },
     /// A shape's line, fill or color.
     ShapePaint(PaintHandle),
+    /// Freeform node collection or an indexed node.
+    Nodes {
+        /// Owning sheet.
+        sheet: String,
+        /// Freeform shape.
+        name: String,
+        /// Zero-based index, absent for the collection.
+        index: Option<usize>,
+    },
     /// One shape/drawing metadata object.
     Shape {
         /// Worksheet name.
         sheet: String,
         /// Shape name.
         name: String,
+    },
+    /// Shape link, or the sheet collection when the shape name is absent.
+    Hyperlink {
+        /// Owner worksheet.
+        sheet: String,
+        /// Anchor shape.
+        name: Option<String>,
     },
     /// Shape text-frame metadata (`Shape.TextFrame`).
     ShapeTextFrame {

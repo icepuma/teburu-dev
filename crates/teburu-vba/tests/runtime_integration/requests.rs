@@ -425,6 +425,7 @@ fn capability_protocol_translation_handles_all_kinds_and_custom_extensions() {
     assert_eq!(
         meta,
         CapabilityResult::Vfs(teburu_vba::VfsResult::Metadata {
+            attributes: 0,
             is_dir: false,
             len: 12,
             modified: 45000.5

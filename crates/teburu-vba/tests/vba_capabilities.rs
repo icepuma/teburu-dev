@@ -991,3 +991,6 @@ fn host_services_default_environment_integration() {
     assert_eq!(fixed.environ("MODE").as_deref(), Some("test"));
     assert_eq!(fixed.environ("OTHER"), None);
 }
+
+#[path = "vba_capabilities/binary.rs"]
+mod binary;

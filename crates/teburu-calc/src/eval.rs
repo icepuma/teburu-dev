@@ -30,6 +30,7 @@
 
 mod cache;
 mod calls;
+mod column;
 mod context;
 mod dereference;
 mod expression;

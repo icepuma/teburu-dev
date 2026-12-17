@@ -4,14 +4,14 @@
 
 ## Summary
 
-The inventory accounts for **169** runtime/baseline entries: **168** functions (`crates/teburu-vba/src/stdlib.rs`, `interpreter.rs`, and `file_ops.rs`) plus the baseline note that `InStrRev` has no `InStrRevB` variant in the Microsoft VBA baseline. Current status counts are **130 supported**, **26 input_or_capability_request**, **12 sandbox_blocked_by_adr**, and **1 conformance_pending** (`SetAttr`); **`not_started` is now 0**. `teburu_vba::coverage::validate_embedded_inventories()` fails if any builtin is absent or any `supported` function entry is unknown to the runtime. The dashboard lists counts by status/family and links every entry to its source, inventory JSON, and detail notes.
+The inventory accounts for **169** runtime/baseline entries: **168** functions (`crates/teburu-vba/src/stdlib.rs`, `interpreter.rs`, and `file_ops.rs`) plus the baseline note that `InStrRev` has no `InStrRevB` variant in the Microsoft VBA baseline. Current status counts are **130 supported**, **27 input_or_capability_request**, **12 sandbox_blocked_by_adr**, and **0 conformance_pending**; **`not_started` is now 0**. `teburu_vba::coverage::validate_embedded_inventories()` fails if any builtin is absent or any `supported` function entry is unknown to the runtime. The dashboard lists counts by status/family and links every entry to its source, inventory JSON, and detail notes.
 
 Non-supported states are explicit:
 
 - **`input_or_capability_request`** — host-mediated capabilities: `MsgBox`, `InputBox`, `DoEvents`, `Beep`, `Wait`, `Environ`, `WEBSERVICE`, `Clipboard`, and all VFS-backed file functions/statements. Default hosts deny; `SandboxHost`/`FixedHost` provide deterministic mocks.
 - **`sandbox_blocked_by_adr`** — `Shell`, arbitrary `CreateObject`/`GetObject`, registry (`SaveSetting`/`GetSetting`/`DeleteSetting`/`GetAllSettings`), UI automation (`SendKeys`/`AppActivate`), OS/IME platform calls (`IMEStatus`/`MacID`/`MacScript`) with precise typed denial codes.
 - **`not_started`** — none (0 entries). The former entries `CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`, and baseline `Erl` are now `supported`.
-- **`conformance_pending`** — `SetAttr` returns typed `vba.capability.file_attributes_unsupported` (VFS attributes unmodelled).
+- `SetAttr` uses the VFS capability. The memory host supports read-only, hidden, system and archive flags.
 - **`supported`** — deterministic, tested implementations including conversion/type/info, strings and `*B` variants, Format family, math, financial, date/time, RNG, control/misc functions, `CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`, `Erl`, `Command`, and `Error`.
 
 ## Gap closure delivered (M10-38)

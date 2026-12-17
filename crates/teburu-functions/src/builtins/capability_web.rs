@@ -2,7 +2,7 @@
 //!
 //! * `ENCODEURL`: pure deterministic RFC 3986 percent-encoding of UTF-8 bytes.
 //! * `FILTERXML`: bounded in-house XML parser (no DTD/entity expansion) and
-//!   XPath subset (absolute/descendant paths, wildcards, indexed/last and
+//!   XPath subset (element axes, nested scalar functions, wildcards, indexed/last and
 //!   numeric, string and bounded boolean predicates, namespace tests, attribute selection).
 //! * `WEBSERVICE`: requires the injected `network` host capability with
 //!   deterministic URL validation, allowlist, request/response size, and
@@ -203,6 +203,7 @@ struct XmlNode {
     last: usize,
     name: String,
     namespace: Option<Rc<str>>,
+    declarations: Vec<(String, String)>,
     attrs: Vec<(String, String)>,
     text: String,
     children: Vec<XmlNode>,
@@ -269,6 +270,7 @@ enum Comparison {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StepName {
     Wildcard,
+    Namespace,
     Element,
     Attribute,
     Text,
@@ -276,6 +278,7 @@ enum StepName {
 
 #[derive(Debug, Clone)]
 struct XPathStep {
+    axis: xml::Axis,
     descendant: bool,
     kind: StepName,
     name: String,

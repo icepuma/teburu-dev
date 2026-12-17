@@ -23,44 +23,89 @@ impl Decimal {
         Ok(self)
     }
 
-    fn align(self, scale: u8) -> Result<i128, ValueError> {
-        let power = 10_i128.pow(u32::from(scale - self.scale));
-        self.coefficient
-            .checked_mul(power)
-            .ok_or_else(decimal_overflow)
-    }
-
     pub(super) fn calculate(self, rhs: Self, op: &ArithmeticOp) -> Result<Self, ValueError> {
-        let (raw, scale) = match op {
+        // Each validated coefficient has at most 29 digits. Multiplication
+        // needs 58 digits and alignment for addition needs at most 57.
+        let mut digits = [0i32; 59];
+        let mut left = self.coefficient;
+        let mut right = rhs.coefficient;
+        let scale = match op {
             ArithmeticOp::Add | ArithmeticOp::Sub => {
                 let scale = self.scale.max(rhs.scale);
-                let a = self.align(scale)?;
-                let b = rhs.align(scale)?;
-                (
-                    if matches!(op, ArithmeticOp::Add) {
-                        a.checked_add(b)
-                    } else {
-                        a.checked_sub(b)
-                    },
-                    scale,
-                )
+                if matches!(op, ArithmeticOp::Sub) {
+                    right = -right;
+                }
+                for (mut value, offset) in [(left, scale - self.scale), (right, scale - rhs.scale)]
+                {
+                    for digit in &mut digits[usize::from(offset)..] {
+                        if value == 0 {
+                            break;
+                        }
+                        *digit += (value % 10) as i32;
+                        value /= 10;
+                    }
+                }
+                scale
             }
-            ArithmeticOp::Mul => (
-                self.coefficient.checked_mul(rhs.coefficient),
-                self.scale + rhs.scale,
-            ),
+            ArithmeticOp::Mul => {
+                for i in 0..29 {
+                    if left == 0 {
+                        break;
+                    }
+                    let mut factor = right;
+                    for digit in &mut digits[i..] {
+                        if factor == 0 {
+                            break;
+                        }
+                        *digit += ((left % 10) * (factor % 10)) as i32;
+                        factor /= 10;
+                    }
+                    left /= 10;
+                }
+                self.scale + rhs.scale
+            }
             ArithmeticOp::Div => return self.divide(rhs),
             _ => return Err(ValueError::invalid_call("Invalid Decimal operation")),
         };
-        let raw = raw.ok_or_else(decimal_overflow)?;
-        // Round once from the original coefficient, even if several digits must go.
-        for drop in scale.saturating_sub(28)..=scale {
-            let Some(divisor) = 10_i128.checked_pow(u32::from(drop)) else {
-                return Ok(Self::new(0, 0));
-            };
-            let rounded = divide_round_ties_even(raw, divisor);
-            if rounded.unsigned_abs() <= Self::MAX as u128 {
-                return Ok(Self::new(rounded, scale - drop));
+        // Propagate signed carries before determining the sign of a difference.
+        for i in 0..digits.len() - 1 {
+            digits[i + 1] += digits[i] / 10;
+            digits[i] %= 10;
+        }
+        let sign = digits
+            .iter()
+            .rev()
+            .find(|&&d| d != 0)
+            .map_or(1, |d| d.signum());
+        let mut borrow = 0;
+        for d in &mut digits {
+            let value = *d * sign + borrow;
+            *d = value.rem_euclid(10);
+            borrow = value.div_euclid(10);
+        }
+        let len = digits.iter().rposition(|&d| d != 0).map_or(0, |i| i + 1);
+        let first_drop = len
+            .saturating_sub(29)
+            .max(usize::from(scale.saturating_sub(28)));
+        for drop in first_drop..=usize::from(scale) {
+            let mut coefficient = digits[drop..]
+                .iter()
+                .rev()
+                .fold(0i128, |v, &d| v * 10 + i128::from(d));
+            if drop > 0 {
+                let guard = digits[drop - 1];
+                if guard > 5
+                    || (guard == 5
+                        && (coefficient % 2 != 0 || digits[..drop - 1].iter().any(|&d| d != 0)))
+                {
+                    coefficient += 1;
+                }
+            }
+            if coefficient <= Self::MAX {
+                return Ok(Self::new(
+                    coefficient * i128::from(sign),
+                    scale - drop as u8,
+                ));
             }
         }
         Err(decimal_overflow())

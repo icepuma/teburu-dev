@@ -684,12 +684,16 @@ fn fn_info(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResul
             };
             return Ok(Value::Number(f64::from(count)));
         }
-        "directory" => "",
-        "origin" => "$A$1",
-        "osversion" => "Windows (32-bit) NT 10.00",
-        "recalc" => "Automatic",
-        "release" => "16.0",
-        "system" => "pcdos",
+        "origin" => "$A:$A$1",
+        "recalc" => match ctx.workbook().calc_settings().mode() {
+            teburu_core::workbook::CalcMode::Manual => "Manual",
+            _ => "Automatic",
+        },
+        "osversion" | "directory" | "release" | "system" => {
+            return info_capability(ctx, &info_type)
+                .map(Value::Text)
+                .ok_or_else(|| ExcelError::Na.into());
+        }
         _ => return Err(ExcelError::Value.into()),
     };
     Ok(Value::Text(

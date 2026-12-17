@@ -265,7 +265,7 @@ fn workbook_insertion_anchor(
         })
 }
 
-fn workbook_child_order(local: &str) -> Option<u8> {
+pub(crate) fn workbook_child_order(local: &str) -> Option<u8> {
     Some(match local {
         "fileVersion" => 1,
         "fileSharing" => 2,

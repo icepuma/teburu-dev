@@ -41,6 +41,25 @@ pub(super) fn get_shape_member(
                 state.alloc(handle),
             ))))
         }
+        "hyperlink" if shape.hyperlink.is_some() => {
+            Ok(super::hyperlinks::handle(state, sheet, Some(shape.name)))
+        }
+        "hyperlink" => Err(vba_error(1004, "Missing hyperlink")),
+        "nodes" if !shape.nodes.is_empty() => {
+            Ok(super::nodes::handle(state, sheet, &shape.name, None))
+        }
+        "groupitems" => {
+            let names = state
+                .host
+                .group_items(sheet, &shape.name, false)
+                .map_err(host_error_vba)?;
+            Ok(Value::Object(Some(ObjectRef::HostObject(state.alloc(
+                HostObject::ShapeRange {
+                    sheet: sheet.into(),
+                    names,
+                },
+            )))))
+        }
         "textframe" => {
             let object = HostObject::ShapeTextFrame {
                 sheet: sheet.to_string(),
@@ -120,18 +139,51 @@ pub(super) fn get_chart_record(
         .ok_or_else(|| vba_error(9, format!("chart object '{name}' not found")))
 }
 
-fn set_plot_direction(chart: &mut ChartInfo, code: i64) -> Result<(), ObjectError> {
+// A leading text category axis is not a data series. Skip the corner
+// when labels and series names meet. Empty sources retain their shape.
+fn set_plot_direction(
+    state: &ObjectModelState,
+    chart: &mut ChartInfo,
+    code: i64,
+) -> Result<(), ObjectError> {
+    use super::CellValue;
     chart.plot_by_rows = match code {
         1 => true,
         2 => false,
         _ => return Err(vba_error(5, "PlotBy must be xlRows or xlColumns")),
     };
-    if let Some((_, range)) = &chart.source {
-        let series = if chart.plot_by_rows {
+    if let Some((sheet, range)) = &chart.source {
+        let mut series = if chart.plot_by_rows {
             range.row_count()
         } else {
             range.col_count()
         };
+        if series > 256 {
+            return Err(vba_error(1004, "Too many chart series"));
+        }
+        if series > 1 {
+            let values = state
+                .host
+                .range_values(sheet, *range)
+                .map_err(host_error_vba)?;
+            let mut labels = false;
+            let mut numeric = false;
+            let mut data = false;
+            for (r, row) in values.iter().enumerate() {
+                for (c, value) in row.iter().enumerate() {
+                    let (axis, point) = if chart.plot_by_rows { (r, c) } else { (c, r) };
+                    if axis == 0 && point != 0 {
+                        labels |= matches!(value, CellValue::Text(s) if !s.is_empty());
+                        numeric |= matches!(value, CellValue::Number(_));
+                    } else if axis > 0 {
+                        data |= matches!(value, CellValue::Number(_));
+                    }
+                }
+            }
+            if labels && !numeric && data {
+                series -= 1;
+            }
+        }
         if series > 255 {
             return Err(vba_error(1004, "Too many chart series"));
         }
@@ -165,7 +217,24 @@ pub(super) fn set_chart_source(
     );
     let mut chart = get_chart_record(state, sheet, name)?;
     chart.source = Some((source.sheet.clone(), *range));
-    set_plot_direction(&mut chart, direction)?;
+    set_plot_direction(state, &mut chart, direction)?;
+    state
+        .host
+        .update_chart(sheet, &chart)
+        .map_err(host_error_vba)?;
+    Ok(Value::Empty)
+}
+
+pub(super) fn refresh_chart(
+    state: &mut ObjectModelState,
+    sheet: &str,
+    name: &str,
+    args: &[CallArg],
+) -> Result<Value, ObjectError> {
+    bind_args("Refresh", &[], 0, args)?;
+    let mut chart = get_chart_record(state, sheet, name)?;
+    let direction = if chart.plot_by_rows { 1 } else { 2 };
+    set_plot_direction(state, &mut chart, direction)?;
     state
         .host
         .update_chart(sheet, &chart)
@@ -217,7 +286,7 @@ pub(super) fn set_chart_member(
 ) -> Result<(), ObjectError> {
     let mut chart = get_chart_record(state, sheet, name)?;
     match lower {
-        "plotby" => set_plot_direction(&mut chart, value_to_i64(value)?)?,
+        "plotby" => set_plot_direction(state, &mut chart, value_to_i64(value)?)?,
         "charttype" => {
             let chart_type = value_to_i64(value)?;
             chart.chart_type =

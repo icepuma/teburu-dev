@@ -18,11 +18,19 @@ impl Interpreter {
                 self.eval_member_call(frame, object, name, *bang, args, span, allow_sub)
             }
             ExprKind::WithMember { name, bang } => {
-                let with_value = frame
+                let (with_value, _) = frame
                     .with_stack
                     .last()
                     .cloned()
                     .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
+                if let Some((index, this)) =
+                    self.interface_member(frame, callee, &with_value, name, |group| {
+                        select_procedure_from_group(group, allow_sub)
+                    })?
+                {
+                    let prepared = self.prepare_args(frame, args)?;
+                    return self.invoke_procedure(index, &prepared, Some(this));
+                }
                 self.eval_value_member_call(frame, &with_value, name, *bang, args, span, allow_sub)
             }
             _ => {

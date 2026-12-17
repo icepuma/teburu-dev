@@ -342,3 +342,68 @@ fn vdb_switch_and_fractional_intervals_use_the_same_schedule() {
         );
     }
 }
+
+#[test]
+fn odd_coupon_leap_day_cash_flows_across_all_bases() {
+    let f = Fixture::new(&["Sheet1"]);
+    // A long coupon spans Aug 31 2023 to Aug 31 2024. The settlement
+    // on Feb 29 divides it into 182 and 184 actual days. On 30/360
+    // the ends count as 30, except the European Feb 29 start remains 29.
+    let first = "DATE(2024,2,29),DATE(2025,2,28),DATE(2023,8,31),DATE(2024,8,31)";
+    let last = "DATE(2024,2,29),DATE(2024,8,31),DATE(2023,8,31)";
+    for (basis, before, after) in [
+        (0, 179. / 180., 1.),
+        (1, 1., 1.),
+        (2, 182. / 180., 184. / 180.),
+        (3, 182. / 182.5, 184. / 182.5),
+        (4, 179. / 180., 181. / 180.),
+    ] {
+        // 6% coupon, 8% yield. Discount each payment independently.
+        let price = 3. * (before + after) / 1.04_f64.powf(after) + 103. / 1.04_f64.powf(after + 1.)
+            - 3. * before;
+        for (stub, dates, expected) in [("F", first, price), ("L", last, 106. / 1.04 - 3.)] {
+            let quote = format!("=ODD{stub}PRICE({dates},0.06,0.08,100,2,{basis})");
+            close(num(&f, &quote), expected, 1e-11);
+            let inverse = format!("=ODD{stub}YIELD({dates},0.06,{expected:.14},100,2,{basis})");
+            close(num(&f, &inverse), 0.08, 1e-9);
+        }
+    }
+}
+
+#[test]
+fn depreciation_prorates_final_stub_and_caps_at_salvage() {
+    let f = Fixture::new(&["Sheet1"]);
+    // Straight line over 2.5 years costs 400 per year, including 200 in the last half.
+    for (a, b, charge) in [
+        (0., 2.5, 1000.),
+        (2., 2.5, 200.),
+        (1.75, 2.25, 200.),
+        (2.25, 2.5, 100.),
+    ] {
+        close(
+            num(&f, &format!("=VDB(1000,0,2.5,{a},{b},1)")),
+            charge,
+            1e-12,
+        );
+    }
+    // Without switching, the last half-year costs 360 * 40% * 0.5.
+    close(num(&f, "=VDB(1000,0,2.5,2,2.5,1,TRUE)"), 72., 1e-12);
+    // 5-year asset with a half-year opening. Book value falls to 173
+    // after period 3. Round 86.5 to 87, then exhaust the balance.
+    for (p, charge) in [200., 320., 192., 115., 87., 86., 0.]
+        .into_iter()
+        .enumerate()
+    {
+        let formula = format!("=AMORDEGRC(1000,DATE(2020,1,1),DATE(2020,7,1),0,{p},0.2,0)");
+        assert_eq!(num(&f, &formula), charge);
+    }
+    for (p, charge) in [200., 320., 30., 0.].into_iter().enumerate() {
+        assert_eq!(
+            num(
+                &f,
+                &format!("=AMORDEGRC(1000,DATE(2020,1,1),DATE(2020,7,1),450,{p},0.2,0)")
+            ),
+            charge
+        );
+    }
+}

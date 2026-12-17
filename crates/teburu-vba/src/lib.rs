@@ -92,7 +92,7 @@
 //!   `Teburu.Clipboard`) plus host-registered external object capabilities;
 //!   arbitrary `CreateObject`/`GetObject` returns typed sandbox diagnostics.
 //! - **UserForms/designer support** ([`forms`], [`capability::FormSpec`]):
-//!   synthetic textual designer stream parser, structured form input specs
+//!   text and flat binary designer stream parser, structured form input specs
 //!   with defaults/validation/control events, response validation,
 //!   `Form.Show`/`Load`/`Unload`/`Hide` through the resumable capability
 //!   protocol and form/control event handlers.
@@ -130,14 +130,13 @@
 //!
 //! Real Excel VBA cross-validation remains deferred and unverified; semantics
 //! are derived from documentation and synthetic tests. Documented limitations:
-//! real binary UserForm designer streams are unsupported (synthetic textual
-//! format only); `vbaProject.bin` is never modified and structural workbook
+//! binary forms support flat built-in sites only. `vbaProject.bin` is never modified and structural file
 //! edits (sheet/row/column add/remove/rename) fail closed until F3. The memory
 //! host can store formatting, validation, comments and drawing metadata.
-//! Core and Document hosts reject changes that cannot persist. Chart events
-//! and workbook save/close remain unsupported. Range.Address can output R1C1.
-//! FormulaR1C1 returns `vba.object.r1c1_unsupported`.
-//! Range.Find searches one bounded rectangle without UI state or format filters.
+//! Core and Document hosts can stage presentation edits for explicit export. Chart events
+//! require explicit dispatch. Save and close need host grants. Range.Address can output R1C1.
+//! FormulaR1C1 translates references at each destination before storing A1 text.
+//! Range.Find searches one bounded rectangle with optional format filters.
 //! `GetObject` is always denied (no shared-running-object model); resume uses
 //! deterministic journal replay from the pre-run baseline (not native stack
 //! capture), which is exact for deterministic hosts and journals clock/RNG/

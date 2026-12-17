@@ -42,6 +42,8 @@
 //! separator, scientific notation (`E`/`e`), and a trailing `%` (divided by
 //! 100). Whitespace inside the number, `NaN`/`INF` tokens, and malformed
 //! grouping are rejected with `#VALUE!`; finite overflow returns `#NUM!`.
+mod width;
+pub use width::{to_fullwidth, to_halfwidth};
 
 use teburu_core::value::ExcelError;
 

@@ -910,6 +910,13 @@ pub(crate) fn evaluate_workbook_full(
     overlays: &BTreeMap<CellKey, Value>,
     options: &EngineOptions,
 ) -> Result<WorkbookEvaluation, EvalError> {
+    if overlays.is_empty()
+        && workbook.cell_count() >= 128
+        && let Some(result) =
+            Evaluator::new(workbook, registry, environment, limits).independent_column(options)
+    {
+        return result;
+    }
     run_full_evaluation(
         workbook,
         registry,

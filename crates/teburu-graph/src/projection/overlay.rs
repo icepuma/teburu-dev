@@ -14,6 +14,7 @@ impl GraphAssembler {
     /// Reconstructs an assembler from an existing graph after removing all
     /// overlay-added nodes/edges and `calc_*` properties.
     pub(super) fn from_overlay_stripped(graph: &WorkbookGraph, workbook: &Workbook) -> Self {
+        let graph = graph.records();
         let mut assembler = GraphAssembler::new(workbook.id().clone());
         let mut removed_nodes: BTreeSet<NodeId> = BTreeSet::new();
         for node in &graph.nodes {

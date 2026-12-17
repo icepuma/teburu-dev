@@ -907,7 +907,13 @@ pub(super) fn fn_logistic_dist(
     let value = if cumulative {
         (if z >= 0.0 { 1.0 } else { e }) / (1.0 + e)
     } else {
-        e / (1.0 + e).powi(2) / scale
+        // For a small scale the density can be representable even
+        // when the unscaled exponential has underflowed.
+        if e < f64::MIN_POSITIVE {
+            (-z.abs() - scale.ln()).exp()
+        } else {
+            e / (1.0 + e).powi(2) / scale
+        }
     };
     finite_or_num(value)
 }
@@ -919,7 +925,11 @@ pub(super) fn fn_laplace_dist(
     let (z, scale, cumulative) = location_scale(ctx, args)?;
     let tail = 0.5 * (-z.abs()).exp();
     finite_or_num(if !cumulative {
-        tail / scale
+        if tail < f64::MIN_POSITIVE {
+            (-z.abs() - scale.ln() - std::f64::consts::LN_2).exp()
+        } else {
+            tail / scale
+        }
     } else if z < 0.0 {
         tail
     } else {

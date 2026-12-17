@@ -1,5 +1,6 @@
 //! Integration tests for lexer tokens, spans, escapes, bounds, and errors.
 
+use teburu_formula::lexer::formula_mentions_function;
 use teburu_formula::{Limits, ParseErrorKind, Span, TokenKind, lex, lex_with_limits};
 
 #[test]
@@ -198,4 +199,25 @@ fn invalid_characters_and_formula_length() {
     let error = lex_with_limits("12345", &limits).unwrap_err();
     assert_eq!(error.kind, ParseErrorKind::FormulaTooLong);
     assert_eq!(error.span, Span::new(0, 5));
+}
+
+#[test]
+fn function_scan_recognizes_nested_calls_and_compatibility_prefixes() {
+    let formula = r#"=IF(Table1[flag], "none", _xlfn._xlws.Filter (A1:A3,B1:B3))"#;
+    assert!(formula_mentions_function(formula, &["SUM", "FILTER"]));
+    assert!(!formula_mentions_function(formula, &["flag", "Table1"]));
+    assert!(!formula_mentions_function("=_xlpm.Filter(A1)", &["FILTER"]));
+}
+
+#[test]
+fn function_scan_skips_quoted_names_literals_and_bracket_groups() {
+    for formula in [
+        r#"="text ""SUM(A1)"""#,
+        "='O''Brien SUM('!A1",
+        "=Table1[[#Data],[SUM(A1)]]",
+        "=Table1[unfinished SUM(A1)",
+        "=SUM+SUBSUM(A1)",
+    ] {
+        assert!(!formula_mentions_function(formula, &["SUM"]), "{formula}");
+    }
 }

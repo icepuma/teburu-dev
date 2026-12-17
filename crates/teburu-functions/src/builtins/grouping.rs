@@ -30,7 +30,7 @@
 //! Both functions accept HSTACK and VSTACK of built-ins and lambdas.
 //! Ambiguous preview semantics (subtotal captions, multi-row column header
 //! layouts, vector captions, header auto-detection corners) are
-//! documented as `conformance_pending` in `PARITY-NOTES.md` (`NEW-002`,
+//! documented as local conventions in `PARITY-NOTES.md` (`NEW-002`,
 //! `NEW-003`). Inputs are bounded by runtime array limits and fuel; output
 //! arrays honor `FunctionContext::max_array_cells` with typed limit errors.
 
@@ -41,8 +41,8 @@ mod pivot;
 
 use groupby::fn_groupby;
 use keys::{
-    aggregation, array_arg_value, detect_headers, group_key_part, header_flags, header_mode,
-    optional_array_arg, row_group_key,
+    aggregation, array_arg_value, group_key_part, header_flags, header_mode, optional_array_arg,
+    row_group_key,
 };
 use layout::{
     axis_groups, check_output_size, filter_rows, header_row_values, parse_sort_order,

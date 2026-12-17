@@ -2322,12 +2322,12 @@
       "host_dependency": "vfs",
       "kind": "function",
       "name": "setattr",
-      "notes": "SetAttr is parsed/handled as a typed unsupported capability (vba.capability.file_attributes_unsupported) because the VFS does not model file attributes.",
-      "reason": "bridge_unsupported",
+      "notes": "Set and clear read-only, hidden, system and archive flags through the VFS capability. GetAttr and Dir use file metadata.",
+      "reason": "capability",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications",
-      "status": "conformance_pending",
+      "status": "input_or_capability_request",
       "volatility": "deterministic"
     },
     {

@@ -135,6 +135,13 @@ pub enum VfsOperation {
     },
     /// Query the current working directory.
     CurrentDir,
+    /// Update file attributes.
+    SetAttributes {
+        /// Virtual path.
+        path: String,
+        /// Read-only, hidden, system and archive bits.
+        attributes: u8,
+    },
     /// Remove an empty directory.
     RemoveDir {
         /// Virtual path.
@@ -157,6 +164,7 @@ impl VfsOperation {
             Self::Stat { .. } => "stat",
             Self::ChDir { .. } => "chdir",
             Self::CurrentDir => "curdir",
+            Self::SetAttributes { .. } => "set_attributes",
             Self::RemoveDir { .. } => "rmdir",
         }
     }
@@ -174,6 +182,7 @@ impl VfsOperation {
             | Self::Remove { path }
             | Self::Stat { path }
             | Self::ChDir { path }
+            | Self::SetAttributes { path, .. }
             | Self::RemoveDir { path } => path,
             Self::CurrentDir => ".",
         }
@@ -195,6 +204,8 @@ pub enum VfsResult {
     Ok,
     /// File metadata.
     Metadata {
+        /// File attribute bits.
+        attributes: u8,
         /// Whether the path is a directory.
         is_dir: bool,
         /// Size in bytes.
