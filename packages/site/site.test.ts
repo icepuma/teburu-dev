@@ -2,7 +2,8 @@ import { test, expect } from 'bun:test'
 import { chromium } from 'playwright'
 import { importLimits } from './src/limits'
 
-test('one worksheet can use the full expanded workbook budget', () => {
+test('viewer allows five million cells and shares the expanded size limit across worksheets', () => {
+    expect(importLimits.maxCells).toBe(5_000_000)
     expect(importLimits.maxUncompressedBytes).toBe(512 * 1024 * 1024)
     expect(importLimits.maxEntryBytes).toBe(importLimits.maxUncompressedBytes)
 })
