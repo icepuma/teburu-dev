@@ -109,6 +109,12 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
             buffer: Buffer.from('hi'),
         })
         await wait('Choose an .xlsx, .xlsm, .xltx or .xltm file.')
+        await page.evaluate(() => {
+            const dataTransfer = new DataTransfer()
+            dataTransfer.items.add(new File([new Uint8Array(50 * 1024 * 1024 + 1)], 'large.xlsx'))
+            window.dispatchEvent(new DragEvent('drop', { dataTransfer }))
+        })
+        await wait('Choose a workbook of 50 MiB or less.')
         const sampleUrl = '**/*macro*.xlsm'
         await page.route(sampleUrl, () => {})
         await click('Try the sample workbook')

@@ -14,6 +14,7 @@ import {
     Play,
 } from '@lucide/vue'
 import PerformancePanel, { type Timings } from './PerformancePanel.vue'
+import { maxWorkbookBytes, maxWorkbookMiB, openTimeoutMs } from './limits'
 import { viewport } from './viewport'
 import wasm from '../../teburu-wasm/pkg/teburu_wasm_bg.wasm?url'
 import type { Command, Inspection, SearchResult } from './engine'
@@ -186,8 +187,8 @@ function open(file: File, sample = false) {
         error.value = 'This file is empty. Choose another workbook.'
         return
     }
-    if (file.size > 25 * 1024 * 1024) {
-        error.value = 'Choose a workbook of 25 MiB or less.'
+    if (file.size > maxWorkbookBytes) {
+        error.value = `Choose a workbook of ${maxWorkbookMiB} MiB or less.`
         return
     }
     if (!allowDiscard()) return
@@ -209,7 +210,10 @@ function open(file: File, sample = false) {
         return
     }
     pending = candidate
-    timer = window.setTimeout(() => fail('Opening took too long. Try a smaller workbook.'), 30000)
+    timer = window.setTimeout(
+        () => fail('Opening took too long. Try a smaller workbook.'),
+        openTimeoutMs,
+    )
     candidate.onerror = () => fail('The workbook engine stopped. Try a smaller workbook.')
     candidate.onmessage = ({ data }) => {
         if (pending !== candidate) return
@@ -512,7 +516,7 @@ async function sample() {
                     </div>
                     <p id="formats">
                         <span class="drop-hint">Or drop a file anywhere · </span>XLSX, XLSM, XLTX or
-                        XLTM · 25 MiB max
+                        XLTM · {{ maxWorkbookMiB }} MiB max
                     </p>
                     <p v-if="error" role="alert">{{ error }}</p>
                 </div>

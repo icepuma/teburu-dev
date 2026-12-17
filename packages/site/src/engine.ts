@@ -1,3 +1,4 @@
+import { importLimits } from './limits'
 import { viewport } from './viewport'
 import { gridStyles } from './styles'
 import init, { Workbook } from '../../teburu-wasm'
@@ -256,13 +257,7 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
                 const ready = performance.now()
                 const bytes = new Uint8Array(await data.file.arrayBuffer())
                 const loaded = performance.now()
-                book = Workbook.importProfiled(bytes, {
-                    limits: {
-                        maxArchiveBytes: 25 * 1024 * 1024,
-                        maxUncompressedBytes: 128 * 1024 * 1024,
-                        maxCells: 100000,
-                    },
-                })
+                book = Workbook.importProfiled(bytes, { limits: importLimits })
                 const imported = performance.now()
                 const initial = inspect()
                 self.postMessage({
