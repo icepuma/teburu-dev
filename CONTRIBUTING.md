@@ -50,7 +50,7 @@ Files stay in the browser. If you cancel a replacement or the new file fails to 
 the current workbook and its edits stay open.
 
 The viewer accepts one workbook at a time (50 MiB compressed, 512 MiB expanded,
-1,000,000 cells across all worksheets). The 512 MiB limit applies to all
+5,000,000 cells across all worksheets). The 512 MiB limit applies to all
 expanded parts combined. A single worksheet can use the available space.
 Opening times out after 120 seconds.
 Double-click a cell to edit its value or use the formula bar. Press Enter to apply the edit.

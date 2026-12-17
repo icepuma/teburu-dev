@@ -8,5 +8,5 @@ export const importLimits = {
     // A single worksheet can account for almost the entire expanded workbook.
     maxEntryBytes: maxExpandedBytes,
     maxUncompressedBytes: maxExpandedBytes,
-    maxCells: 1_000_000,
+    maxCells: 5_000_000,
 }
