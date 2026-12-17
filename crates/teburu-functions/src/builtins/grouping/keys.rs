@@ -75,7 +75,7 @@ pub(super) fn header_mode(
     })
 }
 
-pub(super) fn detect_headers(values: &Array) -> bool {
+fn detect_headers(values: &Array) -> bool {
     if values.rows() < 2 || values.cols() == 0 {
         return false;
     }
@@ -83,11 +83,11 @@ pub(super) fn detect_headers(values: &Array) -> bool {
         && matches!(values.get(1, 0), Some(Value::Number(_)))
 }
 
-pub(super) fn header_flags(mode: HeaderMode, row_fields: &Array, values: &Array) -> (bool, bool) {
+pub(super) fn header_flags(mode: HeaderMode, levels: usize, values: &Array) -> (bool, bool) {
     match mode {
         HeaderMode::Auto => {
             let has_header = detect_headers(values);
-            let show = has_header && (row_fields.cols() > 1 || values.cols() > 1);
+            let show = has_header && levels > 1;
             (has_header, show)
         }
         HeaderMode::No => (false, false),

@@ -51,6 +51,11 @@ pub trait CalcEnvironment {
     /// evaluator calls this only from functions declared volatile.
     fn next_random(&mut self) -> f64;
 
+    /// Notify a display-aware host of a preferred number format at a formula anchor.
+    /// Hosts without display output can ignore the preference.
+    fn prefer_number_format(&mut self, _sheet: &str, _address: teburu_core::CellAddr, _code: &str) {
+    }
+
     /// Returns an optional host capability/provider text value by name.
     ///
     /// Used by host-dependent functions (`WEBSERVICE`, linked data, etc.) in
@@ -207,6 +212,38 @@ impl MockEnvironment {
         self
     }
 
+    /// Apply a scalar filter to a snapshot of a column, excluding its header.
+    /// Multiple filters intersect. Rebuild the snapshot after changing the data.
+    ///
+    /// # Errors
+    /// Returns an Excel error for invalid criteria or rows outside the grid.
+    pub fn with_filter_criterion(
+        mut self,
+        sheet: impl Into<String>,
+        first_row: u32,
+        values: &[crate::Value],
+        criterion: &crate::Value,
+    ) -> Result<Self, teburu_core::ExcelError> {
+        use teburu_core::{CellAddr, ExcelError};
+        let test = crate::criteria::Criteria::from_value(criterion, &self.locale)?;
+        let last = first_row
+            .checked_add(
+                u32::try_from(values.len().saturating_sub(1)).map_err(|_| ExcelError::Ref)?,
+            )
+            .ok_or(ExcelError::Ref)?;
+        CellAddr::new(last, 1).map_err(|_| ExcelError::Ref)?;
+        if first_row == 0 {
+            return Err(ExcelError::Ref);
+        }
+        let rows = self.filtered_rows.entry(sheet.into()).or_default();
+        for (index, value) in values.iter().enumerate() {
+            if !test.matches(value, &self.locale) {
+                rows.insert(first_row + index as u32);
+            }
+        }
+        Ok(self)
+    }
+
     /// Marks a 1-based worksheet row as hidden by an active filter on `sheet`.
     #[must_use]
     pub fn with_filtered_row(mut self, sheet: impl Into<String>, row: u32) -> Self {
@@ -285,6 +322,9 @@ impl CalcEnvironment for MockEnvironment {
 }
 
 impl<T: CalcEnvironment + ?Sized> CalcEnvironment for &mut T {
+    fn prefer_number_format(&mut self, sheet: &str, address: teburu_core::CellAddr, code: &str) {
+        (**self).prefer_number_format(sheet, address, code);
+    }
     fn now(&self) -> (CivilDate, CivilTime) {
         (**self).now()
     }

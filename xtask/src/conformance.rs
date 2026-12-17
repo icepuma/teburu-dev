@@ -181,6 +181,35 @@ fn check_vba_inventories(root: &Path, register: &str, errors: &mut Vec<String>) 
 }
 
 fn check_risk_acceptance(register: &str, errors: &mut Vec<String>) {
+    // These local contracts still need separate Excel evidence. Keep the
+    // register mandatory even when no implementation rows remain open.
+    for member in [
+        "AMORDEGRC",
+        "FORECAST.ETS",
+        "FORECAST.ETS.CONFINT",
+        "FORECAST.ETS.SEASONALITY",
+        "FORECAST.ETS.STAT",
+        "GROUPBY",
+        "LAPLACE.DIST",
+        "LOGISTIC.DIST",
+        "ODDFPRICE",
+        "ODDFYIELD",
+        "ODDLPRICE",
+        "ODDLYIELD",
+        "PIVOTBY",
+        "UNIFORM.DIST",
+        "VDB",
+        "Application.OnTime",
+        "Application.OnTime Now + TimeValue",
+        "Application.EnableCancelKey",
+        "Application.Checksum",
+    ] {
+        if !contains_token(register, member) {
+            errors.push(format!(
+                "{PARITY_REGISTER_PATH}: missing comparison scope for {member}"
+            ));
+        }
+    }
     for needle in [
         "## Owner risk acceptance (1.0)",
         "**Owner:** `@icepuma`",
@@ -282,7 +311,8 @@ mod tests {
         check_risk_acceptance(&register, &mut errors);
         check_report(root, &mut errors);
         assert!(errors.is_empty(), "{errors:?}");
-        assert!(functions.pending > 0);
+        assert_eq!(functions.pending, 0);
+        assert!(vba.iter().all(|stats| stats.pending == 0));
         assert_eq!(functions.not_started, 0);
         assert_eq!(vba.len(), 3);
         assert!(vba.iter().all(|stats| stats.not_started == 0));

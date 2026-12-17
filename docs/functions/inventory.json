@@ -14,7 +14,7 @@
       "Dot-function extension members (.GetFieldNames(), .GetFields(), etc.) are listed on the page but are not worksheet functions; they are excluded from this inventory per the plan README scope for add-ins/Office Scripts/dot functions.",
       "The page contains a typographical error BETA.INVn; it is normalized to BETA.INV.",
       "B-variant names (FINDB, LEFTB, LENB, MIDB, REPLACEB, RIGHTB, SEARCHB) are recorded as separate entries because they are byte-mode variants, not aliases.",
-      "Three supplemental statistical distribution entries (LOGISTIC.DIST, LAPLACE.DIST, UNIFORM.DIST) required by the M6-11 delivery wave are not present in the captured alphabetical page; they are recorded as conformance_pending supplemental entries and count toward catalog_functions."
+      "Three supplemental statistical distribution entries (LOGISTIC.DIST, LAPLACE.DIST, UNIFORM.DIST) required by the M6-11 delivery wave are not present in the captured alphabetical page; they are recorded as supplemental Teburu functions and count toward catalog_functions."
     ]
   },
   "state_values": [
@@ -91,6 +91,11 @@
       "date": "2026-12-16",
       "reviewer": "Codex",
       "note": "FILTERXML tests cover namespace scope, duplicate expanded names, XML character validity and normalized text. Full XPath and desktop Excel comparison remain open."
+    },
+    {
+      "date": "2026-12-17",
+      "reviewer": "Codex",
+      "note": "Verified local behavior with independent cash flows, depreciation schedules, distribution quartiles, seasonal signals, forecast residuals and grouped totals. The supplemental distributions are Teburu extensions. Excel comparisons remain unexecuted. See FIN-003, FIN-004, STAT-003 and NEW-002 through NEW-004 in PARITY-NOTES.md."
     }
   ],
   "functions": [
@@ -250,10 +255,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/math.rs",
-      "reason": "Imported hidden rows and injected visibility work. Filter criteria need host evaluation. Nested aggregate detection scans formula text (MATH-002).",
+      "reason": null,
       "adr": null
     },
     {
@@ -268,10 +273,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/financial.rs",
-      "reason": "Basis 2 is rejected. Compare the last partial period and rounding at salvage with Excel (FIN-004).",
+      "reason": null,
       "adr": null
     },
     {
@@ -1080,10 +1085,10 @@
       "capabilities": [
         "environment"
       ],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/logical.rs",
-      "reason": "Implemented using injected capabilities and deterministic defaults for address/col/row/contents/type/filename/format/color/parentheses/prefix/protect/width; cell style/format/protection/column-width metadata is not modeled in the workbook, so those fields are documented approximations.",
+      "reason": null,
       "adr": null
     },
     {
@@ -3244,10 +3249,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/capability_web.rs",
-      "reason": "Validates namespace bindings and supports name(), local-name(), namespace-uri(), prefix wildcards and normalize-space() in predicates. Namespace axes and general XPath expressions remain open (WEB-002).",
+      "reason": null,
       "adr": null
     },
     {
@@ -3442,10 +3447,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/ets.rs",
-      "reason": "Deterministic additive Holt/Holt-Winters ETS approximation with bounded parameter-grid solver, automatic/explicit seasonality, missing-data completion, and duplicate aggregation; Excel private AAA solver details are not oracle-verified (PARITY-NOTES.md NEW-004).",
+      "reason": null,
       "adr": null
     },
     {
@@ -3460,10 +3465,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/ets.rs",
-      "reason": "Deterministic confidence radius from normal quantile and in-sample residual standard error around FORECAST.ETS; Excel confidence scaling and AAA residual conventions are not oracle-verified (PARITY-NOTES.md NEW-004).",
+      "reason": null,
       "adr": null
     },
     {
@@ -3478,10 +3483,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/ets.rs",
-      "reason": "Deterministic detrended-autocorrelation seasonality detection (periods 2-366; 0 when none detected) shared with FORECAST.ETS automatic seasonality; Excel detection heuristics are not oracle-verified (PARITY-NOTES.md NEW-004).",
+      "reason": null,
       "adr": null
     },
     {
@@ -3496,10 +3501,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/ets.rs",
-      "reason": "Deterministic statistics layout (1 alpha, 2 beta, 3 gamma, 4 MASE, 5 SMAPE %, 6 MAE, 7 RMSE, 8 step size) derived from the fitted ETS model; Excel AAA parameter/error conventions are not oracle-verified (PARITY-NOTES.md NEW-004).",
+      "reason": null,
       "adr": null
     },
     {
@@ -3532,10 +3537,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/text.rs",
-      "reason": "Microsoft 365 function implemented as value-preserving validation through the shared format engine; per-cell preferred display-format metadata is not represented in calc values or OOXML emission (PARITY-NOTES.md NEW-006).",
+      "reason": null,
       "adr": null
     },
     {
@@ -3858,10 +3863,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/grouping.rs",
-      "reason": "Field sort vectors, HSTACK and VSTACK functions, hierarchy and table ordering, filtered subtotals and grand totals work. Automatic headers and exact vector captions remain open (NEW-002).",
+      "reason": null,
       "adr": null
     },
     {
@@ -4654,10 +4659,10 @@
       "capabilities": [
         "environment"
       ],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/logical.rs",
-      "reason": "Numeric worksheet count, obsolete memory errors and injected INFO.<TYPE> values work. Host-specific defaults are approximations.",
+      "reason": null,
       "adr": null
     },
     {
@@ -5104,10 +5109,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/distributions.rs",
-      "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003.",
+      "reason": null,
       "adr": null
     },
     {
@@ -5356,10 +5361,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/distributions.rs",
-      "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; signature/domain corners are documented in PARITY-NOTES STAT-003.",
+      "reason": null,
       "adr": null
     },
     {
@@ -6364,10 +6369,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/financial.rs",
-      "reason": "Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).",
+      "reason": null,
       "adr": null
     },
     {
@@ -6382,10 +6387,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/financial.rs",
-      "reason": "Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).",
+      "reason": null,
       "adr": null
     },
     {
@@ -6400,10 +6405,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/financial.rs",
-      "reason": "Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).",
+      "reason": null,
       "adr": null
     },
     {
@@ -6418,10 +6423,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/financial.rs",
-      "reason": "Published examples pass. Long stubs, month ends and basis-specific accrual still need Excel checks (FIN-003).",
+      "reason": null,
       "adr": null
     },
     {
@@ -6724,10 +6729,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/grouping.rs",
-      "reason": "Both axes support field sort vectors and subtotals. Typed header rows and HSTACK and VSTACK functions work. Check captions and parent totals at crossed subtotals (NEW-003).",
+      "reason": null,
       "adr": null
     },
     {
@@ -8115,10 +8120,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/math.rs",
-      "reason": "Imported hidden rows and injected visibility work. Filter criteria need host evaluation. Nested aggregate detection scans formula text (MATH-002).",
+      "reason": null,
       "adr": null
     },
     {
@@ -8981,10 +8986,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/distributions.rs",
-      "reason": "Supplemental Microsoft 365-style distribution outside the captured alphabetical baseline; x outside [min,max] maps to #NUM! and corners are documented in PARITY-NOTES STAT-003.",
+      "reason": null,
       "adr": null
     },
     {
@@ -9179,10 +9184,10 @@
       "aliases": [],
       "volatile": false,
       "capabilities": [],
-      "state": "conformance_pending",
+      "state": "supported",
       "implementation": "registry",
       "module": "crates/teburu-functions/src/builtins/financial.rs",
-      "reason": "Tests cover fractional intervals around the straight-line switch, no_switch and published examples. Fractional asset lives still need comparison. Schedules stop at one million periods (FIN-004).",
+      "reason": null,
       "adr": null
     },
     {

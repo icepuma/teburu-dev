@@ -640,6 +640,11 @@ fn filterxml_boolean_numeric_and_position_predicates() {
         "<r><a n='2' tag='a or b'>two</a><a n='10'>ten</a><a n='20'>twenty</a><a>missing</a></r>";
     for (path, expected) in [
         ("//a[@n='2' or @n='10'][last()]", "ten"),
+        ("//a[3]/preceding-sibling::a[1]", "ten"),
+        ("//a[1]/following::a[2]", "twenty"),
+        ("/child::r/descendant::a[2]/../a[1]", "two"),
+        ("//a/ancestor::r/a[1]/self::a/attribute::n", "2"),
+        ("//a[last()]/preceding::a[2]", "ten"),
         ("//a[@n>2 and @n<=10]", "ten"),
         ("//a[not(@n)]", "missing"),
         ("//a[@tag='a or b']", "two"),
@@ -677,6 +682,11 @@ fn filterxml_namespace_predicates_follow_nested_bindings() {
         ("//*[local-name()='x' and namespace-uri()='']", "d"),
         ("//*[name()='x' and namespace-uri()='urn:root']", "e"),
         ("//p:x/@*", "first"),
+        ("/r/g/p:x/namespace::p", "urn:b"),
+        ("/r/p:x[last()]/namespace::p", "urn:a"),
+        ("/r/g/namespace::*[name()='p']", "urn:b"),
+        ("/r/namespace::*[name()='']", "urn:root"),
+        ("/r/namespace::xml", "http://www.w3.org/XML/1998/namespace"),
     ] {
         assert_eq!(
             text(&format!(r#"=FILTERXML("{xml}","{path}")"#), &mut env),
@@ -752,6 +762,80 @@ fn filterxml_prefix_wildcards_and_normalized_text_preserve_source_values() {
             error(&format!(r#"=FILTERXML("{xml}","/r")"#), &mut env),
             ExcelError::Value,
             "{xml}"
+        );
+    }
+}
+
+#[test]
+fn filterxml_limits_repeated_inherited_bindings() {
+    let xml = format!(
+        "<r xmlns:p='{}'>{}</r>",
+        "x".repeat(1024),
+        "<i/>".repeat(70)
+    );
+    let result = Fixture::new(&["Sheet1"]).eval_with(
+        "Sheet1",
+        &format!(r#"=FILTERXML("{xml}","//i/namespace::p")"#),
+        &mut MockEnvironment::default(),
+        &Limits::default(),
+        &teburu_functions::builtin_registry(),
+    );
+    assert!(matches!(
+        result,
+        Err(teburu_calc::EvalError::ResourceLimitExceeded {
+            resource: "xpath_namespace_work",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn filterxml_nested_expressions_over_axis_results() {
+    let mut env = MockEnvironment::default();
+    let xml = "<r><a> 2 </a><a> 3 </a></r>";
+    for (path, expected) in [
+        ("concat(count(//a),'-',sum(//a))", "2-5"),
+        ("normalize-space(string(//a[1]/following-sibling::a))", "3"),
+        (
+            "substring-after(concat('a,b',string-length(//a)),',')",
+            "b3",
+        ),
+    ] {
+        assert_eq!(
+            text(&format!(r#"=FILTERXML("{xml}","{path}")"#), &mut env),
+            expected
+        );
+    }
+
+    let many = format!("<r>{}</r>", "<a/>".repeat(300));
+    let large = format!(
+        "{}{}{}",
+        "<i>".repeat(50),
+        "1".repeat(6000),
+        "</i>".repeat(50)
+    );
+    for (xml, path, limit) in [
+        (
+            many,
+            "//a/preceding-sibling::a".to_owned(),
+            "xpath_axis_work",
+        ),
+        (
+            large,
+            format!("concat({})", ["//*"; 16].join(",")),
+            "xpath_results",
+        ),
+    ] {
+        let result = Fixture::new(&["Sheet1"]).eval_with(
+            "Sheet1",
+            &format!(r#"=FILTERXML("{xml}","{path}")"#),
+            &mut env,
+            &Limits::default(),
+            &teburu_functions::builtin_registry(),
+        );
+        assert!(
+            matches!(result,Err(teburu_calc::EvalError::ResourceLimitExceeded{resource,..}) if resource==limit),
+            "{result:?}"
         );
     }
 }

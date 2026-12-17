@@ -35,6 +35,13 @@ No silent stubs, `not_started` placeholders, ambient service calls, or false cla
 6. **Determinism, WASM, and resource controls.** New implementations use deterministic `f64` math, stable ordering, no unsafe code, no ambient I/O, no new external crates, and compile for `wasm32-unknown-unknown`. Budgets are explicit and produce typed `EvalError` diagnostics: array cells (`ArrayLimitExceeded`), fuel (`FuelExhausted`), matrix dimension (`ResourceLimitExceeded { resource: "matrix_dimension", limit: 128 }`), ETS observations (`ets_points`, 10,000), complex text length (`complex_text_length`, 32,767 bytes), and regex limits from ADR-0023 (`regex_*`). Native/WASM bit-equality golden coverage for the new numeric kernels remains a follow-up in the existing `teburu-wasm` golden harness (outside this slice) and is recorded in `PARITY-NOTES.md` (`AUDIT-002`).
 7. **Conformance and promotion policy.** All expected values are derived from Microsoft documentation, closed-form mathematical identities, or independent reference calculations; none are recorded blindly from this implementation and no output is labeled Excel-validated. Tolerances and ambiguous corners are tracked in `docs/functions/PARITY-NOTES.md` (`NEW-*`, `LOCALE-*`, `AUDIT-*`, plus existing family IDs) for the parity-register owner to fold into `docs/UNVERIFIED-PARITY.md`. The baseline refresh cadence/triage policy in `docs/functions/README.md` remains in force. A function may move from `conformance_pending` to `supported` only after its documented limitation is resolved (or explicitly reclassified) and independent fixtures are updated. `xtask functions check` enforces registry↔inventory metadata/arity/alias/prefix/capability parity, capability/ADR reasons, and dashboard freshness; at 1.0 the inventory has zero `not_started` entries.
 
+## Follow-up on 2026-12-17
+
+Under decision 7, the [local support rules](../functions/PARITY-NOTES.md#local-support)
+separate the last 15 tested worksheet implementations from open comparisons
+with Excel. The [comparison register](../UNVERIFIED-PARITY.md) retains the
+limits on financial conventions, forecasting, layout and extension signatures.
+
 ## Consequences
 
 - At the original 1.0 audit the catalog had 480 `supported`, 27 `conformance_pending` (each with reason), 16 `capability_gated` (each with capability names + reason), 3 `excluded_by_adr` (ADR reference + reason), and 0 `not_started`. See the [dashboard](../functions/dashboard.md) for current counts.

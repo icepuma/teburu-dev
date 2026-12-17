@@ -1,9 +1,9 @@
 use super::{
     Aggregator, Array, AxisGroup, BTreeMap, BuiltinAgg, CallArg, EvalError, ExcelError,
-    FunctionContext, FunctionResult, GroupKeyPart, HeaderMode, ParentKey, Value, aggregation,
-    arg_raw, array_arg_value, axis_groups, check_output_size, detect_headers, filter_rows,
-    header_flags, header_mode, header_row_values, is_missing_slot, optional_array_arg,
-    parse_sort_order, parse_total_depth, row_group_key, row_label, trunc_i64,
+    FunctionContext, FunctionResult, GroupKeyPart, ParentKey, Value, aggregation, arg_raw,
+    array_arg_value, axis_groups, check_output_size, filter_rows, header_flags, header_mode,
+    header_row_values, is_missing_slot, optional_array_arg, parse_sort_order, parse_total_depth,
+    row_group_key, row_label, trunc_i64,
 };
 
 fn parse_relative_to(
@@ -57,12 +57,10 @@ pub(super) fn fn_pivotby(
         return Err(ExcelError::Value.into());
     }
     let field_mode = header_mode(ctx, args, 4)?;
-    let (has_header, mut show_header) = header_flags(field_mode, &row_fields, &values);
-    if field_mode == HeaderMode::Auto && col_fields.as_ref().is_some_and(|c| c.cols() > 1) {
-        show_header = detect_headers(&values);
-    } else if matches!(field_mode, HeaderMode::Generate | HeaderMode::InputShow) {
-        show_header = true;
-    }
+    let levels = row_fields
+        .cols()
+        .max(col_fields.as_ref().map_or(0, Array::cols));
+    let (has_header, show_header) = header_flags(field_mode, levels.max(agg.width()), &values);
     let data_start = usize::from(has_header);
     if values.rows() <= data_start {
         return Ok(Value::Error(ExcelError::Calc));
@@ -203,6 +201,14 @@ pub(super) fn fn_pivotby(
         let memberships = (data_rows.len() as u64)
             .saturating_mul(row_total_depth.unsigned_abs().max(1))
             .saturating_mul(stride as u64);
+        let margin_groups = match relative_to {
+            3 if col_total_depth != 0 => &row_groups[..],
+            4 if row_total_depth != 0 => &col_groups[..],
+            _ => &[],
+        };
+        let memberships = margin_groups.iter().fold(memberships, |count, group| {
+            count.saturating_add(group.rows.len() as u64)
+        });
         if memberships > ctx.max_array_cells() {
             return Err(EvalError::ArrayLimitExceeded {
                 cells: memberships,
@@ -211,6 +217,14 @@ pub(super) fn fn_pivotby(
             .into());
         }
         ctx.consume_fuel(memberships)?;
+        // A margin has no opposite group. Collect each sibling once, even
+        // when the other axis has several visible subtotal levels.
+        for group in margin_groups {
+            parent_rows
+                .entry((group.level, group.parent, usize::MAX))
+                .or_default()
+                .extend_from_slice(&group.rows);
+        }
         for (r, group) in row_groups.iter().enumerate() {
             for &row in &group.rows {
                 for &c in &column_for_row[row * stride..(row + 1) * stride] {
@@ -240,13 +254,20 @@ pub(super) fn fn_pivotby(
                 }
             }
         }
+        let margin = match (relative_to, group) {
+            (1 | 4, Some(_)) => &row_basis,
+            (3, Some(g)) => parents
+                .get(&(g.level, g.parent, usize::MAX))
+                .unwrap_or(&grand),
+            _ => &grand,
+        };
         for layer in 0..agg.height() {
             flat.extend(match group {
                 Some(group) => group.label(&row_fields)?,
                 None => row_label(&row_fields, None)?,
             });
             if col_total_depth < 0 {
-                agg.append(ctx, &mut flat, rows, &grand, layer)?;
+                agg.append(ctx, &mut flat, rows, margin, layer)?;
             }
             if let Some((r, group)) = index.zip(group) {
                 for (c, (bucket, column)) in buckets.iter_mut().zip(&columns).enumerate() {
@@ -266,12 +287,19 @@ pub(super) fn fn_pivotby(
                     }
                 }
             } else {
-                for column in &columns {
-                    agg.append(ctx, &mut flat, column.rows, &grand, layer)?;
+                for (column, g) in columns.iter().zip(&col_groups) {
+                    let basis = match relative_to {
+                        0 | 3 => column,
+                        4 => parents
+                            .get(&(g.level, g.parent, usize::MAX))
+                            .unwrap_or(&grand),
+                        _ => &grand,
+                    };
+                    agg.append(ctx, &mut flat, column.rows, basis, layer)?;
                 }
             }
             if col_total_depth > 0 {
-                agg.append(ctx, &mut flat, rows, &grand, layer)?;
+                agg.append(ctx, &mut flat, rows, margin, layer)?;
             }
         }
         Ok(())

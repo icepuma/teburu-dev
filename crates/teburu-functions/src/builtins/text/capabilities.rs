@@ -24,10 +24,14 @@ pub(super) fn fn_formatnumber(
             if let Err(error) = format_number_code(0.0, &code, &locale, system) {
                 return Err(error.excel_error().into());
             }
+            if let Some(address) = ctx.current_address() {
+                let sheet = ctx.current_sheet_name().to_owned();
+                ctx.environment_mut()
+                    .prefer_number_format(&sheet, address, &code);
+            }
         }
     }
-    // FORMATNUMBER returns the value unchanged (number/comparison semantics are
-    // preserved); the preferred display format is not stored on calc values.
+    // Numeric and comparison semantics remain independent of display metadata.
     Ok(value)
 }
 

@@ -16,7 +16,8 @@ pub(super) fn fn_groupby(
         return Err(ExcelError::Value.into());
     }
     let field_mode = header_mode(ctx, args, 3)?;
-    let (has_header, show_header) = header_flags(field_mode, &row_fields, &values);
+    let (has_header, show_header) =
+        header_flags(field_mode, row_fields.cols().max(agg.width()), &values);
     let data_start = usize::from(has_header);
     if values.rows() <= data_start {
         return Ok(Value::Error(ExcelError::Calc));
