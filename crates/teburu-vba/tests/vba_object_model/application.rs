@@ -104,7 +104,7 @@ fn unavailable_host_and_structural_operations_report_the_member() {
         "Sheet1.Range(\"A1\").Copy",
         "Sheet1.Range(\"A1\").Cut",
         "Set x = Sheet1.Comments.Unknown",
-        "Set x = Sheet1.Drawings",
+        "Set x = Sheet1.Drawings.Unknown",
         "Set x = Sheet1.Sort.Unknown",
         "Application.Windows.Arrange 1",
         "Set x = Sheet1.Shapes.Unknown",
@@ -281,4 +281,147 @@ fn replace_rejects_oversize_expansion_before_changing_any_cell() {
     Main = Err.Number & "|" & Sheet1.Range("A1").Value & "|" & Sheet1.Range("A2").Value
 End Function"#;
     assert_eq!(run_obj(source, "Main"), Value::String("1004|x|xx".into()));
+}
+
+#[test]
+fn special_cells_selects_ranges_by_active_rule() {
+    let source = r#"Function Main() As String
+    Dim r As Range
+    Set r = Sheet1.Range("A1:D1")
+    Sheet1.Range("A1:B1").Validation.Formula1 = "5"
+    Sheet1.Range("D1").Validation.Formula1 = "9"
+    Sheet1.Range("A1:B1").FormatConditions.Add 1, 1, "1", "5"
+    Sheet1.Range("C1").FormatConditions.Add 1, 1, "1", "9"
+    Main = r.SpecialCells(xlCellTypeVisible).Count
+    Main = Main & "|" & r.SpecialCells(xlCellTypeAllValidation).Count
+    Main = Main & "|" & r.SpecialCells(xlCellTypeSameValidation).Address
+    Main = Main & "|" & r.SpecialCells(xlCellTypeAllFormatConditions).Count
+    Main = Main & "|" & r.SpecialCells(xlCellTypeSameFormatConditions).Address
+End Function"#;
+    assert_eq!(
+        run_obj(source, "Main"),
+        Value::String("4|3|$A$1:$B$1|3|$A$1:$B$1".into())
+    );
+}
+
+#[test]
+fn virtual_scheduler_orders_rounds_cancels_and_expires_callbacks() {
+    let mut i = Interpreter::with_host(
+        Program::from_source(
+            r#"
+Sub Setup()
+ Application.OnTime Now + TimeValue("00:00:03"), "Later"
+ Application.OnTime EarliestTime:=Now + TimeValue("00:00:01"), Procedure:="First"
+ Application.OnTime "12:00:02", "Expired", "12:00:02"
+ Application.OnTime "12:00:03", "later", Schedule:=False
+ Application.OnTime "12:00:04", "Last"
+End Sub
+Function First()
+ First=42
+End Function
+"#,
+        )
+        .unwrap(),
+        ExecutionLimits::default(),
+        Box::new(teburu_vba::FixedHost::new(45000.5, 43200.)),
+    );
+    i.enable_object_model();
+    i.object_model_mut().advance_scheduler(45000.5).unwrap();
+    i.run("Setup", &[]).unwrap();
+    assert!(i.object_model_mut().take_ready_procedure().is_none());
+    i.object_model_mut()
+        .advance_scheduler(45000.5 + 0.6 / 86400.)
+        .unwrap();
+    let callback = i.object_model_mut().take_ready_procedure().unwrap();
+    assert_eq!(callback, "First");
+    assert_eq!(i.run(&callback, &[]).unwrap().to_f64().unwrap(), 42.);
+    i.object_model_mut().advance_scheduler(45001.).unwrap();
+    assert_eq!(
+        i.object_model_mut().take_ready_procedure().as_deref(),
+        Some("Last")
+    );
+    assert!(i.object_model_mut().take_ready_procedure().is_none());
+    assert!(i.object_model_mut().advance_scheduler(1.).is_err());
+}
+
+#[test]
+fn cancellation_modes_and_explicit_checksum_have_no_ambient_inputs() {
+    for (mode, expected) in [
+        ("xlDisabled", Value::Long(-17)),
+        ("xlInterrupt", Value::Empty),
+        ("xlErrorHandler", Value::Long(18)),
+    ] {
+        let mut i = object_interpreter(&format!(
+            r#"
+Function Main() As Long
+ On Error GoTo Handler
+ Application.EnableCancelKey = {mode}
+ Main = Application.Checksum
+ Exit Function
+Handler:
+ Main = Err.Number
+End Function
+Function ModeAfter() As Long
+ ModeAfter = Application.EnableCancelKey
+End Function
+"#
+        ));
+        i.object_model_mut().set_application_checksum(Some(-17));
+        i.object_model_mut().configure_cancel_key(Some(2));
+        assert_eq!(i.run("Main", &[]).unwrap(), expected, "{mode}");
+        assert_eq!(i.run("ModeAfter", &[]).unwrap(), Value::Long(1));
+    }
+}
+
+#[test]
+fn ready_timer_requires_explicit_matching_host_authorization() {
+    let mut i = object_interpreter(
+        r#"
+Sub Setup()
+ Application.OnTime 12, "WriteValue"
+ Application.OnTime 12, "Invalid"
+End Sub
+Sub WriteValue()
+ Sheet1.Range("A1").Value = 42
+End Sub
+Sub Invalid(Optional x As Variant)
+End Sub
+Function Observe()
+ Observe = Sheet1.Range("A1").Value
+End Function
+"#,
+    );
+    i.object_model_mut().advance_scheduler(10.).unwrap();
+    i.run("Setup", &[]).unwrap();
+    assert!(i.run_ready_procedure("WriteValue").is_err());
+    i.object_model_mut().advance_scheduler(12.).unwrap();
+    assert!(i.run_ready_procedure("Invalid").is_err());
+    assert_eq!(i.run("Observe", &[]).unwrap(), Value::Empty);
+    i.run_ready_procedure("writevalue").unwrap();
+    assert_eq!(i.run("Observe", &[]).unwrap().to_f64().unwrap(), 42.);
+    assert_eq!(
+        i.run_ready_procedure("Invalid").unwrap_err().vba_number(),
+        Some(5)
+    );
+    assert_eq!(
+        i.object_model_mut().take_ready_procedure().as_deref(),
+        Some("Invalid")
+    );
+    assert!(i.object_model().ready_procedure().is_none());
+}
+
+#[test]
+fn invalid_application_requests_leave_the_queue_empty() {
+    for (statement, number) in [
+        (r#"Application.OnTime 12,"Other!Macro""#, 5),
+        (r#"Application.OnTime 12,"Later",11"#, 5),
+        (r#"Application.OnTime 12,"Later",Schedule:=False"#, 1004),
+        ("Application.EnableCancelKey = 3", 5),
+    ] {
+        let mut i = object_interpreter(&format!("Sub Main()\n{statement}\nEnd Sub"));
+        i.object_model_mut().advance_scheduler(12.).unwrap();
+        i.object_model_mut().configure_cancel_key(None);
+        assert_eq!(i.run("Main", &[]).unwrap_err().vba_number(), Some(number));
+        assert!(i.object_model().ready_procedure().is_none());
+    }
 }

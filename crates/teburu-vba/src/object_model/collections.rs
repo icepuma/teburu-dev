@@ -266,19 +266,34 @@ pub(super) fn collection_item(
         });
     };
     match kind {
-        CollectionKind::Workbooks => {
-            let position = value_to_i64(index)?;
-            if position == 1 || matches!(index, Value::String(_)) {
-                let object = state.alloc(HostObject::Workbook);
-                Ok(Value::Object(Some(ObjectRef::HostObject(object))))
-            } else {
-                Err(ObjectError::Vba {
-                    number: 9,
-                    description: "Workbooks index out of range".to_string(),
-                })
-            }
-        }
+        CollectionKind::Workbooks => super::books::item(state, index),
         CollectionKind::Worksheets | CollectionKind::Sheets => {
+            if let Value::Array(values) = index
+                && state.host.local_edits().is_some()
+            {
+                let mut selected: Vec<String> = Vec::new();
+                let names = state.host.sheet_names();
+                let values = values.borrow();
+                if values.elements.is_empty() || values.elements.len() > names.len() {
+                    return Err(vba_error(9, "Invalid worksheet selection"));
+                }
+                for value in &values.elements {
+                    let selected_name = match value {
+                        Value::String(s) => names.iter().find(|n| n.eq_ignore_ascii_case(s)),
+                        Value::Array(_) => None,
+                        v => names.get(value_to_i64(v)?.saturating_sub(1) as usize),
+                    }
+                    .ok_or_else(|| vba_error(9, "Unknown sheet"))?;
+                    if selected.contains(selected_name) {
+                        return Err(vba_error(9, "Duplicate worksheet"));
+                    }
+                    selected.push(selected_name.clone());
+                }
+                let ordered = names.into_iter().filter(|n| selected.contains(n)).collect();
+                return Ok(Value::Object(Some(ObjectRef::HostObject(
+                    state.alloc(HostObject::SelectedSheets(ordered)),
+                ))));
+            }
             let names = state.host.sheet_names();
             let selected = match index {
                 Value::String(text) => names

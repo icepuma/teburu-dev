@@ -22,7 +22,7 @@ impl Interpreter {
                 return true;
             }
         }
-        for value in &frame.with_stack {
+        for (value, _) in &frame.with_stack {
             if matches_ref(value) {
                 return true;
             }

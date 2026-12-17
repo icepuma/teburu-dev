@@ -150,7 +150,9 @@ pub(crate) fn plan_cell_write(
         return Ok(CellWritePlan::Remove);
     };
     match cell.content() {
-        CellContent::Value(CellValue::Empty) => Ok(CellWritePlan::Remove),
+        CellContent::Value(CellValue::Empty) if cell.style_index().is_none() => {
+            Ok(CellWritePlan::Remove)
+        }
         CellContent::Value(value) => {
             let (type_attr, inner) = encode_value_cell(value)?;
             Ok(CellWritePlan::Encode(EncodedCellContent {

@@ -30,7 +30,7 @@ The engine implements **sandboxed capabilities, not ambient OS access** (ADR-001
 - Mount table with first path component selecting a mount; optional read-only and case-insensitive mounts; quotas (`max_file_bytes`, `max_files`, `max_total_bytes`); snapshot/restore to discard effects; operation effects (`FileEffect`) logged for host commit/discard.
 - Path validation rejects absolute paths, drive letters, UNC/device prefixes (`\\?\`, `\\.\`), `:`, NUL/control/bidi-override characters, `..` traversal, trailing `.`/space components, reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1..9`, `LPT1..9`), and overlong paths.
 - No ambient filesystem access exists. Unmounted/denied operations map to typed VBA error numbers (52, 53, 54, 55, 58, 61, 62, 67, 68, 70, 75, 76) or `vba.capability.*` diagnostics.
-- `SetAttr` / `Dir(attributes)` return typed unsupported capability diagnostics (file attributes not modelled).
+- `SetAttr` changes flags on files in writable mounts. `Dir` checks the metadata for each matching name. Locks apply to VBA handles for the same virtual path in one interpreter. They do not synchronize separate processes.
 
 ## 4. Network security
 
@@ -58,7 +58,8 @@ The engine implements **sandboxed capabilities, not ambient OS access** (ADR-001
 
 - **Blocked by ADR:** Win32/DLL `Declare` (`vba.sandbox.declare_blocked`), `Shell` (`vba.sandbox.shell_blocked`), arbitrary COM/ActiveX (`vba.sandbox.createobject_blocked`/`getobject_blocked`), registry (`vba.sandbox.registry_blocked`), UI automation (`vba.sandbox.ui_automation_blocked`), OS/IME platform (`vba.sandbox.os_platform_blocked`), Application.Quit (`vba.sandbox.quit_blocked`), Excel 4.0 macro/XLL/DDE calls (sandbox-blocked/unsupported in object model inventory).
 - **No ambient access:** clock, RNG, locale, filesystem, network, environment, clipboard, threading, or UI. `Wait` never sleeps; `DoEvents`/`Beep`/`Wait` are explicit host-control capabilities/events.
-- **Fail-closed object model:** R1C1 formula input unsupported (`vba.object.r1c1_unsupported`, ADR-0016); structural sheet edits unsupported until F3; `Workbook.Save`/`SaveAs`/`Close` host-controlled; `Range.AdvancedFilter` and unsupported options for `Replace`, `Find` and `SpecialCells` return typed errors; V3 metadata not persisted by Core/Document hosts returns `vba.object.unrepresentable`; unsupported CF types/shape/chart operations typed unsupported.
+- **Workbook output** requires a separate grant for each action. Validate destinations and arguments on the host. A queued snapshot has no authority to open files, read external pictures or print. Discard all requests on error, cancellation or replay. See [local edits and output requests](object-model-matrix.md#local-edits-and-output-requests).
+- **Local edits** use a private range clipboard. Structural file changes remain blocked. Core and Document hosts return `vba.object.unrepresentable` for metadata they cannot preserve.
 - **Resource limits:** fuel/steps, call depth, recursion, array/string/object limits, event depth/handlers, resume count, input/designer/form/VFS/network limits; exhaustion returns deterministic typed diagnostics.
 
 ## 8. Security test coverage

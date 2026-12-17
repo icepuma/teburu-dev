@@ -16,17 +16,20 @@ impl Interpreter {
                 let lower = name.to_ascii_lowercase();
                 let cell = self.resolve_variable_cell(frame, name, *suffix, true)?;
                 let ty = self.variable_type(frame, &lower);
+                if set {
+                    self.check_class(self.declared_class(frame, &lower), &value)?;
+                }
                 let old = cell.borrow().clone();
                 let stored = self.convert_assignment_value(value, &ty, set)?;
                 self.check_string_value(&stored)?;
-                *cell.borrow_mut() = stored.clone();
                 if set && !frame.locals.contains_key(&lower) {
                     let owner = match frame.this_obj {
                         Some(ObjectRef::Class(id)) => Some(id),
                         _ => None,
                     };
-                    self.update_event_sink_for_variable(owner, frame.module_idx, &lower, &stored);
+                    self.update_event_sink_for_variable(owner, frame.module_idx, &lower, &stored)?;
                 }
+                *cell.borrow_mut() = stored.clone();
                 if set
                     && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
                     && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
@@ -54,6 +57,29 @@ impl Interpreter {
                         }
                     }
                 }
+                if self.receiver_class(frame, object).is_some_and(|ty| {
+                    self.program
+                        .modules
+                        .iter()
+                        .any(|m| m.interfaces.iter().any(|i| i == ty))
+                }) {
+                    let base = self.eval_expr(frame, object)?;
+                    if let Some((index, this)) =
+                        self.interface_member(frame, object, &base, name, |group| {
+                            if set { group.setter() } else { group.letter() }
+                        })?
+                    {
+                        return self.write_interface_property(
+                            frame,
+                            index,
+                            this,
+                            &[],
+                            value,
+                            target.span,
+                        );
+                    }
+                    return self.assign_member_value(frame, &base, name, *bang, value, set);
+                }
                 if !set && let Some(lvalue) = self.try_lvalue(frame, target)? {
                     if value.is_object() {
                         return Err(RuntimeError::vba(
@@ -68,11 +94,25 @@ impl Interpreter {
                 self.assign_member_value(frame, &base, name, *bang, value, set)
             }
             ExprKind::WithMember { name, bang } => {
-                let base = frame
+                let (base, _) = frame
                     .with_stack
                     .last()
                     .cloned()
                     .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
+                if let Some((index, this)) =
+                    self.interface_member(frame, target, &base, name, |group| {
+                        if set { group.setter() } else { group.letter() }
+                    })?
+                {
+                    return self.write_interface_property(
+                        frame,
+                        index,
+                        this,
+                        &[],
+                        value,
+                        target.span,
+                    );
+                }
                 self.assign_member_value(frame, &base, name, *bang, value, set)
             }
             ExprKind::Call { callee, args } => self.assign_indexed(frame, callee, args, value, set),
@@ -163,10 +203,10 @@ impl Interpreter {
             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
         };
         let stored = self.convert_assignment_value(value, &ty, set)?;
-        *cell.borrow_mut() = stored.clone();
         if set {
-            self.update_event_sink_for_variable(None, module_idx, &lower, &stored);
+            self.update_event_sink_for_variable(None, module_idx, &lower, &stored)?;
         }
+        *cell.borrow_mut() = stored.clone();
         Ok(())
     }
 
@@ -344,15 +384,15 @@ impl Interpreter {
                     let old = cell.borrow().clone();
                     let stored = self.convert_assignment_value(value, &ty, set)?;
                     self.check_string_value(&stored)?;
-                    *cell.borrow_mut() = stored.clone();
                     if set {
                         self.update_event_sink_for_variable(
                             Some(object_id),
                             module_idx,
                             &lower,
                             &stored,
-                        );
+                        )?;
                     }
+                    *cell.borrow_mut() = stored.clone();
                     if set
                         && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
                         && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)

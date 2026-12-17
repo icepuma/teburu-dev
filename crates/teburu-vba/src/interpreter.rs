@@ -52,6 +52,7 @@ mod host_io;
 mod indexed;
 mod initialization;
 mod instructions;
+mod interfaces;
 mod lifetime;
 mod limits;
 mod lvalue;
@@ -208,6 +209,7 @@ impl MethodGroup {
 )]
 #[derive(Debug, Clone)]
 pub(crate) struct GlobalDef {
+    declared_class: Option<String>,
     auto_new: Option<String>,
     pub name: String,
     pub name_lower: String,
@@ -241,6 +243,7 @@ pub(crate) struct UdtFieldDef {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ParamDef {
+    declared_class: Option<String>,
     pub name: String,
     pub name_lower: String,
     pub ty: VbaType,
@@ -257,6 +260,7 @@ pub(crate) struct ParamDef {
 )]
 #[derive(Debug, Clone)]
 pub(crate) struct LocalDef {
+    declared_class: Option<String>,
     auto_new: Option<String>,
     pub name: String,
     pub name_lower: String,
@@ -416,7 +420,7 @@ pub(crate) struct Frame {
     consts: BTreeMap<String, Value>,
     const_names: BTreeSet<String>,
     copy_out: Vec<(LValue, Rc<RefCell<Value>>)>,
-    with_stack: Vec<Value>,
+    with_stack: Vec<(Value, Option<String>)>,
     temps: Vec<Value>,
     for_stack: Vec<LoopState>,
     gosub_stack: Vec<usize>,

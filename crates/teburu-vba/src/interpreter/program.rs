@@ -312,6 +312,10 @@ impl Program {
                         };
                         globals.push(GlobalDef {
                             auto_new: auto_new_class(spec),
+                            declared_class: spec
+                                .type_name
+                                .as_ref()
+                                .map(|t| t.name.to_ascii_lowercase()),
                             name: spec.name.clone(),
                             name_lower: spec.name.to_ascii_lowercase(),
                             ty,

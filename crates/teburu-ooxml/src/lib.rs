@@ -132,6 +132,7 @@ mod opc;
 mod options;
 mod package;
 mod part_store;
+pub mod presentation;
 mod reader;
 pub mod styles;
 pub mod validate;

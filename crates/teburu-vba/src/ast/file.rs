@@ -131,6 +131,17 @@ pub enum FileStmt {
         /// Value expression.
         value: Expr,
     },
+    /// Lock or unlock a one-based inclusive range on an open file.
+    Lock {
+        /// File handle.
+        number: Expr,
+        /// First record or byte. Omitted for the whole file or `To end`.
+        start: Option<Expr>,
+        /// Last record or byte.
+        end: Option<Expr>,
+        /// Release an existing lock.
+        unlock: bool,
+    },
     /// `Seek #number, position`.
     Seek {
         /// File number expression.

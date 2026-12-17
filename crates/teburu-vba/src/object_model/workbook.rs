@@ -12,6 +12,20 @@ pub(super) fn get_application_member(
     lower: &str,
 ) -> Result<Value, ObjectError> {
     match lower {
+        "findformat" | "replaceformat" => Ok(super::search_format::handle(
+            state,
+            lower == "replaceformat",
+            "",
+        )),
+        "checksum" => state.services.checksum.map(Value::Long).ok_or_else(|| {
+            ObjectError::unsupported("Application.Checksum", "No host checksum supplied")
+        }),
+        "enablecancelkey" => state.services.cancel_mode.map(Value::Long).ok_or_else(|| {
+            ObjectError::unsupported(
+                "Application.EnableCancelKey",
+                "Cancel-key handling is disabled",
+            )
+        }),
         "enableevents" => Ok(Value::Bool(state.app.enable_events)),
         "screenupdating" => Ok(Value::Bool(state.app.screen_updating)),
         "displayalerts" => Ok(Value::Bool(state.app.display_alerts)),
@@ -27,6 +41,7 @@ pub(super) fn get_application_member(
             };
             Ok(Value::Long(code))
         }
+        "activeworkbook" if state.books.active.is_some() => Ok(state.active_book()),
         "activeworkbook" | "thisworkbook" => {
             let index = state.alloc(HostObject::Workbook);
             Ok(Value::Object(Some(ObjectRef::HostObject(index))))
@@ -292,7 +307,8 @@ pub(super) fn get_worksheet_member(
                 .map_err(host_error_vba)?;
             Ok(Value::Bool(flag))
         }
-        "shapes" => {
+        "hyperlinks" => Ok(super::hyperlinks::handle(state, &resolved, None)),
+        "shapes" | "drawings" | "drawingobjects" => {
             let index = state.alloc(HostObject::Shapes {
                 sheet: resolved.clone(),
             });
@@ -369,7 +385,7 @@ pub(super) fn collection_len(
         });
     };
     Ok(match kind {
-        CollectionKind::Workbooks => 1,
+        CollectionKind::Workbooks => 1 + state.books.others.len(),
         CollectionKind::Worksheets | CollectionKind::Sheets => state.host.sheet_names().len(),
         CollectionKind::Names => names_in(state, sheet.as_deref()).count(),
         CollectionKind::ListObjects => {
@@ -505,7 +521,8 @@ pub(super) fn call_application_method(
             format!("Application.{method}"),
             "DDE/COM automation is blocked by the sandbox",
         )),
-        "rowsource" | "ontime" | "enablecancelkey" | "checksum" => Err(ObjectError::unsupported(
+        "ontime" => super::scheduling::schedule(state, args),
+        "rowsource" | "enablecancelkey" | "checksum" => Err(ObjectError::unsupported(
             format!("Application.{method}"),
             "scheduling/UI state is not modelled in the headless sandbox",
         )),
@@ -523,7 +540,10 @@ pub(super) fn call_workbook_method(
             collection_member_with_args(state, CollectionKind::Sheets, None, args)
         }
         "names" => collection_member_with_args(state, CollectionKind::Names, None, args),
-        "activate" => Ok(Value::Object(None)),
+        "activate" => {
+            state.books.active = None;
+            Ok(Value::Object(None))
+        }
         "windows" => {
             if args.is_empty() {
                 let index = state.alloc(HostObject::Windows);
@@ -700,7 +720,7 @@ pub(super) fn call_worksheet_method(
         "comments" => {
             collection_member_with_args(state, CollectionKind::Comments, Some(resolved), args)
         }
-        "shapes" => {
+        "shapes" | "drawings" | "drawingobjects" => {
             if args.is_empty() {
                 let index = state.alloc(HostObject::Shapes { sheet: resolved });
                 Ok(Value::Object(Some(ObjectRef::HostObject(index))))

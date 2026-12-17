@@ -244,6 +244,13 @@ impl SymbolIndex {
                 }
                 self.walk_expr(value, ctx, diagnostics, ExprRole::Value);
             }
+            FileStmt::Lock {
+                number, start, end, ..
+            } => {
+                for expr in std::iter::once(number).chain(start).chain(end) {
+                    self.walk_expr(expr, ctx, diagnostics, ExprRole::Value);
+                }
+            }
             FileStmt::Seek { number, position } => {
                 self.walk_expr(number, ctx, diagnostics, ExprRole::Value);
                 self.walk_expr(position, ctx, diagnostics, ExprRole::Value);

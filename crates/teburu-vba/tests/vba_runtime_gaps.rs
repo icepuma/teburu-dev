@@ -676,12 +676,7 @@ fn spc_tab_and_erl_are_deterministic() {
 fn setattr_and_file_capability_absence_are_typed() {
     let source = "Sub S()\nSetAttr \"sandbox/x\", 0\nEnd Sub\n";
     let error = run_err(source, "S");
-    assert!(
-        error.code() == "vba.capability.file_attributes_unsupported"
-            || error.code() == "vba.capability.file_unavailable",
-        "unexpected code {}",
-        error.code()
-    );
+    assert_eq!(error.vba_number(), Some(53), "{error}");
     let source = "Function F() As String\nF = Dir(\"sandbox/*.txt\")\nEnd Function\n";
     let error = run_err(source, "F");
     assert!(error.code().starts_with("vba."));
@@ -985,14 +980,8 @@ fn decimal_arithmetic_keeps_base_ten_precision_and_checks_bounds() {
     assert_eq!(eval_err("CDec(1) / 0").vba_number(), Some(11));
 }
 
-#[test]
-fn file_lock_statements_are_explicitly_unsupported() {
-    for statement in ["Lock #1", "Unlock #1, 1 To 4"] {
-        let error = run_err(&format!("Sub S()\n{statement}\nEnd Sub\n"), "S");
-        assert_eq!(
-            error.code(),
-            "vba.capability.file_statement_unsupported",
-            "{statement}: {error}"
-        );
-    }
-}
+#[path = "vba_runtime_gaps/locks.rs"]
+mod locks;
+
+#[path = "vba_runtime_gaps/decimal.rs"]
+mod decimal;

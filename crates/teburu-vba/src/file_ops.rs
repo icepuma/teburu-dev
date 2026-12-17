@@ -9,6 +9,7 @@
 //! `vba.capability.file_unavailable` diagnostic.
 
 mod input;
+mod locks;
 mod paths;
 
 use input::{next_input_token, next_line, print_text, value_to_bytes, wildcard_match, write_text};
@@ -233,6 +234,7 @@ impl Interpreter {
                         content,
                         position,
                         record_len: rec_len,
+                        locks: Default::default(),
                         dirty: false,
                     },
                 );
@@ -264,6 +266,7 @@ impl Interpreter {
                     line.push_str(&write_text(&value)?);
                 }
                 line.push_str("\r\n");
+                self.check_region(number, 0, usize::MAX)?;
                 let handle = self.open_file_handle_mut(number, "Write #")?;
                 if handle.mode == FileMode::Input || handle.mode == FileMode::Random {
                     return Err(RuntimeError::vba(
@@ -280,6 +283,7 @@ impl Interpreter {
                 let number = self.eval_file_number(frame, number, "Input #")?;
                 for target in targets {
                     let value = {
+                        self.check_region(number, 0, usize::MAX)?;
                         let handle = self.open_file_handle_mut(number, "Input #")?;
                         if handle.mode != FileMode::Input {
                             return Err(RuntimeError::vba(54, "Input # requires For Input"));
@@ -293,6 +297,7 @@ impl Interpreter {
             FileStmt::LineInput { number, target } => {
                 let number = self.eval_file_number(frame, number, "Line Input #")?;
                 let line = {
+                    self.check_region(number, 0, usize::MAX)?;
                     let handle = self.open_file_handle_mut(number, "Line Input #")?;
                     if handle.mode != FileMode::Input {
                         return Err(RuntimeError::vba(54, "Line Input # requires For Input"));
@@ -311,6 +316,12 @@ impl Interpreter {
                 record,
                 value,
             } => self.put_record(frame, number, record.as_ref(), value),
+            FileStmt::Lock {
+                number,
+                start,
+                end,
+                unlock,
+            } => self.lock_file(frame, number, start.as_ref(), end.as_ref(), *unlock),
             FileStmt::Seek { number, position } => {
                 let number = self.eval_file_number(frame, number, "Seek")?;
                 let position = self.eval_file_number(frame, position, "Seek")?;
@@ -452,6 +463,7 @@ impl Interpreter {
         if !trailing_semicolon {
             line.push_str("\r\n");
         }
+        self.check_region(number, 0, usize::MAX)?;
         let handle = self.open_file_handle_mut(number, "Print #")?;
         if handle.mode == FileMode::Input {
             return Err(RuntimeError::vba(54, "Print # on a file opened For Input"));
@@ -481,31 +493,24 @@ impl Interpreter {
             None => None,
         };
         let bytes = {
-            let handle = self.open_file_handle_mut(number, "Get #")?;
+            let handle = self.open_file_handle(number, "Get #")?;
             if !matches!(handle.mode, FileMode::Binary | FileMode::Random) {
                 return Err(RuntimeError::vba(
                     54,
                     "Get # requires Binary or Random mode",
                 ));
             }
-            if let Some(record) = record {
-                let unit = if handle.mode == FileMode::Random {
-                    handle.record_len.max(1)
-                } else {
-                    1
-                };
-                let offset = (record.saturating_sub(1) as usize).saturating_mul(unit);
-                handle.position = offset.min(handle.content.len());
-            }
-            let count = if handle.record_len > 0 {
-                handle
-                    .record_len
-                    .min(handle.content.len().saturating_sub(handle.position))
+            let offset = handle.record_offset(record).min(handle.content.len());
+            let available = handle.content.len() - offset;
+            let count = if handle.record_len == 0 {
+                available
             } else {
-                handle.content.len().saturating_sub(handle.position)
+                available.min(handle.record_len)
             };
-            let end = handle.position + count;
-            let bytes = handle.content[handle.position..end].to_vec();
+            self.check_region(number, offset, count)?;
+            let handle = self.open_file_handle_mut(number, "Get #")?;
+            let end = offset + count;
+            let bytes = handle.content[offset..end].to_vec();
             handle.position = end;
             bytes
         };
@@ -527,23 +532,20 @@ impl Interpreter {
         };
         let value = self.eval_expr(frame, value)?;
         let bytes = value_to_bytes(&value)?;
-        let handle = self.open_file_handle_mut(number, "Put #")?;
+        let handle = self.open_file_handle(number, "Put #")?;
         if !matches!(handle.mode, FileMode::Binary | FileMode::Random) {
             return Err(RuntimeError::vba(
                 54,
                 "Put # requires Binary or Random mode",
             ));
         }
-        if let Some(record) = record {
-            let unit = if handle.mode == FileMode::Random {
-                handle.record_len.max(1)
-            } else {
-                1
-            };
-            let offset = (record.saturating_sub(1) as usize).saturating_mul(unit);
-            handle.position = offset;
-        }
-        let end = handle.position + bytes.len();
+        let offset = handle.record_offset(record);
+        self.check_region(number, offset, bytes.len())?;
+        let end = offset
+            .checked_add(bytes.len())
+            .ok_or_else(|| RuntimeError::vba(6, "File offset overflow"))?;
+        let handle = self.open_file_handle_mut(number, "Put #")?;
+        handle.position = offset;
         if end > handle.content.len() {
             handle.content.resize(end, 0);
         }

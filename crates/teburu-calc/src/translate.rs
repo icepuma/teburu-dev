@@ -23,6 +23,13 @@
 //! translation ([`translate_bound_formula`]) shifts resolved reference
 //! geometry while preserving resolution metadata and spans.
 
+mod relocation;
+pub use relocation::rewrite_moved_references;
+mod sheet;
+pub use sheet::rewrite_sheet_qualifier;
+mod r1c1;
+pub use r1c1::{from_r1c1, to_r1c1};
+
 use teburu_core::address::{
     CellAddr, CellRef as CoreCellRef, ColumnRef as CoreColumnRef, MAX_COLS, MAX_ROWS, RangeRef,
     RowRef as CoreRowRef,

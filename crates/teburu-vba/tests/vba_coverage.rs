@@ -211,7 +211,10 @@ fn runtime_inventory_classifies_supported_capability_and_blocked_functions() {
             "runtime function {name} should be accounted as supported"
         );
     }
-    assert_eq!(entry("setattr").status, CoverageStatus::ConformancePending);
+    assert_eq!(
+        entry("setattr").status,
+        CoverageStatus::InputOrCapabilityRequest
+    );
     assert!(entry("rnd").volatility.contains("rng"));
     assert!(entry("now").volatility.contains("clock"));
     assert!(entry("msgbox").host_dependency.contains("input"));
@@ -644,8 +647,17 @@ fn representability_matrix_matches_inventory_and_covers_all_v3_families() {
     for row in &matrix_rows {
         assert!(!row.representation.is_empty());
         assert!(!row.round_trip.is_empty());
-        assert_ne!(row.status, CoverageStatus::Supported);
-        assert!(!row.reason.is_empty());
+        if row.name == "Representability: UserForms/controls" {
+            assert_eq!(row.status, CoverageStatus::InputOrCapabilityRequest);
+            assert_eq!(row.reason, "capability");
+        } else {
+            assert_eq!(row.status, CoverageStatus::Supported);
+            assert_eq!(row.representation, "staged_ooxml");
+            assert!(row.reason.is_empty());
+            assert!(matrix.iter().any(|family| row.name
+                == format!("Representability: {}", family.family)
+                && row.notes.contains(family.round_trip)));
+        }
     }
 }
 
@@ -663,25 +675,55 @@ fn object_model_fail_closed_entries_are_explicit_and_reasoned() {
                 "{} invalid reason",
                 entry.name
             );
+            assert!(
+                !entry.round_trip.is_empty(),
+                "{} missing round-trip note",
+                entry.name
+            );
             if entry.representation.contains("fail_closed")
                 || entry.representation.contains("blocked")
             {
+                fail_closed += 1;
+            } else {
                 assert!(
-                    !entry.round_trip.is_empty(),
-                    "{} missing round-trip note",
+                    entry.name.starts_with("Representability: ")
+                        && entry.representation.starts_with("in_memory"),
+                    "{} lacks an explicit host boundary",
                     entry.name
                 );
-                fail_closed += 1;
             }
         }
     }
-    assert!(fail_closed > 10);
+    assert_eq!(fail_closed, 0);
+    for (name, capability) in [
+        ("Application.OnTime", "virtual_scheduler"),
+        ("Application.OnTime Now + TimeValue", "virtual_scheduler"),
+        ("Application.EnableCancelKey", "cancel_key"),
+        ("Application.Checksum", "application_checksum"),
+    ] {
+        let entry = doc.entries.iter().find(|e| e.name == name).unwrap();
+        assert_eq!(entry.status, CoverageStatus::InputOrCapabilityRequest);
+        assert_eq!(entry.capability, capability);
+        assert_eq!(entry.reason, "capability");
+        assert_eq!(entry.representation, "explicit_host_service");
+    }
+    let native: Vec<_> = doc
+        .entries
+        .iter()
+        .filter(|e| e.representation == "staged_ooxml")
+        .collect();
+    assert_eq!(native.len(), 12);
+    assert!(
+        native.iter().all(
+            |e| e.status == CoverageStatus::Supported && e.notes.contains("stage_presentation")
+        )
+    );
     let range = doc
         .entries
         .iter()
         .find(|entry| entry.name == "Range.FormulaR1C1")
         .unwrap();
-    assert_eq!(range.status, CoverageStatus::ConformancePending);
+    assert_eq!(range.status, CoverageStatus::Supported);
     assert!(range.notes.to_lowercase().contains("r1c1"));
 }
 
@@ -812,10 +854,10 @@ fn embedded_inventories_audit_zero_not_started_and_deterministic_samples() {
     assert_eq!(audit.summary.language.not_started, 0);
     assert_eq!(audit.summary.runtime.not_started, 0);
     assert_eq!(audit.summary.object_model.not_started, 0);
-    assert_eq!(audit.summary.language.conformance_pending, 3);
-    assert_eq!(audit.summary.object_model.conformance_pending, 58);
+    assert_eq!(audit.summary.language.conformance_pending, 0);
+    assert_eq!(audit.summary.object_model.conformance_pending, 0);
     assert!(audit.sandbox_blocked_audited >= 30);
-    assert!(audit.capability_audited >= 40);
+    assert_eq!(audit.capability_audited, 59);
     assert_eq!(audit.sample.len(), 20);
     assert!(audit.sample.iter().all(|entry| !entry.name.is_empty()
         && !entry.notes.is_empty()
@@ -826,15 +868,15 @@ fn embedded_inventories_audit_zero_not_started_and_deterministic_samples() {
 }
 
 #[test]
-fn worksheet_printout_is_conformance_pending_with_explicit_guidance() {
+fn worksheet_printout_requires_a_grant_with_explicit_guidance() {
     let doc = object_model_inventory().expect("object inventory");
     let printout = doc
         .entries
         .iter()
         .find(|entry| entry.name == "Worksheet.PrintOut")
         .expect("Worksheet.PrintOut entry");
-    assert_eq!(printout.status, CoverageStatus::ConformancePending);
-    assert_eq!(printout.reason, "bridge_unsupported");
+    assert_eq!(printout.status, CoverageStatus::InputOrCapabilityRequest);
+    assert_eq!(printout.reason, "capability");
     assert_eq!(printout.capability, "print");
     assert!(printout.notes.contains("vba.object.print_unsupported"));
     assert!(printout.notes.to_lowercase().contains("headless"));

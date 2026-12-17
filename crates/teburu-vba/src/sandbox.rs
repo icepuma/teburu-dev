@@ -241,8 +241,13 @@ impl SandboxHost {
             VfsOperation::List { path } => self.vfs.list(path).map(VfsResult::Listing),
             VfsOperation::CreateDir { path } => self.vfs.create_dir(path).map(|()| VfsResult::Ok),
             VfsOperation::Remove { path } => self.vfs.remove_file(path).map(|()| VfsResult::Ok),
+            VfsOperation::SetAttributes { path, attributes } => self
+                .vfs
+                .set_attributes(path, *attributes)
+                .map(|()| VfsResult::Ok),
             VfsOperation::Stat { path } => {
                 self.vfs.stat(path).map(|metadata| VfsResult::Metadata {
+                    attributes: metadata.attributes,
                     is_dir: metadata.is_dir,
                     len: metadata.len,
                     modified: metadata.modified,

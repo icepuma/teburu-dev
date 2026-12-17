@@ -20,10 +20,10 @@
 | Status | Count |
 |---|---:|
 | `supported` | 130 |
-| `input_or_capability_request` | 26 |
+| `input_or_capability_request` | 27 |
 | `sandbox_blocked_by_adr` | 12 |
 | `not_started` | 0 |
-| `conformance_pending` | 1 |
+| `conformance_pending` | 0 |
 | **total** | **169** |
 
 ## Family / category counts
@@ -36,7 +36,7 @@
 | `date_time` | 20 | 20 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/runtime-library-coverage.md) |
 | `environment` | 1 | 0 | 1 | 0 | 0 | 0 | [detail](../../../docs/vba/runtime-library-coverage.md) |
 | `error_handling` | 1 | 1 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/runtime-library-coverage.md) |
-| `file` | 19 | 0 | 18 | 0 | 0 | 1 | [detail](../../../docs/vba/runtime-library-coverage.md) |
+| `file` | 19 | 0 | 19 | 0 | 0 | 0 | [detail](../../../docs/vba/runtime-library-coverage.md) |
 | `financial` | 13 | 13 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/runtime-library-coverage.md) |
 | `interaction` | 5 | 0 | 5 | 0 | 0 | 0 | [detail](../../../docs/vba/runtime-library-coverage.md) |
 | `legacy_platform` | 4 | 4 | 0 | 0 | 0 | 0 | [detail](../../../docs/vba/runtime-library-coverage.md) |
@@ -172,7 +172,7 @@ Entries: 19 · [family detail notes](../../../docs/vba/runtime-library-coverage.
 | reset | function | `input_or_capability_request` | capability | deterministic / vfs | vfs | ADR-0014 | - | Closes all VFS-backed open handles and flushes writes. | [json](runtime-library-inventory.json) [detail](../../../docs/vba/runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
 | rmdir | function | `input_or_capability_request` | capability | deterministic / vfs | vfs | ADR-0014 | - | VFS-backed file function/statement Rmdir routed through host capability; no ambient filesystem access. | [json](runtime-library-inventory.json) [detail](../../../docs/vba/runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
 | seek | function | `input_or_capability_request` | capability | deterministic / vfs | vfs | ADR-0014 | - | VFS-backed file position/seek on open handles; capability required. | [json](runtime-library-inventory.json) [detail](../../../docs/vba/runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
-| setattr | function | `conformance_pending` | bridge_unsupported | deterministic / vfs | vfs | ADR-0014 | - | SetAttr is parsed/handled as a typed unsupported capability (vba.capability.file_attributes_unsupported) because the VFS does not model file attributes. | [json](runtime-library-inventory.json) [detail](../../../docs/vba/runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
+| setattr | function | `input_or_capability_request` | capability | deterministic / vfs | vfs | ADR-0014 | - | Set and clear read-only, hidden, system and archive flags through the VFS capability. GetAttr and Dir use file metadata. | [json](runtime-library-inventory.json) [detail](../../../docs/vba/runtime-library-coverage.md) [source](https://learn.microsoft.com/en-us/office/vba/language/reference/functions-visual-basic-for-applications) |
 
 ### Family `financial`
 

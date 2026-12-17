@@ -25,6 +25,8 @@ mod paths;
 
 use paths::is_reserved_device_name;
 
+mod attributes;
+
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -214,6 +216,8 @@ impl VfsMountConfig {
 /// File metadata returned by [`VirtualFileSystem::stat`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct VfsMetadata {
+    /// File attribute mask (directory bit included for directories).
+    pub attributes: u8,
     /// Whether this path is a directory.
     pub is_dir: bool,
     /// File size in bytes (0 for directories).
@@ -237,6 +241,8 @@ pub enum FileEffectKind {
     Copy,
     /// File or directory renamed.
     Rename,
+    /// File attributes changed.
+    SetAttributes,
 }
 
 /// Observable file mutation effect.
@@ -254,6 +260,7 @@ pub struct FileEffect {
 
 #[derive(Debug, Clone)]
 struct FileEntry {
+    attributes: u8,
     display: String,
     data: Vec<u8>,
     modified: f64,
@@ -418,31 +425,12 @@ impl VirtualFileSystem {
             || mount.dirs.contains_key(&resolved.relative_key))
     }
 
-    /// Returns file metadata for a file or directory.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`VfsError`] for invalid or missing paths.
-    pub fn stat(&self, path: &str) -> Result<VfsMetadata, VfsError> {
-        let resolved = self.resolve(path)?;
-        let mount = &self.mounts[resolved.mount_idx];
-        if let Some(file) = mount.files.get(&resolved.relative_key) {
-            return Ok(VfsMetadata {
-                is_dir: false,
-                len: file.data.len() as u64,
-                modified: file.modified,
-                path: resolved.display,
-            });
+    fn normalize_key(&self, mount_idx: usize, relative: &str) -> String {
+        if self.mounts[mount_idx].config.case_insensitive {
+            relative.to_ascii_lowercase()
+        } else {
+            relative.to_string()
         }
-        if mount.dirs.contains_key(&resolved.relative_key) {
-            return Ok(VfsMetadata {
-                is_dir: true,
-                len: 0,
-                modified: self.clock,
-                path: resolved.display,
-            });
-        }
-        Err(VfsError::NotFound(resolved.display))
     }
 
     /// Reads an entire file.
@@ -485,7 +473,12 @@ impl VirtualFileSystem {
         let display = resolved.display.clone();
         let relative_key = resolved.relative_key.clone();
         let mount = &self.mounts[mount_idx];
-        if mount.config.read_only {
+        if mount.config.read_only
+            || mount
+                .files
+                .get(&relative_key)
+                .is_some_and(|entry| entry.attributes & 1 != 0)
+        {
             return Err(VfsError::ReadOnly(display));
         }
         if mount.dirs.contains_key(&relative_key) {
@@ -536,6 +529,7 @@ impl VirtualFileSystem {
                 display: resolved.relative_display.clone(),
                 data: Vec::new(),
                 modified: clock,
+                attributes: 0,
             });
         if append {
             entry.data.extend_from_slice(data);
@@ -608,6 +602,13 @@ impl VirtualFileSystem {
             .contains_key(&resolved.relative_key)
         {
             return Err(VfsError::NotAFile(resolved.display));
+        }
+        if self.mounts[mount_idx]
+            .files
+            .get(&resolved.relative_key)
+            .is_some_and(|entry| entry.attributes & 1 != 0)
+        {
+            return Err(VfsError::ReadOnly(resolved.display));
         }
         let Some(removed) = self.mounts[mount_idx].files.remove(&resolved.relative_key) else {
             return Err(VfsError::NotFound(resolved.display));
@@ -851,14 +852,6 @@ impl VirtualFileSystem {
         entries.sort_by_key(|name| name.to_ascii_lowercase());
         entries.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
         Ok(entries)
-    }
-
-    fn normalize_key(&self, mount_idx: usize, relative: &str) -> String {
-        if self.mounts[mount_idx].config.case_insensitive {
-            relative.to_ascii_lowercase()
-        } else {
-            relative.to_string()
-        }
     }
 
     fn resolve(&self, path: &str) -> Result<ResolvedPath, VfsError> {

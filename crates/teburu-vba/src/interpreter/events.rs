@@ -87,15 +87,29 @@ impl Interpreter {
         module_idx: usize,
         variable_lower: &str,
         value: &Value,
-    ) {
-        let is_with_events = self.program.modules.get(module_idx).is_some_and(|module| {
-            module
-                .globals
-                .iter()
-                .any(|global| global.name_lower == variable_lower && global.is_with_events)
-        });
-        if !is_with_events {
-            return;
+    ) -> Result<(), RuntimeError> {
+        let Some(global) = self.program.modules[module_idx]
+            .globals
+            .iter()
+            .find(|global| global.name_lower == variable_lower)
+        else {
+            return Ok(());
+        };
+        self.check_class(global.declared_class.as_deref(), value)?;
+        if !global.is_with_events {
+            return Ok(());
+        }
+        // Implements supplies methods and properties only. Check the source
+        // before disconnecting the current handler or replacing its variable.
+        if let Some(expected) = &global.declared_class
+            && let Value::Object(Some(ObjectRef::Class(id))) = value
+            && let Some(super::ObjectSlot::Class(instance)) = self.objects.get(*id)
+            && self.program.modules[instance.module_idx].name_lower != *expected
+        {
+            return Err(RuntimeError::vba(
+                459,
+                "This component doesn't support this set of events",
+            ));
         }
         self.event_sinks.retain(|sink| {
             !(sink.owner_module == module_idx
@@ -110,5 +124,6 @@ impl Interpreter {
                 object_id: *object_id,
             });
         }
+        Ok(())
     }
 }

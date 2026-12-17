@@ -199,3 +199,79 @@ fn merge_requires_a_host_that_preserves_merged_areas() {
         "vba.object.unrepresentable"
     );
 }
+
+#[test]
+fn chart_refresh_reads_live_categories_in_both_directions() {
+    let source = r#"Function Main() As String
+    Dim co As ChartObject
+    Set co = Sheet1.ChartObjects.Add(0,0,50,50)
+    Sheet1.Range("A2").Value = "January"
+    Sheet1.Range("A3").Value = "February"
+    Sheet1.Range("B1").Value = "Price"
+    Sheet1.Range("C1").Value = "Volume"
+    Sheet1.Range("B2").Value = 42
+    co.Chart.SetSourceData Sheet1.Range("A1:C3"), xlColumns
+    Main = co.Chart.SeriesCollection
+    Sheet1.Range("A2").Value = 17
+    co.Chart.Refresh
+    Main = Main & "|" & co.Chart.SeriesCollection
+    co.Chart.PlotBy = xlRows
+    Main = Main & "|" & co.Chart.SeriesCollection
+    Sheet1.Range("B1").Value = 10
+    co.Chart.Refresh
+    Main = Main & "|" & co.Chart.SeriesCollection
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "2|3|2|3");
+}
+
+#[test]
+fn worksheet_drawings_share_live_shape_handles() {
+    let source = r#"Function Main() As String
+    Dim s As Shape, d As Object
+    Set s = Sheet1.Shapes.AddShape(1,0,0,20,10)
+    Set d = Sheet1.Drawings(1)
+    d.Width = 22
+    Main = Sheet1.Drawings.Count & "|" & Sheet1.DrawingObjects("Shape1").Width
+    For Each d In Sheet1.Drawings
+        Main = Main & "|" & d.Name
+    Next d
+    d.Delete
+    Main = Main & "|" & Sheet1.Shapes.Count
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "1|22|Shape1|0");
+}
+
+#[test]
+fn hyperlinks_update_the_shape_without_opening_a_target() {
+    let source = r#"Function Main() As String
+    Dim s As Shape, link As Hyperlink
+    Set s = Sheet1.Shapes.AddShape(1,0,0,10,10)
+    Set link = Sheet1.Hyperlinks.Add(s, "", "Sheet1!A1", "Home")
+    s.Hyperlink.ScreenTip = "Start"
+    Main = link.SubAddress & "|" & link.ScreenTip & "|" & link.Shape.Name
+    link.Address = "https://example.org"
+    Main = Main & "|" & Sheet1.Hyperlinks.Item(1).Address
+    link.Delete
+    Main = Main & "|" & Sheet1.Hyperlinks.Count
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "Sheet1!A1|Start|Shape1|https://example.org|0");
+}
+
+#[test]
+fn grouping_preserves_live_children_and_bounding_box() {
+    let source = r#"Function Main() As String
+    Dim s As Shape, g As Shape, items As ShapeRange
+    Set s = Sheet1.Shapes.AddShape(1,1,2,10,5)
+    Set s = Sheet1.Shapes.AddShape(1,10,4,10,10)
+    Set g = Sheet1.Shapes.Range(Array(1,2)).Group
+    Main = Sheet1.Shapes.Count & "|" & g.GroupItems.Count & "|" & g.Width & "|" & g.Height
+    g.GroupItems(2).Title = "Child"
+    Set items = g.Ungroup
+    Main = Main & "|" & items.Item(2).Title & "|" & Sheet1.Shapes.Count
+End Function"#;
+    let (value, _) = run_with_workbook(source, "Main", MemoryWorkbook::new("Book1"));
+    assert_eq!(text(value), "1|2|19|12|Child|2");
+}

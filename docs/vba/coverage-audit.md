@@ -1,6 +1,6 @@
 # VBA coverage completeness audit (M10-46)
 
-> **Audit date:** 2026-12-15
+> **Audit date:** 2026-12-17
 > **Inventories (embedded via `include_str!` and CI-checked):**
 > [language-inventory.json](../../crates/teburu-vba/data/language-inventory.json) · [runtime-library-inventory.json](../../crates/teburu-vba/data/runtime-library-inventory.json) · [object-model-inventory.json](../../crates/teburu-vba/data/object-model-inventory.json)
 > **Dashboards:** [language-dashboard.md](../../crates/teburu-vba/data/language-dashboard.md) · [runtime-library-dashboard.md](../../crates/teburu-vba/data/runtime-library-dashboard.md) · [object-model-dashboard.md](../../crates/teburu-vba/data/object-model-dashboard.md)
@@ -40,25 +40,24 @@ cargo test -p teburu-vba --test vba_coverage --test vba_object_model_v3
 
 | Inventory | Total | `supported` | `input_or_capability_request` | `sandbox_blocked_by_adr` | `conformance_pending` | `not_started` |
 |---|---:|---:|---:|---:|---:|---:|
-| Language | 118 | 109 | 3 | 3 | 3 | **0** |
-| Runtime library | 169 | 130 | 26 | 12 | 1 | **0** |
-| Object model | 410 | 319 | 17 | 16 | 58 | **0** |
-| **Total** | **697** | **558** | **46** | **31** | **62** | **0** |
+| Language | 118 | 112 | 3 | 3 | 0 | **0** |
+| Runtime library | 169 | 130 | 27 | 12 | 0 | **0** |
+| Object model | 410 | 365 | 29 | 16 | 0 | **0** |
+| **Total** | **697** | **607** | **59** | **31** | **0** | **0** |
 
 There are no silent stubs or unexplained `not_started` placeholders. Every entry has non-empty
-notes; `conformance_pending` rows carry explicit reasons (`parity_unverified`, `partial`,
-`bridge_unsupported`, `not_implemented`, `structural_f3`) and limitations; capability entries name
+notes; `conformance_pending` rows carry explicit reasons (`parity_unverified`) and limitations; capability entries name
 the host capability; sandbox-blocked entries cite ADR-0007 and describe the typed denial.
 
 ## Status changes made by this audit
 
-- `Worksheet.PrintOut` (object model): `not_started` → `conformance_pending` (`bridge_unsupported`,
-  capability `print`) with explicit note: printing/rendering is host UI/emission work; the headless
-  sandbox fails closed with typed `vba.object.print_unsupported`. Host print capability remains a
-  follow-up (documented in [object-model-matrix.md](object-model-matrix.md)).
+- The host can grant eight output actions. The default headless host still returns
+  `vba.object.print_unsupported` for `Worksheet.PrintOut`. See the [matrix](object-model-matrix.md).
+- Tests cover local sheet, table and clipboard edits, format searches, shape nodes,
+  chart events and preservation of local name formulas after save and reload.
 - The language tests cover project constants, active error reset and module type defaults for implicit names.
 - The memory host tests cover worksheet notes, filter fields, chart activation, shape selection, solid paint and scoped names.
-  File persistence and chart rendering remain open.
+  The [explicit export path](object-model-matrix.md#native-presentation-export) saves new objects. Chart rendering needs a host.
 - Added precise member diagnostics and tests:
   - `Application.Quit` → `vba.sandbox.quit_blocked`;
   - `Application.SendKeys`/`AppActivate`/`OnKey` and `Application.CommandBars`/`FileDialog` →

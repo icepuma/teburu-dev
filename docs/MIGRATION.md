@@ -2,6 +2,50 @@
 
 The workspace targets 0.2.0. The first sections describe changes since 0.1.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
 
+## Packed property graphs
+
+Use `ImportedWorkbook::packed_graph()` to read a complete graph while the
+workbook stays immutable. Iterate with `node_records()` and `edge_records()`
+for borrowed records. Use `nodes()` and `edges()` for owned v1 values.
+These methods return iterators. Collect them if you need arrays that
+outlive the workbook. Existing calls to `graph()` still work unchanged.
+See the [scale checks](benchmarks/REPORT.md#scale-checks) for the cost of each layout.
+
+## VBA and calculation changes
+
+Native hosts can opt into [Application services](vba/object-model-matrix.md#application-services).
+Existing hosts keep the default denials. Review saved results for fractional
+depreciation, seasonal forecasts, automatic group headers and small-scale
+distribution tails. See the [worksheet rules](functions/PARITY-NOTES.md#local-support).
+
+For native file output, start a [presentation transaction](vba/object-model-matrix.md#native-presentation-export).
+Custom hosts inherit a disabled `WorkbookHost::presentation` method.
+Calculation hosts can implement `CalcEnvironment::prefer_number_format`.
+Use `teburu::presentation::evaluate` to collect display preferences and read cell metadata.
+Save the returned plan with `plan.emit(&document, document.limits())?`.
+Existing evaluation calls keep their original return types.
+
+Update exhaustive matches on `HostObject` for `OtherBook`, `SelectedSheets`, `Nodes` and `SearchFormat`.
+For struct literals, initialize `ShapeInfo.nodes` to an empty vector, `ShapeInfo.fill_source`
+and `ConditionalFormatRule.color_scale_points` to `None`.
+Custom hosts inherit a disabled `WorkbookHost::local_edits` hook.
+See the [object model matrix](vba/object-model-matrix.md) for output grants and limits.
+
+Use `WorkbookDocument::has_committed_edits` to include changes to existing name formulas.
+The cell change set excludes these edits. Rebuild the dependency graph after a name edit.
+Emit the workbook and reload it before bundle export. The current bundle schema stores cell edits only.
+
+Match the new `FileStmt::Lock`, `HostObject::Hyperlink`, `VfsOperation::SetAttributes`
+and `FileEffectKind::SetAttributes` variants in exhaustive Rust matches. Add
+`attributes` to VFS metadata and `hyperlink` to shape literals. The wire DTOs
+also carry the attribute mask. Update readers before sending new messages.
+A host can implement `cell_visible`, `rule_ranges` and `filter_rows` to expose
+its selection and filtering state. Implement `group_shapes` and `group_items` for shape groups.
+
+`INFO("origin")` now returns `$A:$A$1` by default. The calculation mode comes
+from workbook settings. Inject `INFO.SYSTEM`, `INFO.OSVERSION`, `INFO.RELEASE`
+and `INFO.DIRECTORY` when needed. Missing host values return `#N/A`.
+
 ## Calculation profiles
 
 Rust callers that construct `CalculationProfile` with a struct literal must

@@ -29,8 +29,16 @@ pub fn get_member(
 ) -> Result<Value, ObjectError> {
     let lower = name.to_ascii_lowercase();
     match object {
+        HostObject::OtherBook { book, slot } => super::books::get(state, *book, *slot, &lower),
+        HostObject::SelectedSheets(names) if lower == "count" => {
+            Ok(Value::Long(names.len() as i32))
+        }
+        HostObject::SelectedSheets(_) => Err(method_unsupported("Worksheets", &lower)),
         HostObject::Sort { .. } | HostObject::SortFields { .. } | HostObject::SortField { .. } => {
             sort::call(state, object, &lower, &[])
+        }
+        HostObject::SearchFormat { replace, part } => {
+            super::search_format::get(state, *replace, part, &lower)
         }
         HostObject::Application => get_application_member(state, &lower),
         HostObject::Workbook => get_workbook_member(state, &lower),
@@ -265,6 +273,9 @@ pub fn get_member(
                 )),
             }
         }
+        HostObject::Nodes { sheet, name, index } => {
+            super::nodes::get(state, sheet, name, *index, &lower)
+        }
         HostObject::ShapePaint(handle) => handle.get(state, &lower),
         HostObject::ShapeRange { names, .. } => match lower.as_str() {
             "count" => Ok(Value::Long(names.len() as i32)),
@@ -280,6 +291,9 @@ pub fn get_member(
             )),
         },
         HostObject::Shape { sheet, name } => get_shape_member(state, sheet, name, &lower),
+        HostObject::Hyperlink { sheet, name } => {
+            super::hyperlinks::get(state, sheet, name.as_deref(), &lower)
+        }
         HostObject::ShapeTextFrame { sheet, name } => {
             let shape = get_shape_record(state, sheet, name)?;
             match lower.as_str() {
@@ -409,10 +423,25 @@ pub fn set_member(
 ) -> Result<(), ObjectError> {
     let lower = name.to_ascii_lowercase();
     match object {
+        HostObject::OtherBook { book, slot } => {
+            super::books::set(state, *book, *slot, &lower, value)
+        }
+        HostObject::SelectedSheets(_) => Err(method_unsupported("Worksheets", &lower)),
         HostObject::Sort { .. } | HostObject::SortFields { .. } | HostObject::SortField { .. } => {
             sort::set(state, object, &lower, &value)
         }
+        HostObject::SearchFormat { replace, part } => {
+            state.formats[usize::from(*replace)].set(part, &lower, &value)
+        }
         HostObject::Application => match lower.as_str() {
+            "enablecancelkey" if state.services.cancel_mode.is_some() => {
+                let mode = super::value_to_i64(&value)?;
+                if !(0..=2).contains(&mode) {
+                    return Err(super::vba_error(5, "Invalid cancel mode"));
+                }
+                state.services.cancel_mode = Some(mode as i32);
+                Ok(())
+            }
             "enableevents" => {
                 let flag = value_truthy(&value)?;
                 state.set_events_enabled(flag);
@@ -483,6 +512,11 @@ pub fn set_member(
                             number: 1004,
                             description: "worksheet name cannot be empty".to_string(),
                         });
+                    }
+                    if state.host.local_edits().is_some() {
+                        super::memory::edits::rename(state, &resolved, &new_name)?;
+                        *sheet = new_name;
+                        return Ok(());
                     }
                     Err(ObjectError::unsupported(
                         "Worksheet.Name",
@@ -785,6 +819,9 @@ pub fn set_member(
             set_shape_member(state, sheet, &name.clone(), &lower, &value)
         }
         HostObject::ShapePaint(handle) => handle.set(state, &lower, &value),
+        HostObject::Hyperlink { sheet, name } => {
+            super::hyperlinks::set(state, sheet, name.as_deref(), &lower, &value)
+        }
         HostObject::ShapeTextFrame { sheet, name } => match lower.as_str() {
             "text" => {
                 let mut shape = get_shape_record(state, sheet, name)?;
@@ -896,6 +933,7 @@ pub fn set_member(
         | HostObject::Windows
         | HostObject::Panes { .. }
         | HostObject::Pane { .. }
+        | HostObject::Nodes { .. }
         | HostObject::ShapeRange { .. }
         | HostObject::Shapes { .. }
         | HostObject::ChartObjects { .. }

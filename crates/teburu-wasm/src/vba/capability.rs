@@ -16,6 +16,9 @@ pub(super) fn vba_capability_request_json(request: &CapabilityRequest) -> JsonVa
             {
                 map.insert("dataBase64".to_owned(), json!(wire_base64::encode(data)));
             }
+            if let teburu::teburu_vba::VfsOperation::SetAttributes { attributes, .. } = operation {
+                map.insert("attributes".into(), json!(attributes));
+            }
             JsonValue::Object(map)
         }
         CapabilityKind::Http(http) => json!({
@@ -143,6 +146,14 @@ pub(super) fn vba_capability_result_from_json(
                         .to_owned(),
                 ),
                 "metadata" => teburu::teburu_vba::VfsResult::Metadata {
+                    attributes: match object.get("attributes") {
+                        None => 0,
+                        Some(value) => {
+                            value.as_u64().filter(|n| n & !55 == 0).ok_or_else(|| {
+                                WasmError::invalid_argument("Invalid VFS attributes")
+                            })? as u8
+                        }
+                    },
                     is_dir: object
                         .get("isDir")
                         .and_then(JsonValue::as_bool)

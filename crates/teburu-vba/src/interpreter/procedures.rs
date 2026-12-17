@@ -66,6 +66,10 @@ pub(super) fn compile_procedure(
     if !local_names.contains(&return_lower) {
         locals.push(LocalDef {
             auto_new: None,
+            declared_class: proc
+                .return_type
+                .as_ref()
+                .map(|t| t.name.to_ascii_lowercase()),
             name: proc.name.clone(),
             name_lower: return_lower.clone(),
             ty: return_type.clone(),
@@ -114,6 +118,10 @@ pub(super) fn compile_procedure(
         let lower = param.name.to_ascii_lowercase();
         param_seen.insert(lower.clone());
         params.push(ParamDef {
+            declared_class: param
+                .type_name
+                .as_ref()
+                .map(|t| t.name.to_ascii_lowercase()),
             name: param.name.clone(),
             name_lower: lower,
             ty,
@@ -282,6 +290,10 @@ fn collect_proc_locals(
                     };
                     locals.push(LocalDef {
                         auto_new: auto_new_class(spec),
+                        declared_class: spec
+                            .type_name
+                            .as_ref()
+                            .map(|t| t.name.to_ascii_lowercase()),
                         name: spec.name.clone(),
                         name_lower: lower,
                         ty,

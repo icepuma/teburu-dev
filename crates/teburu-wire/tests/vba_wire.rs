@@ -112,6 +112,16 @@ fn pending_interaction_protocol_roundtrip_and_canonical_json() {
 fn capability_kinds_and_results_roundtrip_all_variants() {
     let sample_requests = vec![
         CapabilityRequest {
+            id: "attrs".into(),
+            kind: CapabilityKind::Vfs(teburu_vba::VfsOperation::SetAttributes {
+                path: "sandbox/a".into(),
+                attributes: 35,
+            }),
+            policy: CapabilityPolicy::default(),
+            description: "attributes".into(),
+            origin: None,
+        },
+        CapabilityRequest {
             id: "c1".to_string(),
             kind: CapabilityKind::Vfs(teburu_vba::VfsOperation::Append {
                 path: "sandbox/a".to_string(),
@@ -219,6 +229,7 @@ fn capability_kinds_and_results_roundtrip_all_variants() {
         CapabilityResult::Vfs(teburu_vba::VfsResult::Written(5)),
         CapabilityResult::Vfs(teburu_vba::VfsResult::Ok),
         CapabilityResult::Vfs(teburu_vba::VfsResult::Metadata {
+            attributes: 35,
             is_dir: false,
             len: 42,
             modified: 45000.5,

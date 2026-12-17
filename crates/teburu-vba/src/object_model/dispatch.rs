@@ -26,7 +26,18 @@ pub fn call_method(
     name: Option<&str>,
     args: &[CallArg],
 ) -> Result<Value, ObjectError> {
+    if let Some(method) = name
+        && let Some(result) = super::memory::edits::call(state, object, method, args)
+    {
+        return result;
+    }
+    if let Some(method) = name
+        && let Some(result) = super::output::stage(state, object, method, args)
+    {
+        return result;
+    }
     match object {
+        HostObject::OtherBook { book, slot } => super::books::call(state, *book, *slot, name, args),
         HostObject::Sort { .. } | HostObject::SortFields { .. } | HostObject::SortField { .. } => {
             sort::call(
                 state,
@@ -34,6 +45,13 @@ pub fn call_method(
                 &name.unwrap_or("item").to_ascii_lowercase(),
                 args,
             )
+        }
+        HostObject::SearchFormat { replace, part: "" }
+            if name.is_some_and(|s| s.eq_ignore_ascii_case("clear")) =>
+        {
+            bind_args("Clear", &[], 0, args)?;
+            state.formats[usize::from(*replace)] = Default::default();
+            Ok(Value::Empty)
         }
         HostObject::Application => match name {
             Some(method) => call_application_method(state, method, args),
@@ -237,6 +255,7 @@ pub fn call_method(
                     });
                 }
                 rule.rule_type = rule_type;
+                rule.color_scale_points = None;
                 rule.operator = match bound[1].as_ref() {
                     Some(value) => Some(validate_validation_operator(value_to_i64(value)?)?),
                     None => rule.operator,
@@ -304,12 +323,31 @@ pub fn call_method(
             None => Err(vba_error(424, "Window is not callable")),
         },
         HostObject::Panes { window_index } => call_panes_method(state, *window_index, name, args),
+        HostObject::Nodes {
+            sheet,
+            name: owner,
+            index: None,
+        } => super::nodes::call(state, sheet, owner, name, args),
         HostObject::ShapePaint(handle) => handle.call(state, name.unwrap_or("default"), args),
+        HostObject::ShapeRange { sheet, names }
+            if name.is_some_and(|s| s.eq_ignore_ascii_case("group")) =>
+        {
+            bind_args("Group", &[], 0, args)?;
+            let group = state
+                .host
+                .group_shapes(sheet, names)
+                .map_err(host_error_vba)?;
+            Ok(shapes::shape(state, sheet, group))
+        }
         HostObject::ShapeRange { sheet, names }
             if name.is_none_or(|s| s.eq_ignore_ascii_case("item")) =>
         {
             shapes::select(state, sheet, names, args, false)
         }
+        HostObject::Hyperlink {
+            sheet,
+            name: anchor,
+        } => super::hyperlinks::call(state, sheet, anchor.as_deref(), name, args),
         HostObject::Shapes { sheet } => call_shapes_method(state, sheet, name, args),
         HostObject::Shape {
             sheet,
@@ -325,12 +363,35 @@ pub fn call_method(
                         .map_err(host_error_vba)?;
                     Ok(Value::Empty)
                 }
+                Some("nodes") => super::nodes::call(state, &sheet, &shape_name, None, args),
+                Some("groupitems") => {
+                    let names = state
+                        .host
+                        .group_items(&sheet, &shape_name, false)
+                        .map_err(host_error_vba)?;
+                    shapes::select(state, &sheet, &names, args, false)
+                }
+                Some("ungroup") => {
+                    bind_args("Ungroup", &[], 0, args)?;
+                    let names = state
+                        .host
+                        .group_items(&sheet, &shape_name, true)
+                        .map_err(host_error_vba)?;
+                    Ok(Value::Object(Some(ObjectRef::HostObject(
+                        state.alloc(HostObject::ShapeRange { sheet, names }),
+                    ))))
+                }
                 Some(other) => Err(method_unsupported("Shape", other)),
                 None => Err(vba_error(424, "Shape is not callable")),
             }
         }
         HostObject::ChartObjects { sheet } => {
             call_chart_objects_method(state, &sheet.clone(), name, args)
+        }
+        HostObject::Chart { sheet, name: chart }
+            if name.is_some_and(|n| n.eq_ignore_ascii_case("refresh")) =>
+        {
+            super::drawing::refresh_chart(state, sheet, chart, args)
         }
         HostObject::Chart { sheet, name: chart }
             if name.is_some_and(|n| n.eq_ignore_ascii_case("setSourceData")) =>
@@ -427,6 +488,15 @@ pub fn collect_items(
     state: &mut ObjectModelState,
     object: &HostObject,
 ) -> Result<Vec<Value>, ObjectError> {
+    if let HostObject::OtherBook { book, slot } = object {
+        return super::books::items(state, *book, *slot);
+    }
+    if let HostObject::SelectedSheets(names) = object {
+        return Ok(names
+            .iter()
+            .map(|name| Value::Object(Some(state.alloc_worksheet(name))))
+            .collect());
+    }
     if let HostObject::SortFields { sheet } = object {
         return Ok(state
             .sorts

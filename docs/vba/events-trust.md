@@ -22,9 +22,9 @@ Events are dispatched by `teburu_vba::events` and `Interpreter`/`VbaSession::tri
 | Application | `WorkbookEvent::Application { name }` -> `Application_<name>` | Explicit host trigger. |
 | Custom | `WorkbookEvent::Custom { name }` -> document/form procedures | Explicit host trigger. |
 | Class custom events | `Public Event` in class modules + `RaiseEvent`; module variables and individual class fields receive events through `WithEvents` | Sinks bind on `Set`; cleared on reassignment/`Nothing`; handlers `<variable>_<event>` run in sink binding order. |
-| `Implements` | `Interface_Member` prefixed-method fallback | TypeOf checks declared interfaces. Assignment checks remain open (`conformance_pending`). |
+| `Implements` | Dispatch by the declared interface | A class that implements methods cannot supply the interface events. A failed `WithEvents` assignment returns [error 459](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/this-component-doesn-t-support-this-set-of-events-error-459) and keeps the previous subscription. |
 | UserForm / controls | `UserForm_Initialize` on `Load`/first `Show`; `<Control>_Change` after form submission; `UserForm_Click`; `UserForm_Terminate` on `Unload` | See [forms-inputs-messages.md](forms-inputs-messages.md). |
-| Chart events | Fail closed unsupported | Tracked in object-model inventory (`conformance_pending`). |
+| Chart events | Explicit dispatch | Call `Interpreter::trigger_chart_event` with a document module, event and integer arguments. The interpreter checks the argument count and EnableEvents. It has no desktop event source. |
 
 ### `EnableEvents`, ordering, and limits
 

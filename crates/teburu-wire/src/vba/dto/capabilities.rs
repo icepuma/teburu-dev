@@ -107,6 +107,13 @@ pub enum VbaVfsOperationDto {
     },
     /// Query the current directory.
     CurrentDir,
+    /// Update file attributes.
+    SetAttributes {
+        /// Virtual path.
+        path: String,
+        /// Read-only, hidden, system and archive bits.
+        attributes: u8,
+    },
     /// Remove an empty directory.
     RemoveDir {
         /// Virtual path.
@@ -142,6 +149,9 @@ pub enum VbaVfsResultDto {
     Ok,
     /// File metadata.
     Metadata {
+        /// File attribute bits.
+        #[serde(default)]
+        attributes: u8,
         /// Whether the path is a directory.
         is_dir: bool,
         /// Size in bytes.

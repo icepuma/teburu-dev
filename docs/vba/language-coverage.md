@@ -38,9 +38,9 @@ The language inventory accounts for **118** entries across `feature`, `type`, `s
 | `Declare (Win32/DLL external calls)` | `sandbox_blocked_by_adr` | Parsed and denied statically and at runtime (`vba.sandbox.declare_blocked`); no native FFI. |
 | `SaveSetting/DeleteSetting registry statements` | `sandbox_blocked_by_adr` | Registry access denied (`vba.sandbox.registry_blocked`). |
 | `SendKeys/AppActivate UI automation statements` | `sandbox_blocked_by_adr` | UI automation denied (`vba.sandbox.ui_automation_blocked`). |
-| `Lock/Unlock file statements` | `conformance_pending` | Parsed as unsupported file statements; typed `vba.capability.file_unavailable`; VFS record locking not modelled. |
-| `Decimal arithmetic` | `conformance_pending` | Checked base-10 addition, subtraction, multiplication, division and comparisons with Decimal, integer and Currency operands. Mixed floats still use f64. Intermediates above i128 return error 6. |
-| `Implements interfaces` | `conformance_pending` | TypeOf recognizes declared interfaces. Assignment checks and full interface dispatch remain open. |
+| `Lock/Unlock file statements` | `supported` | Session-local byte, record and whole-file locks on open VBA file handles with matching unlock and automatic release on close. No operating system locks. |
+| `Decimal arithmetic` | `supported` | Fixed-size decimal intermediates cover all 96-bit products and aligned sums. Round ties to even. Mixed floating-point operations use Double. |
+| `Implements interfaces` | `supported` | Typed assignments and parameters check the class. Explicit interface variables and With blocks dispatch declared methods and properties to matching prefixed implementations, including private members. |
 
 ## Parser/lexer limits and diagnostics
 

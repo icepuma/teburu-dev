@@ -350,6 +350,14 @@ impl Interpreter {
             ));
         }
         let object_value = self.eval_expr(frame, object_expr)?;
+        if let Some((index, this)) =
+            self.interface_member(frame, object_expr, &object_value, name, |group| {
+                select_procedure_from_group(group, allow_sub)
+            })?
+        {
+            let prepared = self.prepare_args(frame, args)?;
+            return self.invoke_procedure(index, &prepared, Some(this));
+        }
         self.eval_value_member_call(frame, &object_value, name, bang, args, span, allow_sub)
     }
 

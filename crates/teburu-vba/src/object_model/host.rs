@@ -16,6 +16,14 @@ pub const MAX_BRIDGE_RANGE_CELLS: u64 = 500_000;
 pub trait WorkbookHost: fmt::Debug {
     /// Deep-clones the bridge state for snapshot/replay.
     fn clone_box(&self) -> Box<dyn WorkbookHost>;
+    /// Explicit opt-in for local edits. Persistent hosts must leave this disabled.
+    fn local_edits(&mut self) -> Option<&mut super::MemoryWorkbook> {
+        None
+    }
+    /// Base workbook and staged presentation for an explicit file export.
+    fn presentation(&self) -> Option<(&dyn WorkbookHost, &super::MemoryWorkbook)> {
+        None
+    }
     /// Workbook display name.
     fn workbook_name(&self) -> String;
     /// Worksheet names in tab order.
@@ -29,6 +37,30 @@ pub trait WorkbookHost: fmt::Debug {
     fn active_sheet(&self) -> String;
     /// Sets the active worksheet.
     fn set_active_sheet(&mut self, sheet: &str) -> Result<(), HostError>;
+    /// Returns visibility for a cell. Hosts with no hidden cells can return true.
+    fn cell_visible(&self, _sheet: &str, _addr: CellAddr) -> Result<bool, HostError> {
+        Err(HostError::Unrepresentable(
+            "Cell visibility unavailable".into(),
+        ))
+    }
+    /// Ranges with validation or conditional formatting, optionally matching
+    /// the rule at the active cell.
+    fn rule_ranges(
+        &self,
+        _sheet: &str,
+        _validation: bool,
+        _same: bool,
+    ) -> Result<Vec<RangeRef>, HostError> {
+        Err(HostError::Unrepresentable(
+            "Rule selection unavailable".into(),
+        ))
+    }
+    /// Replace the rows hidden by an in-place advanced filter.
+    fn filter_rows(&mut self, _sheet: &str, _rows: &[u32]) -> Result<(), HostError> {
+        Err(HostError::Unrepresentable(
+            "Advanced row filtering unavailable".into(),
+        ))
+    }
     /// Reads one cell.
     fn cell(&self, sheet: &str, addr: CellAddr) -> Result<Option<CellSnapshot>, HostError>;
     /// Reads a rectangular range as row-major values.
@@ -508,6 +540,23 @@ pub trait WorkbookHost: fmt::Debug {
         let _ = (index, window);
         Err(HostError::Unrepresentable(
             "window metadata is not persisted by this host".to_string(),
+        ))
+    }
+    /// Combine top-level shapes and return the name of the group.
+    fn group_shapes(&mut self, _sheet: &str, _names: &[String]) -> Result<String, HostError> {
+        Err(HostError::Unrepresentable(
+            "Shape grouping unavailable".into(),
+        ))
+    }
+    /// Return the group members in drawing order and optionally ungroup them.
+    fn group_items(
+        &mut self,
+        _sheet: &str,
+        _name: &str,
+        _ungroup: bool,
+    ) -> Result<Vec<String>, HostError> {
+        Err(HostError::Unrepresentable(
+            "Shape grouping unavailable".into(),
         ))
     }
     /// Reads shape/drawing metadata for a sheet.

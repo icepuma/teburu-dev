@@ -143,3 +143,23 @@ pub(super) fn set_window_member(
     }
     state.host.set_window(index, &info).map_err(host_error_vba)
 }
+
+/// Core and document hosts expose one virtual window. Only its title is mutable.
+/// The caption belongs to the host session and never dirties the document.
+pub(super) fn session_caption(
+    index: usize,
+    window: &WindowInfo,
+    active_sheet: &str,
+) -> Result<String, HostError> {
+    let expected = WindowInfo {
+        caption: window.caption.clone(),
+        active_sheet: active_sheet.to_owned(),
+        ..Default::default()
+    };
+    if index != 0 || window != &expected {
+        return Err(HostError::Unrepresentable(
+            "only the session window caption can change".to_owned(),
+        ));
+    }
+    Ok(expected.caption)
+}

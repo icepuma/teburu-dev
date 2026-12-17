@@ -397,3 +397,31 @@ fn rejects_invalid_manifest_blob_reference_relations() {
         BundleError::MissingBlob { .. }
     ));
 }
+
+#[test]
+fn bundle_rejects_pending_name_edits_without_dropping_them() {
+    let (_, _, mut document, _) = workbook_fixture();
+    let mut signed = document
+        .clone()
+        .with_edit_protection(teburu_core::EditProtection::DigitalSignature);
+    let revision = signed.revision();
+    assert!(matches!(
+        signed.set_name_reference(&DefinedNameScope::Workbook, "Rate", "2"),
+        Err(teburu_core::DocumentError::WorkbookProtected { .. })
+    ));
+    assert_eq!(signed.revision(), revision);
+    assert!(signed.changed_name_indices().is_empty());
+
+    document
+        .set_name_reference(&DefinedNameScope::Workbook, "Rate", "2")
+        .unwrap();
+    let graph = WorkbookGraph::from_document(&document).graph;
+    assert!(matches!(
+        teburu_wire::WorkbookBundle::from_document(&document, &graph),
+        Err(BundleError::InvalidField {
+            field: "defined_names",
+            ..
+        })
+    ));
+    assert_eq!(document.changed_name_indices().len(), 1);
+}

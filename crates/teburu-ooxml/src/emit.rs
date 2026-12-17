@@ -9,6 +9,8 @@
 //! its relationship/content-type override. Every operation is transactional:
 //! unsupported edits fail closed with typed errors and no bytes are emitted.
 
+mod names;
+
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -386,7 +388,7 @@ pub fn emit_document_borrowed<'a>(
     let baseline = document.package();
 
     // F0: no committed changes and pristine package -> exact original bytes.
-    if document.changes().is_empty()
+    if !document.has_committed_edits()
         && baseline.is_pristine()
         && let Some(bytes) = baseline.original_archive()
     {
@@ -411,7 +413,7 @@ pub fn emit_document_borrowed<'a>(
 
     // No committed changes, but the package itself was mutated directly or has
     // no original archive. Package writer F1 path only; no cell patching.
-    if document.changes().is_empty() {
+    if !document.has_committed_edits() {
         validate_limits(limits)?;
         let bytes = emit_package(baseline, limits)?;
         let mut modified_parts = Vec::new();
@@ -540,8 +542,19 @@ pub fn emit_document_borrowed<'a>(
         }
     }
 
+    let names_changed = !document.changed_name_indices().is_empty();
+    if names_changed {
+        let original = working
+            .part(&workbook_part)
+            .ok_or_else(|| OoxmlError::PartNotFound {
+                name: workbook_part.to_string(),
+            })?;
+        let patched =
+            names::patch_names(document, workbook_part.as_str(), original.payload(), limits)?;
+        replace_part_payload_preserving_metadata(&mut working, &workbook_part, patched)?;
+    }
     let calc_chain_parts = find_calc_chain_parts(&working, limits)?;
-    let calc_affecting = changes_affect_calculation(document, &calc_chain_parts);
+    let calc_affecting = names_changed || changes_affect_calculation(document, &calc_chain_parts);
     let mut flags = ReportFlags::default();
     let mut notes = Vec::new();
     if calc_affecting {
@@ -567,8 +580,7 @@ pub fn emit_document_borrowed<'a>(
         } else {
             push_unique(
                 &mut notes,
-                "calcPr already marks full recalculation; workbook.xml left byte-identical"
-                    .to_owned(),
+                "calcPr already marks full recalculation; no calcPr edit required".to_owned(),
             );
         }
         let removed = remove_calc_chain(&mut working, &calc_chain_parts, limits)?;
@@ -663,7 +675,7 @@ fn push_unique(target: &mut Vec<String>, value: String) {
     }
 }
 
-fn find_workbook_part(package: &Package) -> OoxmlResult<PartName> {
+pub(crate) fn find_workbook_part(package: &Package) -> OoxmlResult<PartName> {
     let role_parts: Vec<PartName> = package
         .parts()
         .iter()

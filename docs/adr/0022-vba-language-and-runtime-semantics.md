@@ -10,7 +10,7 @@
 The original numeric policy below describes the initial implementation.
 The [Decimal tests](../../crates/teburu-vba/tests/vba_runtime_gaps.rs) now
 check base-10 arithmetic and comparisons for Decimal operands with integers,
-Currency or Decimal. This includes division. Float mixtures and powers still
+Currency or Decimal. Fixed decimal digits retain wide products and aligned sums until rounding. This includes division. Float mixtures and powers still
 use floating point. See [language coverage](../vba/language-coverage.md)
 for the remaining precision limits.
 

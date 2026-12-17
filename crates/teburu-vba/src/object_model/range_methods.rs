@@ -388,12 +388,7 @@ pub(super) fn call_range_method(
         }
         "sort" => sort(state, range, args),
         "autofilter" => autofilter(state, range, args),
-        "advancedfilter" => Err(ObjectError::Unsupported {
-            code: "vba.object.advanced_filter_unsupported",
-            feature: "Range.AdvancedFilter".to_string(),
-            detail: "AdvancedFilter criteria ranges are not representable in the in-memory bridge"
-                .to_string(),
-        }),
+        "advancedfilter" => super::advanced_filter::apply(state, range, args),
         "find" => ranges::find_cell(state, range, args),
         "replace" => ranges::replace(state, range, args),
         "merge" | "unmerge" => {

@@ -110,7 +110,7 @@ boundary. Consequences:
   `UserForm_Terminate` on `Unload`.
 - Handlers that suspend are resumable through `VbaSession::trigger_event` or
   session `start`.
-- Limitations: chart events, ActiveX control events, and interface assignment checks remain open.
+- Limitations: automatic chart events, ActiveX control events, and interface assignment checks remain open.
   `TypeOf` recognizes declared interfaces. Automatic `SheetChange` triggers only for object-model
   mutations made by the host-bridge object model.
 
@@ -126,15 +126,13 @@ boundary. Consequences:
   `Number`, `Bool`, `Date`, `Choice`), defaults, `Required`, `MinValue`/
   `MaxValue`, `MinLength`/`MaxLength`, `AllowedValues`, `RequiredPrefix`,
   options, and control events. `Label`/`CommandButton`/`Frame` remain controls
-  but not input fields. Malformed/binary/oversized/too-deep/duplicate-control
+  but not input fields. Malformed/oversized/too-deep/duplicate-control
   streams return deterministic `FormDesignerError` codes.
 - `OrderForm.Show` / `Load OrderForm` / `Unload OrderForm` / `OrderForm.Hide`
   use the capability bridge (`CapabilityKind::FormShow`), suspend when the
   host defers forms, and validate submissions atomically (unknown fields,
   required fields, type/range/length/choice/prefix violations, response size).
-- Binary VB6 designer streams (`f` with NUL bytes/non-UTF-8) are rejected with
-  `vba.forms.binary_designer_unsupported`; the real binary designer format is
-  out of scope for this slice.
+- The [MS-OFORMS](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-oforms/219bef34-8932-4287-853d-f8e1dd73edb1) reader accepts flat built-in sites in the binary `f` stream. It reads names and control types. Nested and custom controls are unsupported. It does not import control values from the companion `o` stream or modify the project.
 
 ## 5. Virtual filesystem (`teburu_vba::vfs`)
 
@@ -268,17 +266,16 @@ boundary. Consequences:
   `docs/UNVERIFIED-PARITY.md`). Parity risks: replay-based suspension vs
   serialized frames; SHA-1/MS-OVBA edge encodings; file error-code mapping;
   network redirect/SSRF policy details; form designer semantics (synthetic
-  format, not real binary designers); `Implements`/events corners; VFS path
+  format and flat binary sites); `Implements`/events corners; VFS path
   case/Unicode rules; object-model formula/formula2 semantics and R1C1 scope.
 - Delivered facade/runtime integration: `RuntimeWorkbookHost` backed by
   `WorkbookDocument` + `teburu-calc`, `VbaRuntimeBridge` runtime workflow
   integration, facade `Runtime` VBA methods, and `teburu_wire::vba` DTO
   conversions/codecs for `teburu.vba.*.v1` (see §12).
-- Remaining follow-ups: persisted formatting/validation/comment/shape metadata
+- Remaining follow-ups for automatic runtime integration (see [explicit export](object-model-matrix.md#native-presentation-export)): persisted formatting/validation/comment/shape metadata
   and table/name mutations in `WorkbookDocument` (currently fail closed with
   `vba.object.unrepresentable`), structural sheet/row/column edits until F3,
-  native/browser `HostServices` adapters, real binary UserForm designer
-  support, chart/control event families, `teburu-wasm` JS mappings for the new
+  native/browser `HostServices` adapters, nested binary UserForm controls, chart/control event families, `teburu-wasm` JS mappings for the new
   Rust VBA facade/wire APIs, and a CI gate wired to the coverage inventories.
 
 ## 11. Slice updates (2026-12-15)
@@ -372,7 +369,7 @@ boundary. Consequences:
 - **`Erl`** (`supported`): numeric line-number labels are tracked in compiled
   operations, recorded on runtime errors, and cleared by `Err.Clear`/`Resume`;
   returns 0 when no numeric line is associated.
-- `SetAttr` remains `conformance_pending` (`vba.capability.file_attributes_unsupported`);
+- `SetAttr` uses the `vba.vfs.set_attributes` request with a virtual path and an attribute mask.
   all 169 runtime-library inventory entries are now `supported`,
   `input_or_capability_request`, `sandbox_blocked_by_adr`, or `conformance_pending`
   with `not_started` count 0. Dashboards are regenerated deterministically.

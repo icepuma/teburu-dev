@@ -13,6 +13,8 @@ mod drawing;
 mod errors;
 #[path = "vba_object_model_v3/formatting.rs"]
 mod formatting;
+#[path = "vba_object_model_v3/local_edits.rs"]
+mod local_edits;
 #[path = "vba_object_model_v3/sorting.rs"]
 mod sorting;
 #[path = "vba_object_model_v3/validation.rs"]

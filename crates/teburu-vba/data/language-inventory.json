@@ -171,12 +171,12 @@
       "host_dependency": "none",
       "kind": "feature",
       "name": "Implements interfaces",
-      "notes": "TypeOf recognizes declared interfaces. Prefixed methods resolve by name. Interface assignment checks and full dispatch remain open.",
-      "reason": "partial",
+      "notes": "Typed assignments and parameters check the class. Explicit interface variables and With blocks dispatch declared methods and properties to matching prefixed implementations, including private members.",
+      "reason": "",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
-      "status": "conformance_pending",
+      "status": "supported",
       "volatility": "deterministic"
     },
     {
@@ -304,12 +304,12 @@
       "host_dependency": "none",
       "kind": "feature",
       "name": "Decimal arithmetic",
-      "notes": "Checked base-10 +, -, *, / and comparisons for Decimal with Decimal, integers and Currency. Mixed floats, wide intermediates and rounding corners remain pending.",
-      "reason": "partial",
+      "notes": "Fixed-size decimal intermediates cover all 96-bit products and aligned sums. Round ties to even. Mixed floating-point operations use Double.",
+      "reason": "",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
-      "status": "conformance_pending",
+      "status": "supported",
       "volatility": "deterministic"
     },
     {
@@ -1561,12 +1561,12 @@
       "host_dependency": "none",
       "kind": "statement",
       "name": "Lock/Unlock file statements",
-      "notes": "Parser preserves as unsupported statement and returns typed vba.capability.file_unavailable; record locking is not modelled by VFS.",
-      "reason": "bridge_unsupported",
+      "notes": "Session-local byte, record and whole-file locks on open VBA file handles with matching unlock and automatic release on close. No operating system locks.",
+      "reason": "",
       "representation": "",
       "round_trip": "",
       "source_url": "https://learn.microsoft.com/en-us/office/vba/language/reference/language-reference-visual-basic-for-applications",
-      "status": "conformance_pending",
+      "status": "supported",
       "volatility": "deterministic"
     },
     {

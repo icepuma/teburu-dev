@@ -502,7 +502,7 @@ fn worksheet_insertion_anchor(part: &str, root: &RootLayout) -> OoxmlResult<usiz
         .ok_or_else(|| invalid_worksheet(part, "worksheet root has no insertion point"))
 }
 
-fn worksheet_child_order(local: &str) -> Option<u8> {
+pub(crate) fn worksheet_child_order(local: &str) -> Option<u8> {
     Some(match local {
         "sheetPr" => 1,
         "dimension" => 2,

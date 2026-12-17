@@ -1,10 +1,7 @@
 //! UserForm designer metadata parsing and structured form input validation.
 //!
-//! Real MS-OVBA UserForm designer streams (`<Form>/f`) are a binary VB6
-//! designer format that is not fully specified for our target. This slice
-//! supports a documented **synthetic textual designer format** stored in the
-//! same `<Form>/<Form>/f` CFB stream (see [`crate::fixture::FixtureModule::with_designer`]):
-//!
+//! Reads flat binary MS-OFORMS site records and synthetic text from the f stream.
+//! The following example shows the text format.
 //! ```text
 //! VERSION 5.00
 //! Begin {GUID} OrderForm
@@ -29,10 +26,12 @@
 //! End
 //! ```
 //!
-//! Binary or malformed designer streams are rejected with deterministic
+//! Unsupported or malformed designer streams are rejected with deterministic
 //! [`FormDesignerError`] diagnostics. The host renders the structured
 //! [`FormSpec`]; the library never renders UI. Form submission values enter
 //! through the capability/input bridge and are validated atomically.
+
+mod binary;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -119,11 +118,11 @@ struct RawControl {
     children: Vec<RawControl>,
 }
 
-/// Parses a synthetic textual designer stream for the form named `form_name`.
+/// Parses a binary or synthetic textual designer stream for the form named `form_name`.
 ///
 /// # Errors
 ///
-/// Returns [`FormDesignerError`] for oversized/non-UTF-8/binary streams,
+/// Returns [`FormDesignerError`] for oversized streams, unsupported binary layouts,
 /// missing or mismatched `Begin`/`End`, malformed property lines, duplicate
 /// control names, excessive nesting/control counts, or unsupported values.
 pub fn parse_form_designer(
@@ -140,11 +139,16 @@ pub fn parse_form_designer(
             ),
         });
     }
+    if bytes.starts_with(&[0, 4]) {
+        return definition(form_name, &binary::parse(form_name, bytes)?, 1);
+    }
     if bytes.contains(&0) {
         return Err(FormDesignerError {
             code: "vba.forms.binary_designer_unsupported",
             line: None,
-            message: "binary UserForm designer streams are not supported; provide the documented synthetic textual designer format".to_string(),
+            message:
+                "unrecognized form stream. Expected a binary form header or UTF-8 designer text"
+                    .to_string(),
         });
     }
     let text = std::str::from_utf8(bytes).map_err(|_| FormDesignerError {
@@ -192,6 +196,14 @@ pub fn parse_form_designer(
             message: "unexpected content after top-level End".to_string(),
         });
     }
+    definition(form_name, &root, root_line)
+}
+
+fn definition(
+    form_name: &str,
+    root: &RawControl,
+    root_line: usize,
+) -> Result<FormDefinition, FormDesignerError> {
     let form_props = &root.properties;
     let title = form_props
         .get("caption")

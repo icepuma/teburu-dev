@@ -109,7 +109,7 @@ Domain mapping: `VbaInteractionReply::Cancelled -> SessionOutcome` cancel semant
 
 | `kind` | Payload |
 |---|---|
-| `vfs` | `operation: VbaVfsOperationDto` (`read`, `write`, `append`, `exists`, `list`, `create_dir`, `remove`, `stat`, `ch_dir`, `current_dir`, `remove_dir` with tagged `kind`, `path`, and `data_base64` for write/append) |
+| `vfs` | `operation: VbaVfsOperationDto` (`read`, `write`, `append`, `exists`, `list`, `create_dir`, `remove`, `stat`, `ch_dir`, `current_dir`, `remove_dir`, `set_attributes` (integer `attributes` with bits 1, 2, 4 and 32) with tagged `kind`, `path`, and `data_base64` for write/append) |
 | `http` | `request: VbaHttpRequestDto` (`method`, `url`, `headers`, `body_base64`, `timeout_ms`, `follow_redirects`) |
 | `environment_lookup` | `name: string` |
 | `clipboard` | `operation: VbaClipboardOperationDto` (`read_text`, `write_text{text}`, `read_bytes`, `write_bytes{data_base64}`) |
@@ -122,7 +122,7 @@ Domain mapping: `VbaInteractionReply::Cancelled -> SessionOutcome` cancel semant
 `VbaCapabilityPolicyDto`: `{allowlist: [string], require_consent: bool, max_bytes: number|null, timeout_ms: number|null, allow_redirects: bool, max_redirects: u32}`. `max_bytes`/`timeout_ms`, when present, must be greater than zero; allowlist entries must be non-empty.
 
 `VbaCapabilityResultDto` (tagged by `kind`): `vfs{result}`, `http{response}`, `environment{value: string|null}`, `clipboard{data}`, `file_picker{selected: [string]}`, `form{response}`, `host_object{handle, properties}`, `external_data{payload_base64}`, `host_control`, `denied{code, detail}`, `failed{detail}`, `timeout{detail}`, `cancelled`.
-`VbaVfsResultDto`: `data{data_base64}`, `exists{exists}`, `listing{entries}`, `written{bytes}`, `ok`, `metadata{is_dir, len, modified}`, `path{path}`.
+`VbaVfsResultDto`: `data{data_base64}`, `exists{exists}`, `listing{entries}`, `written{bytes}`, `ok`, `metadata{is_dir, len, modified, attributes} (older inputs default to zero flags)`, `path{path}`.
 `VbaHttpResponseDto`: `{status, headers, body_base64, final_url}`.
 
 ### 2.4 Form spec and response (`VbaFormSpecDto`, `VbaFormResponseDto`)
@@ -143,7 +143,7 @@ Tagged by `kind`:
 | `prompt` | `prompt`, `title`, `default_value` |
 | `form_shown` | `form`, `spec` |
 | `form_result` | `form`, `cancelled` |
-| `file` | `effect: {kind: write|create_dir|remove|copy|rename, path, source, bytes}` |
+| `file` | `effect: {kind: write|create_dir|remove|copy|rename|set_attributes, path, source, bytes}` |
 | `network` | `effect: {method, url, final_url, status, request_bytes, response_bytes, redirects}` |
 | `environment_lookup` | `name`, `found` |
 | `clipboard` | `operation`, `bytes` |

@@ -540,6 +540,7 @@ pub struct WorkbookDocument {
     baseline_revision: Revision,
     limits: Limits,
     changes: ChangeSet,
+    name_changes: std::collections::BTreeSet<usize>,
     overlays: BTreeMap<(SheetId, CellAddr), CellOverlay>,
     diagnostics: Vec<Diagnostic>,
     capabilities: WorkbookCapabilities,
@@ -581,6 +582,7 @@ impl WorkbookDocument {
             baseline_revision: Revision::ZERO,
             limits,
             changes: ChangeSet::new(),
+            name_changes: std::collections::BTreeSet::new(),
             overlays: BTreeMap::new(),
             diagnostics: Vec::new(),
             capabilities,
@@ -745,7 +747,43 @@ impl WorkbookDocument {
     /// Returns whether any committed cell edit differs from the baseline.
     #[must_use]
     pub fn has_committed_edits(&self) -> bool {
-        !self.changes.is_empty()
+        !self.changes.is_empty() || !self.name_changes.is_empty()
+    }
+
+    /// Indices of existing names with committed reference edits in workbook order.
+    #[must_use]
+    pub fn changed_name_indices(&self) -> &std::collections::BTreeSet<usize> {
+        &self.name_changes
+    }
+
+    /// Changes an existing scoped name without altering its attributes or position.
+    ///
+    /// # Errors
+    /// Rejects protected documents, invalid names, invalid text and revision overflow.
+    pub fn set_name_reference(
+        &mut self,
+        scope: &crate::DefinedNameScope,
+        name: &str,
+        reference: &str,
+    ) -> Result<(), DocumentError> {
+        if let Some(blocker) = self.fidelity.edit_blockers().first() {
+            return Err(DocumentError::UnsupportedEdit {
+                reason: blocker.to_string(),
+            });
+        }
+        if self.protection.is_protected() {
+            return Err(DocumentError::WorkbookProtected {
+                protection: self.protection,
+            });
+        }
+        let next = self
+            .revision
+            .checked_next()
+            .ok_or(DocumentError::RevisionOverflow)?;
+        let index = self.workbook.set_name_reference(scope, name, reference)?;
+        self.name_changes.insert(index);
+        self.revision = next;
+        Ok(())
     }
 
     /// Returns whether any runtime/calculation overlay is present.
@@ -760,7 +798,7 @@ impl WorkbookDocument {
     pub fn is_dirty(&self) -> bool {
         self.package.is_dirty()
             || self.revision != self.baseline_revision
-            || !self.changes.is_empty()
+            || self.has_committed_edits()
             || !self.overlays.is_empty()
     }
 
@@ -770,7 +808,7 @@ impl WorkbookDocument {
     pub fn is_pristine(&self) -> bool {
         self.package.is_pristine()
             && self.revision == self.baseline_revision
-            && self.changes.is_empty()
+            && !self.has_committed_edits()
             && self.overlays.is_empty()
     }
 
