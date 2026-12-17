@@ -14,7 +14,7 @@ Teburu is a Rust workspace (Rust 2024 edition, resolver 3).
 - **MSRV:** Rust **1.89** (`rust-version` in `Cargo.toml`), tested separately in CI. Do not use language or library features newer than the MSRV in shipped crates. (Raised from 1.88 because latest `zip 9.9.0` requires Rust 1.89 — see ADR-0015.)
 - **Python 3.11 or later** is required for release checks. Run `python3 -c "import tomllib"` to check the interpreter on your path. CI uses Python 3.12.
 - **Additional tools:** [`cargo-nextest`](https://nexte.st/) for tests (doctests still run through `cargo test --doc`), **Bun 1.4.5** for the TypeScript/WASM package tooling/tests/bundling (`packages/teburu-wasm`, `bun.lock`), and optionally `cargo-deny`, `cargo-llvm-cov`, and `cargo-hack` for the CI checks.
-- **Update cadence:** Dependabot checks Cargo and GitHub Actions weekly, and pin SHAs in workflows are refreshed to the latest release tags. The Rust toolchain pin is reviewed when a new stable release lands; MSRV bumps are deliberate and recorded in the changelog. `cargo-vet` is not adopted for now; `cargo-deny` is the required supply-chain gate.
+- Dependabot provides security alerts only. Review alerts and update Cargo, Bun and GitHub Actions dependencies manually. Review the Rust toolchain pin when a new stable release lands. Record MSRV changes in the changelog. `cargo-deny` remains the required supply-chain check.
 
 ```sh
 git clone https://github.com/icepuma/teburu-dev.git
@@ -113,7 +113,7 @@ python3 -m unittest discover -s scripts
 actionlint
 ```
 
-For a Dependabot change, update the action pin in CUE and regenerate the
+To upgrade a GitHub Action, update the action pin in CUE and regenerate the
 workflow. To upgrade cuenv, update [env.cue](env.cue), the Linux x64
 checksum in [jobs_ci.cue](jobs_ci.cue) and [cue.mod/module.cue](cue.mod/module.cue).
 The [required check](docs/BRANCH-PROTECTION.md) verifies that each selected
