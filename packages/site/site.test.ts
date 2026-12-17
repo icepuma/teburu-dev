@@ -1,5 +1,11 @@
 import { test, expect } from 'bun:test'
 import { chromium } from 'playwright'
+import { importLimits } from './src/limits'
+
+test('one worksheet can use the full expanded workbook budget', () => {
+    expect(importLimits.maxUncompressedBytes).toBe(512 * 1024 * 1024)
+    expect(importLimits.maxEntryBytes).toBe(importLimits.maxUncompressedBytes)
+})
 
 test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async () => {
     const policy = (await Bun.file('dist/_headers').text()).match(
@@ -115,9 +121,12 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
             window.dispatchEvent(new DragEvent('drop', { dataTransfer }))
         })
         await wait('Choose a workbook of 50 MiB or less.')
-        const sampleUrl = '**/*macro*.xlsm'
+        // Hold the sample download until Cancel is clicked, regardless of the asset name.
+        const sampleUrl = '**/*.xlsm'
         await page.route(sampleUrl, () => {})
+        const sampleRequest = page.waitForRequest(sampleUrl)
         await click('Try the sample workbook')
+        await sampleRequest
         await click('Cancel')
         expect(await page.getByRole('button', { name: 'Choose file' }).isEnabled()).toBe(true)
         await page.unroute(sampleUrl)
