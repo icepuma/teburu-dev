@@ -298,6 +298,8 @@ fn main() -> ExitCode {
         ["functions", "check"] => functions::check(&root),
         ["functions", "dashboard"] => functions::dashboard(&root, false),
         ["functions", "dashboard", "--check"] => functions::dashboard(&root, true),
+        ["functions", "okf"] => functions::okf_bundle(&root, false),
+        ["functions", "okf", "--check"] => functions::okf_bundle(&root, true),
         ["functions", "list"] => functions::list(&root),
         ["functions", "scaffold", family, name] => functions::scaffold(&root, family, name, false),
         ["functions", "scaffold", family, name, "--force"] => {
@@ -317,7 +319,7 @@ fn main() -> ExitCode {
         },
         [] | ["--help" | "-h"] => {
             println!(
-                "usage: cargo xtask <release prepare X.Y.Z | ci | deps check | conformance check | stress check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] [--check] [--record-baseline] [--baseline <json>] | functions <check|dashboard [--check]|list|scaffold <family> <NAME> [--force]>>"
+                "usage: cargo xtask <release prepare X.Y.Z | ci | deps check | conformance check | stress check | schema check | export-roundtrip [--limit N] | fixtures <verify|verify-synthetic|regenerate> | wild verify | vba coverage [check|render] | bench [--list] [--quick|--full] [--filter <substr>] [--output <json>] [--check] [--record-baseline] | wasm size [--json] [--check] [--record-baseline] [--baseline <json>] | functions <check|dashboard [--check]|okf [--check]|list|scaffold <family> <NAME> [--force]>>"
             );
             ExitCode::SUCCESS
         }

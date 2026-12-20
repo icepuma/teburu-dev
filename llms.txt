@@ -27,13 +27,14 @@ The first release is 0.1.0. The workspace targets 0.2.0. Check docs/MIGRATION.md
 - [Runtime and bindings](docs/RUNTIME.md): manifests, typed values, input/capability requests, validation, error attribution
 - [VBA runtime](docs/VBA.md): language/object-model coverage, events, forms, capabilities, invocation, protected projects
 - [Fidelity contract](docs/FIDELITY.md): F0/F1/F2/F3 guarantees, fail-closed edit rules, recovery
+- [Worksheet function docs](https://teburu.dev/docs/): mapped functions, usage, capability requirements and gaps; generated from the [OKF v0.3 bundle](docs/okf/index.md)
 - [Example webservice](crates/teburu-webservice/README.md): example HTTP wrapper and AGPL source offer
 
 ## Reference
 
 - [Schema index](docs/schema/README.md): bundle-v1, graph-v1, runtime-v1, vba-v1, webservice-v1 and JSON Schemas
 - [Error codes](docs/ERROR-CODES.md), [resource limits](docs/RESOURCE-LIMITS.md), [public API and semver](docs/API.md)
-- [Worksheet functions](docs/functions/README.md), [coverage dashboard](docs/functions/dashboard.md), [authoring guide](docs/functions/AUTHORING.md)
+- [Worksheet functions](docs/functions/README.md), [coverage dashboard](docs/functions/dashboard.md), [OKF v0.3 bundle](docs/okf/index.md), [website docs](https://teburu.dev/docs/), [authoring guide](docs/functions/AUTHORING.md)
 - [VBA reference](docs/vba/): language coverage, runtime library, object model, capabilities, diagnostics, events, invocation
 - [Testkit](docs/TESTKIT.md), [xtask automation](docs/XTASK.md), [coverage](docs/COVERAGE.md), [dependencies](docs/DEPENDENCIES.md)
 - [WASM package README](packages/teburu-wasm/README.md)

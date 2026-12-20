@@ -629,6 +629,7 @@ reason/ADR fields.
 - **2026-12-15** (Codex) — Verified AMORLINC for all four bases, leap days, a partial final payment and exhausted salvage. Added VDB switch and grouping vector tests. No desktop Excel run.
 - **2026-12-16** (Codex) — FILTERXML tests cover namespace scope, duplicate expanded names, XML character validity and normalized text. Full XPath and desktop Excel comparison remain open.
 - **2026-12-17** (Codex) — Verified local behavior with independent cash flows, depreciation schedules, distribution quartiles, seasonal signals, forecast residuals and grouped totals. The supplemental distributions are Teburu extensions. Excel comparisons remain unexecuted. See FIN-003, FIN-004, STAT-003 and NEW-002 through NEW-004 in PARITY-NOTES.md.
+- **2026-12-20** (teburu-docs) — Added per-function Microsoft documentation URLs from the official Excel functions alphabetical page links; supplemental distribution extensions point to the official reference index with an extension note.
 
 ## State model
 

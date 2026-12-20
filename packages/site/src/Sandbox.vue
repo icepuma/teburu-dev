@@ -161,6 +161,9 @@ function run() {
                         Set virtual files, clock, environment or mock HTTP routes with
                         <a
                             href="https://github.com/icepuma/teburu-dev/blob/main/packages/teburu-wasm/index.d.ts"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            referrerpolicy="no-referrer"
                             >VbaHostOptions</a
                         >. For example, {"environment":{"MODE":"test"}}.
                     </p>

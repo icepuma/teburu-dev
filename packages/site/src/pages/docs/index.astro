@@ -1,0 +1,257 @@
+---
+import '../../../styled-system/styles.css'
+import { Font } from 'astro:assets'
+import '@fontsource/ibm-plex-mono/latin-400.css'
+import '../../docs.css'
+import FunctionCatalog from '../../FunctionCatalog.vue'
+import ThemeToggle from '../../ThemeToggle.vue'
+import { loadOkfBundle, renderMarkdown } from '../../okf'
+
+const repo = 'https://github.com/icepuma/teburu-dev'
+const rawBase = `${repo}/blob/main/docs/okf`
+const external = {
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    referrerpolicy: 'no-referrer',
+} as const
+const bundle = loadOkfBundle()
+const { index, functions } = bundle
+const counts = functions.counts
+const total = functions.functions.length
+const supported = counts.supported ?? 0
+const gated = counts.capability_gated ?? 0
+const excluded = counts.excluded_by_adr ?? 0
+const open = total - supported - gated - excluded
+const registered = functions.functions.filter((entry) => entry.implementation === 'registry').length
+const evaluators = functions.functions.filter((entry) => entry.implementation === 'evaluator').length
+const baselineDate = functions.generated_from.source_retrieved
+const okfVersion = String(index.frontmatter.okf_version ?? '0.3')
+const license = String(index.frontmatter.license ?? 'AGPL-3.0-or-later')
+
+const coverageRows = [
+    {
+        state: 'supported',
+        label: 'Supported',
+        count: supported,
+        note: 'Evaluated in-process; no host capability required.',
+    },
+    {
+        state: 'capability_gated',
+        label: 'Capability-gated',
+        count: gated,
+        note: 'Needs a host capability; returns a documented error without it.',
+    },
+    {
+        state: 'excluded_by_adr',
+        label: 'Excluded by ADR',
+        count: excluded,
+        note: 'Deliberately outside the built-in worksheet scope.',
+    },
+    {
+        state: 'open',
+        label: 'Open or pending',
+        count: open,
+        note: 'No silent stubs or unexplained placeholders.',
+    },
+]
+
+function share(count: number): string {
+    if (!total || count === 0) return '0%'
+    const value = (count / total) * 100
+    return value < 1 ? '<1%' : `${Math.round(value)}%`
+}
+function barWidth(count: number): string {
+    if (!total) return '0%'
+    return `${((count / total) * 100).toFixed(3)}%`
+}
+
+const [usageHtml, gapsHtml, verificationHtml] = await Promise.all([
+    renderMarkdown(bundle.usage.body),
+    renderMarkdown(bundle.gaps.body),
+    renderMarkdown(bundle.verification.body),
+])
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width" />
+        <meta
+            name="description"
+            content="Which Excel worksheet functions Teburu maps, how to call them in Rust, TypeScript/WASM and the CLI, and where the remaining gaps are."
+        />
+        <meta name="color-scheme" content="light dark" />
+        <script is:inline>
+            // Apply the saved choice before the first paint.
+            try {
+                const mode = localStorage.getItem('teburu-theme')
+                if (mode === 'light' || mode === 'dark')
+                    document.documentElement.style.colorScheme = mode
+            } catch {
+                /* Use the system theme when storage is unavailable. */
+            }
+        </script>
+        <link rel="icon" href="/mark.svg" />
+        <link rel="canonical" href="https://teburu.dev/docs/" />
+        <Font cssVariable="--font-teburu" preload />
+        <title>Worksheet functions — Teburu Docs</title>
+    </head>
+    <body class="docs-page">
+        <a class="skip-link" href="#overview">Skip to content</a>
+        <header class="docs-header">
+            <div class="docs-header-inner">
+                <a class="brand" href="/" aria-label="Teburu home">
+                    <img src="/mark.svg" width="27" height="27" alt="" />
+                    Teburu <small>Docs</small>
+                </a>
+                <nav class="docs-nav" aria-label="Documentation sections">
+                    <a href="#overview">Overview</a>
+                    <a href="#functions">Functions</a>
+                    <a href="#usage">Usage</a>
+                    <a href="#gaps">Gaps</a>
+                    <a href="#verification">Verification</a>
+                    <a href={`${rawBase}/index.md`} {...external}>OKF source</a>
+                </nav>
+                <div class="docs-header-actions">
+                    <a class="github-link" href={repo} {...external}>GitHub</a>
+                    <ThemeToggle client:load />
+                </div>
+            </div>
+        </header>
+
+        <main class="docs-main">
+            <section id="overview" class="docs-hero" aria-labelledby="docs-title">
+                <div class="hero-copy">
+                    <h1 id="docs-title">Worksheet functions, <span>mapped.</span></h1>
+                    <p class="lede">{index.frontmatter.description}</p>
+                    <div class="hero-actions">
+                        <a class="primary" href="#functions">Browse {total} functions</a>
+                        <a href="#usage">How to use them</a>
+                        <a href="#gaps">See the gaps</a>
+                    </div>
+                    <p class="hero-meta">
+                        OKF v{okfVersion} bundle · {license} · baseline {baselineDate}
+                    </p>
+                </div>
+
+                <aside class="coverage-panel" aria-label="Coverage ledger">
+                    <div class="coverage-head">
+                        <h2>Coverage ledger</h2>
+                        <a href={`${rawBase}/functions.json`} {...external}>functions.json</a>
+                    </div>
+                    <div
+                        class="coverage-bar"
+                        role="img"
+                        aria-label={`${supported} supported, ${gated} capability-gated, ${excluded} excluded by ADR, ${open} open or pending`}
+                    >
+                        {
+                            coverageRows
+                                .filter((row) => row.count > 0)
+                                .map((row) => (
+                                    <span
+                                        class={row.state}
+                                        style={`width:${barWidth(row.count)}`}
+                                    />
+                                ))
+                        }
+                    </div>
+                    <div class="coverage-list">
+                        {
+                            coverageRows.map((row) => (
+                                <div class="coverage-row">
+                                    <span
+                                        class="coverage-swatch"
+                                        style={`background:var(--docs-${row.state === 'open' ? 'muted' : row.state === 'supported' ? 'ok' : row.state === 'capability_gated' ? 'warn' : 'bad'})`}
+                                        aria-hidden="true"
+                                    />
+                                    <span class="label">
+                                        {row.label}
+                                        <span class="sr-only">: {row.note}</span>
+                                    </span>
+                                    <span class="count">{row.count}</span>
+                                    <span class="share">{share(row.count)}</span>
+                                </div>
+                            ))
+                        }
+                    </div>
+                    <div class="coverage-foot">
+                        <span>{total} catalog entries</span>
+                        <span>{registered} registry functions</span>
+                        <span>{evaluators} special forms</span>
+                        <span>{functions.families.length} families</span>
+                    </div>
+                </aside>
+            </section>
+
+            <nav class="docs-toc" aria-label="On this page">
+                <div class="docs-toc-inner">
+                    <span class="docs-toc-label">On this page</span>
+                    <a href="#functions">Function catalog</a>
+                    <a href="#usage">Usage</a>
+                    <a href="#gaps">Gaps</a>
+                    <a href="#verification">Verification</a>
+                </div>
+            </nav>
+
+            <section id="functions" class="docs-section docs-functions" aria-labelledby="functions-title">
+                <div class="section-heading">
+                    <h2 id="functions-title">Function catalog</h2>
+                    <div class="section-links">
+                        <a href={`${rawBase}/families/`} {...external}>Family concepts</a>
+                    </div>
+                </div>
+                <p class="section-lede">
+                    Search every catalog entry by name, description, family or capability. Filter by
+                    state or family to see what is mapped, what needs a host capability, and what is
+                    excluded. Function names open Microsoft's official Excel reference; the Source
+                    column opens the Teburu implementation.
+                </p>
+                <FunctionCatalog
+                    client:load
+                    functions={functions.functions}
+                    families={functions.families}
+                    counts={functions.counts}
+                    rawBase={rawBase}
+                    repo={repo}
+                />
+            </section>
+
+            <section id="usage" class="docs-section" aria-labelledby="usage-title">
+                <div class="section-heading">
+                    <h2 id="usage-title">How to use functions</h2>
+                    <a class="concept-link" href={`${rawBase}/usage.md`} {...external}>OKF concept · usage.md</a>
+                </div>
+                <div class="prose" set:html={usageHtml} />
+            </section>
+
+            <section id="gaps" class="docs-section" aria-labelledby="gaps-title">
+                <div class="section-heading">
+                    <h2 id="gaps-title">Where the gaps are</h2>
+                    <a class="concept-link" href={`${rawBase}/gaps.md`} {...external}>OKF concept · gaps.md</a>
+                </div>
+                <div class="prose" set:html={gapsHtml} />
+            </section>
+
+            <section id="verification" class="docs-section" aria-labelledby="verification-title">
+                <div class="section-heading">
+                    <h2 id="verification-title">Verification and parity</h2>
+                    <a class="concept-link" href={`${rawBase}/verification.md`} {...external}>
+                        OKF concept · verification.md
+                    </a>
+                </div>
+                <div class="prose" set:html={verificationHtml} />
+            </section>
+        </main>
+
+        <footer class="docs-footer">
+            <div class="docs-footer-inner">
+                <div class="docs-footer-links">
+                    <a href="/">Playground</a>
+                    <a href={`${repo}/tree/main/docs`} {...external}>Documentation on GitHub</a>
+                </div>
+                <span>{license} · Teburu</span>
+            </div>
+        </footer>
+    </body>
+</html>

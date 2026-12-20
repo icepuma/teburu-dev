@@ -5,6 +5,11 @@ import '@fontsource/ibm-plex-mono/latin-400.css'
 import '../style.css'
 import Inspector from '../Inspector.vue'
 const repo = 'https://github.com/icepuma/teburu-dev'
+const external = {
+  target: '_blank',
+  rel: 'noopener noreferrer',
+  referrerpolicy: 'no-referrer',
+} as const
 ---
 <!doctype html>
 <html lang="en">
@@ -29,15 +34,15 @@ const repo = 'https://github.com/icepuma/teburu-dev'
   <main>
     <Inspector client:load>
       <nav slot="links" aria-label="Resources">
-        <a href={repo+'/tree/main/docs'}>Docs</a>
-        <a href={repo}>GitHub</a>
+        <a href="/docs/">Docs</a>
+        <a href={repo} {...external}>GitHub</a>
       </nav>
       <div slot="intro" class="start">
         <h2>An Excel engine<br />for your apps<span>.</span></h2>
         <p>Use Teburu in Rust or TypeScript to edit workbooks, calculate formulas and run VBA macros in a sandbox.</p>
         <div class="actions">
-          <a class="primary" href={repo+'/blob/main/crates/teburu/RUST-EMBEDDING.md'}>Rust guide</a>
-          <a href={repo+'/blob/main/docs/WASM.md'}>TypeScript guide</a>
+          <a class="primary" href={repo+'/blob/main/crates/teburu/RUST-EMBEDDING.md'} {...external}>Rust guide</a>
+          <a href={repo+'/blob/main/docs/WASM.md'} {...external}>TypeScript guide</a>
         </div>
       </div>
       <section class="uses" aria-label="Build with Teburu">
@@ -63,9 +68,9 @@ const repo = 'https://github.com/icepuma/teburu-dev'
     </Inspector>
   </main>
   <footer>
-    <a href={repo+'/tree/main/docs'}>Help</a>
-    <a href={repo}>Source on GitHub</a>
-    <a href={repo+'/blob/main/LICENSE'}>AGPL-3.0-or-later</a>
+    <a href="/docs/">Docs</a>
+    <a href={repo} {...external}>Source on GitHub</a>
+    <a href={repo+'/blob/main/LICENSE'} {...external}>AGPL-3.0-or-later</a>
   </footer>
 </body>
 </html>

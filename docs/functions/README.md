@@ -9,8 +9,9 @@ catalog/baseline authority.
 
 | File | Purpose |
 |---|---|
-| `inventory.json` | M6-01 snapshot of Microsoft's official Excel worksheet-function reference: canonical names, category/family, descriptions, version markers, `_xlfn`/`_xlws` prefixes, aliases, volatility, capability needs, and coverage state. |
+| `inventory.json` | M6-01 snapshot of Microsoft's official Excel worksheet-function reference: canonical names, category/family, descriptions, per-function Microsoft documentation URLs, version markers, `_xlfn`/`_xlws` prefixes, aliases, volatility, capability needs, and coverage state. |
 | `dashboard.json` / `dashboard.md` | Generated coverage views (counts by state/family, per-function state and module links). Never edit by hand. |
+| [`../okf/`](../okf/index.md) | Generated OKF v0.3 knowledge bundle rendered at [teburu.dev/docs](https://teburu.dev/docs/): usage guide, gap register, verification notes, family concepts, and a structured function index. Never edit by hand. |
 | `AUTHORING.md` | How to add a function, choose metadata, use coercion/array/locale/format helpers, and register tests. |
 | `DEFINITION-OF-DONE.md` | The per-function Definition of Done; a function is not `supported` until every item is satisfied or explicitly waived in the parity notes. |
 | `REVIEWER-GUIDE.md` | Reviewer checklist for semantics, fixtures, errors, arrays, locale, and performance. |
@@ -24,6 +25,11 @@ catalog/baseline authority.
 - **Retrieved:** 2026-12-15 by live HTTP fetch of the official page.
 - **Recorded evidence:** source URL/title/publisher/retrieval date/baseline and the
   SHA-256 of the fetched page text are stored in `inventory.json` under `source`.
+- **Per-function documentation links:** each entry carries `documentation_url`, taken
+  from the official Excel functions alphabetical page links. The three supplemental
+  Teburu distribution extensions (`LOGISTIC.DIST`, `LAPLACE.DIST`, `UNIFORM.DIST`)
+  link to the official reference index and carry a `documentation_note` because
+  Microsoft does not list them.
 - **Scope:** 523 baseline canonical worksheet-function entries after normalizing
   the page's `BETA.INVn` typo and treating `CONCATENATE` as the registry alias of
   `CONCAT`, plus 3 supplemental M6-11 distribution entries (`LOGISTIC.DIST`,
@@ -77,6 +83,12 @@ cargo run --locked --package xtask -- functions dashboard
 # Verify the dashboard is fresh without writing.
 cargo run --locked --package xtask -- functions dashboard --check
 
+# Regenerate the OKF v0.3 bundle rendered by teburu.dev/docs.
+cargo run --locked --package xtask -- functions okf
+
+# Verify the OKF bundle is fresh without writing.
+cargo run --locked --package xtask -- functions okf --check
+
 # Print state totals.
 cargo run --locked --package xtask -- functions list
 
@@ -84,13 +96,16 @@ cargo run --locked --package xtask -- functions list
 cargo run --locked --package xtask -- functions scaffold math MYFUNCTION
 ```
 
-CI runs `functions check` (which includes dashboard freshness) alongside the
-dependency-direction check. The check fails on broken JSON/schema, missing
-source metadata, duplicate/unknown entries, invalid states, missing
+CI runs `functions check` (which includes dashboard and OKF bundle freshness)
+alongside the dependency-direction check. The check fails on broken JSON/schema,
+missing source metadata, duplicate/unknown entries, invalid states, missing
 reasons/ADR/capability lists, registry functions absent from the inventory,
 inventory entries that falsely claim a registry implementation, metadata/arity/
 alias/prefix/capability mismatches (including capability-gated registered
-functions), and stale dashboards. `not_started` is allowed for
+functions), and stale dashboards or OKF files. The public `/docs/` page at
+[teburu.dev/docs](https://teburu.dev/docs/) renders the OKF bundle from
+`packages/site`; run `bun run check` in `packages/site` after changing it.
+`not_started` is allowed for
 waves not yet delivered; a 1.0 gate will additionally require every catalog
 entry to be accounted for by an implemented/capability/excluded disposition.
 
@@ -260,13 +275,18 @@ family (M6-15).
 1. Update the source URL, title, publisher, retrieval date, version and SHA-256
    in [inventory.json](inventory.json). Add an entry to `review_log`.
 2. Reconcile new, renamed and removed functions. Keep the history of removed
-   entries. Record a reason for each open case. Include capability names for
-   host services and an ADR for exclusions.
+   entries. Refresh each entry's `documentation_url` from the official page
+   links; if a Teburu extension has no Microsoft function page, link to the
+   official reference index and add a `documentation_note`. Record a reason for
+   each open case. Include capability names for host services and an ADR for
+   exclusions.
 3. Check registry names, aliases, arity, prefixes and capability requirements.
-   Regenerate the dashboard and run both checks from the repository root.
+   Regenerate the dashboard and OKF bundle, then run the checks from the
+   repository root.
 
 ```sh
 cargo run --locked -p xtask -- functions dashboard
+cargo run --locked -p xtask -- functions okf
 cargo run --locked -p xtask -- functions check
 cargo run --locked -p xtask -- conformance check
 ```

@@ -39,7 +39,8 @@ run `bun install --frozen-lockfile` and `bunx playwright install chromium --only
 
 Every push to `main`, including a pull request merge, starts **Deploy teburu.dev**. You can also run it manually on `main` to redeploy. The workflow builds and checks the site, then publishes the tested directory with `cf`. Only the last step uses the Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Pull requests do not publish.
 
-The **Browser playground** demonstrates the workbook engine. For application integration,
+The **Browser playground** demonstrates the workbook engine, and `/docs/` renders the
+generated OKF v0.3 worksheet-function bundle from `docs/okf/`. For application integration,
 see the [Rust guide](crates/teburu/RUST-EMBEDDING.md) or the [TypeScript guide](docs/WASM.md).
 
 The viewer uses the system color scheme by default. Select the moon or sun in the header

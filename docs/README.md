@@ -53,6 +53,7 @@ for import, rejection and preservation tests. Run `cargo run --locked -p xtask -
 - [Native Rust embedding guide](../crates/teburu/RUST-EMBEDDING.md) — import, bind, recalc, emit, bundles, VBA, and limits.
 - [Browser TypeScript/WASM guide](WASM.md) — install, initialize, use `Workbook`/`WorkbookRuntime`/VBA, and run in a Worker.
 - [CLI guide](CLI.md) — `validate`, `run`, `explain`, `info`, `emit`, and bundle commands.
+- [Worksheet function docs on teburu.dev](https://teburu.dev/docs/) — browse mapped functions, usage examples, capability requirements and verification gaps. The source is the generated [OKF v0.3 bundle](okf/index.md).
 - [Example webservice](../crates/teburu-webservice/README.md) — run the example HTTP wrapper locally or in Docker.
 
 ## How-to guides
@@ -80,7 +81,7 @@ for import, rejection and preservation tests. Run `cargo run --locked -p xtask -
 | Wire schemas | [Schema index](schema/README.md), [bundle-v1](schema/bundle-v1.md), [graph-v1](schema/graph-v1.md), [runtime-v1](schema/runtime-v1.md), [vba-v1](schema/vba-v1.md), [webservice-v1](schema/webservice-v1.md) |
 | CLI | [CLI guide](CLI.md) |
 | Errors and limits | [Error codes](ERROR-CODES.md), [Resource limits](RESOURCE-LIMITS.md) |
-| Worksheet functions | [Functions README](functions/README.md), [Coverage dashboard](functions/dashboard.md), [Number-format engine](functions/FORMAT-ENGINE.md), [Custom functions](functions/CUSTOM-FUNCTIONS.md) |
+| Worksheet functions | [Website docs](https://teburu.dev/docs/), [OKF bundle](okf/index.md), [Functions README](functions/README.md), [Coverage dashboard](functions/dashboard.md), [Number-format engine](functions/FORMAT-ENGINE.md), [Custom functions](functions/CUSTOM-FUNCTIONS.md) |
 | VBA | [VBA guide](VBA.md), [Language coverage](vba/language-coverage.md), [Runtime library](vba/runtime-library-coverage.md), [Object model](vba/object-model-matrix.md), [Diagnostics](vba/diagnostics.md), [Events and trust](vba/events-trust.md) |
 | Testing and automation | [Testkit](TESTKIT.md), [xtask](XTASK.md), [Coverage](COVERAGE.md), [Fuzz targets](../fuzz/README.md) |
 | Dependencies | [Dependency review](DEPENDENCIES.md) |

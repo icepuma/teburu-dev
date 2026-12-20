@@ -83,12 +83,12 @@ bun run test:e2e    # Playwright e2e; requires local Chromium/Chrome
 | High-level Rust facade | `crates/teburu` (embedding guide: `crates/teburu/RUST-EMBEDDING.md`) |
 | CLI commands | `crates/teburu-cli` |
 | Example HTTP wrapper | `crates/teburu-webservice` |
-| Astro/Vue workbook viewer | `packages/site`. Run `cuenv t site-check`. Publish only through Deploy teburu.dev. It runs on pushes to main and accepts manual runs on main. |
+| Astro/Vue workbook viewer and `/docs/` | `packages/site`. Run `cuenv t site-check`. Publish only through Deploy teburu.dev. It runs on pushes to main and accepts manual runs on main. |
 | Browser TypeScript/WASM facade | `crates/teburu-wasm` + `packages/teburu-wasm` |
 | Test helpers and workload generators | `crates/teburu-testkit` |
 | Automation and generated-artifact checks | `xtask` |
 | Schema specs and JSON Schemas | `docs/schema/`; regenerate TypeScript declarations with `python3 scripts/schema_check.py write-ts` |
-| Function inventory/dashboard | `docs/functions/`; refresh with `xtask functions dashboard` after registry changes |
+| Function inventory/dashboard/OKF bundle | `docs/functions/` and `docs/okf/`; refresh with `xtask functions dashboard` and `xtask functions okf` after registry changes |
 
 Published crates must compile from their packaged `.crate` contents. Files embedded with `include_str!` from a published crate must live inside that crate directory, not in repository-only paths.
 

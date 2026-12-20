@@ -8,7 +8,10 @@ disposition—never hidden.
 ## 1. Catalog and metadata
 
 - [ ] Inventory entry exists with canonical uppercase name, official category,
-      family, description, version marker, and documented arity.
+      family, description, version marker, documented arity, and a
+      `documentation_url` pointing to the official Microsoft Support function
+      page (or the official reference index with a `documentation_note` for a
+      Teburu extension).
 - [ ] Registry metadata uses the same canonical name and arity, declares
       aliases/legacy names, `_xlfn`/`_xlws` prefix metadata where applicable,
       volatility, array behavior, and capability requirements.

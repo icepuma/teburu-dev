@@ -15,7 +15,7 @@ The latest release is 0.1.0. The workspace targets 0.2.0. See the [Rust migratio
 
 Real desktop Excel and VBA acceptance has not been executed. Behaviors implemented from specifications and synthetic fixtures remain tracked as unverified in [docs/UNVERIFIED-PARITY.md](docs/UNVERIFIED-PARITY.md). Wild-corpus macros are parsed read-only and never run automatically.
 
-Try the [workbook viewer](https://teburu.dev) or [run it locally](CONTRIBUTING.md#workbook-viewer). Files stay in your browser. [Site deployment](CONTRIBUTING.md#workbook-viewer) runs automatically after a merge to `main`.
+Try the [workbook viewer](https://teburu.dev) or [run it locally](CONTRIBUTING.md#workbook-viewer). Files stay in your browser. [Site deployment](CONTRIBUTING.md#workbook-viewer) runs automatically after a merge to `main`. Browse [worksheet function coverage and usage](https://teburu.dev/docs/) on the same site.
 
 ## Quick start
 
@@ -44,7 +44,7 @@ The example sets the quantity to 5 and the price to 20. Both the calculated tota
 | Embed the engine | [Rust examples](crates/teburu/RUST-EMBEDDING.md) or [browser and Worker guide](docs/WASM.md) |
 | Change inputs and read calculated outputs | [Runtime and bindings](docs/RUNTIME.md) |
 | Edit a workbook or store its graph | [Preservation rules](docs/FIDELITY.md) and [bundle format](docs/schema/bundle-v1.md) |
-| Check a formula or macro | [Function list](docs/functions/dashboard.md) and [VBA sandbox](docs/VBA.md) |
+| Check a formula or macro | [Function docs](https://teburu.dev/docs/) and [dashboard](docs/functions/dashboard.md), [VBA sandbox](docs/VBA.md) |
 
 ## Documentation
 

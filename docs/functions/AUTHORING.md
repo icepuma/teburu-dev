@@ -13,7 +13,7 @@
 | Bounded regex engine | `crates/teburu-calc/src/regex.rs`, ADR-0023 |
 | Built-in families | `crates/teburu-functions/src/builtins/{logical,math,text,date,lookup,grouping,array,lambda,financial,engineering,database,capability_cube,capability_web,capability_helpers,ets}.rs` |
 | Composition/feature forwarding | `crates/teburu-functions/src/lib.rs` |
-| Catalog/coverage | `docs/functions/inventory.json`, dashboard, this directory |
+| Catalog/coverage | `docs/functions/inventory.json` (including `documentation_url`), dashboard, this directory |
 
 `teburu-calc` must never depend on `teburu-functions`. The facade composes the
 registry. `teburu-functions` owns the implementations and family features.

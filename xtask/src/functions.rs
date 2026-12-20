@@ -13,6 +13,8 @@ use std::process::ExitCode;
 
 use serde::{Deserialize, Serialize};
 
+mod okf;
+
 const INVENTORY_PATH: &str = "docs/functions/inventory.json";
 const DASHBOARD_JSON_PATH: &str = "docs/functions/dashboard.json";
 const DASHBOARD_MD_PATH: &str = "docs/functions/dashboard.md";
@@ -64,6 +66,8 @@ struct InventoryFunction {
     category: String,
     family: String,
     description: String,
+    documentation_url: String,
+    documentation_note: Option<String>,
     introduced: Option<String>,
     min_args: Option<usize>,
     max_args: Option<usize>,
@@ -188,6 +192,25 @@ fn validate_inventory(inventory: &Inventory) -> Vec<String> {
         }
         if entry.category.trim().is_empty() || entry.family.trim().is_empty() {
             errors.push(format!("{}: category/family must not be empty", entry.name));
+        }
+        if !entry
+            .documentation_url
+            .starts_with("https://support.microsoft.com/")
+        {
+            errors.push(format!(
+                "{}: documentation_url must be an https://support.microsoft.com/ link",
+                entry.name
+            ));
+        }
+        if entry
+            .documentation_note
+            .as_deref()
+            .is_some_and(|note| note.trim().is_empty())
+        {
+            errors.push(format!(
+                "{}: documentation_note must not be empty when present",
+                entry.name
+            ));
         }
         if let Some(prefix) = &entry.prefix
             && prefix != "_xlfn."
@@ -637,6 +660,7 @@ pub(crate) fn check(root: &Path) -> ExitCode {
             )),
         }
     }
+    errors.extend(okf::check_errors(root, &inventory));
     if errors.is_empty() {
         let registered = teburu::teburu_functions::builtin_registry().len();
         let counts = counts_by_state(&inventory);
@@ -705,6 +729,10 @@ pub(crate) fn dashboard(root: &Path, check_only: bool) -> ExitCode {
             }
         }
     }
+}
+
+pub(crate) fn okf_bundle(root: &Path, check_only: bool) -> ExitCode {
+    okf::run(root, check_only)
 }
 
 pub(crate) fn list(root: &Path) -> ExitCode {
@@ -874,6 +902,13 @@ mod tests {
             validate_inventory(&inventory)
                 .iter()
                 .any(|error| error.contains("https"))
+        );
+        let mut inventory = load_inventory(root).expect("inventory loads");
+        inventory.functions[0].documentation_url = "https://example.com/abs".to_owned();
+        assert!(
+            validate_inventory(&inventory)
+                .iter()
+                .any(|error| error.contains("documentation_url"))
         );
     }
 }
