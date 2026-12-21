@@ -1,6 +1,6 @@
 # Migration and compatibility guide
 
-The workspace targets 0.3.0. The first section describes unreleased changes since 0.3.0. The next one describes changes from 0.2.0 to 0.3.0. The sections after it describe changes from 0.1.0 to 0.2.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+The first section describes changes from 0.3.0 to 0.4.0. The next one describes changes from 0.2.0 to 0.3.0. The sections after it describe changes from 0.1.0 to 0.2.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
 
 ## Changes since 0.3.0
 
