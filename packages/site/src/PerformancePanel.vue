@@ -4,12 +4,15 @@ import type { Inspection } from './engine'
 export interface Timings {
     preloadMs?: number
     waitMs: number
+    startupMs: number
     initMs: number
     fileMs: number
     importMs: number
     metadataMs: number
     initialPageMs: number
     initialStylesMs: number
+    transferMs: number
+    renderMs?: number
     paintMs?: number
     searchMs?: number
 }
@@ -64,6 +67,8 @@ async function copy() {
                     <dd>{{ ms(timings.paintMs) }}</dd>
                     <dt>Wait for WebAssembly</dt>
                     <dd>{{ ms(timings.waitMs) }}</dd>
+                    <dt>Worker startup</dt>
+                    <dd>{{ ms(timings.startupMs) }}</dd>
                     <dt>Worker initialization</dt>
                     <dd>{{ ms(timings.initMs) }}</dd>
                     <dt>File read</dt>
@@ -76,6 +81,10 @@ async function copy() {
                     <dd>{{ ms(timings.initialStylesMs) }}</dd>
                     <dt>First page with styles</dt>
                     <dd>{{ ms(timings.initialPageMs) }}</dd>
+                    <dt>Result transfer</dt>
+                    <dd>{{ ms(timings.transferMs) }}</dd>
+                    <dt>Rendering</dt>
+                    <dd>{{ ms(timings.renderMs) }}</dd>
                 </dl>
             </div>
             <div>

@@ -271,6 +271,8 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await click('Copy measurements')
         const copied = await page.evaluate(() => navigator.clipboard.readText())
         expect(copied).toContain('First grid display')
+        for (const label of ['Worker startup', 'Result transfer', 'Rendering'])
+            expect(copied).toMatch(new RegExp(label + '  [0-9.]+ ms'))
         expect(copied).toContain('Worksheet 1 XML')
         expect(copied).toContain('Static dependencies')
         expect(copied).toContain('SUM ×')

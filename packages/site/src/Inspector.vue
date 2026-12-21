@@ -217,6 +217,7 @@ function open(file: File, sample = false) {
     candidate.onerror = () => fail('The workbook engine stopped. Try a smaller workbook.')
     candidate.onmessage = ({ data }) => {
         if (pending !== candidate) return
+        const received = performance.now()
         if (!data.book) {
             fail('Could not open ' + file.name + '. ' + data.error)
             return
@@ -230,14 +231,24 @@ function open(file: File, sample = false) {
         sheet.value = data.book.info.sheets[0]?.name ?? ''
         requestedSheet = sheet.value
         book.value = data.book
-        timings.value = { ...data.timings, preloadMs, waitMs, initialPageMs: data.book.pageMs }
+        const origin = performance.timeOrigin
+        timings.value = {
+            ...data.timings,
+            preloadMs,
+            waitMs,
+            startupMs: Math.max(0, data.startedAt - origin - start - waitMs),
+            transferMs: Math.max(0, origin + received - data.postedAt),
+            initialPageMs: data.book.pageMs,
+        }
         calculating.value = true
         worker.onmessage = receive
         // Let the browser paint cached results before starting calculation.
         requestAnimationFrame(() =>
             requestAnimationFrame(() => {
                 if (worker !== candidate || !timings.value) return
-                timings.value.paintMs = performance.now() - start
+                const painted = performance.now()
+                timings.value.paintMs = painted - start
+                timings.value.renderMs = painted - received
                 candidate.postMessage({ action: 'background' })
             }),
         )
