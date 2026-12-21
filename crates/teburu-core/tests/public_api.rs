@@ -12,10 +12,10 @@ fn identifiers_and_revisions_compose_across_modules() {
     let params = SheetId::derive_for_workbook(&workbook, "Parameters");
     let results = SheetId::derive_for_workbook(&workbook, "Results");
     assert_ne!(params, results);
-    assert_eq!(params.as_ref().len(), 67);
-    assert!(params.as_str().starts_with(SheetId::PREFIX));
+    assert_eq!(params.to_text().len(), 67);
+    assert!(params.to_text().starts_with(SheetId::PREFIX));
     assert_eq!(
-        SheetId::parse(params.as_str()).expect("parse sheet id"),
+        SheetId::parse(params.to_text().as_str()).expect("parse sheet id"),
         params
     );
     assert_eq!(IdDomain::Sheet.prefix(), SheetId::PREFIX);

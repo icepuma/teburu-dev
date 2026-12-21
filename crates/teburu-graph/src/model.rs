@@ -7,15 +7,15 @@
 //! identity with [`teburu_core::ids::NodeId`] / [`teburu_core::ids::EdgeId`]
 //! SHA-256 helpers; no randomized hash-map iteration influences output.
 
-use std::collections::BTreeMap;
 use std::fmt;
 
 use teburu_core::address::{CellAddr, MAX_COLS, MAX_ROWS, RangeRef, column_to_letters};
 use teburu_core::ids::{EdgeId, NodeId};
 
-use crate::value::GraphValue;
+use crate::text::Text;
+use crate::value::{GraphValue, Properties};
 
-/// Kind of a graph node in schema `teburu.graph.v1`.
+/// Kind of a graph node in schema `teburu.graph.v2`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NodeKind {
     /// Root workbook node (one per document).
@@ -59,7 +59,7 @@ impl fmt::Display for NodeKind {
     }
 }
 
-/// Kind of a directed graph edge in schema `teburu.graph.v1`.
+/// Kind of a directed graph edge in schema `teburu.graph.v2`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EdgeKind {
     /// Structural containment (`workbook → sheet`, `sheet → cell`, `table → column`, ...).
@@ -80,7 +80,7 @@ pub enum EdgeKind {
     /// Dynamic-array spill relationship from an anchor cell to its spill range
     /// (`ordinal = 0`) and synthetic/owned child cells (`ordinal = 1 + child index`).
     ///
-    /// Additive to `teburu.graph.v1`; emitted only by the calc-aware
+    /// Additive to `teburu.graph.v2`; emitted only by the calc-aware
     /// computation overlay merge.
     Spill,
 }
@@ -496,7 +496,17 @@ fn valid_addr(row: u32, col: u32) -> CellAddr {
 
 impl fmt::Display for RangeBounds {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.to_a1())
+        match *self {
+            Self::Cells {
+                top_left,
+                bottom_right,
+            } if top_left == bottom_right => write!(formatter, "{top_left}"),
+            Self::Cells {
+                top_left,
+                bottom_right,
+            } => write!(formatter, "{top_left}:{bottom_right}"),
+            _ => formatter.write_str(&self.to_a1()),
+        }
     }
 }
 
@@ -612,20 +622,15 @@ pub struct Node {
     /// Node kind.
     pub kind: NodeKind,
     /// Human-readable deterministic label (not required to be unique).
-    pub label: String,
+    pub label: Text,
     /// Typed properties keyed by stable property name in sorted order.
-    pub properties: BTreeMap<String, GraphValue>,
+    pub properties: Properties,
 }
 
 impl Node {
     /// Creates a node record.
     #[must_use]
-    pub fn new(
-        id: NodeId,
-        kind: NodeKind,
-        label: impl Into<String>,
-        properties: BTreeMap<String, GraphValue>,
-    ) -> Self {
+    pub fn new(id: NodeId, kind: NodeKind, label: impl Into<Text>, properties: Properties) -> Self {
         Self {
             id,
             kind,
@@ -657,7 +662,7 @@ pub struct Edge {
     /// containment, and `0` for single-instance links).
     pub ordinal: u32,
     /// Typed properties keyed by stable property name in sorted order.
-    pub properties: BTreeMap<String, GraphValue>,
+    pub properties: Properties,
 }
 
 impl Edge {
@@ -669,7 +674,7 @@ impl Edge {
         to: NodeId,
         kind: EdgeKind,
         ordinal: u32,
-        properties: BTreeMap<String, GraphValue>,
+        properties: Properties,
     ) -> Self {
         Self {
             id,

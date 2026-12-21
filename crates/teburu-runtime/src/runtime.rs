@@ -873,7 +873,7 @@ fn graph_location(node: &teburu_graph::Node) -> Option<CellLocation> {
         _ => return None,
     };
     let sheet_name = match node.property("sheet_name") {
-        Some(teburu_graph::GraphValue::String(value)) => value.clone(),
+        Some(teburu_graph::GraphValue::String(value)) => value.to_string(),
         _ => return None,
     };
     let cell = match node.property("address") {

@@ -126,7 +126,7 @@ fn measure_graph(rows: u32, expand: bool) -> Result<()> {
     if !expand {
         return Ok(());
     }
-    // Check every v1 property and ID outside the timed construction loops.
+    // Check every property and ID outside the timed construction loops.
     {
         let packed = book.packed_graph();
         let owned = book.build_graph();
@@ -157,7 +157,7 @@ fn measure_graph(rows: u32, expand: bool) -> Result<()> {
 }
 
 fn measure_bundle() -> Result<()> {
-    let fixture = dense_xlsx(10_000, 10)?;
+    let fixture = dense_xlsx(20_000, 10)?;
     let document = ImportedWorkbook::from_bytes(&fixture.bytes)?.into_document();
     let zip = export_bundle_zip_bytes(&document)?;
     assert!(zip.len() >= 10_000_000);
@@ -166,7 +166,7 @@ fn measure_bundle() -> Result<()> {
     })?;
     median("bundle ZIP import", zip.len(), || {
         let restored = import_bundle_zip_bytes(&zip)?;
-        assert_eq!(restored.document()?.workbook().cell_count(), 100_000);
+        assert_eq!(restored.document()?.workbook().cell_count(), 200_000);
         Ok(restored)
     })
 }

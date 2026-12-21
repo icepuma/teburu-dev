@@ -164,13 +164,13 @@ fn restored_document_reexports_to_byte_identical_canonical_json() {
 }
 
 #[test]
-fn golden_v1_fixture_canonical_hash_is_stable() {
+fn golden_v2_fixture_canonical_hash_is_stable() {
     let (bundle, _, _, _, _) = sample_bundle();
     let json = bundle.to_canonical_json_string().expect("canonical json");
     let digest = sha256_hex(json.as_bytes());
     assert_eq!(
-        digest, "cfec432d0930ff2428b16e1c8b4561d03cf96352e21ecfee20be59f38fa45449",
-        "v1 canonical bundle golden hash changed"
+        digest, "f1b85ddde370201b4e30abe2e239e6ed61a5053b34f3d3bf27645f16021eaeaf",
+        "v2 canonical bundle golden hash changed"
     );
 }
 

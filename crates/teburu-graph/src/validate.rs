@@ -5,6 +5,7 @@
 //! edge endpoints, finite/typed property values, and the required schema
 //! properties for each node/edge kind.
 
+use crate::Text;
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -138,7 +139,7 @@ fn check_value(
 
 fn require_string(
     owner: &str,
-    properties: &std::collections::BTreeMap<String, GraphValue>,
+    properties: &crate::Properties,
     key: &'static str,
     errors: &mut Vec<GraphInvariantError>,
 ) {
@@ -158,7 +159,7 @@ fn require_string(
 
 fn require_int(
     owner: &str,
-    properties: &std::collections::BTreeMap<String, GraphValue>,
+    properties: &crate::Properties,
     key: &'static str,
     errors: &mut Vec<GraphInvariantError>,
 ) {
@@ -178,7 +179,7 @@ fn require_int(
 
 fn require_bool(
     owner: &str,
-    properties: &std::collections::BTreeMap<String, GraphValue>,
+    properties: &crate::Properties,
     key: &'static str,
     errors: &mut Vec<GraphInvariantError>,
 ) {
@@ -198,7 +199,7 @@ fn require_bool(
 
 fn require_present(
     owner: &str,
-    properties: &std::collections::BTreeMap<String, GraphValue>,
+    properties: &crate::Properties,
     key: &'static str,
     errors: &mut Vec<GraphInvariantError>,
 ) {
@@ -212,7 +213,7 @@ fn require_present(
 
 fn require_number_or_null(
     owner: &str,
-    properties: &std::collections::BTreeMap<String, GraphValue>,
+    properties: &crate::Properties,
     key: &'static str,
     errors: &mut Vec<GraphInvariantError>,
 ) {
@@ -280,7 +281,7 @@ fn validate_node_schema(node: &Node, errors: &mut Vec<GraphInvariantError>) {
                     }
                     require_int(&owner, &node.properties, "formula_reference_count", errors);
                     if node.properties.get("formula_parse_status")
-                        != Some(&GraphValue::String("parsed".to_owned()))
+                        != Some(&GraphValue::String(Text::from_static("parsed")))
                     {
                         require_string(&owner, &node.properties, "formula_parse_error", errors);
                         require_string(
@@ -360,7 +361,8 @@ fn validate_node_schema(node: &Node, errors: &mut Vec<GraphInvariantError>) {
                 require_bool(&owner, &node.properties, key, errors);
             }
             require_int(&owner, &node.properties, "defines_count", errors);
-            if node.properties.get("scope") == Some(&GraphValue::String("sheet".to_owned())) {
+            if node.properties.get("scope") == Some(&GraphValue::String(Text::from_static("sheet")))
+            {
                 require_string(&owner, &node.properties, "scope_sheet_id", errors);
                 require_string(&owner, &node.properties, "scope_sheet_name", errors);
             }

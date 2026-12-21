@@ -101,7 +101,7 @@ pub(crate) fn workbook_to_dto(workbook: &Workbook) -> Result<WorkbookDto, Bundle
                 })
                 .collect::<Result<Vec<_>, BundleError>>()?;
             Ok(SheetDto {
-                id: sheet.id().as_str().to_owned(),
+                id: sheet.id().to_string().to_owned(),
                 name: sheet.name().as_str().to_owned(),
                 kind: sheet.kind().as_str().to_owned(),
                 visibility: sheet.visibility().as_str().to_owned(),
@@ -116,7 +116,7 @@ pub(crate) fn workbook_to_dto(workbook: &Workbook) -> Result<WorkbookDto, Bundle
         .map(|defined| {
             let (scope, scope_sheet_id) = match defined.scope() {
                 DefinedNameScope::Workbook => ("workbook", None),
-                DefinedNameScope::Sheet(sheet) => ("sheet", Some(sheet.as_str().to_owned())),
+                DefinedNameScope::Sheet(sheet) => ("sheet", Some(sheet.to_string())),
             };
             DefinedNameDto {
                 name: defined.name().to_owned(),
@@ -153,7 +153,7 @@ pub(crate) fn workbook_to_dto(workbook: &Workbook) -> Result<WorkbookDto, Bundle
             Ok(TableDto {
                 id: table.id(),
                 name: table.name().to_owned(),
-                sheet_id: table.sheet().as_str().to_owned(),
+                sheet_id: table.sheet().to_string().to_owned(),
                 reference: table.reference().to_string(),
                 header_row_count: table.header_row_count(),
                 totals_row_count: table.totals_row_count(),
@@ -198,7 +198,7 @@ pub(crate) fn workbook_to_dto(workbook: &Workbook) -> Result<WorkbookDto, Bundle
     };
 
     Ok(WorkbookDto {
-        id: workbook.id().as_str().to_owned(),
+        id: workbook.id().to_string().to_owned(),
         metadata: WorkbookMetadataDto {
             title: workbook.metadata().title.clone(),
             creator: workbook.metadata().creator.clone(),

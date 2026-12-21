@@ -151,7 +151,7 @@ pub(crate) fn session_snapshot_capture(
         .iter()
         .map(|((sheet_id, cell), value)| {
             Ok(DirectCellInputDto {
-                sheet_id: sheet_id.as_str().to_owned(),
+                sheet_id: sheet_id.to_string().to_owned(),
                 cell: cell.to_a1(),
                 value: input_value_to_dto(value)?,
             })

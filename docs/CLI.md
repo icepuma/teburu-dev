@@ -194,7 +194,7 @@ teburu bundle export <workbook.xlsx> --output <path> [--format json|ndjson|zip]
 teburu bundle import <bundle> --output <out.xlsx> [--format json|ndjson|zip]
 ```
 
-- `--format json`: canonical self-contained single-file JSON with Base64-embedded content-addressed blobs (`teburu.bundle.v1`, see [docs/schema/bundle-v1.md](schema/bundle-v1.md)). Default for `export`.
+- `--format json`: canonical self-contained single-file JSON with Base64-embedded content-addressed blobs (`teburu.bundle.v2`, see [docs/schema/bundle-v1.md](schema/bundle-v1.md)). Default for `export`.
 - `--format zip`: deterministic ZIP container wrapping the NDJSON table + blob layout.
 - `--format ndjson`: `export` writes a directory containing `manifest.json`, `nodes.ndjson`, `edges.ndjson`, `package_entries.ndjson`, and `blobs/<sha256>`. `import` reads such a directory and rejects missing/unsafe/unknown entries.
 - `bundle import` auto-detects format when `--format` is omitted (`ndjson` for a directory, `zip` for `.zip`, otherwise `json`).

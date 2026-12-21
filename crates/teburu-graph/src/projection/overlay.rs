@@ -5,8 +5,9 @@ use super::{
     ReferenceMarker, ResolutionStatus, ScalarComputationValue, Workbook, WorkbookGraph, ids,
     put_bool, put_int, put_str, put_u32_int, single_sheet_range_spec,
 };
+use crate::Text;
 
-fn property_is_true(properties: &BTreeMap<String, GraphValue>, key: &str) -> bool {
+fn property_is_true(properties: &crate::Properties, key: &str) -> bool {
     matches!(properties.get(key), Some(GraphValue::Bool(true)))
 }
 
@@ -48,8 +49,10 @@ impl GraphAssembler {
         }
         for (source, count) in reference_counts {
             if let Some(node) = assembler.nodes.get_mut(&source) {
-                node.properties
-                    .insert("formula_reference_count".to_owned(), GraphValue::Int(count));
+                node.properties.insert(
+                    Text::from_static("formula_reference_count"),
+                    GraphValue::Int(count),
+                );
             }
         }
         assembler.range_keys = graph
@@ -84,8 +87,10 @@ impl GraphAssembler {
 
 fn mark_overlay_node_if_new(assembler: &mut GraphAssembler, node_id: &NodeId, existed: bool) {
     if !existed && let Some(node) = assembler.nodes.get_mut(node_id) {
-        node.properties
-            .insert(CALC_OVERLAY_PROPERTY.to_owned(), GraphValue::Bool(true));
+        node.properties.insert(
+            Text::from_static(CALC_OVERLAY_PROPERTY),
+            GraphValue::Bool(true),
+        );
     }
 }
 
@@ -95,31 +100,31 @@ fn graph_value_for_scalar(value: &ScalarComputationValue) -> GraphValue {
         ScalarComputationValue::Number(number) => {
             GraphValue::number(*number).unwrap_or(GraphValue::Null)
         }
-        ScalarComputationValue::Text(text) => GraphValue::String(text.clone()),
+        ScalarComputationValue::Text(text) => GraphValue::String(text.as_str().into()),
         ScalarComputationValue::Bool(flag) => GraphValue::Bool(*flag),
-        ScalarComputationValue::Error(error) => GraphValue::String(error.as_str().to_owned()),
+        ScalarComputationValue::Error(error) => GraphValue::String(error.as_str().into()),
     }
 }
 
 fn put_scalar_value_properties(
-    properties: &mut BTreeMap<String, GraphValue>,
-    kind_key: &str,
-    value_key: &str,
+    properties: &mut crate::Properties,
+    kind_key: &'static str,
+    value_key: &'static str,
     value: Option<&ScalarComputationValue>,
 ) {
     if let Some(value) = value {
         put_str(properties, kind_key, value.kind_str());
-        properties.insert(value_key.to_owned(), graph_value_for_scalar(value));
+        properties.insert(Text::from_static(value_key), graph_value_for_scalar(value));
     } else {
         put_str(properties, kind_key, "empty");
-        properties.insert(value_key.to_owned(), GraphValue::Null);
+        properties.insert(Text::from_static(value_key), GraphValue::Null);
     }
 }
 
 fn cell_overlay_properties(
     state: &CellComputationState,
     overlay: &GraphComputationOverlay,
-) -> BTreeMap<String, GraphValue> {
+) -> crate::Properties {
     let mut properties = BTreeMap::new();
     put_bool(&mut properties, "calc_authored", state.authored);
     put_bool(&mut properties, "calc_computed", state.computed);
@@ -142,12 +147,12 @@ fn cell_overlay_properties(
         i64::try_from(overlay.calculation_epoch).unwrap_or(i64::MAX),
     );
     properties.insert(
-        "calc_flags".to_owned(),
+        Text::from_static("calc_flags"),
         GraphValue::array(
             state
                 .flags
                 .iter()
-                .map(|flag| GraphValue::String(flag.as_str().to_owned())),
+                .map(|flag| GraphValue::String(flag.as_str().into())),
         ),
     );
     if let Some(value) = &state.computed_value {
@@ -157,7 +162,7 @@ fn cell_overlay_properties(
             value.kind_str(),
         );
         properties.insert(
-            "calc_computed_value".to_owned(),
+            Text::from_static("calc_computed_value"),
             graph_value_for_scalar(value),
         );
     }
@@ -169,8 +174,8 @@ fn cell_overlay_properties(
     ] {
         if !list.is_empty() {
             properties.insert(
-                key.to_owned(),
-                GraphValue::array(list.iter().cloned().map(GraphValue::String)),
+                Text::from_static(key),
+                GraphValue::array(list.iter().cloned().map(GraphValue::from)),
             );
         }
     }
@@ -185,7 +190,7 @@ fn cell_overlay_properties(
         put_str(
             &mut properties,
             "calc_spill_owner_sheet_id",
-            owner_sheet_id.as_str(),
+            owner_sheet_id.to_text().as_str(),
         );
         put_str(
             &mut properties,
@@ -267,18 +272,22 @@ pub(super) fn apply_computation_overlay_to_assembler(
         let bounds = RangeBounds::from_range_ref(spill.bounds);
         let spec = single_sheet_range_spec(
             &sheet_name,
-            Some(spill.sheet_id.clone()),
+            Some((spill.sheet_id.clone(), spill.sheet_id.to_string().into())),
             bounds,
             ResolutionStatus::Resolved,
         );
         let range_id = ids::range_node_id(&assembler.workbook_id, &spec.key);
         let existed = assembler.nodes.contains_key(&range_id);
-        let (range_node, _, _) = assembler.intern_range(&spec);
+        let (range_node, _, _) = assembler.intern_range(spec);
         mark_overlay_node_if_new(assembler, &range_node, existed);
         let mut edge_props = BTreeMap::new();
         put_str(&mut edge_props, "spill_role", "range");
         put_str(&mut edge_props, "spill_status", &spill.status);
-        put_str(&mut edge_props, "sheet_id", spill.sheet_id.as_str());
+        put_str(
+            &mut edge_props,
+            "sheet_id",
+            spill.sheet_id.to_text().as_str(),
+        );
         put_str(&mut edge_props, "sheet_name", &sheet_name);
         put_str(&mut edge_props, "anchor", &spill.anchor.to_a1());
         put_str(&mut edge_props, "bounds", &bounds.to_a1());
@@ -307,7 +316,11 @@ pub(super) fn apply_computation_overlay_to_assembler(
             let existed = assembler.nodes.contains_key(&child_id);
             if !existed {
                 let mut properties = BTreeMap::new();
-                put_str(&mut properties, "sheet_id", spill.sheet_id.as_str());
+                put_str(
+                    &mut properties,
+                    "sheet_id",
+                    spill.sheet_id.to_text().as_str(),
+                );
                 put_str(&mut properties, "sheet_name", &sheet_name);
                 put_str(&mut properties, "address", &child.address.to_a1());
                 put_str(&mut properties, "content_kind", "value");
@@ -432,13 +445,16 @@ pub(super) fn apply_computation_overlay_to_assembler(
             let bounds = RangeBounds::from_range_ref(dependency.bounds);
             let spec = single_sheet_range_spec(
                 &dependency.target_sheet_name,
-                Some(dependency.target_sheet_id.clone()),
+                Some((
+                    dependency.target_sheet_id.clone(),
+                    dependency.target_sheet_id.to_string().into(),
+                )),
                 bounds,
                 ResolutionStatus::Resolved,
             );
             let range_id = ids::range_node_id(&assembler.workbook_id, &spec.key);
             let existed = assembler.nodes.contains_key(&range_id);
-            let (range_node, _, _) = assembler.intern_range(&spec);
+            let (range_node, _, _) = assembler.intern_range(spec);
             mark_overlay_node_if_new(assembler, &range_node, existed);
             let reference_kind = if bounds.is_single_cell() {
                 ReferenceKind::Cell

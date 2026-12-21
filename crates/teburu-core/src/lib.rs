@@ -43,7 +43,7 @@
 //!
 //! let workbook = WorkbookId::derive(&[b"example-workbook"]);
 //! let sheet = SheetId::derive_for_workbook(&workbook, "Sheet1");
-//! assert!(sheet.as_str().starts_with("sh_"));
+//! assert!(sheet.to_text().starts_with("sh_"));
 //! assert_eq!(Revision::new(3).next(), Revision::new(4));
 //!
 //! let cell = CellAddr::parse_a1("B2").expect("valid address");

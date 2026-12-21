@@ -82,7 +82,7 @@ fn import_validate_inputs_recalc_export_import_emit_and_source_offer() {
     );
     assert_eq!(export_json.status, 200);
     let bundle_json = export_json.json();
-    assert_eq!(bundle_json["manifest"]["schema"], "teburu.bundle.v1");
+    assert_eq!(bundle_json["manifest"]["schema"], "teburu.bundle.v2");
     assert_eq!(bundle_json["manifest"]["kind"], "full");
 
     let import_json = post_json(
@@ -138,7 +138,7 @@ fn import_validate_inputs_recalc_export_import_emit_and_source_offer() {
         b"",
     );
     assert_eq!(graph_json.status, 200);
-    assert_eq!(graph_json.json()["manifest"]["schema"], "teburu.bundle.v1");
+    assert_eq!(graph_json.json()["manifest"]["schema"], "teburu.bundle.v2");
     assert_eq!(graph_json.json()["manifest"]["kind"], "graph_only");
 
     let delete = request(

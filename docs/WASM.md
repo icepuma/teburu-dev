@@ -619,7 +619,7 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
 - npm package version is kept aligned with workspace crates;
   `VERSION()`/`schemaInfo()` expose build and schema identifiers.
 - Wire documents use versioned schema identifiers (`teburu.runtime.manifest.v1`,
-  `teburu.runtime.protocol.v1`, `teburu.bundle.v1`, `teburu.graph.v1`). Generated JS glue
+  `teburu.runtime.protocol.v1`, `teburu.bundle.v2`, `teburu.graph.v2`). Generated JS glue
   changes are additive within a package minor; breaking JS API changes require a semver
   major/minor policy documented at release time. `runtime-v1` additive changes require a
   new schema version (see `docs/schema/runtime-v1.md`); older bundle/runtime versions fail

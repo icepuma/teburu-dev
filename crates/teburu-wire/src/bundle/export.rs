@@ -367,7 +367,7 @@ impl WorkbookBundle {
             schema: SCHEMA_ID.to_owned(),
             schema_version: SCHEMA_VERSION,
             kind: BundleKindDto::Full,
-            workbook_id: workbook.id().as_str().to_owned(),
+            workbook_id: workbook.id().to_string().to_owned(),
             revision: revision.get(),
             source_format: None,
             source_sha256: original_archive_blob.clone(),

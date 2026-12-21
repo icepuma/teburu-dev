@@ -155,7 +155,7 @@ pub use error::BundleError;
 pub use limits::BundleLimits;
 pub use migrate::{
     MIGRATIONS, SCHEMA_ID, SCHEMA_VERSION, SchemaMigration, manifest_schema_version,
-    migrate_manifest_to_current, schema_id,
+    migrate_manifest_to_current, schema_id, schema_id_for,
 };
 
 use convert::{
@@ -326,7 +326,7 @@ impl WorkbookBundle {
             schema: SCHEMA_ID.to_owned(),
             schema_version: SCHEMA_VERSION,
             kind: BundleKindDto::GraphOnly,
-            workbook_id: workbook_id.as_str().to_owned(),
+            workbook_id: workbook_id.to_string().to_owned(),
             revision: revision.get(),
             source_format: metadata.source_format.clone(),
             source_sha256: None,
@@ -757,7 +757,7 @@ impl RestoredBundle {
         (&self.nodes, &self.edges)
     }
 
-    /// Re-validates restored graph records against `teburu.graph.v1`.
+    /// Re-validates restored graph records against `teburu.graph.v2`.
     ///
     /// # Errors
     ///

@@ -16,7 +16,7 @@ pub(crate) fn graph_value_to_json(
             *number,
             &format!("graph property {property:?}"),
         )?)),
-        GraphValue::String(text) => Ok(JsonValue::String(text.clone())),
+        GraphValue::String(text) => Ok(JsonValue::String(text.to_string())),
         GraphValue::Array(items) => Ok(JsonValue::Array(
             items
                 .iter()
@@ -26,7 +26,7 @@ pub(crate) fn graph_value_to_json(
         GraphValue::Map(entries) => {
             let mut map = JsonMap::new();
             for (key, item) in entries {
-                map.insert(key.clone(), graph_value_to_json(item, property)?);
+                map.insert(key.to_string(), graph_value_to_json(item, property)?);
             }
             Ok(JsonValue::Object(map))
         }
@@ -69,7 +69,7 @@ pub(crate) fn graph_value_from_json(
                 reason: "JSON number is not representable as i64 or finite f64".to_owned(),
             })
         }
-        JsonValue::String(text) => Ok(GraphValue::String(text.clone())),
+        JsonValue::String(text) => Ok(GraphValue::String(text.as_str().into())),
         JsonValue::Array(items) => Ok(GraphValue::Array(
             items
                 .iter()
@@ -79,7 +79,7 @@ pub(crate) fn graph_value_from_json(
         JsonValue::Object(entries) => {
             let mut map = BTreeMap::new();
             for (key, item) in entries {
-                map.insert(key.clone(), graph_value_from_json(item, property)?);
+                map.insert(key.as_str().into(), graph_value_from_json(item, property)?);
             }
             Ok(GraphValue::Map(map))
         }
@@ -138,12 +138,12 @@ pub(crate) fn edge_kind_from_tag(tag: &str) -> Result<EdgeKind, BundleError> {
 pub(crate) fn node_to_dto(node: &Node) -> Result<super::super::dto::NodeRecordDto, BundleError> {
     let mut properties = BTreeMap::new();
     for (key, value) in &node.properties {
-        properties.insert(key.clone(), graph_value_to_json(value, key)?);
+        properties.insert(key.to_string(), graph_value_to_json(value, key)?);
     }
     Ok(super::super::dto::NodeRecordDto {
-        id: node.id.as_str().to_owned(),
+        id: node.id.to_string().to_owned(),
         kind: node_kind_tag(node.kind).to_owned(),
-        label: node.label.clone(),
+        label: node.label.to_string(),
         properties,
     })
 }
@@ -158,21 +158,21 @@ pub(crate) fn node_from_dto(dto: &super::super::dto::NodeRecordDto) -> Result<No
     let kind = node_kind_from_tag(&dto.kind)?;
     let mut properties = BTreeMap::new();
     for (key, value) in &dto.properties {
-        properties.insert(key.clone(), graph_value_from_json(value, key)?);
+        properties.insert(key.as_str().into(), graph_value_from_json(value, key)?);
     }
-    Ok(Node::new(id, kind, dto.label.clone(), properties))
+    Ok(Node::new(id, kind, dto.label.as_str(), properties))
 }
 
 /// Converts a domain graph edge into its wire record.
 pub(crate) fn edge_to_dto(edge: &Edge) -> Result<super::super::dto::EdgeRecordDto, BundleError> {
     let mut properties = BTreeMap::new();
     for (key, value) in &edge.properties {
-        properties.insert(key.clone(), graph_value_to_json(value, key)?);
+        properties.insert(key.to_string(), graph_value_to_json(value, key)?);
     }
     Ok(super::super::dto::EdgeRecordDto {
-        id: edge.id.as_str().to_owned(),
-        from: edge.from.as_str().to_owned(),
-        to: edge.to.as_str().to_owned(),
+        id: edge.id.to_string().to_owned(),
+        from: edge.from.to_string().to_owned(),
+        to: edge.to.to_string().to_owned(),
         kind: edge_kind_tag(edge.kind).to_owned(),
         ordinal: edge.ordinal,
         properties,
@@ -199,7 +199,7 @@ pub(crate) fn edge_from_dto(dto: &super::super::dto::EdgeRecordDto) -> Result<Ed
     let kind = edge_kind_from_tag(&dto.kind)?;
     let mut properties = BTreeMap::new();
     for (key, value) in &dto.properties {
-        properties.insert(key.clone(), graph_value_from_json(value, key)?);
+        properties.insert(key.as_str().into(), graph_value_from_json(value, key)?);
     }
     Ok(Edge::new(id, from, to, kind, dto.ordinal, properties))
 }

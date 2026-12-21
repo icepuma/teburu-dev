@@ -210,7 +210,7 @@ pub fn column_from_letters(letters: &str) -> Result<u32, AddressError> {
     Ok(value)
 }
 
-fn push_column_letters(out: &mut String, col: u32) {
+fn push_column_letters(out: &mut impl fmt::Write, col: u32) {
     let mut letters = [0u8; 8];
     let mut len = 0usize;
     let mut remaining = col;
@@ -221,7 +221,8 @@ fn push_column_letters(out: &mut String, col: u32) {
         remaining = (remaining - 1) / 26;
     }
     for &letter in letters[..len].iter().rev() {
-        out.push(char::from(letter));
+        // The caller reports a failed write with its next write.
+        let _ = out.write_char(char::from(letter));
     }
 }
 
@@ -318,19 +319,17 @@ impl CellAddr {
     /// Formats the address as canonical uppercase A1 (`B2`).
     #[must_use]
     pub fn to_a1(self) -> String {
-        let mut out = String::with_capacity(8);
-        push_column_letters(&mut out, self.col);
-        out.push_str(&self.row.to_string());
+        let mut out = String::with_capacity(10);
+        // Writing to a `String` cannot fail.
+        let _ = fmt::Write::write_fmt(&mut out, format_args!("{self}"));
         out
     }
 }
 
 impl fmt::Display for CellAddr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut out = String::with_capacity(8);
-        push_column_letters(&mut out, self.col);
-        out.push_str(&self.row.to_string());
-        formatter.write_str(&out)
+        push_column_letters(formatter, self.col);
+        write!(formatter, "{}", self.row)
     }
 }
 

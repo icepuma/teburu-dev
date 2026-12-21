@@ -14,6 +14,7 @@ mod ranges;
 mod structured;
 mod walker;
 
+use crate::Text;
 use build::build_projection_parts;
 pub(crate) use build::{expand, name_counts};
 use overlay::apply_computation_overlay_to_assembler;
@@ -23,6 +24,7 @@ use ranges::{
 };
 use structured::structured_spec;
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use teburu_core::WorkbookDocument;
@@ -186,8 +188,17 @@ impl WorkbookGraph {
 #[derive(Debug, Clone)]
 struct SheetMeta {
     id: SheetId,
-    name: String,
+    // Every record of the sheet shares these two.
+    id_text: Text,
+    name: Text,
     tab_index: usize,
+}
+
+impl SheetMeta {
+    // The sheet ID and its shared text form.
+    fn id_pair(&self) -> (SheetId, Text) {
+        (self.id.clone(), self.id_text.clone())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -218,7 +229,8 @@ impl ModelIndex {
         for (tab_index, sheet) in workbook.sheets().iter().enumerate() {
             let meta = SheetMeta {
                 id: sheet.id().clone(),
-                name: sheet.name().as_str().to_owned(),
+                id_text: sheet.id().to_text().as_str().into(),
+                name: sheet.name().as_str().into(),
                 tab_index,
             };
             sheet_by_id.insert(meta.id.clone(), tab_index);
@@ -297,9 +309,9 @@ impl ModelIndex {
 #[derive(Debug, Clone)]
 struct RangeSpec {
     key: RangeKey,
-    label: String,
+    label: Text,
     resolution: ResolutionStatus,
-    properties: BTreeMap<String, GraphValue>,
+    properties: crate::Properties,
     resolved: Option<ResolvedRange>,
     structured_table: Option<NodeId>,
     external_target: Option<String>,
@@ -308,14 +320,23 @@ struct RangeSpec {
 impl RangeSpec {
     fn new(
         key: RangeKey,
-        display: String,
+        display: impl Into<Text>,
         resolution: ResolutionStatus,
-        mut properties: BTreeMap<String, GraphValue>,
+        mut properties: crate::Properties,
     ) -> Self {
-        put_str(&mut properties, "form", key.form.as_str());
-        put_str(&mut properties, "range_key", &key.canonical_string());
-        put_str(&mut properties, "display", &display);
-        put_str(&mut properties, "resolution", resolution.as_str());
+        let display = display.into();
+        put_text(
+            &mut properties,
+            "form",
+            Text::from_static(key.form.as_str()),
+        );
+        put_text(&mut properties, "range_key", key.canonical_string().into());
+        put_text(&mut properties, "display", display.clone());
+        put_text(
+            &mut properties,
+            "resolution",
+            Text::from_static(resolution.as_str()),
+        );
         Self {
             key,
             label: display,
@@ -494,26 +515,39 @@ impl SheetRangeExt for SheetRange {
     }
 }
 
-fn put_str(properties: &mut BTreeMap<String, GraphValue>, key: &str, value: &str) {
-    properties.insert(key.to_owned(), GraphValue::String(value.to_owned()));
+fn put_str(properties: &mut crate::Properties, key: &'static str, value: &str) {
+    put_text(properties, key, value.into());
 }
 
-fn put_bool(properties: &mut BTreeMap<String, GraphValue>, key: &str, value: bool) {
-    properties.insert(key.to_owned(), GraphValue::Bool(value));
+// A value that is a constant, or that many records share.
+fn put_text(properties: &mut crate::Properties, key: &'static str, value: Text) {
+    properties.insert(Text::from_static(key), GraphValue::String(value));
 }
 
-fn put_int(properties: &mut BTreeMap<String, GraphValue>, key: &str, value: i64) {
-    properties.insert(key.to_owned(), GraphValue::Int(value));
+fn put_bool(properties: &mut crate::Properties, key: &'static str, value: bool) {
+    properties.insert(Text::from_static(key), GraphValue::Bool(value));
 }
 
-fn put_u32_int(properties: &mut BTreeMap<String, GraphValue>, key: &str, value: u32) {
+fn put_int(properties: &mut crate::Properties, key: &'static str, value: i64) {
+    properties.insert(Text::from_static(key), GraphValue::Int(value));
+}
+
+fn put_u32_int(properties: &mut crate::Properties, key: &'static str, value: u32) {
     put_int(properties, key, i64::from(value));
 }
 
-fn put_bounds_properties(properties: &mut BTreeMap<String, GraphValue>, bounds: RangeBounds) {
-    put_str(properties, "bounds", &bounds.to_a1());
-    put_str(properties, "top_left", &bounds.top_left().to_a1());
-    put_str(properties, "bottom_right", &bounds.bottom_right().to_a1());
+fn put_bounds_properties(properties: &mut crate::Properties, bounds: RangeBounds) {
+    put_text(properties, "bounds", Text::from_display(bounds));
+    put_text(
+        properties,
+        "top_left",
+        Text::from_display(bounds.top_left()),
+    );
+    put_text(
+        properties,
+        "bottom_right",
+        Text::from_display(bounds.bottom_right()),
+    );
     put_u32_int(properties, "row_count", bounds.row_count());
     put_u32_int(properties, "col_count", bounds.col_count());
     put_int(
@@ -537,32 +571,28 @@ fn value_kind_and_value(value: &CellValue) -> (&'static str, GraphValue) {
         CellValue::Empty => ("empty", GraphValue::Null),
         CellValue::Number(number) if number.is_finite() => ("number", GraphValue::Number(*number)),
         CellValue::Number(_) => ("non_finite", GraphValue::Null),
-        CellValue::Text(text) => ("text", GraphValue::String(text.clone())),
+        CellValue::Text(text) => ("text", GraphValue::String(text.as_str().into())),
         CellValue::Bool(flag) => ("bool", GraphValue::Bool(*flag)),
-        CellValue::Error(error) => ("error", GraphValue::String(error.as_str().to_owned())),
+        CellValue::Error(error) => ("error", GraphValue::String(error.as_str().into())),
     }
 }
 
 fn insert_cell_value_properties(
-    properties: &mut BTreeMap<String, GraphValue>,
-    kind_key: &str,
-    value_key: &str,
+    properties: &mut crate::Properties,
+    kind_key: &'static str,
+    value_key: &'static str,
     value: &CellValue,
 ) {
     let (kind, graph_value) = value_kind_and_value(value);
-    put_str(properties, kind_key, kind);
-    properties.insert(value_key.to_owned(), graph_value);
+    put_text(properties, kind_key, Text::from_static(kind));
+    properties.insert(Text::from_static(value_key), graph_value);
 }
 
-fn cell_node_properties(
-    sheet: &SheetMeta,
-    address: String,
-    cell: &Cell,
-) -> BTreeMap<String, GraphValue> {
+fn cell_node_properties(sheet: &SheetMeta, address: Text, cell: &Cell) -> crate::Properties {
     let mut properties = BTreeMap::new();
-    put_str(&mut properties, "sheet_id", sheet.id.as_str());
-    put_str(&mut properties, "sheet_name", &sheet.name);
-    properties.insert("address".to_owned(), GraphValue::String(address));
+    put_text(&mut properties, "sheet_id", sheet.id_text.clone());
+    put_text(&mut properties, "sheet_name", sheet.name.clone());
+    put_text(&mut properties, "address", address);
     if let Some(style_index) = cell.style_index() {
         put_u32_int(&mut properties, "style_index", style_index);
     }
@@ -574,11 +604,15 @@ fn cell_node_properties(
     }
     match cell.content() {
         CellContent::Value(value) => {
-            put_str(&mut properties, "content_kind", "value");
+            put_text(&mut properties, "content_kind", Text::from_static("value"));
             insert_cell_value_properties(&mut properties, "value_kind", "value", value);
         }
         CellContent::Formula(formula) => {
-            put_str(&mut properties, "content_kind", "formula");
+            put_text(
+                &mut properties,
+                "content_kind",
+                Text::from_static("formula"),
+            );
             put_str(&mut properties, "formula_raw", formula.raw_text());
             put_str(&mut properties, "formula_kind", formula.kind().name());
             if let Some(cached) = formula.cached_value() {
@@ -646,6 +680,8 @@ struct GraphAssembler {
     cells_by_sheet_addr: BTreeMap<SheetId, BTreeMap<CellAddr, NodeId>>,
     declared_externals: Vec<DeclaredExternal>,
     synthetic_externals: BTreeMap<String, NodeId>,
+    // The ID scope of the sheet whose single-cell ranges were interned last.
+    points: Option<(RangeSheetScope, ids::Structural)>,
 }
 
 fn basename_folded(text: &str) -> String {
@@ -669,6 +705,7 @@ impl GraphAssembler {
             cells_by_sheet_addr: BTreeMap::new(),
             declared_externals: Vec::new(),
             synthetic_externals: BTreeMap::new(),
+            points: None,
         }
     }
 
@@ -682,15 +719,20 @@ impl GraphAssembler {
         to: NodeId,
         kind: EdgeKind,
         ordinal: u32,
-        properties: BTreeMap<String, GraphValue>,
+        properties: crate::Properties,
     ) {
         let id = ids::edge_id(&from, &to, kind, ordinal);
-        self.edges
-            .entry(id.clone())
-            .or_insert_with(|| Edge::new(id, from, to, kind, ordinal, properties));
+        match self.edges.entry(id.clone()) {
+            Entry::Vacant(slot) => {
+                slot.insert(Edge::new(id, from, to, kind, ordinal, properties));
+            }
+            // A `references` ID has no target. Ordinals must be unique per
+            // source.
+            Entry::Occupied(slot) => debug_assert_eq!(slot.get().to, to, "two edges share one ID"),
+        }
     }
 
-    fn update_node_properties(&mut self, node_id: &NodeId, updates: BTreeMap<String, GraphValue>) {
+    fn update_node_properties(&mut self, node_id: &NodeId, updates: crate::Properties) {
         if let Some(node) = self.nodes.get_mut(node_id) {
             for (key, value) in updates {
                 node.properties.insert(key, value);
@@ -729,7 +771,7 @@ impl GraphAssembler {
         put_bool(&mut properties, "declared", false);
         put_str(&mut properties, "status", "undeclared");
         properties.insert(
-            "sheet_names".to_owned(),
+            Text::from_static("sheet_names"),
             GraphValue::array(Vec::<GraphValue>::new()),
         );
         self.add_node(Node::new(
@@ -749,25 +791,39 @@ impl GraphAssembler {
         (node_id, false)
     }
 
-    fn intern_range(&mut self, spec: &RangeSpec) -> (NodeId, String, bool) {
-        let node_id = ids::range_node_id(&self.workbook_id, &spec.key);
-        let label = spec.label.clone();
-        if !self.nodes.contains_key(&node_id) {
-            self.range_keys.insert(spec.key.clone(), node_id.clone());
-            self.nodes.insert(
+    fn range_node_id(&mut self, key: &RangeKey) -> NodeId {
+        let Some(address) = ids::point(key) else {
+            return ids::range_node_id(&self.workbook_id, key);
+        };
+        // Single-cell ranges of one sheet share a scope. Hash it once.
+        let points = match &self.points {
+            Some((scope, points)) if *scope == key.sheet_scope => *points,
+            _ => {
+                let scope = key.sheet_scope.canonical_string();
+                let points = ids::Structural::points(&self.workbook_id, &scope);
+                self.points = Some((key.sheet_scope.clone(), points));
+                points
+            }
+        };
+        NodeId::from_digest(points.at(address))
+    }
+
+    fn intern_range(&mut self, spec: RangeSpec) -> (NodeId, Text, bool) {
+        let node_id = self.range_node_id(&spec.key);
+        let label = spec.label;
+        if let Entry::Vacant(slot) = self.nodes.entry(node_id.clone()) {
+            slot.insert(Node::new(
                 node_id.clone(),
-                Node::new(
-                    node_id.clone(),
-                    NodeKind::Range,
-                    spec.label.clone(),
-                    spec.properties.clone(),
-                ),
-            );
-            if let Some(resolved) = spec.resolved.clone() {
+                NodeKind::Range,
+                label.clone(),
+                spec.properties,
+            ));
+            self.range_keys.insert(spec.key, node_id.clone());
+            if let Some(resolved) = spec.resolved {
                 self.range_membership.insert(node_id.clone(), resolved);
             }
         }
-        if let Some(table_node) = spec.structured_table.clone() {
+        if let Some(table_node) = spec.structured_table {
             self.add_edge(
                 node_id.clone(),
                 table_node,
@@ -777,7 +833,7 @@ impl GraphAssembler {
             );
         }
         let mut external_undeclared = false;
-        if let Some(external_target) = spec.external_target.clone() {
+        if let Some(external_target) = spec.external_target {
             let (external_node, declared) = self.resolve_external_node(&external_target);
             external_undeclared = !declared;
             let mut edge_properties = BTreeMap::new();
@@ -804,11 +860,8 @@ fn assemble_refs(
     for (index, extracted) in refs.into_iter().enumerate() {
         let ordinal = u32::try_from(index).unwrap_or(u32::MAX);
         let (target, label, external_undeclared) = match extracted.target {
-            RefTarget::DefinedNameNode(node_id) => (node_id, String::new(), false),
-            RefTarget::Range(spec) => {
-                let (node_id, label, undeclared) = assembler.intern_range(&spec);
-                (node_id, label, undeclared)
-            }
+            RefTarget::DefinedNameNode(node_id) => (node_id, Text::default(), false),
+            RefTarget::Range(spec) => assembler.intern_range(*spec),
         };
         if extracted.resolution == ResolutionStatus::Unresolved {
             assembler.add_diagnostic(
@@ -848,13 +901,13 @@ fn assemble_refs(
             );
         }
         let mut properties = BTreeMap::new();
-        put_str(
-            &mut properties,
-            "reference_kind",
-            extracted.reference_kind.as_str(),
-        );
-        put_str(&mut properties, "marker", extracted.marker.as_str());
-        put_str(&mut properties, "resolution", extracted.resolution.as_str());
+        for (key, value) in [
+            ("reference_kind", extracted.reference_kind.as_str()),
+            ("marker", extracted.marker.as_str()),
+            ("resolution", extracted.resolution.as_str()),
+        ] {
+            put_text(&mut properties, key, Text::from_static(value));
+        }
         if extracted.spill {
             put_bool(&mut properties, "spill", true);
         }

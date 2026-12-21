@@ -36,9 +36,9 @@ pub(crate) fn schema_check(root: &Path) -> ExitCode {
     let checks: &[(&str, &[&str])] = &[
         (
             "docs/schema/bundle-v1.md",
-            &[bundle, "SCHEMA_VERSION = 1", "no database"],
+            &[bundle, "SCHEMA_VERSION = 2", "no database"],
         ),
-        ("docs/schema/graph-v1.md", &[graph, "teburu.graph.v1"]),
+        ("docs/schema/graph-v1.md", &[graph, "teburu.graph.v2"]),
         (
             "docs/schema/runtime-v1.md",
             &[runtime, protocol, snapshot, validation, "no database"],

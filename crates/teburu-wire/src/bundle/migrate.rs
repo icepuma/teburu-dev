@@ -1,13 +1,19 @@
 //! Bundle schema versioning and ordered migrations.
 //!
-//! `teburu.bundle.v1` (`SCHEMA_VERSION = 1`) is the current normative schema.
+//! `teburu.bundle.v2` (`SCHEMA_VERSION = 2`) is the current normative schema.
 //! Decoders inspect the manifest's `schema_version` before deserializing DTOs,
 //! reject versions newer than [`SCHEMA_VERSION`], and apply ordered migrations
 //! for older supported versions. Migration functions operate on canonical JSON
-//! values and must produce a value that deserializes cleanly into the v1 DTOs.
+//! values and must produce a value that deserializes cleanly into the DTOs.
+//!
+//! Version 1 has the same structure as version 2. Its graph records carry
+//! `teburu.graph.v1` IDs. A version 1 bundle is read as it is and keeps its
+//! version, its records and its bytes. Export the restored document again to
+//! get a version 2 bundle.
 //!
 //! Downgrades are not supported: exporters always emit [`SCHEMA_VERSION`], and
-//! older schema versions are only readable when an explicit migration exists.
+//! older schema versions are only readable when listed in [`schema_id_for`]
+//! or when an explicit migration exists.
 //! Unknown structural fields are rejected by the v1 DTOs (`deny_unknown_fields`)
 //! under a fail-closed forward-compatibility policy; additive graph property
 //! keys inside `nodes[].properties`/`edges[].properties` are preserved verbatim.
@@ -17,10 +23,21 @@ use crate::json::JsonValue;
 use super::error::BundleError;
 
 /// Current bundle schema version.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Canonical schema identifier stored in every manifest.
-pub const SCHEMA_ID: &str = "teburu.bundle.v1";
+pub const SCHEMA_ID: &str = "teburu.bundle.v2";
+
+/// Returns the schema identifier of a schema version that decoders accept
+/// without migration.
+#[must_use]
+pub const fn schema_id_for(version: u32) -> Option<&'static str> {
+    match version {
+        1 => Some("teburu.bundle.v1"),
+        SCHEMA_VERSION => Some(SCHEMA_ID),
+        _ => None,
+    }
+}
 
 /// One ordered manifest migration step.
 #[derive(Debug, Clone, Copy)]
@@ -36,7 +53,7 @@ pub struct SchemaMigration {
 
 /// Ordered migration registry.
 ///
-/// Version 1 is the initial schema, so there are no legacy migrations yet.
+/// Versions 1 and 2 are read as they are, so there are no migrations yet.
 /// Future versions append `SchemaMigration` entries in ascending order.
 pub const MIGRATIONS: &[SchemaMigration] = &[];
 
@@ -92,16 +109,21 @@ pub fn manifest_schema_version(manifest: &JsonValue) -> Result<u32, BundleError>
 /// tag, and [`BundleError::MalformedManifest`] for non-object values.
 pub fn migrate_manifest_to_current(mut manifest: JsonValue) -> Result<JsonValue, BundleError> {
     let mut version = manifest_schema_version(&manifest)?;
-    if let Some(schema) = manifest
+    let schema = manifest
         .as_object()
         .and_then(|object| object.get("schema"))
-        .and_then(JsonValue::as_str)
-        && schema != SCHEMA_ID
-    {
-        return Err(BundleError::UnsupportedSchema {
-            found: schema.to_owned(),
-            expected: SCHEMA_ID,
-        });
+        .and_then(JsonValue::as_str);
+    if let Some(expected) = schema_id_for(version) {
+        return match schema {
+            Some(found) if found == expected => Ok(manifest),
+            Some(found) => Err(BundleError::UnsupportedSchema {
+                found: found.to_owned(),
+                expected,
+            }),
+            None => Err(BundleError::MalformedManifest {
+                reason: "manifest is missing string schema".to_owned(),
+            }),
+        };
     }
 
     let mut applied = 0usize;

@@ -294,7 +294,7 @@ impl WorkbookHandle {
     pub fn snapshot(&self) -> Result<JsValue, JsValue> {
         let value = json!({
             "revision": self.document.revision().get(),
-            "workbookId": self.document.workbook().id().as_str(),
+            "workbookId": self.document.workbook().id().to_text().as_str(),
             "sheetNames": self.document.workbook().sheets().iter().map(|sheet| sheet.name().as_str()).collect::<Vec<_>>(),
             "sheetCount": self.document.workbook().sheets().len(),
             "cellCount": self.document.workbook().cell_count(),

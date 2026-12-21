@@ -4,6 +4,7 @@ use super::{
     StructuredKeyword, StructuredReference, StructuredSpecifier, Table, TableGeometry, ids,
     print_structured_reference, put_bounds_properties, put_str, put_u32_int,
 };
+use crate::Text;
 
 fn specifier_uses_this_row(specifier: &StructuredSpecifier) -> bool {
     match specifier {
@@ -49,10 +50,8 @@ pub(super) fn structured_spec(
             specifier: reference.specifier.clone(),
         });
         let key_detail = format!("{canonical_text}{anchor_suffix}");
-        let scope_name = sheet_meta.map_or_else(
-            || table.sheet().as_str().to_owned(),
-            |meta| meta.name.clone(),
-        );
+        let scope_name =
+            sheet_meta.map_or_else(|| table.sheet().to_string(), |meta| meta.name.to_string());
         let key = RangeKey::new(
             RangeForm::Structured,
             RangeSheetScope::Single(scope_name.clone()),
@@ -68,7 +67,7 @@ pub(super) fn structured_spec(
         let mut properties = BTreeMap::new();
         put_str(&mut properties, "sheet", &scope_name);
         if let Some(meta) = sheet_meta {
-            put_str(&mut properties, "sheet_id", meta.id.as_str());
+            put_str(&mut properties, "sheet_id", meta.id.to_text().as_str());
         }
         put_u32_int(&mut properties, "table_id", table.id());
         put_str(&mut properties, "table", table.name());
@@ -78,7 +77,7 @@ pub(super) fn structured_spec(
             match anchor {
                 Some(addr) => put_u32_int(&mut properties, "anchor_row", addr.row()),
                 None => {
-                    properties.insert("anchor_row".to_owned(), GraphValue::Null);
+                    properties.insert(Text::from_static("anchor_row"), GraphValue::Null);
                 }
             }
         }
@@ -119,7 +118,7 @@ pub(super) fn structured_spec(
             match anchor {
                 Some(addr) => put_u32_int(&mut properties, "anchor_row", addr.row()),
                 None => {
-                    properties.insert("anchor_row".to_owned(), GraphValue::Null);
+                    properties.insert(Text::from_static("anchor_row"), GraphValue::Null);
                 }
             }
         }

@@ -42,12 +42,16 @@
 //! Parsing is strict and canonical: the prefix must match the ID type exactly and
 //! the remaining 64 characters must be lowercase hexadecimal `[0-9a-f]`. Uppercase
 //! hex, missing prefixes, wrong prefixes, and wrong lengths are rejected.
+//!
+//! # Storage
+//!
+//! An identifier stores its raw 32-byte digest. [`IdText`] is the canonical
+//! text, built on demand. Ordering by digest equals ordering by text.
 
 use std::fmt;
 use std::str::FromStr;
-use std::sync::Arc;
 
-use crate::sha256::{Sha256, append_hex};
+use crate::sha256::Sha256;
 
 /// Version tag included in every ID derivation domain string.
 pub const ID_SCHEME_VERSION: &str = "teburu.id.v1";
@@ -113,11 +117,60 @@ pub fn derive_digest(domain: IdDomain, parts: &[&[u8]]) -> [u8; 32] {
     hasher.finalize()
 }
 
-fn format_id(prefix: &str, digest: &[u8; 32]) -> String {
-    let mut out = String::with_capacity(prefix.len() + ID_HEX_LEN);
-    out.push_str(prefix);
-    append_hex(&mut out, digest);
-    out
+/// Number of bytes in the canonical text of an identifier (prefix + hex).
+pub const ID_TEXT_LEN: usize = 3 + ID_HEX_LEN;
+
+/// Canonical prefixed lowercase hexadecimal text of an identifier, held inline.
+///
+/// Identifiers store the raw digest. This is their text form, built on demand
+/// without a heap allocation. It dereferences to `str`.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct IdText([u8; ID_TEXT_LEN]);
+
+impl IdText {
+    fn new(prefix: &str, digest: &[u8; 32]) -> Self {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut out = [0; ID_TEXT_LEN];
+        out[..3].copy_from_slice(prefix.as_bytes());
+        for (pair, &byte) in out[3..].as_chunks_mut::<2>().0.iter_mut().zip(digest) {
+            pair[0] = HEX[usize::from(byte >> 4)];
+            pair[1] = HEX[usize::from(byte & 0x0f)];
+        }
+        Self(out)
+    }
+
+    /// Returns the canonical text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        // The buffer only ever holds an ASCII prefix and hex digits.
+        std::str::from_utf8(&self.0).unwrap_or_default()
+    }
+}
+
+impl std::ops::Deref for IdText {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl AsRef<str> for IdText {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl fmt::Debug for IdText {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.as_str(), formatter)
+    }
+}
+
+impl fmt::Display for IdText {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
 }
 
 /// Error returned when parsing a canonical Teburu identifier string.
@@ -164,7 +217,7 @@ impl fmt::Display for IdParseError {
 
 impl std::error::Error for IdParseError {}
 
-fn parse_id(input: &str, expected_prefix: &'static str) -> Result<String, IdParseError> {
+fn parse_id(input: &str, expected_prefix: &'static str) -> Result<[u8; 32], IdParseError> {
     let Some(hex) = input.strip_prefix(expected_prefix) else {
         return Err(IdParseError::InvalidPrefix {
             expected: expected_prefix,
@@ -178,13 +231,16 @@ fn parse_id(input: &str, expected_prefix: &'static str) -> Result<String, IdPars
         });
     }
 
+    let mut digest = [0; 32];
     for (index, byte) in hex.bytes().enumerate() {
-        if !byte.is_ascii_digit() && !(b'a'..=b'f').contains(&byte) {
-            return Err(IdParseError::InvalidHexDigit { index, byte });
-        }
+        let nibble = match byte {
+            b'0'..=b'9' => byte - b'0',
+            b'a'..=b'f' => byte - b'a' + 10,
+            _ => return Err(IdParseError::InvalidHexDigit { index, byte }),
+        };
+        digest[index / 2] = digest[index / 2] << 4 | nibble;
     }
-
-    Ok(input.to_owned())
+    Ok(digest)
 }
 
 macro_rules! define_id {
@@ -193,36 +249,16 @@ macro_rules! define_id {
         $name:ident, $domain:expr, $prefix:expr, $derive_doc:literal, $derive_str_doc:literal
     ) => {
         $(#[$meta])*
-        #[derive(Debug, Clone)]
-        pub struct $name(Arc<str>);
+        // Digest byte order equals the order of the lowercase hex text.
+        #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub struct $name([u8; 32]);
 
-        impl std::hash::Hash for $name {
-            fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-                self.0.as_ref().hash(state);
-            }
-        }
-
-        impl PartialEq for $name {
-            fn eq(&self, other: &Self) -> bool {
-                Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
-            }
-        }
-
-        impl Eq for $name {}
-
-        impl PartialOrd for $name {
-            fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-                Some(self.cmp(other))
-            }
-        }
-
-        impl Ord for $name {
-            fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-                if Arc::ptr_eq(&self.0, &other.0) {
-                    std::cmp::Ordering::Equal
-                } else {
-                    self.0.cmp(&other.0)
-                }
+        impl fmt::Debug for $name {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter
+                    .debug_tuple(stringify!($name))
+                    .field(&self.to_text())
+                    .finish()
             }
         }
 
@@ -248,37 +284,37 @@ macro_rules! define_id {
 
             /// Builds an identifier from an already computed 32-byte digest.
             #[must_use]
-            pub fn from_digest(digest: [u8; 32]) -> Self {
-                Self(format_id(Self::PREFIX, &digest).into())
+            pub const fn from_digest(digest: [u8; 32]) -> Self {
+                Self(digest)
+            }
+
+            /// Returns the raw 32-byte digest.
+            #[must_use]
+            pub const fn digest(&self) -> &[u8; 32] {
+                &self.0
             }
 
             /// Parses a canonical identifier string, validating prefix, length, and lowercase hex.
             pub fn parse(input: &str) -> Result<Self, IdParseError> {
-                parse_id(input, Self::PREFIX).map(|value| Self(value.into()))
+                parse_id(input, Self::PREFIX).map(Self)
             }
 
-            /// Returns the canonical prefixed lowercase hexadecimal string.
+            /// Returns the canonical prefixed lowercase hexadecimal text.
             #[must_use]
-            pub fn as_str(&self) -> &str {
-                &self.0
+            pub fn to_text(&self) -> IdText {
+                IdText::new(Self::PREFIX, &self.0)
             }
 
             /// Consumes the identifier and returns its canonical string.
             #[must_use]
             pub fn into_string(self) -> String {
-                self.0.to_string()
-            }
-        }
-
-        impl AsRef<str> for $name {
-            fn as_ref(&self) -> &str {
-                &self.0
+                self.to_string()
             }
         }
 
         impl fmt::Display for $name {
             fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str(&self.0)
+                formatter.write_str(&self.to_text())
             }
         }
 
@@ -308,7 +344,7 @@ macro_rules! define_id {
 
         impl From<$name> for String {
             fn from(id: $name) -> Self {
-                id.0.to_string()
+                id.into_string()
             }
         }
     };
@@ -358,7 +394,7 @@ impl SheetId {
     /// keeps sheets with identical names in different workbooks distinct.
     #[must_use]
     pub fn derive_for_workbook(workbook: &WorkbookId, sheet_name: &str) -> Self {
-        Self::derive(&[workbook.as_ref().as_bytes(), sheet_name.as_bytes()])
+        Self::derive(&[workbook.to_text().as_bytes(), sheet_name.as_bytes()])
     }
 }
 
@@ -528,7 +564,7 @@ mod tests {
         // documented framing: u64_be(domain.len)||domain||u64_be(parts)||...
         let id = WorkbookId::derive(&[b"hello", b"world"]);
         assert_eq!(
-            id.as_str(),
+            id.to_text().as_str(),
             "wb_802a3018fa56b2bfac3573c709adcafb1c719996895c93f31bf77adf54127776"
         );
         assert_eq!(
@@ -541,11 +577,11 @@ mod tests {
     #[test]
     fn empty_parts_and_empty_part_are_unambiguous() {
         assert_eq!(
-            WorkbookId::derive(&[]).as_str(),
+            WorkbookId::derive(&[]).to_text().as_str(),
             "wb_715805cc3690596d76d6e7a4a912f90772ebe85f79f6deb45d185d1b72a9d0f6"
         );
         assert_eq!(
-            WorkbookId::derive(&[b""]).as_str(),
+            WorkbookId::derive(&[b""]).to_text().as_str(),
             "wb_16db48ad313847d26314fc8894466793eb67f14445b946d5d865622f5efb0112"
         );
         assert_ne!(WorkbookId::derive(&[]), WorkbookId::derive(&[b""]));
@@ -557,11 +593,11 @@ mod tests {
         let ab_c = SheetId::derive(&[b"ab", b"c"]);
         let a_bc = SheetId::derive(&[b"a", b"bc"]);
         assert_eq!(
-            ab_c.as_str(),
+            ab_c.to_text().as_str(),
             "sh_302e674ffcba3098a06c6a31a7ad735ba8158fa25f99a51b5a87ec445bb83c67"
         );
         assert_eq!(
-            a_bc.as_str(),
+            a_bc.to_text().as_str(),
             "sh_cb3492d1ba163aa97b23df180af6548ea53f59c605e16355fd5fe4851d0a19ca"
         );
         assert_ne!(ab_c, a_bc);
@@ -574,11 +610,11 @@ mod tests {
     fn domains_are_separated_for_identical_parts() {
         let parts: &[&[u8]] = &[b"x"];
         assert_eq!(
-            NodeId::derive(parts).as_str(),
+            NodeId::derive(parts).to_text().as_str(),
             "nd_2fb0b2783811a40a28d60e2d5a13bb00cea787623beb699094584ba6db8c669f"
         );
         assert_eq!(
-            EdgeId::derive(parts).as_str(),
+            EdgeId::derive(parts).to_text().as_str(),
             "ed_6ac8a5680f7915d19ea0b36c54fcec047c57eeaada35d3208ffb5fb9cbfbecea"
         );
         // Raw digests differ because the domain is hashed.
@@ -600,7 +636,7 @@ mod tests {
         .expect("valid workbook id");
         let sheet = SheetId::derive_for_workbook(&workbook, "Sheet1");
         assert_eq!(
-            sheet.as_str(),
+            sheet.to_text().as_str(),
             "sh_cf28496b928129ba8dba1f232f64b4ff3ce385431451f48772a0e1e31b509e6a"
         );
         assert_ne!(sheet, SheetId::derive_for_workbook(&workbook, "Sheet2"));
@@ -612,7 +648,7 @@ mod tests {
             sheet,
             SheetId::derive_for_workbook(&other_workbook, "Sheet1")
         );
-        assert_eq!(sheet.as_str().len(), 3 + 64);
+        assert_eq!(sheet.to_text().as_str().len(), 3 + 64);
     }
 
     #[test]
@@ -630,7 +666,8 @@ mod tests {
     #[test]
     fn canonical_format_and_trait_impls() {
         let id = WorkbookId::derive(&[b"abc"]);
-        let text = id.as_str();
+        let text = id.to_text();
+        let text = text.as_str();
         assert_eq!(text.len(), 3 + 64);
         assert!(text.starts_with("wb_"));
         assert!(
@@ -639,7 +676,10 @@ mod tests {
                 .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         );
         assert_eq!(id.to_string(), text);
-        assert_eq!(id.as_ref(), text);
+        assert_eq!(
+            id.digest(),
+            WorkbookId::parse(text).expect("parse").digest()
+        );
         assert_eq!(WorkbookId::from_str(text), Ok(id.clone()));
         assert_eq!(WorkbookId::parse(text), Ok(id.clone()));
         assert_eq!(WorkbookId::try_from(text), Ok(id.clone()));
@@ -651,7 +691,8 @@ mod tests {
     #[test]
     fn parsing_rejects_non_canonical_forms() {
         let valid = WorkbookId::derive(&[b"abc"]);
-        let text = valid.as_str();
+        let text = valid.to_text();
+        let text = text.as_str();
 
         assert_eq!(
             WorkbookId::parse(
@@ -776,7 +817,7 @@ mod tests {
             let second = NodeId::derive(&[&a, &b]);
             assert_eq!(first, second, "case {case} must be deterministic");
             assert_eq!(
-                NodeId::parse(first.as_str()).expect("parse derived id"),
+                NodeId::parse(first.to_text().as_str()).expect("parse derived id"),
                 first
             );
             let changed = NodeId::derive(&[&a, &(b[0] ^ 1).to_le_bytes()]);

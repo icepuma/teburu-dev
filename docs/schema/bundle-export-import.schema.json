@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/icepuma/teburu-dev/docs/schema/bundle-export-import.schema.json",
   "title": "BundleJsonDto",
-  "description": "Teburu lossless workbook export/import bundle (teburu.bundle.v1, single-file JSON).",
+  "description": "Teburu lossless workbook export/import bundle (teburu.bundle.v2, single-file JSON; teburu.bundle.v1 is still read).",
   "type": "object",
   "additionalProperties": false,
   "required": ["manifest", "package_entries", "nodes", "edges", "blobs"],
@@ -122,8 +122,8 @@
         "document"
       ],
       "properties": {
-        "schema": { "const": "teburu.bundle.v1" },
-        "schema_version": { "const": 1 },
+        "schema": { "enum": ["teburu.bundle.v1", "teburu.bundle.v2"] },
+        "schema_version": { "enum": [1, 2] },
         "kind": { "type": "string", "enum": ["full", "graph_only"] },
         "workbook_id": { "type": "string" },
         "revision": { "type": "integer", "minimum": 0 },

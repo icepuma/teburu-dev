@@ -444,7 +444,7 @@ fn fingerprint_reference(
     let bounds = fingerprint_range(reference.bounds, anchor);
     match &reference.resolution {
         ReferenceResolution::Local(SheetTarget::Single { sheet_id, .. }) => {
-            format!("ref[{}:{bounds}]", sheet_id.as_str())
+            format!("ref[{}:{bounds}]", sheet_id.to_text())
         }
         ReferenceResolution::Local(SheetTarget::ThreeD {
             start_sheet_id,
@@ -452,8 +452,8 @@ fn fingerprint_reference(
             ..
         }) => format!(
             "ref3d[{}:{}:{bounds}]",
-            start_sheet_id.as_str(),
-            end_sheet_id.as_str()
+            start_sheet_id.to_text(),
+            end_sheet_id.to_text()
         ),
         ReferenceResolution::External { target, sheets } => {
             format!("ext[{}:{}:{bounds}]", target.target, sheets)

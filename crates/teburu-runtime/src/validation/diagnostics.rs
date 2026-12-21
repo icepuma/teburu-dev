@@ -65,7 +65,7 @@ pub(super) fn graph_node_location(graph: &WorkbookGraph, node_id: &NodeId) -> Op
         _ => return None,
     };
     let sheet_name = match node.property("sheet_name") {
-        Some(GraphValue::String(value)) => value.clone(),
+        Some(GraphValue::String(value)) => value.to_string(),
         _ => return None,
     };
     let cell = match node.property("address") {
@@ -403,7 +403,7 @@ pub fn collect_static_diagnostics(
     for defined in workbook.defined_names() {
         let scope = match defined.scope() {
             teburu_core::DefinedNameScope::Workbook => "workbook".to_owned(),
-            teburu_core::DefinedNameScope::Sheet(sheet) => sheet.as_str().to_owned(),
+            teburu_core::DefinedNameScope::Sheet(sheet) => sheet.to_string().to_owned(),
         };
         *name_counts
             .entry((scope, defined.name().to_lowercase()))

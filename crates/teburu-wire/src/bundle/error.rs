@@ -180,7 +180,7 @@ pub enum BundleError {
         /// Computed hash.
         actual: String,
     },
-    /// Imported graph records violate `teburu.graph.v1` invariants.
+    /// Imported graph records violate `teburu.graph.v2` invariants.
     GraphInvariant {
         /// Deterministic graph invariant violations.
         errors: Vec<GraphInvariantError>,

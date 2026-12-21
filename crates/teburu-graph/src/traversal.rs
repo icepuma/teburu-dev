@@ -141,6 +141,125 @@ impl WorkbookGraph {
             .collect()
     }
 
+    fn is_cell(&self, index: usize) -> bool {
+        self.indexes()
+            .nodes
+            .get(index)
+            .is_some_and(|node| node.kind == NodeKind::Cell)
+    }
+
+    // The cells behind entries of a dependency list. An entry that is not a
+    // cell stands for the cells in its own list.
+    fn linked_cells(
+        &self,
+        entries: impl IntoIterator<Item = usize>,
+        lists: &[Vec<usize>],
+    ) -> Vec<usize> {
+        let mut cells = Vec::new();
+        for entry in entries.into_iter().collect::<BTreeSet<_>>() {
+            if self.is_cell(entry) {
+                cells.push(entry);
+            } else if let Some(list) = lists.get(entry) {
+                cells.extend(list);
+            }
+        }
+        cells
+    }
+
+    // The cells that `start` reaches through the dependency lists, without
+    // the `excluded` nodes.
+    fn reachable_cells(
+        &self,
+        excluded: &[NodeId],
+        start: &[NodeId],
+        lists: &[Vec<usize>],
+    ) -> Vec<NodeId> {
+        let position = |id: &NodeId| self.indexes().position(id);
+        let mut visited: BTreeSet<usize> = excluded.iter().filter_map(position).collect();
+        let mut queue: VecDeque<usize> = start
+            .iter()
+            .filter_map(position)
+            .filter(|&index| visited.insert(index))
+            .collect();
+        let mut cells = Vec::new();
+        while let Some(index) = queue.pop_front() {
+            if self.is_cell(index) {
+                cells.push(index);
+            }
+            for &next in lists.get(index).into_iter().flatten() {
+                if visited.insert(next) {
+                    queue.push_back(next);
+                }
+            }
+        }
+        self.indices_to_ids(cells)
+    }
+
+    // Strongly connected components of the dependency lists, as node
+    // positions. Iterative Kosaraju search.
+    fn linked_components(&self) -> Vec<Vec<usize>> {
+        fn list(lists: &[Vec<usize>], node: usize) -> &[usize] {
+            lists.get(node).map_or(&[], Vec::as_slice)
+        }
+        let indexes = self.indexes();
+        let mut visited = BTreeSet::new();
+        let mut finish_order: Vec<usize> = Vec::new();
+        for &start in self.cell_indices_in_order() {
+            if !visited.insert(start) {
+                continue;
+            }
+            let mut stack: Vec<(usize, usize)> = vec![(start, 0)];
+            while let Some((node, cursor)) = stack.last_mut() {
+                let adjacency = list(&indexes.cell_dependency_precedents, *node);
+                if let Some(&next) = adjacency.get(*cursor) {
+                    *cursor += 1;
+                    if visited.insert(next) {
+                        stack.push((next, 0));
+                    }
+                } else {
+                    finish_order.push(*node);
+                    stack.pop();
+                }
+            }
+        }
+        let mut assigned = BTreeSet::new();
+        let mut components = Vec::new();
+        for &start in finish_order.iter().rev() {
+            if !assigned.insert(start) {
+                continue;
+            }
+            let mut component = Vec::new();
+            let mut stack = vec![start];
+            while let Some(node) = stack.pop() {
+                component.push(node);
+                for &next in list(&indexes.cell_dependency_dependents, node) {
+                    if assigned.insert(next) {
+                        stack.push(next);
+                    }
+                }
+            }
+            components.push(component);
+        }
+        components
+    }
+
+    // Keeps the cells of each component, in the documented order.
+    fn cell_components(&self, components: impl Iterator<Item = Vec<usize>>) -> Vec<Vec<NodeId>> {
+        let mut components: Vec<Vec<usize>> = components
+            .map(|mut component| {
+                component.retain(|&index| self.is_cell(index));
+                component.sort_unstable();
+                component
+            })
+            .filter(|component| !component.is_empty())
+            .collect();
+        components.sort_by_key(|component| component[0]);
+        components
+            .into_iter()
+            .map(|component| self.indices_to_ids(component))
+            .collect()
+    }
+
     fn cell_indices_in_order(&self) -> &[usize] {
         self.indexes()
             .nodes_by_kind
@@ -198,11 +317,11 @@ impl WorkbookGraph {
             return Vec::new();
         };
         match self.indexes().nodes[index].kind {
-            NodeKind::Cell => self
-                .indexes()
-                .cell_dependency_precedents
-                .get(index)
-                .map_or_else(Vec::new, |list| self.indices_to_ids(list.clone())),
+            NodeKind::Cell => {
+                let lists = &self.indexes().cell_dependency_precedents;
+                let entries = lists.get(index).into_iter().flatten().copied();
+                self.indices_to_ids(self.linked_cells(entries, lists))
+            }
             NodeKind::Range | NodeKind::DefinedName | NodeKind::Table | NodeKind::TableColumn => {
                 self.indices_to_ids(self.indexes().resolve_node_cells(index))
             }
@@ -231,43 +350,22 @@ impl WorkbookGraph {
         let Some(index) = self.indexes().position(node) else {
             return Vec::new();
         };
-        let mut result = BTreeSet::new();
-        match self.indexes().nodes[index].kind {
-            NodeKind::Cell => {
-                if let Some(list) = self.indexes().cell_dependency_dependents.get(index) {
-                    for &dependent in list {
-                        if let Some(target) = self.indexes().nodes.get(dependent) {
-                            result.insert(target.id.clone());
-                        }
-                    }
-                }
-            }
+        let lists = &self.indexes().cell_dependency_dependents;
+        let dependents = |cells: &[usize]| {
+            let entries = cells.iter().filter_map(|&cell| lists.get(cell)).flatten();
+            self.linked_cells(entries.copied(), lists)
+        };
+        let cells = match self.indexes().nodes[index].kind {
+            NodeKind::Cell => dependents(&[index]),
             NodeKind::Range | NodeKind::Table | NodeKind::TableColumn => {
-                for from_index in self.referencing_cell_indices(index) {
-                    if let Some(target) = self.indexes().nodes.get(from_index) {
-                        result.insert(target.id.clone());
-                    }
-                }
-                for cell_index in self.indexes().resolve_node_cells(index) {
-                    if let Some(list) = self.indexes().cell_dependency_dependents.get(cell_index) {
-                        for &dependent in list {
-                            if let Some(target) = self.indexes().nodes.get(dependent) {
-                                result.insert(target.id.clone());
-                            }
-                        }
-                    }
-                }
+                let mut cells = dependents(&self.indexes().resolve_node_cells(index));
+                cells.extend(self.referencing_cell_indices(index));
+                cells
             }
-            NodeKind::DefinedName => {
-                for from_index in self.referencing_cell_indices(index) {
-                    if let Some(target) = self.indexes().nodes.get(from_index) {
-                        result.insert(target.id.clone());
-                    }
-                }
-            }
-            NodeKind::Workbook | NodeKind::Sheet | NodeKind::ExternalWorkbook => {}
-        }
-        result.into_iter().collect()
+            NodeKind::DefinedName => self.referencing_cell_indices(index),
+            NodeKind::Workbook | NodeKind::Sheet | NodeKind::ExternalWorkbook => Vec::new(),
+        };
+        self.indices_to_ids(cells)
     }
 
     /// Returns all transitive precedent cells of `node` (excluding `node`
@@ -277,30 +375,11 @@ impl WorkbookGraph {
     /// `node`; iterative BFS keeps cycles safe and stack-free.
     #[must_use]
     pub fn transitive_precedents(&self, node: &NodeId) -> Vec<NodeId> {
-        let mut result = BTreeSet::new();
-        let mut visited: BTreeSet<NodeId> = BTreeSet::new();
-        visited.insert(node.clone());
-        let mut queue: VecDeque<NodeId> = VecDeque::new();
-        for precedent in self.direct_precedents(node) {
-            if visited.insert(precedent.clone()) {
-                queue.push_back(precedent);
-            }
-        }
-        while let Some(current) = queue.pop_front() {
-            result.insert(current.clone());
-            if let Some(index) = self.indexes().position(&current)
-                && let Some(list) = self.indexes().cell_dependency_precedents.get(index)
-            {
-                for &precedent_index in list {
-                    if let Some(precedent) = self.indexes().nodes.get(precedent_index)
-                        && visited.insert(precedent.id.clone())
-                    {
-                        queue.push_back(precedent.id.clone());
-                    }
-                }
-            }
-        }
-        result.into_iter().collect()
+        self.reachable_cells(
+            std::slice::from_ref(node),
+            &self.direct_precedents(node),
+            &self.indexes().cell_dependency_precedents,
+        )
     }
 
     /// Returns all transitive dependent cells of `node` (excluding `node`
@@ -309,30 +388,11 @@ impl WorkbookGraph {
     /// Complexity: O(V + E) over the reachable cell dependency graph.
     #[must_use]
     pub fn transitive_dependents(&self, node: &NodeId) -> Vec<NodeId> {
-        let mut result = BTreeSet::new();
-        let mut visited: BTreeSet<NodeId> = BTreeSet::new();
-        visited.insert(node.clone());
-        let mut queue: VecDeque<NodeId> = VecDeque::new();
-        for dependent in self.direct_dependents(node) {
-            if visited.insert(dependent.clone()) {
-                queue.push_back(dependent);
-            }
-        }
-        while let Some(current) = queue.pop_front() {
-            result.insert(current.clone());
-            if let Some(index) = self.indexes().position(&current)
-                && let Some(list) = self.indexes().cell_dependency_dependents.get(index)
-            {
-                for &dependent_index in list {
-                    if let Some(dependent) = self.indexes().nodes.get(dependent_index)
-                        && visited.insert(dependent.id.clone())
-                    {
-                        queue.push_back(dependent.id.clone());
-                    }
-                }
-            }
-        }
-        result.into_iter().collect()
+        self.reachable_cells(
+            std::slice::from_ref(node),
+            &self.direct_dependents(node),
+            &self.indexes().cell_dependency_dependents,
+        )
     }
 
     /// Returns the impact set of `inputs`: all cells that depend directly or
@@ -342,31 +402,11 @@ impl WorkbookGraph {
     /// worst case over the affected cell dependency subgraph.
     #[must_use]
     pub fn impact_set(&self, inputs: &[NodeId]) -> Vec<NodeId> {
-        let mut visited: BTreeSet<NodeId> = inputs.iter().cloned().collect();
-        let mut result = BTreeSet::new();
-        let mut queue: VecDeque<NodeId> = VecDeque::new();
-        for input in inputs {
-            for dependent in self.direct_dependents(input) {
-                if visited.insert(dependent.clone()) {
-                    queue.push_back(dependent);
-                }
-            }
-        }
-        while let Some(current) = queue.pop_front() {
-            result.insert(current.clone());
-            if let Some(index) = self.indexes().position(&current)
-                && let Some(list) = self.indexes().cell_dependency_dependents.get(index)
-            {
-                for &dependent_index in list {
-                    if let Some(dependent) = self.indexes().nodes.get(dependent_index)
-                        && visited.insert(dependent.id.clone())
-                    {
-                        queue.push_back(dependent.id.clone());
-                    }
-                }
-            }
-        }
-        result.into_iter().collect()
+        let start: Vec<NodeId> = inputs
+            .iter()
+            .flat_map(|input| self.direct_dependents(input))
+            .collect();
+        self.reachable_cells(inputs, &start, &self.indexes().cell_dependency_dependents)
     }
 
     /// Computes strongly connected components of the cell dependency graph.
@@ -377,73 +417,7 @@ impl WorkbookGraph {
     /// the call stack. Complexity: O(V + E) over present cells.
     #[must_use]
     pub fn strongly_connected_components(&self) -> Vec<Vec<NodeId>> {
-        let cells = self.cell_indices_in_order();
-        let mut cell_set = BTreeSet::new();
-        for &index in cells {
-            cell_set.insert(index);
-        }
-        let mut visited = BTreeSet::new();
-        let mut finish_order: Vec<usize> = Vec::with_capacity(cells.len());
-
-        for &start in cells {
-            if visited.contains(&start) {
-                continue;
-            }
-            let mut stack: Vec<(usize, usize)> = vec![(start, 0)];
-            visited.insert(start);
-            while let Some((node, edge_cursor)) = stack.last_mut() {
-                let adjacency: &[usize] = self
-                    .indexes()
-                    .cell_dependency_precedents
-                    .get(*node)
-                    .map_or(&[], Vec::as_slice);
-                if *edge_cursor < adjacency.len() {
-                    let next = adjacency[*edge_cursor];
-                    *edge_cursor += 1;
-                    if cell_set.contains(&next) && visited.insert(next) {
-                        stack.push((next, 0));
-                    }
-                } else {
-                    finish_order.push(*node);
-                    stack.pop();
-                }
-            }
-        }
-
-        let mut assigned = BTreeSet::new();
-        let mut components: Vec<Vec<usize>> = Vec::new();
-        for &start in finish_order.iter().rev() {
-            if !assigned.insert(start) {
-                continue;
-            }
-            let mut component = Vec::new();
-            let mut stack = vec![start];
-            while let Some(node) = stack.pop() {
-                component.push(node);
-                let adjacency: &[usize] = self
-                    .indexes()
-                    .cell_dependency_dependents
-                    .get(node)
-                    .map_or(&[], Vec::as_slice);
-                for &next in adjacency {
-                    if cell_set.contains(&next) && assigned.insert(next) {
-                        stack.push(next);
-                    }
-                }
-            }
-            component.sort_unstable();
-            components.push(component);
-        }
-        components.sort_by_key(|component| component.first().copied().unwrap_or(usize::MAX));
-        components
-            .into_iter()
-            .map(|component| {
-                component
-                    .into_iter()
-                    .filter_map(|index| self.indexes().nodes.get(index).map(|node| node.id.clone()))
-                    .collect()
-            })
-            .collect()
+        self.cell_components(self.linked_components().into_iter())
     }
 
     /// Returns cyclic strongly connected components of the cell dependency graph.
@@ -453,21 +427,15 @@ impl WorkbookGraph {
     /// [`NodeId`]. Complexity: O(V + E).
     #[must_use]
     pub fn cycles(&self) -> Vec<Vec<NodeId>> {
-        let mut cyclic = Vec::new();
-        for component in self.strongly_connected_components() {
-            if component.len() > 1 {
-                cyclic.push(component);
-                continue;
-            }
-            if let Some(node) = component.first()
-                && let Some(index) = self.indexes().position(node)
-                && let Some(precedents) = self.indexes().cell_dependency_precedents.get(index)
-                && precedents.contains(&index)
-            {
-                cyclic.push(component);
-            }
-        }
-        cyclic
+        let precedents = &self.indexes().cell_dependency_precedents;
+        // A cycle has several nodes, or one cell that reads itself.
+        let cyclic = |component: &Vec<usize>| {
+            component.len() > 1
+                || precedents
+                    .get(component[0])
+                    .is_some_and(|list| list.contains(&component[0]))
+        };
+        self.cell_components(self.linked_components().into_iter().filter(cyclic))
     }
 
     /// Returns whether the cell dependency graph contains any cycle.
@@ -489,32 +457,44 @@ impl WorkbookGraph {
     /// Returns [`TopologicalOrderError`] when one or more cell cycles exist.
     pub fn topological_order(&self) -> Result<Vec<NodeId>, TopologicalOrderError> {
         let cells = self.cell_indices_in_order();
-        let mut indegree = vec![0usize; self.indexes().nodes.len()];
-        let mut ready: BinaryHeap<Reverse<usize>> = BinaryHeap::new();
-        for &index in cells {
-            let count = self
-                .indexes()
-                .cell_dependency_precedents
-                .get(index)
-                .map_or(0, Vec::len);
-            indegree[index] = count;
-            if count == 0 {
-                ready.push(Reverse(index));
-            }
-        }
+        let indexes = self.indexes();
+        // How many entries of its list each node still waits for.
+        let mut waiting: Vec<usize> = (0..indexes.nodes.len())
+            .map(|index| {
+                indexes
+                    .cell_dependency_precedents
+                    .get(index)
+                    .map_or(0, Vec::len)
+            })
+            .collect();
+        let mut ready: BinaryHeap<Reverse<usize>> = cells
+            .iter()
+            .filter(|&&index| waiting[index] == 0)
+            .map(|&index| Reverse(index))
+            .collect();
         let mut order = Vec::with_capacity(cells.len());
-        while let Some(Reverse(index)) = ready.pop() {
-            if let Some(node) = self.indexes().nodes.get(index) {
-                order.push(node.id.clone());
-            }
-            if let Some(dependents) = self.indexes().cell_dependency_dependents.get(index) {
-                for &dependent in dependents {
-                    if dependent >= indegree.len() {
+        while let Some(Reverse(cell)) = ready.pop() {
+            order.push(indexes.nodes[cell].id.clone());
+            // A node that stands for several cells is done with its last cell.
+            let mut done = vec![cell];
+            while let Some(index) = done.pop() {
+                for &dependent in indexes
+                    .cell_dependency_dependents
+                    .get(index)
+                    .into_iter()
+                    .flatten()
+                {
+                    let Some(count) = waiting.get_mut(dependent) else {
+                        continue;
+                    };
+                    *count = count.saturating_sub(1);
+                    if *count > 0 {
                         continue;
                     }
-                    indegree[dependent] = indegree[dependent].saturating_sub(1);
-                    if indegree[dependent] == 0 {
+                    if self.is_cell(dependent) {
                         ready.push(Reverse(dependent));
+                    } else {
+                        done.push(dependent);
                     }
                 }
             }

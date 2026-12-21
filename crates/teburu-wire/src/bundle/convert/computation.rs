@@ -19,7 +19,7 @@ pub(crate) fn change_to_dto(
         .map(|cell| cell_state_to_dto(cell, context))
         .transpose()?;
     Ok(CellChangeDto {
-        sheet_id: change.sheet().as_str().to_owned(),
+        sheet_id: change.sheet().to_string().to_owned(),
         address: change.addr().to_a1(),
         baseline,
         current,
@@ -56,7 +56,7 @@ pub(crate) fn change_from_dto(
 /// Converts a document overlay into its DTO.
 pub(crate) fn overlay_to_dto(overlay: &CellOverlay) -> Result<OverlayDto, BundleError> {
     Ok(OverlayDto {
-        sheet_id: overlay.sheet().as_str().to_owned(),
+        sheet_id: overlay.sheet().to_string().to_owned(),
         address: overlay.addr().to_a1(),
         kind: overlay.kind().as_str().to_owned(),
         value: cell_value_to_dto(overlay.value(), "overlay.value")?,
@@ -142,14 +142,13 @@ pub(crate) fn computation_to_dto(
                     child_count: anchor.child_count,
                 });
         let (spill_owner_sheet_id, spill_owner_address) = match &state.spill_owner {
-            Some((owner_sheet, owner_addr)) => (
-                Some(owner_sheet.as_str().to_owned()),
-                Some(owner_addr.to_a1()),
-            ),
+            Some((owner_sheet, owner_addr)) => {
+                (Some(owner_sheet.to_string()), Some(owner_addr.to_a1()))
+            }
             None => (None, None),
         };
         cells.push(super::super::dto::CellComputationDto {
-            sheet_id: sheet_id.as_str().to_owned(),
+            sheet_id: sheet_id.to_string().to_owned(),
             address: address.to_a1(),
             authored: state.authored,
             computed: state.computed,
@@ -174,10 +173,10 @@ pub(crate) fn computation_to_dto(
         .dynamic_edges
         .iter()
         .map(|edge| super::super::dto::DynamicDependencyDto {
-            dependent_sheet_id: edge.dependent_sheet_id.as_str().to_owned(),
+            dependent_sheet_id: edge.dependent_sheet_id.to_string().to_owned(),
             dependent_address: edge.dependent_address.to_a1(),
             function: edge.function.clone(),
-            target_sheet_id: edge.target_sheet_id.as_str().to_owned(),
+            target_sheet_id: edge.target_sheet_id.to_string().to_owned(),
             target_sheet_name: edge.target_sheet_name.clone(),
             bounds: edge.bounds.to_string(),
         })
@@ -201,7 +200,7 @@ pub(crate) fn computation_to_dto(
                 })
                 .collect::<Result<Vec<_>, BundleError>>()?;
             Ok(super::super::dto::SpillStateDto {
-                sheet_id: spill.sheet_id.as_str().to_owned(),
+                sheet_id: spill.sheet_id.to_string().to_owned(),
                 sheet_name: spill.sheet_name.clone(),
                 anchor: spill.anchor.to_a1(),
                 bounds: spill.bounds.to_string(),

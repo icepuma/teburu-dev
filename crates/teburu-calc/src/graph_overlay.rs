@@ -284,7 +284,7 @@ pub fn computation_overlay_from_evaluation(
             sheet_name: sheet_names
                 .get(&anchor_key.0)
                 .cloned()
-                .unwrap_or_else(|| anchor_key.0.as_str().to_owned()),
+                .unwrap_or_else(|| anchor_key.0.to_string().to_owned()),
             anchor: anchor_key.1,
             bounds: info.bounds,
             rows: info.rows,

@@ -4,10 +4,10 @@ use teburu_core::SheetId;
 
 /// A node in a packed graph. Cell and point labels use the sheet name and A1
 /// address. All formula cells in the typed layout are parsed, nonvolatile
-/// and static. Other forms use the full v1 record.
+/// and static. Other forms use the full record.
 #[derive(Debug, Clone, Copy)]
 pub enum PackedNodeRef<'a> {
-    /// An existing v1 node, including all structural metadata.
+    /// An existing node, including all structural metadata.
     Record(&'a Node),
     /// A cell with its original style, metadata, value or formula and cache.
     Cell {
@@ -41,7 +41,7 @@ pub enum PackedNodeRef<'a> {
 /// non-spilling. Containment has ordinal zero and no properties.
 #[derive(Debug, Clone, Copy)]
 pub enum PackedEdgeRef<'a> {
-    /// A full v1 edge with its properties.
+    /// A full edge with its properties.
     Record(&'a Edge),
     /// A sheet-to-cell containment or a formula-to-point reference.
     Local {

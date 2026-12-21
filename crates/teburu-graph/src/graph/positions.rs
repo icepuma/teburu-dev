@@ -42,16 +42,15 @@ impl Positions {
     }
 }
 
-// NodeId constructors enforce the lowercase hexadecimal representation.
+// The first `digits` hexadecimal digits of the digest, as a number.
 fn prefix(id: &NodeId, digits: usize) -> usize {
-    let mut value = 0;
-    for &byte in &id.as_str().as_bytes()[NodeId::PREFIX.len()..][..digits] {
-        let nibble = if byte.is_ascii_digit() {
-            byte - b'0'
+    (0..digits).fold(0, |value, digit| {
+        let byte = id.digest()[digit / 2];
+        let nibble = if digit % 2 == 0 {
+            byte >> 4
         } else {
-            byte - b'a' + 10
+            byte & 0x0f
         };
-        value = value * 16 + usize::from(nibble);
-    }
-    value
+        value * 16 + usize::from(nibble)
+    })
 }
