@@ -52,8 +52,7 @@ use crate::capability::{
 };
 use crate::host::{VbaInputRequest, VbaMessage};
 use crate::interpreter::{
-    ClassInstance, CollectionEntry, CollectionInstance, ErrState, EventSink, Interpreter,
-    ModuleState, ObjectSlot, RuntimeError,
+    ClassInstance, ErrState, EventSink, Interpreter, ModuleState, ObjectSlot, RuntimeError,
 };
 use crate::value::{UdtFieldValue, Value, VbaArray};
 use crate::vfs::FileEffect;
@@ -187,16 +186,9 @@ impl CloneContext {
                     field_visibility: instance.field_visibility.clone(),
                     terminated: instance.terminated,
                 }),
-                ObjectSlot::Collection(collection) => ObjectSlot::Collection(CollectionInstance {
-                    entries: collection
-                        .entries
-                        .iter()
-                        .map(|entry| CollectionEntry {
-                            key: entry.key.clone(),
-                            item: self.clone_value(&entry.item),
-                        })
-                        .collect(),
-                }),
+                ObjectSlot::Collection(collection) => {
+                    ObjectSlot::Collection(collection.map_items(|item| self.clone_value(item)))
+                }
             })
             .collect()
     }

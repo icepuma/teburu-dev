@@ -1,6 +1,6 @@
 use super::{
-    Arc, BTreeMap, Cell, CellAddr, CellIndexes, CellState, CellType, CellValue, CivilDate,
-    CivilTime, DateSystem, ExcelError, Formula, FormulaKind, OoxmlError, OoxmlResult,
+    Arc, BTreeMap, Cached, Cell, CellAddr, CellIndexes, CellState, CellType, CellValue, CivilDate,
+    CivilTime, Cow, DateSystem, ExcelError, Formula, FormulaKind, OoxmlError, OoxmlResult,
     PendingSharedFormula, RangeRef, Scalar, SharedGroup, SharedStrings, WorksheetCells,
     invalid_cell, parse_cell_address, parse_xsd_bool,
 };
@@ -88,7 +88,7 @@ pub(super) fn consume_cells(
 }
 
 // Consume only balanced, unprefixed cells. Fall back to the event parser on
-// encoded text, unknown attributes, split reads and non-numeric cached results.
+// other attributes, split reads and text that needs more than entity decoding.
 fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
     let input = input.strip_prefix(b"<c r=\"")?;
     let end = input.iter().take(11).position(|&b| b == b'"')?;
@@ -114,17 +114,27 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
     {
         return Some((reference, Scalar::StyledBlank(style), tail));
     }
-    if let Some(formula) = input
-        .strip_prefix(b"><f")
-        .or_else(|| input.strip_prefix(b" t=\"n\"><f"))
-    {
+    let (input, cell_type) = if let Some(raw) = input.strip_prefix(b" t=\"") {
+        let end = raw.iter().take(4).position(|&b| b == b'"')?;
+        let cell_type = match &raw[..end] {
+            b"n" => CellType::Number,
+            b"s" => CellType::SharedString,
+            b"str" => CellType::Str,
+            b"b" => CellType::Bool,
+            b"e" => CellType::Error,
+            _ => return None,
+        };
+        (&raw[end + 1..], cell_type)
+    } else {
+        (input, CellType::Number)
+    };
+    if let Some(formula) = input.strip_prefix(b"><f") {
+        if cell_type == CellType::SharedString {
+            return None;
+        }
         let (expr, index, tail) = if let Some(body) = formula.strip_prefix(b">") {
-            let n = body.iter().position(|&b| b == b'<')?;
-            let expr = std::str::from_utf8(&body[..n]).ok()?;
-            if !expr.bytes().all(|b| (32..=126).contains(&b) && b != b'&') || expr.contains("]]>") {
-                return None;
-            }
-            (expr, None, body[n..].strip_prefix(b"</f>")?)
+            let (expr, tail) = plain_text(body)?;
+            (expr, None, tail.strip_prefix(b"</f>")?)
         } else {
             let raw = formula.strip_prefix(b" t=\"shared\" si=\"")?;
             let end = raw.iter().take(11).position(|&b| b == b'"')?;
@@ -132,11 +142,20 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
                 return None;
             }
             let index = std::str::from_utf8(&raw[..end]).ok()?.parse().ok()?;
-            ("", Some(index), raw[end..].strip_prefix(b"\"/>")?)
+            (
+                Cow::Borrowed(""),
+                Some(index),
+                raw[end..].strip_prefix(b"\"/>")?,
+            )
         };
         let (cached, tail) = if let Some(v) = tail.strip_prefix(b"<v>") {
-            let (text, rest) = numeric_text(v)?;
-            ((!text.is_empty()).then_some(text), rest)
+            if cell_type == CellType::Number {
+                let (text, rest) = numeric_text(v)?;
+                ((!text.is_empty()).then_some(Cached::Number(text)), rest)
+            } else {
+                let (value, rest) = typed_value(cell_type, v)?;
+                (Some(Cached::Value(value)), rest)
+            }
         } else {
             (None, tail)
         };
@@ -146,30 +165,77 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
         };
         return Some((reference, scalar, tail.strip_prefix(b"</c>")?));
     }
-    let (raw, shared) = if let Some(raw) = input.strip_prefix(b" t=\"s\"><v>") {
-        (raw, true)
+    let raw = input.strip_prefix(b"><v>")?;
+    let (scalar, tail) = if matches!(cell_type, CellType::Number | CellType::SharedString) {
+        let (text, tail) = numeric_text(raw)?;
+        if text.is_empty() {
+            return None;
+        }
+        let scalar = if cell_type == CellType::Number {
+            Scalar::Number(text, style)
+        } else {
+            Scalar::Text(text, style)
+        };
+        (scalar, tail)
     } else {
-        (
-            input
-                .strip_prefix(b"><v>")
-                .or_else(|| input.strip_prefix(b" t=\"n\"><v>"))?,
-            false,
-        )
+        let (value, tail) = typed_value(cell_type, raw)?;
+        (Scalar::Value(value, style), tail)
     };
-    let (text, tail) = numeric_text(raw)?;
-    let tail = tail.strip_prefix(b"</c>")?;
-    if text.is_empty() {
+    Some((reference, scalar, tail.strip_prefix(b"</c>")?))
+}
+
+/// Reads a `str`, `b` or `e` value. Leaves invalid ones to the event reader,
+/// which reports the error.
+fn typed_value(cell_type: CellType, raw: &[u8]) -> Option<(CellValue, &[u8])> {
+    let (text, tail) = plain_text(raw)?;
+    let value = match cell_type {
+        CellType::Str => {
+            let mut text = text.into_owned();
+            crate::xstring::decode(&mut text, 0);
+            CellValue::Text(text)
+        }
+        CellType::Bool => CellValue::boolean(parse_xsd_bool(text.trim())?),
+        CellType::Error => CellValue::error(ExcelError::parse(text.trim()).ok()?),
+        _ => return None,
+    };
+    Some((value, tail.strip_prefix(b"</v>")?))
+}
+
+/// Reads text up to the next tag and resolves the five predefined entities.
+/// Leaves character references, line endings that need normalization and
+/// anything invalid to the event reader.
+fn plain_text(raw: &[u8]) -> Option<(Cow<'_, str>, &[u8])> {
+    const ENTITIES: [(&str, char); 5] = [
+        ("amp;", '&'),
+        ("lt;", '<'),
+        ("gt;", '>'),
+        ("quot;", '"'),
+        ("apos;", '\''),
+    ];
+    let end = raw.iter().position(|&b| b == b'<')?;
+    let text = std::str::from_utf8(&raw[..end]).ok()?;
+    let mut entities = false;
+    for b in text.bytes() {
+        entities |= b == b'&';
+        if b < b' ' && !matches!(b, b'\t' | b'\n') {
+            return None;
+        }
+    }
+    if text.contains("]]>") {
         return None;
     }
-    Some((
-        reference,
-        if shared {
-            Scalar::Text(text, style)
-        } else {
-            Scalar::Number(text, style)
-        },
-        tail,
-    ))
+    if !entities {
+        return Some((Cow::Borrowed(text), &raw[end..]));
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut parts = text.split('&');
+    out.push_str(parts.next()?);
+    for part in parts {
+        let (name, c) = ENTITIES.iter().find(|(name, _)| part.starts_with(name))?;
+        out.push(*c);
+        out.push_str(&part[name.len()..]);
+    }
+    Some((Cow::Owned(out), &raw[end..]))
 }
 
 fn numeric_text(raw: &[u8]) -> Option<(&str, &[u8])> {
@@ -186,6 +252,13 @@ fn numeric_text(raw: &[u8]) -> Option<(&str, &[u8])> {
     ))
 }
 
+fn cached_value(part: &str, addr: CellAddr, cached: Cached<'_>) -> OoxmlResult<CellValue> {
+    match cached {
+        Cached::Number(text) => parse_number(part, addr, text).map(CellValue::Number),
+        Cached::Value(value) => Ok(value),
+    }
+}
+
 fn store_scalar(
     part: &str,
     addr: CellAddr,
@@ -196,7 +269,7 @@ fn store_scalar(
     let ok = match scalar {
         Scalar::SharedMember(index, cached, style) => {
             let cached = cached
-                .map(|s| parse_number(part, addr, s).map(CellValue::Number))
+                .map(|value| cached_value(part, addr, value))
                 .transpose()?;
             cells.check_budget()?;
             // The first master and range are final once both have been seen.
@@ -226,7 +299,7 @@ fn store_scalar(
         }
         Scalar::Formula(expr, cached, style) => {
             let value = cached
-                .map(|s| parse_number(part, addr, s).map(CellValue::Number))
+                .map(|value| cached_value(part, addr, value))
                 .transpose()?;
             cells.check_budget()?;
             let cell =
@@ -243,6 +316,17 @@ fn store_scalar(
             cells.check_budget()?;
             cells.data.push_number(addr, value, style)
         }
+        Scalar::Value(value, style) => {
+            cells.check_budget()?;
+            let indexes = CellIndexes {
+                style,
+                cm: None,
+                vm: None,
+            };
+            cells
+                .data
+                .push(addr, indexes.apply(Cell::from_value(value)), None)
+        }
         Scalar::StyledBlank(style) => {
             cells.check_budget()?;
             let cell = Cell::from_value(CellValue::Empty).with_style_index(style);
@@ -250,19 +334,18 @@ fn store_scalar(
         }
         Scalar::Text(text, style) => {
             let index = shared_index(part, addr, text)?;
-            let out_of_range = || OoxmlError::SharedStringOutOfRange {
-                part: part.to_owned(),
-                index,
-                count: shared.len(),
-            };
             let id = u32::try_from(index)
                 .ok()
                 .filter(|&id| (id as usize) < shared.len())
-                .ok_or_else(out_of_range)?;
+                .ok_or_else(|| OoxmlError::SharedStringOutOfRange {
+                    part: part.to_owned(),
+                    index,
+                    count: shared.len(),
+                })?;
             cells.check_budget()?;
             let guide = shared.guides.get(&index).cloned();
             if let Some(style) = style {
-                let value = shared.get(index).ok_or_else(out_of_range)?;
+                let value = shared.copy(part, index)?;
                 let cell = Cell::from_value(CellValue::text(value)).with_style_index(style);
                 cells.data.push(addr, cell, guide)
             } else {
@@ -357,7 +440,9 @@ pub(super) fn finish_cell(
             let text = if inline_present {
                 inline_rich.take_text()
             } else {
-                value_text
+                let mut text = value_text;
+                crate::xstring::decode(&mut text, 0);
+                text
             };
             CellValue::text(text)
         } else if value_present {
@@ -414,16 +499,13 @@ fn decode_value(
         CellType::SharedString => {
             let index = shared_index(part, addr, text)?;
             *guide = shared.guides.get(&index).cloned();
-            match shared.get(index) {
-                Some(value) => Ok(Some(CellValue::text(value))),
-                None => Err(OoxmlError::SharedStringOutOfRange {
-                    part: part.to_owned(),
-                    index,
-                    count: shared.len(),
-                }),
-            }
+            Ok(Some(CellValue::text(shared.copy(part, index)?)))
         }
-        CellType::Str | CellType::InlineStr => Ok(Some(CellValue::text(text))),
+        CellType::Str | CellType::InlineStr => {
+            let mut text = text.to_owned();
+            crate::xstring::decode(&mut text, 0);
+            Ok(Some(CellValue::Text(text)))
+        }
         CellType::Bool => {
             let trimmed = text.trim();
             let value = parse_xsd_bool(trimmed).ok_or_else(|| {

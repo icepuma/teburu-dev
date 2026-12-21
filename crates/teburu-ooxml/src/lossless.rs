@@ -225,7 +225,7 @@ fn encode_value_cell(value: &CellValue) -> OoxmlResult<(Option<&'static str>, St
             Ok((None, format!("<v>{formatted}</v>")))
         }
         CellValue::Text(text) => {
-            let escaped = escape_xml_text(text, "cell text")?;
+            let escaped = escape_xml_text(&crate::xstring::encode(text), "cell text")?;
             let preserve = text.chars().next().is_some_and(char::is_whitespace)
                 || text.chars().next_back().is_some_and(char::is_whitespace)
                 || text.contains(['\n', '\r', '\t']);
@@ -258,7 +258,7 @@ fn encode_cached_value(value: &CellValue) -> OoxmlResult<(Option<&'static str>, 
             Ok((None, format!("<v>{formatted}</v>")))
         }
         CellValue::Text(text) => {
-            let escaped = escape_xml_text(text, "cached text value")?;
+            let escaped = escape_xml_text(&crate::xstring::encode(text), "cached text value")?;
             Ok((Some("str"), format!("<v>{escaped}</v>")))
         }
         CellValue::Bool(value) => Ok((
@@ -586,6 +586,11 @@ impl RawEditSet {
         }
     }
 
+    /// Returns the encoding of the edited part.
+    pub(crate) const fn encoding(&self) -> XmlEncoding {
+        self.encoding
+    }
+
     /// Adds a raw replacement (bytes already in the target encoding).
     pub(crate) fn replace_raw(&mut self, start: usize, end: usize, bytes: Vec<u8>) {
         self.replacements.push((start, end, bytes));
@@ -638,9 +643,12 @@ impl RawEditSet {
                     detail: "out-of-range raw XML insertion".to_owned(),
                 });
             }
-            if let Some((start, end, _)) = replacements
-                .iter()
-                .find(|(start, end, _)| *anchor > *start && *anchor < *end)
+            // The replacements are sorted and disjoint, so only the last one
+            // that starts before the anchor can contain it.
+            let before = replacements.partition_point(|(start, _, _)| start < anchor);
+            if let Some((start, end, _)) = replacements[..before]
+                .last()
+                .filter(|(_, end, _)| anchor < end)
             {
                 return Err(OoxmlError::UnsupportedEdit {
                     detail: format!(

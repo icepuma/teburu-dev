@@ -139,6 +139,7 @@ pub mod validate;
 mod worksheet;
 mod writer;
 mod xml;
+mod xstring;
 
 pub use detect::{
     CONTENT_TYPE_WORKBOOK_XLSB, CONTENT_TYPE_WORKBOOK_XLSM, CONTENT_TYPE_WORKBOOK_XLSX,

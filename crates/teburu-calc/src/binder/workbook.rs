@@ -49,6 +49,30 @@ fn instantiate(previous: &BoundCellFormula, raw: &str, address: CellAddr) -> Opt
 }
 
 fn patch_refs(expr: &mut BoundExpr, old: &str, raw: &str, cursor: &mut usize) -> Option<()> {
+    // Long operator chains nest on the left: follow that side in a loop.
+    let mut rights = Vec::new();
+    let mut expr = expr;
+    while matches!(
+        expr.kind,
+        BoundExprKind::Binary { .. } | BoundExprKind::Percent(_)
+    ) {
+        expr = match &mut expr.kind {
+            BoundExprKind::Binary { left, right, .. } => {
+                rights.push(right);
+                left
+            }
+            BoundExprKind::Percent(operand) => operand,
+            _ => return None,
+        };
+    }
+    patch_operand(expr, old, raw, cursor)?;
+    for right in rights.into_iter().rev() {
+        patch_refs(right, old, raw, cursor)?;
+    }
+    Some(())
+}
+
+fn patch_operand(expr: &mut BoundExpr, old: &str, raw: &str, cursor: &mut usize) -> Option<()> {
     match &mut expr.kind {
         BoundExprKind::Reference(reference) => {
             let span = expr.span.start..expr.span.end;
@@ -82,13 +106,7 @@ fn patch_refs(expr: &mut BoundExpr, old: &str, raw: &str, cursor: &mut usize) ->
             reference.form = form_for_bounds(reference.bounds, false, false);
             *cursor = span.end;
         }
-        BoundExprKind::Binary { left, right, .. } => {
-            patch_refs(left, old, raw, cursor)?;
-            patch_refs(right, old, raw, cursor)?;
-        }
-        BoundExprKind::Unary { operand, .. } | BoundExprKind::Percent(operand) => {
-            patch_refs(operand, old, raw, cursor)?;
-        }
+        BoundExprKind::Unary { operand, .. } => patch_refs(operand, old, raw, cursor)?,
         BoundExprKind::Call {
             callee: None, args, ..
         } => {

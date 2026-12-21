@@ -390,7 +390,7 @@ impl Program {
         Self {
             parsed,
             index,
-            modules,
+            modules: modules.into_iter().map(Rc::new).collect(),
             procedures,
             udt_defs,
             diagnostics,

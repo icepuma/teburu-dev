@@ -287,16 +287,13 @@ pub(crate) fn dispatch_builtin(
         "array" => {
             let cells = args.len();
             interp.check_array_cells(cells)?;
-            let elements: Vec<Value> = args
+            let elements = args
                 .into_iter()
-                .map(|value| {
-                    if matches!(value, Value::Missing) {
-                        Value::Empty
-                    } else {
-                        value
-                    }
+                .map(|value| match value {
+                    Value::Missing => Ok(Value::Empty),
+                    value => interp.own_value(value, 1),
                 })
-                .collect();
+                .collect::<Result<Vec<_>, _>>()?;
             Value::Array(Rc::new(RefCell::new(VbaArray::from_elements(
                 elements,
                 VbaType::Variant,
@@ -354,7 +351,7 @@ pub(crate) fn dispatch_builtin(
         "instrrev" => string_instrrev(interp, &args, default_compare)?,
         "replace" => string_replace(interp, &args, default_compare)?,
         "split" => string_split(interp, &args, default_compare)?,
-        "join" => string_join(&args)?,
+        "join" => string_join(interp, &args)?,
         "filter" => string_filter(interp, &args, default_compare)?,
         "trim" | "ltrim" | "rtrim" => {
             require_args(&args, 1, 1)?;

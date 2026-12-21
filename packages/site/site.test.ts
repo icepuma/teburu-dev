@@ -28,7 +28,7 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
     page.setDefaultTimeout(6000)
     const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
     const file = page.locator('input[type=file]')
-    const cell = (address: string) => page.getByRole('button', { name: address, exact: true })
+    const cell = (address: string) => page.locator('.grid button[data-cell="' + address + '"]')
     const wait = (text: string) => page.getByText(text, { exact: true }).first().waitFor()
     const checkChevron = async (label: string) => {
         const select = page.getByRole('combobox', { name: label, exact: true })
@@ -170,11 +170,11 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         const address = page.getByLabel('Go to cell')
         const search = page.getByLabel('Search cells')
         const selected = (key: string) =>
-            page.locator('.grid button[aria-pressed=true][aria-label="' + key + '"]').waitFor()
-        await click('C2')
+            page.locator('.grid button[aria-pressed=true][data-cell="' + key + '"]').waitFor()
+        await cell('C2').click()
         expect(await cell('C2').textContent()).toBe('$12.00')
         expect(await page.getByLabel('Cell value or formula').inputValue()).toBe('12')
-        await click('D2')
+        await cell('D2').click()
         await page.keyboard.press('Control+f')
         expect(await search.evaluate((el) => el === document.activeElement)).toBe(true)
         await search.fill('$36.00')
@@ -208,6 +208,28 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await inline.fill('99')
         await inline.press('Escape')
         expect(await cell('B2').textContent()).toBe('3')
+        expect(await cell('D2').getAttribute('aria-label')).toBe('D2, $36.00')
+        expect(await cell('L30').getAttribute('aria-label')).toBe('L30')
+        // Worker replies are tasks, so the grid stays busy for this whole script.
+        const moved = await page.evaluate(async () => {
+            const recalculate = document.querySelector<HTMLButtonElement>(
+                '[aria-label="Recalculate"]',
+            )!
+            const active = () => document.querySelector<HTMLElement>('.grid [aria-pressed=true]')!
+            const render = async () => {
+                for (let i = 0; i < 20; i++) await null
+            }
+            recalculate.click()
+            await render()
+            active().dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+            )
+            await render()
+            return [recalculate.disabled, active().dataset.cell]
+        })
+        expect(moved).toEqual([true, 'B3'])
+        await page.locator('[aria-label="Recalculate"]:enabled').waitFor()
+        await cell('B2').click()
         await cell('B2').press('5')
         await inline.press('Enter')
         const editor = page.getByLabel('Cell value or formula')
@@ -228,7 +250,7 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         })
         await page.getByText(/Could not open broken/).waitFor()
         expect(await cell('D2').textContent()).toBe('$60.00')
-        await click('E2')
+        await cell('E2').click()
         await editor.fill('=D2+1')
         await click('Apply')
         await wait('61')
@@ -282,9 +304,9 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         await wait('Result 5')
         await page.getByLabel('Use sheet values').check()
         const useCell = page.getByRole('button', { name: /Use selected cell for/ })
-        await click('B2')
+        await cell('B2').click()
         await useCell.first().click()
-        await click('C2')
+        await cell('C2').click()
         await useCell.nth(1).click()
         await click('Run macro')
         await wait('Result 17')
@@ -527,3 +549,39 @@ x = &HFF`
         await browser.close()
     }
 }, 45000)
+
+test('close the workbook after a WebAssembly trap', async () => {
+    const browser = await chromium.launch()
+    const server = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        async fetch(request) {
+            const path = new URL(request.url).pathname
+            const asset = Bun.file('dist' + (path === '/' ? '/index.html' : path))
+            if (!/\/engine-[^/]+\.js$/.test(path)) return new Response(asset)
+            // Make Download fail as it does when the engine traps.
+            const trap = `const post = self.postMessage.bind(self);
+                self.postMessage = (message) => {
+                    if (message.bytes) throw new WebAssembly.RuntimeError('unreachable');
+                    post(message);
+                };`
+            return new Response(trap + (await asset.text()), {
+                headers: { 'Content-Type': 'text/javascript' },
+            })
+        },
+    })
+    try {
+        const page = await browser.newPage()
+        page.setDefaultTimeout(6000)
+        await page.goto(server.url.href)
+        await page.waitForSelector('astro-island:not([ssr])')
+        await page.getByRole('button', { name: 'Try the sample workbook' }).click()
+        await page.locator('.grid button[data-cell="D2"]').waitFor()
+        await page.getByRole('button', { name: 'Download copy' }).click()
+        await page.getByText('The workbook engine stopped. Reopen your workbook.').waitFor()
+        expect(await page.locator('.grid').count()).toBe(0)
+    } finally {
+        await browser.close()
+        server.stop(true)
+    }
+}, 30000)

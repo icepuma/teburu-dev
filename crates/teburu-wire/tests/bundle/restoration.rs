@@ -183,3 +183,68 @@ fn json_value_model_roundtrip_is_stable() {
     let reparsed = parse_str(&text, &JsonLimits::DEFAULT).expect("parse");
     assert_eq!(reparsed, value);
 }
+
+fn styled_document() -> (SheetId, WorkbookDocument) {
+    let id = WorkbookId::derive_str(&["old-bundle"]);
+    let sheet_id = SheetId::derive_for_workbook(&id, "S");
+    let mut data = SheetData::new();
+    data.insert(
+        addr("A1"),
+        Cell::from_value(CellValue::Number(1.0)).with_style_index(3),
+    );
+    data.set_value(addr("B1"), CellValue::Number(2.0));
+    let mut workbook = Workbook::new(id);
+    let sheet = Sheet::new(
+        sheet_id.clone(),
+        SheetName::new("S").expect("name"),
+        SheetKind::Worksheet,
+    );
+    workbook.add_sheet(sheet.with_data(data)).expect("sheet");
+    let part = PackagePart::new(
+        PartName::new("xl/workbook.xml").expect("name"),
+        b"<workbook/>".to_vec(),
+    );
+    let package = Package::from_parts(vec![part], None).expect("package");
+    let document = WorkbookDocument::new(package, workbook, Limits::default()).expect("document");
+    (sheet_id, document)
+}
+
+/// Version 0.3.0 wrote this bundle after `Clear` removed the styled cell A1.
+#[test]
+fn bundle_from_0_3_0_restores_a_removed_styled_cell() {
+    let json = include_str!("data/styled-cell-removed-0.3.0.json");
+    let bundle = teburu_wire::WorkbookBundle::from_json_str(json).expect("decode");
+    let restored = bundle
+        .restore()
+        .expect("restore")
+        .document
+        .expect("document");
+    let (sheet, mut expected) = styled_document();
+    expected.remove_cell(&sheet, addr("A1")).expect("remove");
+    assert_eq!(restored, expected);
+    assert!(restored.cell(&sheet, addr("A1")).is_none());
+    let graph = WorkbookGraph::from_document(&restored).graph;
+    let again = teburu_wire::WorkbookBundle::from_document(&restored, &graph).expect("bundle");
+    assert_eq!(again.to_canonical_json_string().expect("json"), json);
+}
+
+#[test]
+fn bundle_restores_a_cleared_cell_with_its_style() {
+    let (sheet, mut document) = styled_document();
+    document
+        .apply_edit(DocumentEdit::clear(sheet.clone(), addr("A1")))
+        .expect("clear");
+    let graph = WorkbookGraph::from_document(&document).graph;
+    let bundle = teburu_wire::WorkbookBundle::from_document(&document, &graph).expect("bundle");
+    let json = bundle.to_json_bytes().expect("json");
+    let restored = teburu_wire::WorkbookBundle::from_json_bytes(&json)
+        .expect("decode")
+        .restore()
+        .expect("restore")
+        .document
+        .expect("document");
+    assert_eq!(restored, document);
+    let cell = restored.cell(&sheet, addr("A1")).expect("styled blank");
+    assert_eq!(cell.value(), Some(&CellValue::Empty));
+    assert_eq!(cell.style_index(), Some(3));
+}

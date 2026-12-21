@@ -16,6 +16,7 @@ pub(crate) struct RichTextCollector {
     base_units: usize,
     rph_depth: Option<u32>,
     t_depth: Option<u32>,
+    t_start: usize,
 }
 
 impl RichTextCollector {
@@ -66,7 +67,10 @@ impl RichTextCollector {
                 self.advance_to(end).ok_or_else(invalid)?;
                 self.rph_depth = Some(depth);
             }
-            "t" if self.t_depth.is_none() => self.t_depth = Some(depth),
+            "t" if self.t_depth.is_none() => {
+                self.t_depth = Some(depth);
+                self.t_start = self.target().len();
+            }
             _ => {}
         }
         Ok(())
@@ -86,9 +90,19 @@ impl RichTextCollector {
     pub(crate) fn on_end(&mut self, local: &str, depth: u32) {
         if local == "t" && self.t_depth == Some(depth) {
             self.t_depth = None;
+            let start = self.t_start;
+            crate::xstring::decode(self.target(), start);
         }
         if local == "rPh" && self.rph_depth == Some(depth) {
             self.rph_depth = None;
+        }
+    }
+
+    fn target(&mut self) -> &mut String {
+        if self.rph_depth.is_some() {
+            &mut self.phonetic
+        } else {
+            &mut self.text
         }
     }
 
@@ -103,12 +117,7 @@ impl RichTextCollector {
         position: u64,
     ) -> OoxmlResult<()> {
         if self.collecting() {
-            let target = if self.rph_depth.is_some() {
-                &mut self.phonetic
-            } else {
-                &mut self.text
-            };
-            append_xml_text(part, event, position, target)?;
+            append_xml_text(part, event, position, self.target())?;
         }
         Ok(())
     }

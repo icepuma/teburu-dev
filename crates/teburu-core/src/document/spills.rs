@@ -1,6 +1,6 @@
 use super::{
     CellAddr, CellEdit, DocumentEdit, DocumentError, EditAllowance, EditOutcome, Formula,
-    FormulaKind, SheetId, SpillAnchorOutcome, SpillRangeInfo, WorkbookDocument,
+    FormulaKind, SheetId, SpillAnchorOutcome, SpillRangeInfo, WorkbookDocument, spill_range,
     validate_formula_text,
 };
 
@@ -14,9 +14,7 @@ impl WorkbookDocument {
         };
         let mut ranges = Vec::new();
         for (anchor, cell) in sheet_ref.data().formula_candidates() {
-            if let Some(formula) = cell.formula()
-                && let FormulaKind::DynamicArray { range: Some(range) } = formula.kind()
-            {
+            if let Some(range) = spill_range(cell) {
                 let owned_cells = sheet_ref
                     .data()
                     .keys_range(range)
@@ -159,6 +157,15 @@ impl WorkbookDocument {
                 return Err(error);
             }
         };
+        // The new content is a value, a normal formula or a blank.
+        if anchor.is_applied()
+            && let Some(anchors) = self.spill_anchors.get_mut(&sheet_index)
+        {
+            anchors.retain(|anchor| *anchor != addr);
+            if anchors.is_empty() {
+                self.spill_anchors.remove(&sheet_index);
+            }
+        }
         Ok(SpillAnchorOutcome {
             anchor,
             cleared_children,

@@ -303,7 +303,7 @@ pub struct ArrayConstant {
 }
 
 /// A formula expression node with its source span.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Expr {
     /// Node kind and payload.
     pub kind: ExprKind,
@@ -311,7 +311,58 @@ pub struct Expr {
     pub span: Span,
 }
 
+// Deriving this would use one stack frame per operator of a long chain.
+impl Clone for Expr {
+    fn clone(&self) -> Self {
+        // The derived code is faster for the common expression without a chain.
+        let is_chain = matches!(
+            &self.kind,
+            ExprKind::Binary { left: operand, .. } | ExprKind::Percent(operand)
+                if matches!(operand.kind, ExprKind::Binary { .. } | ExprKind::Percent(_))
+        );
+        if !is_chain {
+            return Self::new(self.kind.clone(), self.span);
+        }
+        let Ok(cloned) = self.map_operands(|operand| {
+            Ok::<_, std::convert::Infallible>(Self::new(operand.kind.clone(), operand.span))
+        });
+        cloned
+    }
+}
+
 impl Expr {
+    /// Rebuilds an operator chain with `map` applied to its operands. Chains such
+    /// as `A1+A2+...` nest on the left, so that side is followed in a loop.
+    /// Any other expression is itself the only operand.
+    pub(crate) fn map_operands<E>(
+        &self,
+        mut map: impl FnMut(&Self) -> Result<Self, E>,
+    ) -> Result<Self, E> {
+        let mut chain = Vec::with_capacity(8);
+        let mut current = self;
+        while let ExprKind::Binary { left: operand, .. } | ExprKind::Percent(operand) =
+            &current.kind
+        {
+            chain.push(current);
+            current = operand;
+        }
+        let mut result = map(current)?;
+        for node in chain.into_iter().rev() {
+            let left = Box::new(result);
+            let kind = if let ExprKind::Binary { op, right, .. } = &node.kind {
+                ExprKind::Binary {
+                    op: *op,
+                    left,
+                    right: Box::new(map(right)?),
+                }
+            } else {
+                ExprKind::Percent(left)
+            };
+            result = Self::new(kind, node.span);
+        }
+        Ok(result)
+    }
+
     /// Creates an expression node.
     #[must_use]
     pub const fn new(kind: ExprKind, span: Span) -> Self {

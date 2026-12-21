@@ -5,6 +5,7 @@
 //! phonetic `<rPh>` runs are stored separately.
 
 use quick_xml::events::Event;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use teburu_core::{Limits, sheet::SharedText};
@@ -17,6 +18,9 @@ use crate::xml::read_xml_events;
 pub(crate) struct SharedStrings {
     pub(crate) entries: SharedText,
     pub(crate) guides: BTreeMap<u64, Arc<str>>,
+    /// Bytes copied out of the table so far, across all worksheets.
+    pub(crate) copied: Cell<u64>,
+    pub(crate) max_copied: u64,
 }
 
 impl SharedStrings {
@@ -31,6 +35,28 @@ impl SharedStrings {
     pub(crate) fn get(&self, index: u64) -> Option<&str> {
         let index = usize::try_from(index).ok()?;
         self.entries.get(index)
+    }
+
+    /// Copies one string into a cell that cannot share it. The copies count
+    /// against `max_uncompressed_bytes`, because a few bytes of worksheet XML
+    /// can repeat a string of any length.
+    pub(crate) fn copy(&self, part: &str, index: u64) -> OoxmlResult<String> {
+        let text = self
+            .get(index)
+            .ok_or_else(|| OoxmlError::SharedStringOutOfRange {
+                part: part.to_owned(),
+                index,
+                count: self.len(),
+            })?;
+        let size = self.copied.get().saturating_add(text.len() as u64);
+        if size > self.max_copied {
+            return Err(OoxmlError::TotalUncompressedTooLarge {
+                size,
+                limit: self.max_copied,
+            });
+        }
+        self.copied.set(size);
+        Ok(text.to_owned())
     }
 }
 
@@ -118,5 +144,7 @@ pub(crate) fn parse_shared_strings(
     Ok(SharedStrings {
         entries: SharedText::new(entries),
         guides,
+        copied: Cell::new(0),
+        max_copied: limits.max_uncompressed_bytes,
     })
 }

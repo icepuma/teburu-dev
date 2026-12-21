@@ -277,7 +277,15 @@ fn emit_untouched_cell_xml_byte_identical_when_patching_one_cell_in_poi_wild_fix
             .and_then(CellValue::as_text),
         Some("edited title")
     );
-    assert!(doc2.cell(&sid2, existing_cell).is_none());
+    // The cleared cell is styled in this workbook, so it stays as a styled blank.
+    let baseline = original_pkg.into_document(&limits).expect("doc");
+    let style = baseline
+        .cell(&sid, existing_cell)
+        .and_then(teburu_core::Cell::style_index);
+    assert!(style.is_some());
+    let cleared = doc2.cell(&sid2, existing_cell).expect("styled blank");
+    assert_eq!(cleared.value(), Some(&CellValue::Empty));
+    assert_eq!(cleared.style_index(), style);
     assert_eq!(
         doc2.cell(&sid2, a1("Z100"))
             .and_then(|c| c.formula())

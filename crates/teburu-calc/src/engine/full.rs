@@ -1,8 +1,9 @@
 use super::{
-    BTreeMap, CalcEnvironment, CellKey, DIAG_DYNAMIC_PASS_LIMIT, DIAG_STABILIZATION_LIMIT,
-    Diagnostic, EngineOptions, EvalError, Evaluator, FullEvaluationOutput, FunctionRegistry,
-    Limits, Severity, SpillState, Value, Workbook, WorkbookEvaluation, attach_spill_trace,
-    build_trace, engine_diagnostic, prepare, run_iterative_scc,
+    BTreeMap, BTreeSet, CalcEnvironment, CalcNodeId, CellKey, DIAG_DYNAMIC_PASS_LIMIT,
+    DIAG_STABILIZATION_LIMIT, Diagnostic, EngineOptions, EvalError, Evaluator,
+    FullEvaluationOutput, FunctionRegistry, Limits, Severity, SpillState, Value, Workbook,
+    WorkbookEvaluation, attach_spill_trace, build_trace, engine_diagnostic, learn_references,
+    prepare, run_iterative_scc, settled_first,
 };
 
 /// Runs a complete workbook evaluation from scratch.
@@ -41,6 +42,13 @@ pub(crate) fn run_full_evaluation(
     let mut dynamic_change_count = 0u32;
     let mut stabilization_change_count = 0u32;
     let mut pass_count = 0u32;
+    // Until one pass finishes, the graph lacks the targets of dynamic references.
+    let mut resolved = false;
+    let unresolved: BTreeSet<CalcNodeId> = graph
+        .dynamic_nodes()
+        .into_iter()
+        .chain(graph.fixed_edit_seeds.iter().copied())
+        .collect();
     let mut limit_diagnostics: Vec<Diagnostic> = Vec::new();
     loop {
         pass_count = pass_count.saturating_add(1);
@@ -48,6 +56,13 @@ pub(crate) fn run_full_evaluation(
         let mut reused = 0;
         let schedule = graph.shared_schedule();
         let settings = workbook.calc_settings();
+        let (settled, deferred) = if resolved {
+            (schedule.groups.iter().collect(), Vec::new())
+        } else {
+            settled_first(&graph, &schedule, &unresolved)
+        };
+        // An unresolved reference cannot enter a circular group before its first member.
+        let stable_cycles = !deferred.iter().any(|group| group.cyclic);
         let (
             pass_values,
             anchors,
@@ -71,50 +86,74 @@ pub(crate) fn run_full_evaluation(
             evaluator.set_known_spill_owners(previous_state.child_owner.clone());
             let mut iterative_values = BTreeMap::new();
             let mut iterative_reports = Vec::new();
-            for group in &schedule.groups {
-                if group.cyclic && settings.iterate() {
-                    let report = run_iterative_scc(
-                        &mut evaluator,
-                        &graph,
-                        &group.nodes,
-                        settings,
-                        &mut iterative_values,
-                    )?;
-                    iterative_reports.push(report);
-                } else {
-                    for &node_id in &group.nodes {
-                        let Some(node) = graph.node(node_id) else {
-                            continue;
-                        };
-                        let key = node.cell_key();
-                        let before = evaluator.remaining_fuel();
-                        let diagnostic_count = evaluator.diagnostic_count();
-                        let value = if !previous.is_empty()
-                            && costs[node_id] != 0
-                            && let Some(value) = previous.remove(&key)
-                            && evaluator.replay(&key, costs[node_id])?
-                        {
-                            reused += 1;
-                            value
-                        } else {
-                            evaluator.evaluate_prebound_formula(
-                                node_id,
-                                &node.sheet_id,
-                                node.address,
-                            )?
-                        };
-                        if pass_count == 1
+            let evaluate = || -> Result<(), EvalError> {
+                for group in settled.into_iter().chain(deferred) {
+                    if group.cyclic && settings.iterate() {
+                        let report = run_iterative_scc(
+                            &mut evaluator,
+                            &graph,
+                            &group.nodes,
+                            settings,
+                            &mut iterative_values,
+                        )?;
+                        iterative_reports.push(report);
+                    } else {
+                        for &node_id in &group.nodes {
+                            let Some(node) = graph.node(node_id) else {
+                                continue;
+                            };
+                            let key = node.cell_key();
+                            let before = evaluator.remaining_fuel();
+                            let diagnostic_count = evaluator.diagnostic_count();
+                            let value = if !previous.is_empty()
+                                && costs[node_id] != 0
+                                && let Some(value) = previous.remove(&key)
+                                && evaluator.replay(&key, costs[node_id])?
+                            {
+                                reused += 1;
+                                value
+                            } else {
+                                evaluator.evaluate_prebound_formula(
+                                    node_id,
+                                    &node.sheet_id,
+                                    node.address,
+                                )?
+                            };
+                            if !resolved
                             && !costs.is_empty()
                             // Binding diagnostics are copied every pass. Re-run any
                             // formula that produced a runtime diagnostic, even inside IFERROR.
                             && evaluator.diagnostic_count() == diagnostic_count
                             && matches!(value, Value::Number(_) | Value::Bool(_) | Value::Empty | Value::Text(_))
-                        {
-                            costs[node_id] = before - evaluator.remaining_fuel();
+                            {
+                                costs[node_id] = before - evaluator.remaining_fuel();
+                            }
+                            evaluator.scheduled_values.insert(key, value);
                         }
-                        evaluator.scheduled_values.insert(key, value);
                     }
                 }
+                Ok(())
+            };
+            if let Err(error) = evaluate() {
+                // An unresolved reference can recurse into a long chain. Retry
+                // with the references found so far, which order the chain first.
+                let references = evaluator.dynamic_references().clone();
+                drop(evaluator);
+                if matches!(error, EvalError::RecursionLimitExceeded { .. })
+                    && dynamic_change_count < options.max_dynamic_passes
+                    && learn_references(&mut graph, references)
+                {
+                    dynamic_change_count += 1;
+                    previous.clear();
+                    costs.fill(0);
+                    if let Some(p) = profile.as_mut() {
+                        p.data
+                            .pass_stats
+                            .push(((p.now)() - pass_start, reused, true, false));
+                    }
+                    continue;
+                }
+                return Err(error);
             }
             let mut node_values = std::mem::take(&mut evaluator.scheduled_values);
             node_values.append(&mut iterative_values);
@@ -155,8 +194,23 @@ pub(crate) fn run_full_evaluation(
         } else {
             graph.update_spill_layout(&anchors)
         };
-        let mut continue_loop = dyn_changed || spill_layout_changed || graph_spill_changed;
-        if dyn_changed {
+        // Formulas read unfinished providers on demand. The results are final unless
+        // the resolved references add a cycle or an unresolved one could have entered
+        // a cycle early. Spills and host functions always use another pass.
+        let settled_values = dyn_changed
+            && !resolved
+            && registry.builtin_only
+            && stable_cycles
+            && !dynamic_truncated
+            && !spill_layout_changed
+            && !graph_spill_changed
+            && anchors.is_empty()
+            && graph.shared_schedule().cycles == schedule.cycles;
+        let first_result = !resolved;
+        resolved = true;
+        let mut continue_loop =
+            (dyn_changed && !settled_values) || spill_layout_changed || graph_spill_changed;
+        if dyn_changed && !settled_values {
             dynamic_change_count = dynamic_change_count.saturating_add(1);
             if dynamic_change_count > options.max_dynamic_passes {
                 limit_diagnostics.push(engine_diagnostic(
@@ -262,7 +316,7 @@ pub(crate) fn run_full_evaluation(
         previous.clear();
         // Re-evaluate the dynamic and volatile roots and their complete dependent
         // closure. Unresolved names, host calls and spill changes use normal evaluation.
-        if pass_count == 1
+        if first_result
             && !costs.is_empty()
             && dyn_changed
             && !dynamic_truncated

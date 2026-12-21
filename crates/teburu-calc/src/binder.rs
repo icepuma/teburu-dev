@@ -46,6 +46,7 @@ mod workbook;
 pub(crate) use formula::bind_formula_in_index;
 use formula::bind_measured;
 pub use formula::{bind_formula, bind_formula_ast};
+use names::DefinitionShape;
 use targets::{
     form_for_bounds, resolve_bound_reference, resolve_external_target, sheet_range_text,
 };
@@ -57,6 +58,7 @@ use structured::resolve_structured_reference;
 pub(crate) use workbook::bind_measured_workbook;
 pub use workbook::{bind_document, bind_workbook};
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
@@ -77,7 +79,8 @@ use teburu_formula::{
 };
 
 use crate::functions::{
-    FunctionOrigin, FunctionResolver, canonical_function_name, resolve_function_symbol,
+    FunctionOrigin, FunctionResolver, canonical_function_name, is_volatile_function,
+    resolve_function_symbol,
 };
 use crate::ir::{
     BoundArray, BoundExpr, BoundExprKind, BoundFormula, BoundName, BoundReference,
@@ -439,6 +442,8 @@ pub(crate) struct ModelIndex<'a> {
     sheet_by_folded: BTreeMap<String, usize>,
     table_by_folded: BTreeMap<String, usize>,
     names_by_scope: BTreeMap<(NameScopeKey, String), Vec<usize>>,
+    /// Classified names, so that names which share operands are read once.
+    name_shapes: RefCell<BTreeMap<(NameScopeKey, String), DefinitionShape>>,
 }
 
 enum NameLookup<'a> {
@@ -481,6 +486,7 @@ impl<'a> ModelIndex<'a> {
             sheet_by_folded,
             table_by_folded,
             names_by_scope,
+            name_shapes: RefCell::default(),
         }
     }
 
@@ -600,63 +606,6 @@ struct LocalInfo {
     normalized: String,
 }
 
-struct DefinitionShape {
-    is_reference: bool,
-    targets: Vec<DefinedNameTarget>,
-    dynamic_functions: BTreeSet<String>,
-    opaque: Option<(String, String)>,
-}
-
-impl DefinitionShape {
-    fn value() -> Self {
-        Self {
-            is_reference: false,
-            targets: Vec::new(),
-            dynamic_functions: BTreeSet::new(),
-            opaque: None,
-        }
-    }
-
-    fn opaque(code: impl Into<String>, message: impl Into<String>) -> Self {
-        Self {
-            is_reference: false,
-            targets: Vec::new(),
-            dynamic_functions: BTreeSet::new(),
-            opaque: Some((code.into(), message.into())),
-        }
-    }
-
-    fn merge_operands(operands: Vec<Self>) -> Self {
-        let mut result = Self::value();
-        for operand in operands {
-            if let Some((code, message)) = operand.opaque {
-                return Self::opaque(code, message);
-            }
-            result.targets.extend(operand.targets);
-            result.dynamic_functions.extend(operand.dynamic_functions);
-        }
-        result
-    }
-
-    fn into_definition(self) -> DefinedNameDefinition {
-        if let Some((code, message)) = self.opaque {
-            return DefinedNameDefinition::Opaque { code, message };
-        }
-        let dynamic_functions = self.dynamic_functions.into_iter().collect::<Vec<_>>();
-        if self.is_reference {
-            DefinedNameDefinition::Reference {
-                targets: self.targets,
-                dynamic_functions,
-            }
-        } else {
-            DefinedNameDefinition::Value {
-                targets: self.targets,
-                dynamic_functions,
-            }
-        }
-    }
-}
-
 struct Binder<'a> {
     index: &'a ModelIndex<'a>,
     current: SheetMeta,
@@ -667,6 +616,11 @@ struct Binder<'a> {
     diagnostics: Vec<Diagnostic>,
     uses_implicit_intersection: bool,
     uses_spill: bool,
+    /// Current and permitted depth, counted as the evaluator counts it.
+    depth: usize,
+    max_depth: usize,
+    /// First expression below the permitted depth.
+    too_deep: Option<Span>,
 }
 
 impl<'a> Binder<'a> {
@@ -681,6 +635,9 @@ impl<'a> Binder<'a> {
             diagnostics: Vec::new(),
             uses_implicit_intersection: false,
             uses_spill: false,
+            depth: 0,
+            max_depth: options.limits.max_nesting_depth.max(256),
+            too_deep: None,
         }
     }
 
@@ -780,6 +737,18 @@ impl<'a> Binder<'a> {
     }
 
     fn bind_expr(&mut self, expr: &Expr) -> BoundExpr {
+        self.depth += 1;
+        let bound = if self.depth > self.max_depth {
+            self.too_deep.get_or_insert(expr.span);
+            BoundExpr::new(BoundExprKind::Missing, expr.span)
+        } else {
+            self.bind_expr_inner(expr)
+        };
+        self.depth -= 1;
+        bound
+    }
+
+    fn bind_expr_inner(&mut self, expr: &Expr) -> BoundExpr {
         match &expr.kind {
             ExprKind::Number(value) => BoundExpr::new(BoundExprKind::Number(*value), expr.span),
             ExprKind::Text(value) => BoundExpr::new(BoundExprKind::Text(value.clone()), expr.span),
@@ -800,27 +769,7 @@ impl<'a> Binder<'a> {
                     expr.span,
                 )
             }
-            ExprKind::Binary { op, left, right } => {
-                if *op == BinaryOp::Range
-                    && let Some(bound) = self.try_bind_simple_range(left, right, expr.span)
-                {
-                    return bound;
-                }
-                let left = self.bind_expr(left);
-                let right = self.bind_expr(right);
-                BoundExpr::new(
-                    BoundExprKind::Binary {
-                        op: *op,
-                        left: Box::new(left),
-                        right: Box::new(right),
-                    },
-                    expr.span,
-                )
-            }
-            ExprKind::Percent(operand) => {
-                let operand = self.bind_expr(operand);
-                BoundExpr::new(BoundExprKind::Percent(Box::new(operand)), expr.span)
-            }
+            ExprKind::Binary { .. } | ExprKind::Percent(_) => self.bind_chain(expr),
             ExprKind::Call { callee, args } => self.bind_call(callee, args, expr.span),
             ExprKind::Array(array) => {
                 let rows = array

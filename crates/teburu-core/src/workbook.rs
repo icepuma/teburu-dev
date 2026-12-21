@@ -8,6 +8,7 @@
 //! uniqueness, table layout/columns, and external-link references.
 
 mod external;
+mod index;
 mod names;
 mod tables;
 
@@ -15,7 +16,7 @@ pub use external::{ExternalBookRef, ExternalLink, ExternalTargetMode};
 pub use names::{DefinedName, DefinedNameScope};
 pub use tables::{Table, TableColumn};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::address::{CellRef, RangeRef};
@@ -393,6 +394,7 @@ pub struct Workbook {
     defined_names: Vec<DefinedName>,
     tables: Vec<Table>,
     external_links: Vec<ExternalLink>,
+    keys: index::KeyIndex,
 }
 
 impl Workbook {
@@ -410,6 +412,7 @@ impl Workbook {
             defined_names: Vec::new(),
             tables: Vec::new(),
             external_links: Vec::new(),
+            keys: index::KeyIndex::default(),
         }
     }
 
@@ -469,6 +472,7 @@ impl Workbook {
 
     /// Returns mutable access to the sheet with the given id.
     pub fn sheet_mut(&mut self, id: &SheetId) -> Option<&mut Sheet> {
+        self.keys.invalidate();
         self.sheets.iter_mut().find(|sheet| sheet.id() == id)
     }
 
@@ -480,6 +484,7 @@ impl Workbook {
 
     /// Returns mutable access to the sheet at `index`.
     pub fn sheet_at_mut(&mut self, index: usize) -> Option<&mut Sheet> {
+        self.keys.invalidate();
         self.sheets.get_mut(index)
     }
 
@@ -513,6 +518,10 @@ impl Workbook {
     /// Returns [`WorkbookError`] on duplicate ids/names or invalid sheet data.
     pub fn add_sheet(&mut self, sheet: Sheet) -> Result<(), WorkbookError> {
         self.check_new_sheet(&sheet)?;
+        self.keys.update(|keys| {
+            keys.sheets.insert(sheet.id().clone(), sheet.kind());
+            keys.sheet_names.insert(fold_name(sheet.name().as_str()));
+        });
         self.sheets.push(sheet);
         Ok(())
     }
@@ -532,6 +541,10 @@ impl Workbook {
             });
         }
         self.check_new_sheet(&sheet)?;
+        self.keys.update(|keys| {
+            keys.sheets.insert(sheet.id().clone(), sheet.kind());
+            keys.sheet_names.insert(fold_name(sheet.name().as_str()));
+        });
         self.sheets.insert(index, sheet);
         Ok(())
     }
@@ -561,13 +574,17 @@ impl Workbook {
     pub fn add_defined_name(&mut self, defined_name: DefinedName) -> Result<(), WorkbookError> {
         defined_name.validate()?;
         if let DefinedNameScope::Sheet(sheet) = defined_name.scope()
-            && self.sheet(sheet).is_none()
+            && !self.keys.get(self).sheets.contains_key(sheet)
         {
             return Err(WorkbookError::MissingSheet {
                 sheet: sheet.clone(),
             });
         }
-        self.check_defined_name_conflict(&defined_name)?;
+        let folded = fold_name(defined_name.name());
+        self.check_defined_name_conflict(&defined_name, &folded)?;
+        self.keys.update(|keys| {
+            keys.defined.insert((defined_name.scope().clone(), folded));
+        });
         self.defined_names.push(defined_name);
         Ok(())
     }
@@ -596,44 +613,38 @@ impl Workbook {
     /// collides with a workbook-scoped defined name.
     pub fn add_table(&mut self, table: Table) -> Result<(), WorkbookError> {
         table.validate()?;
-        let Some(sheet) = self.sheet(table.sheet()) else {
+        let keys = self.keys.get(self);
+        let Some(kind) = keys.sheets.get(table.sheet()) else {
             return Err(WorkbookError::MissingSheet {
                 sheet: table.sheet().clone(),
             });
         };
-        if sheet.kind() != SheetKind::Worksheet {
+        if *kind != SheetKind::Worksheet {
             return Err(WorkbookError::InvalidTable {
                 table: table.name().to_owned(),
                 reason: "table must belong to a worksheet",
             });
         }
         let folded = fold_name(table.name());
-        if self
-            .tables
-            .iter()
-            .any(|existing| fold_name(existing.name()) == folded)
-        {
+        if keys.tables.contains(&folded) {
             return Err(WorkbookError::DuplicateTableName {
                 name: table.name().to_owned(),
             });
         }
-        if self
-            .tables
-            .iter()
-            .any(|existing| existing.id() == table.id())
-        {
+        if keys.table_ids.contains(&table.id()) {
             return Err(WorkbookError::DuplicateTableId { id: table.id() });
         }
-        if self
-            .defined_names
-            .iter()
-            .any(|defined| defined.scope().is_workbook() && fold_name(defined.name()) == folded)
-        {
+        let key = (DefinedNameScope::Workbook, folded);
+        if keys.defined.contains(&key) {
             return Err(WorkbookError::InvalidTable {
                 table: table.name().to_owned(),
                 reason: "table name conflicts with a workbook-scoped defined name",
             });
         }
+        self.keys.update(|keys| {
+            keys.tables.insert(key.1);
+            keys.table_ids.insert(table.id());
+        });
         self.tables.push(table);
         Ok(())
     }
@@ -689,10 +700,10 @@ impl Workbook {
         {
             return Err(WorkbookError::NoVisibleSheet);
         }
-        let mut sheet_ids = BTreeSet::new();
+        let mut sheet_kinds = BTreeMap::new();
         let mut sheet_names = BTreeSet::new();
         for sheet in &self.sheets {
-            if !sheet_ids.insert(sheet.id().clone()) {
+            if sheet_kinds.insert(sheet.id(), sheet.kind()).is_some() {
                 return Err(WorkbookError::DuplicateSheetId {
                     sheet: sheet.id().clone(),
                 });
@@ -716,7 +727,7 @@ impl Workbook {
         for defined in &self.defined_names {
             defined.validate()?;
             if let DefinedNameScope::Sheet(sheet) = defined.scope()
-                && self.sheet(sheet).is_none()
+                && !sheet_kinds.contains_key(sheet)
             {
                 return Err(WorkbookError::MissingSheet {
                     sheet: sheet.clone(),
@@ -735,18 +746,19 @@ impl Workbook {
         let mut table_ids = BTreeSet::new();
         for table in &self.tables {
             table.validate()?;
-            let Some(sheet) = self.sheet(table.sheet()) else {
+            let Some(kind) = sheet_kinds.get(table.sheet()) else {
                 return Err(WorkbookError::MissingSheet {
                     sheet: table.sheet().clone(),
                 });
             };
-            if sheet.kind() != SheetKind::Worksheet {
+            if *kind != SheetKind::Worksheet {
                 return Err(WorkbookError::InvalidTable {
                     table: table.name().to_owned(),
                     reason: "table must belong to a worksheet",
                 });
             }
-            if !table_names.insert(fold_name(table.name())) {
+            let folded = fold_name(table.name());
+            if !table_names.insert(folded.clone()) {
                 return Err(WorkbookError::DuplicateTableName {
                     name: table.name().to_owned(),
                 });
@@ -754,10 +766,7 @@ impl Workbook {
             if !table_ids.insert(table.id()) {
                 return Err(WorkbookError::DuplicateTableId { id: table.id() });
             }
-            if self.defined_names.iter().any(|defined| {
-                defined.scope().is_workbook()
-                    && fold_name(defined.name()) == fold_name(table.name())
-            }) {
+            if name_keys.contains(&(DefinedNameScope::Workbook, folded)) {
                 return Err(WorkbookError::InvalidTable {
                     table: table.name().to_owned(),
                     reason: "table name conflicts with a workbook-scoped defined name",
@@ -784,21 +793,13 @@ impl Workbook {
     }
 
     fn check_new_sheet(&self, sheet: &Sheet) -> Result<(), WorkbookError> {
-        if self
-            .sheets
-            .iter()
-            .any(|existing| existing.id() == sheet.id())
-        {
+        let keys = self.keys.get(self);
+        if keys.sheets.contains_key(sheet.id()) {
             return Err(WorkbookError::DuplicateSheetId {
                 sheet: sheet.id().clone(),
             });
         }
-        let folded = fold_name(sheet.name().as_str());
-        if self
-            .sheets
-            .iter()
-            .any(|existing| fold_name(existing.name().as_str()) == folded)
-        {
+        if keys.sheet_names.contains(&fold_name(sheet.name().as_str())) {
             return Err(WorkbookError::DuplicateSheetName {
                 name: sheet.name().as_str().to_owned(),
             });
@@ -813,22 +814,22 @@ impl Workbook {
         Ok(())
     }
 
-    fn check_defined_name_conflict(&self, defined_name: &DefinedName) -> Result<(), WorkbookError> {
-        let folded = fold_name(defined_name.name());
-        if self.defined_names.iter().any(|existing| {
-            existing.scope() == defined_name.scope() && fold_name(existing.name()) == folded
-        }) {
+    fn check_defined_name_conflict(
+        &self,
+        defined_name: &DefinedName,
+        folded: &str,
+    ) -> Result<(), WorkbookError> {
+        let keys = self.keys.get(self);
+        if keys
+            .defined
+            .contains(&(defined_name.scope().clone(), folded.to_owned()))
+        {
             return Err(WorkbookError::DuplicateDefinedName {
                 scope: defined_name.scope().clone(),
                 name: defined_name.name().to_owned(),
             });
         }
-        if defined_name.scope().is_workbook()
-            && self
-                .tables
-                .iter()
-                .any(|table| fold_name(table.name()) == folded)
-        {
+        if defined_name.scope().is_workbook() && keys.tables.contains(folded) {
             return Err(WorkbookError::InvalidDefinedName {
                 name: defined_name.name().to_owned(),
                 reason: "defined name conflicts with a table name",

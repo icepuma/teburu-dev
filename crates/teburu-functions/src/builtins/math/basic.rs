@@ -1,8 +1,9 @@
 use super::{
     Array, CallArg, ExcelError, FunctionContext, FunctionResult, RoundMode, Value, arg_number,
     arg_number_or, arg_raw, arg_value, coerce_to_number, criteria_arg, is_missing_slot, lift_unary,
-    number_value, reference_populated_values, value_to_array,
+    number_value, reference_populated_values,
 };
+use crate::builtins::extent::{aligned_arrays, common_extent};
 
 pub(super) fn collect_aggregate_numbers(
     ctx: &mut dyn FunctionContext,
@@ -269,25 +270,21 @@ pub(super) fn fn_sumproduct(
     {
         return Ok(number_value(total));
     }
-    let mut arrays: Vec<Array> = Vec::with_capacity(args.len());
+    let mut values = Vec::with_capacity(args.len());
     for index in 0..args.len() {
         let raw = arg_raw(ctx, args, index)?;
         if let Value::Error(error) = raw {
             return Err(error.into());
         }
-        let array = value_to_array(ctx, &raw)?;
-        arrays.push(array);
+        values.push(raw);
     }
+    // Positions that are blank in every argument add nothing.
+    let (arrays, _) = aligned_arrays(ctx, values)?;
     let Some(first) = arrays.first() else {
         return Ok(Value::Number(0.0));
     };
     let rows = first.rows();
     let cols = first.cols();
-    for array in &arrays {
-        if array.rows() != rows || array.cols() != cols {
-            return Err(ExcelError::Value.into());
-        }
-    }
     let mut total = 0.0;
     for row in 0..rows {
         for col in 0..cols {
@@ -364,6 +361,9 @@ pub(super) fn fn_sumif(
         {
             return Err(ExcelError::Value.into());
         }
+        // The rest of both ranges is blank and adds nothing.
+        let (rows, cols) = common_extent(ctx, [criteria_area, sum_area]);
+        let (rows, cols) = (rows as usize, cols as usize);
         let cells = (rows as u64).saturating_mul(cols as u64);
         if cells <= ctx.max_array_cells() {
             ctx.consume_fuel(cells.saturating_mul(if sum_missing { 1 } else { 2 }))?;
@@ -468,6 +468,17 @@ pub(super) fn fn_sumifs(
                 break;
             }
         }
+        let (rows, cols) = if all_references {
+            // The rest of every range is blank and adds nothing.
+            let areas = raw_pairs
+                .iter()
+                .filter_map(|(raw, _)| single_reference_area(raw))
+                .chain([sum_area]);
+            let (rows, cols) = common_extent(ctx, areas);
+            (rows as usize, cols as usize)
+        } else {
+            (rows, cols)
+        };
         let cells = (rows as u64).saturating_mul(cols as u64);
         if all_references && cells <= ctx.max_array_cells() {
             ctx.consume_fuel(

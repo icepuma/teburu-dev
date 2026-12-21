@@ -27,6 +27,8 @@ impl Evaluator<'_> {
         }
         self.current_anchor
             .map(|anchor| (self.current_sheet_id.clone(), anchor))
+            // A defined name has no anchor. Its references belong to the cell.
+            .or_else(|| self.cell_stack.last().cloned())
     }
 
     pub(super) fn trace_push_precedent(&mut self, precedent: PrecedentTrace) {
@@ -171,20 +173,24 @@ impl Evaluator<'_> {
     }
 
     pub(super) fn clear_spill_for_anchor(&mut self, anchor: &CellKey) {
-        if self.spill_anchors.is_empty() && self.spill_child_owner.is_empty() {
+        // Every spilled cell lies in the bounds stored for its anchor.
+        let Some(info) = self.spill_anchors.remove(anchor) else {
+            return;
+        };
+        if info.status != SpillStatus::Spilled {
             return;
         }
-        let had_info = self.spill_anchors.remove(anchor).is_some();
-        let children: Vec<CellKey> = self
-            .spill_child_owner
-            .iter()
-            .filter(|(_, owner)| *owner == anchor)
-            .map(|(child, _)| child.clone())
-            .collect();
-        if had_info || !children.is_empty() {
-            for child in children {
-                self.spill_child_owner.remove(&child);
-                self.spill_child_values.remove(&child);
+        let (start, end) = (info.bounds.top_left(), info.bounds.bottom_right());
+        for row in start.row()..=end.row() {
+            for col in start.col()..=end.col() {
+                let Ok(addr) = CellAddr::new(row, col) else {
+                    continue;
+                };
+                let child = (anchor.0.clone(), addr);
+                if self.spill_child_owner.get(&child) == Some(anchor) {
+                    self.spill_child_owner.remove(&child);
+                    self.spill_child_values.remove(&child);
+                }
             }
         }
     }

@@ -275,6 +275,61 @@ fn lint_inconsistent_formula_pattern_true_positive_and_false_positive_controls()
 }
 
 #[test]
+fn lint_fingerprints_long_operator_chains_on_a_small_stack() {
+    let check = || {
+        let sum = |last: &str| format!("={}+{last}", vec!["1"; 1_000].join("+"));
+        let doc = TestWorkbook::new("lint-chain")
+            .formula("Sheet1", "A2", &sum("1"))
+            .formula("Sheet1", "B2", &sum("1"))
+            .formula("Sheet1", "C2", &sum("2"))
+            .formula("Sheet1", "A4", &format!("=1{}", "%".repeat(1_000)))
+            // Copies of a formula take their references from the one above.
+            .formula("Sheet1", "E1", &format!("={}", vec!["D1"; 1_000].join("+")))
+            .formula("Sheet1", "E2", &format!("={}", vec!["D2"; 1_000].join("+")))
+            .build_document();
+        let config = LintConfig::none().with_rule(LintRule::InconsistentFormulaPattern);
+        let report = runtime(doc, BindingManifest::new())
+            .validate_with(ValidationOptions::static_only().with_lints(config))
+            .expect("static");
+        let lints: Vec<_> = report
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == codes::LINT_INCONSISTENT_PATTERN)
+            .collect();
+        assert_eq!(lints.len(), 1);
+        assert_eq!(
+            lints[0].primary,
+            teburu_core::DiagnosticLocation::sheet_cell("Sheet1", addr("C2"))
+        );
+    };
+    std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(check)
+        .expect("thread")
+        .join()
+        .expect("no panic");
+}
+
+#[test]
+fn fingerprint_text_nests_operators_from_the_left() {
+    let workbook = TestWorkbook::new("lint-text");
+    let sheet = workbook.sheet_id("Sheet1");
+    let bound = teburu_calc::binder::bind_formula(
+        &workbook.build_workbook(),
+        &sheet,
+        "=(TRUE+FALSE)%-TRUE*FALSE%&SUM(TRUE%)",
+        &teburu_calc::binder::BindOptions::default(),
+    )
+    .bound
+    .expect("bound");
+    assert_eq!(
+        teburu_runtime::formula_fingerprint(&bound),
+        "bin(Concat,bin(Sub,pct(bin(Add,b(true),b(false))),bin(Mul,b(true),pct(b(false)))),\
+         call(SUM,,pct(b(true))))"
+    );
+}
+
+#[test]
 fn lint_self_reference_true_positive_and_clean_false_positive() {
     let doc = TestWorkbook::new("lint-self")
         .formula("Sheet1", "A1", "=A1+1")

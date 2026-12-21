@@ -1,6 +1,34 @@
 # Migration and compatibility guide
 
-The workspace targets 0.3.0. The first section describes changes since 0.2.0. The sections after it describe changes from 0.1.0 to 0.2.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+The workspace targets 0.3.0. The first section describes unreleased changes since 0.3.0. The next one describes changes from 0.2.0 to 0.3.0. The sections after it describe changes from 0.1.0 to 0.2.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+
+## Changes since 0.3.0
+
+The Rust and TypeScript signatures stay compatible. These results and rules change:
+
+- `CellEdit::Clear`, `CellEdit::SetValue(CellValue::Empty)` and `clearCell` keep
+  the style of a cell. Use `WorkbookDocument::remove_cell` to drop it too.
+- `setValue` rejects `NaN` and infinite numbers. Callers that passed `NaN` to
+  clear a cell must use `clearCell` or `null`.
+- Import rejects a worksheet part that two sheets use. Cell strings contain the
+  decoded character of an `_xHHHH_` escape.
+- `parse_formula` returns `NestingLimitExceeded` for formula trees over 1,024
+  levels. Repeated `#` operators and repeated calls count toward the nesting
+  limit.
+- Defined names that compute a reference, such as `OFFSET(...)`, are now
+  `DefinedNameDefinition::Value`. Their `dynamic_functions` can contain
+  volatile function names and `:`.
+- Circular formulas without iteration can show other values when a workbook
+  opens. They now match the values after an edit.
+- Most workbooks with `INDIRECT` or `OFFSET` report one pass.
+- VBA arrays and user-defined types copy on assignment and `ByVal`. Macros that
+  relied on shared contents need `ByRef`.
+- A VBA error or prompt in an automatic `Change` or `Calculate` handler now
+  fails or suspends the macro that made the change. It was dropped before.
+- VBA `Collection` keys that differ only in the case of non-ASCII letters now
+  collide with error 457.
+- One VBA expression can have at most 1,024 chained operators, member accesses
+  or calls. Prefix operators, `^` and `TypeOf` count toward the nesting limit.
 
 ## Calculation profiles are non-exhaustive
 

@@ -247,6 +247,8 @@ fn dynamic_pass_limit_emits_diagnostic_and_stays_bounded() {
     fixture.set_number("Sheet1", "A1", 3.0);
     fixture.set_number("Sheet1", "C1", 1.0);
     fixture.set_formula("Sheet1", "B1", "=INDIRECT(IF(C1=1,\"A1\",\"C1\"))");
+    // A dynamic cycle requires a pass beyond the limit.
+    fixture.set_formula("Sheet1", "D1", "=INDIRECT(\"D1\")");
     let registry = teburu_functions::builtin_registry();
     let mut env = MockEnvironment::default();
     let limits = Limits::default();

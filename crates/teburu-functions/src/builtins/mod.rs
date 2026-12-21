@@ -73,6 +73,8 @@ mod distributions;
 mod engineering;
 #[cfg(feature = "statistical")]
 mod ets;
+#[cfg(any(feature = "lookup", feature = "math", feature = "statistical"))]
+mod extent;
 #[cfg(feature = "financial")]
 mod financial;
 #[cfg(feature = "lookup")]

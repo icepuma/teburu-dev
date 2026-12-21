@@ -1,13 +1,103 @@
+use std::collections::HashSet;
+
 use super::{
     AstName, BTreeSet, BinaryOp, Binder, BoundExpr, BoundExprKind, BoundName,
     DIAG_EXTERNAL_UNDECLARED, DIAG_NAME_AMBIGUOUS, DIAG_NAME_OPAQUE, DIAG_NAME_TARGET_UNRESOLVED,
     DIAG_NAME_UNKNOWN, DIAG_REF_UNRESOLVED, DefinedName, DefinedNameDefinition, DefinedNameScope,
-    DefinedNameTarget, DefinitionShape, Expr, ExprKind, LocalRef, NameLookup, NameResolution,
+    DefinedNameTarget, Expr, ExprKind, LocalRef, NameLookup, NameResolution, NameScopeKey,
     Severity, SheetId, SheetMeta, SheetRange, Span, canonical_function_name,
-    definition_unresolved_reason, is_hidden_local_syntax, parse_formula_with_limits,
-    resolve_external_target, resolve_structured_reference, sheet_range_text, simple_range_from_ast,
-    simple_reference_from_ast,
+    definition_unresolved_reason, is_hidden_local_syntax, is_volatile_function,
+    parse_formula_with_limits, resolve_external_target, resolve_structured_reference,
+    sheet_range_text, simple_range_from_ast, simple_reference_from_ast,
 };
+
+/// Most references that one defined name may use, including those of the names
+/// it uses. Names that double each other would otherwise grow exponentially.
+const MAX_NAME_TARGETS: usize = 16_384;
+
+#[derive(Clone)]
+pub(super) struct DefinitionShape {
+    /// Whether the targets alone give the value: ranges and unions of ranges.
+    is_reference: bool,
+    /// Number of names on the longest path below this expression.
+    height: usize,
+    targets: Vec<DefinedNameTarget>,
+    dynamic_functions: BTreeSet<String>,
+    opaque: Option<(String, String)>,
+}
+
+impl DefinitionShape {
+    fn value() -> Self {
+        Self {
+            is_reference: false,
+            height: 0,
+            targets: Vec::new(),
+            dynamic_functions: BTreeSet::new(),
+            opaque: None,
+        }
+    }
+
+    fn opaque(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            is_reference: false,
+            height: 0,
+            targets: Vec::new(),
+            dynamic_functions: BTreeSet::new(),
+            opaque: Some((code.into(), message.into())),
+        }
+    }
+
+    /// Combines the operands of a computed value, or of a union when
+    /// `is_reference` is set. Only a union gives repeated targets a meaning.
+    fn merge_operands(operands: Vec<Self>, is_reference: bool) -> Self {
+        let mut result = Self::value();
+        result.is_reference = is_reference;
+        let mut seen = HashSet::new();
+        for operand in operands {
+            result.height = result.height.max(operand.height);
+            result.dynamic_functions.extend(operand.dynamic_functions);
+            for target in operand.targets {
+                let repeated = !is_reference
+                    && match &target {
+                        DefinedNameTarget::Reference(reference) => !seen.insert(reference.clone()),
+                        _ => result.targets.contains(&target),
+                    };
+                if repeated {
+                    continue;
+                }
+                if result.targets.len() == MAX_NAME_TARGETS {
+                    return Self::opaque(
+                        "name.target_limit",
+                        format!("defined name uses more than {MAX_NAME_TARGETS} references"),
+                    );
+                }
+                result.targets.push(target);
+            }
+        }
+        result
+    }
+
+    fn into_definition(self) -> DefinedNameDefinition {
+        if let Some((code, message)) = self.opaque {
+            return DefinedNameDefinition::Opaque { code, message };
+        }
+        let dynamic_functions = self.dynamic_functions.into_iter().collect::<Vec<_>>();
+        if self.is_reference {
+            DefinedNameDefinition::Reference {
+                targets: self.targets,
+                dynamic_functions,
+            }
+        } else {
+            DefinedNameDefinition::Value {
+                targets: self.targets,
+                dynamic_functions,
+            }
+        }
+    }
+}
+
+/// Longest chain of names that use each other.
+const MAX_NAME_DEPTH: usize = 32;
 
 impl Binder<'_> {
     pub(super) fn bind_name_expr(&mut self, name: &AstName, span: Span) -> BoundExpr {
@@ -254,6 +344,7 @@ impl Binder<'_> {
     }
 
     fn classify_defined_name(&self, defined: &DefinedName) -> DefinedNameDefinition {
+        // The classification never refers to the formula that uses the name.
         let mut visited = BTreeSet::new();
         self.classify_defined_name_inner(defined, &mut visited, 0)
             .into_definition()
@@ -265,7 +356,7 @@ impl Binder<'_> {
         visited: &mut BTreeSet<(Option<SheetId>, String)>,
         depth: usize,
     ) -> DefinitionShape {
-        if depth > 32 {
+        if depth > MAX_NAME_DEPTH {
             return DefinitionShape::opaque("name.depth", "defined name chain is too deep");
         }
         let scope_key = match defined.scope() {
@@ -279,12 +370,33 @@ impl Binder<'_> {
                 format!("defined name '{}' refers to itself", defined.name()),
             );
         }
+        let cache_key = (
+            NameScopeKey::from_scope(defined.scope()),
+            defined.name().to_lowercase(),
+        );
+        let known = self
+            .index
+            .name_shapes
+            .borrow()
+            .get(&cache_key)
+            // Inside another name the result can depend on that name: it may
+            // close a cycle or pass the depth limit.
+            .filter(|shape| depth == 0 || shape.opaque.is_none())
+            .cloned();
+        if let Some(shape) = known {
+            visited.remove(&key);
+            return if depth + shape.height > MAX_NAME_DEPTH + 1 {
+                DefinitionShape::opaque("name.depth", "defined name chain is too deep")
+            } else {
+                shape
+            };
+        }
         let context = match defined.scope() {
             DefinedNameScope::Sheet(sheet) => self.index.sheet_meta_by_id(sheet),
             DefinedNameScope::Workbook => self.index.first_sheet(),
         }
         .cloned();
-        let result = match context {
+        let mut result = match context {
             Some(context) => {
                 match parse_formula_with_limits(defined.refers_to(), &self.options.limits) {
                     Ok(formula) => self.classify_expr(formula.expr(), &context, visited, depth + 1),
@@ -297,6 +409,13 @@ impl Binder<'_> {
             ),
         };
         visited.remove(&key);
+        result.height += 1;
+        if depth == 0 || result.opaque.is_none() {
+            self.index
+                .name_shapes
+                .borrow_mut()
+                .insert(cache_key, result.clone());
+        }
         result
     }
 
@@ -330,68 +449,35 @@ impl Binder<'_> {
                 shape
             }
             ExprKind::Name(name) => self.classify_name_reference(name, context, visited, depth),
-            ExprKind::Binary { op, left, right } => {
-                if *op == BinaryOp::Range
-                    && let Some(result) = simple_range_from_ast(self.index, context, left, right)
-                {
-                    return match result {
-                        Ok(reference) => {
-                            let mut shape = DefinitionShape::value();
-                            shape.is_reference = true;
-                            shape.targets.push(DefinedNameTarget::Reference(reference));
-                            shape
-                        }
-                        Err(message) => DefinitionShape::opaque("name.invalid_reference", message),
-                    };
-                }
-                let left_shape = self.classify_expr(left, context, visited, depth);
-                let right_shape = self.classify_expr(right, context, visited, depth);
-                let mut shape = DefinitionShape::merge_operands(vec![left_shape, right_shape]);
-                shape.is_reference =
-                    matches!(op, BinaryOp::Range | BinaryOp::Intersect | BinaryOp::Union);
-                shape
+            ExprKind::Binary { .. } | ExprKind::Percent(_) => {
+                self.classify_chain(expr, context, visited, depth)
             }
-            ExprKind::Unary { operand, .. } | ExprKind::Percent(operand) => {
+            ExprKind::Unary { operand, .. } | ExprKind::Spill(operand) => {
                 let mut shape = self.classify_expr(operand, context, visited, depth);
                 shape.is_reference = false;
                 shape
             }
-            ExprKind::Spill(operand) | ExprKind::ImplicitIntersection(operand) => {
+            ExprKind::ImplicitIntersection(operand) => {
                 self.classify_expr(operand, context, visited, depth)
             }
             ExprKind::Call { callee, args } => {
-                let mut dynamic = None;
+                let mut recalculated = None;
                 if let ExprKind::Name(name) = &callee.kind
                     && name.qualifier.is_none()
                 {
                     let canonical = canonical_function_name(&name.text);
-                    if canonical == "INDIRECT" || canonical == "OFFSET" {
-                        dynamic = Some(canonical);
+                    // This includes the dynamic references OFFSET and INDIRECT.
+                    if is_volatile_function(&canonical) {
+                        recalculated = Some(canonical);
                     }
                 }
-                let mut operand_shapes = Vec::new();
-                for arg in args {
-                    operand_shapes.push(self.classify_expr(arg, context, visited, depth));
-                }
-                let mut shape = DefinitionShape::merge_operands(operand_shapes);
-                if let Some(function) = dynamic {
-                    shape.is_reference = true;
-                    shape.dynamic_functions.insert(function);
-                } else {
-                    shape.is_reference = false;
-                }
+                let mut shape = self.classify_operands(args, false, context, visited, depth);
+                shape.dynamic_functions.extend(recalculated);
                 shape
             }
             ExprKind::Array(array) => {
-                let mut shapes = Vec::new();
-                for row in &array.rows {
-                    for item in row {
-                        shapes.push(self.classify_expr(item, context, visited, depth));
-                    }
-                }
-                let mut shape = DefinitionShape::merge_operands(shapes);
-                shape.is_reference = false;
-                shape
+                let items = array.rows.iter().flatten();
+                self.classify_operands(items, false, context, visited, depth)
             }
             ExprKind::Number(_)
             | ExprKind::Text(_)
@@ -399,6 +485,78 @@ impl Binder<'_> {
             | ExprKind::Error(_)
             | ExprKind::Missing => DefinitionShape::value(),
         }
+    }
+
+    // Long operator chains nest on the left: follow that side in a loop.
+    fn classify_chain(
+        &self,
+        expr: &Expr,
+        context: &SheetMeta,
+        visited: &mut BTreeSet<(Option<SheetId>, String)>,
+        depth: usize,
+    ) -> DefinitionShape {
+        let mut operands = Vec::new();
+        let mut is_union = true;
+        let mut computes_range = false;
+        let mut current = expr;
+        loop {
+            match &current.kind {
+                ExprKind::Binary { op, left, right } => {
+                    if *op == BinaryOp::Range {
+                        match simple_range_from_ast(self.index, context, left, right) {
+                            Some(Ok(reference)) => {
+                                let mut range = DefinitionShape::value();
+                                range.is_reference = true;
+                                range.targets.push(DefinedNameTarget::Reference(reference));
+                                if operands.is_empty() && is_union {
+                                    return range;
+                                }
+                                break;
+                            }
+                            Some(Err(message)) => {
+                                return DefinitionShape::opaque("name.invalid_reference", message);
+                            }
+                            None => computes_range = true,
+                        }
+                    }
+                    is_union &= *op == BinaryOp::Union;
+                    operands.push(&**right);
+                    current = left;
+                }
+                ExprKind::Percent(operand) => {
+                    is_union = false;
+                    current = operand;
+                }
+                _ => break,
+            }
+        }
+        operands.push(current);
+        let operands = operands.into_iter().rev();
+        let mut shape = self.classify_operands(operands, is_union, context, visited, depth);
+        if computes_range {
+            shape.dynamic_functions.insert(":".to_owned());
+        }
+        shape
+    }
+
+    fn classify_operands<'e>(
+        &self,
+        operands: impl IntoIterator<Item = &'e Expr>,
+        is_union: bool,
+        context: &SheetMeta,
+        visited: &mut BTreeSet<(Option<SheetId>, String)>,
+        depth: usize,
+    ) -> DefinitionShape {
+        let mut shapes = Vec::new();
+        for operand in operands {
+            let shape = self.classify_expr(operand, context, visited, depth);
+            if shape.opaque.is_some() {
+                return shape;
+            }
+            shapes.push(shape);
+        }
+        let is_reference = is_union && shapes.iter().all(|shape| shape.is_reference);
+        DefinitionShape::merge_operands(shapes, is_reference)
     }
 
     fn classify_name_reference(

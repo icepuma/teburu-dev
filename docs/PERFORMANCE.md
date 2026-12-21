@@ -227,8 +227,9 @@ a blank at the end of the key column causes repeated copies of the table.
 
 The `calculated.xlsx` fixture has 352 VLOOKUP calls on a 515-row table.
 MATCH computes the column number from calculated keys. A reference to the
-same cell in an unused IF branch creates a cycle in the graph. INDIRECT
-causes a second pass. This tests both range copies and result reuse.
+same cell in an unused IF branch creates a cycle in the graph. An INDIRECT
+reference is resolved in the first pass. This tests lookups with a calculated
+column and the rule for a second pass.
 
 The `horizontal.xlsx` fixture has 128 rows of shared formulas, each with
 96 columns. Each row has a different multiplier. The test measures import
@@ -291,7 +292,7 @@ The four fields are zero for full calculations. Browser clock precision
 can give zero for short stages. Function times overlap evaluation time.
 
 A call without pending edits runs a full calculation. Replacing a formula,
-clearing a cell or using a custom environment also requires a full calculation.
+clearing a formula or using a custom environment also requires a full calculation.
 The viewer uses full calculation for iterative workbooks and when it detects
 spills, random functions or incomplete dynamic reference tracking. The
 ordinary `recalculate()` and `recalculateProfiled()` calls discard the session.
@@ -316,7 +317,9 @@ Each pass can index up to eight lookup tables with a combined limit of 65,536
 keys and 1 MiB of normalized key text. Each pass has a separate index budget
 of up to 524,288 steps or the configured evaluation limit, whichever is lower.
 Each attempt reserves one step per table cell and one per key before it starts.
-A failed attempt keeps that charge. If the budget is insufficient, the engine
+A failed attempt keeps that charge. The engine remembers up to 32 ranges that
+cannot be indexed and does not try them again in that pass. It can retry a
+range with pending formulas. If the budget is insufficient, the engine
 can still use an existing index or scan the range. Exact searches keep the first match.
 For ascending approximate searches, the index keeps separate lists for numbers,
 text and Boolean values. A later key replaces earlier keys of the same type
@@ -329,9 +332,13 @@ limit of 65,536 cells. The evaluator can reuse a calculated range only after
 the scheduler has stored every formula result in it. A cache hit charges
 the same number of evaluation steps as the original read. If reuse would
 omit a required trace entry, the evaluator reads the range again.
+The least recently used array is removed first. The evaluator does not reuse
+a range that overlaps a spill. With more than 64 spills it reuses none.
 
-If dynamic references change, the second pass can reuse scalar results outside
-the dynamic, volatile and circular dependency chains. This requires the built-in registry
+A first pass that resolves dynamic references is final if they add no cycle.
+A second pass runs if they do, or with spills, truncated dynamic edges or
+custom functions. The second pass can reuse scalar results outside the dynamic,
+volatile and circular dependency chains. This requires the built-in registry
 and a first pass without spills or truncated dynamic edges. The engine copies
 binding diagnostics into each pass. It runs formulas that produced runtime
 diagnostics again, including errors caught by IFERROR. Unrelated numeric,

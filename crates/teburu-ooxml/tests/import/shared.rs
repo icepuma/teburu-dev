@@ -390,3 +390,38 @@ fn scoped_name_only_edit_survives_emission_and_preserves_attributes() {
     assert!(names[1].is_hidden());
     assert_eq!(names[1].comment(), Some("keep"));
 }
+
+#[test]
+fn copied_shared_text_counts_against_the_uncompressed_limit() {
+    let shared = format!(
+        r#"<sst xmlns="{MAIN_NS}"><si><t>{}</t></si></sst>"#,
+        "x".repeat(1 << 20)
+    );
+    let limits = Limits::default().with_max_uncompressed_bytes(4 << 20);
+    let import = |cells: &str| {
+        let package = read_shared_strings_package(&shared, cells);
+        import_workbook(&package, &limits)
+    };
+    let rows = |count: u32, cell: &dyn Fn(u32) -> String| {
+        let rows: String = (1..=count)
+            .map(|row| format!(r#"<row r="{row}">{}</row>"#, cell(row)))
+            .collect();
+        format!("<sheetData>{rows}</sheetData>")
+    };
+    let styled = |row| format!(r#"<c r="A{row}" s="1" t="s"><v>0</v></c>"#);
+    let events = |row| format!(r#"<c r="A{row}" t="s" s="1"><v>0</v></c>"#);
+    let cached = |row| format!(r#"<c r="A{row}" t="s"><f>B1</f><v>0</v></c>"#);
+    let forms: [&dyn Fn(u32) -> String; 3] = [&styled, &events, &cached];
+    for form in forms {
+        import(&rows(4, form)).expect("copies within the limit");
+        assert!(matches!(
+            import(&rows(5, form)),
+            Err(OoxmlError::TotalUncompressedTooLarge { size, limit })
+                if size == 5 << 20 && limit == 4 << 20
+        ));
+    }
+    // Unstyled references share one string and need no budget.
+    let plain = |row| format!(r#"<c r="A{row}" t="s"><v>0</v></c>"#);
+    let workbook = import(&rows(300, &plain)).expect("shared references");
+    assert_eq!(workbook.cell_count(), 300);
+}

@@ -51,6 +51,7 @@ pub fn parse_formula_with_limits(text: &str, limits: &Limits) -> Result<Formula,
         limits: *limits,
         depth: 0,
         nodes: 0,
+        height: 0,
     };
     parser.parse_formula_root(text)
 }
@@ -63,7 +64,14 @@ struct Parser<'a> {
     limits: Limits,
     depth: usize,
     nodes: usize,
+    /// Tree height of the most recently parsed expression.
+    height: usize,
 }
+
+/// Tallest tree the parser returns. Operator chains add one level per operator
+/// without using parser recursion, but cloning and dropping the tree do recurse.
+/// The value keeps those traversals within a 1 MiB thread stack.
+const MAX_TREE_HEIGHT: usize = 1_024;
 
 impl Parser<'_> {
     fn parse_formula_root(&mut self, raw: &str) -> Result<Formula, ParseError> {
@@ -134,19 +142,37 @@ impl Parser<'_> {
         Ok(Expr::new(kind, span))
     }
 
+    // Every parse function leaves the height of its result in `self.height`.
+    fn raise(&mut self, child: usize, span: Span) -> Result<(), ParseError> {
+        self.height = child + 1;
+        if self.height > MAX_TREE_HEIGHT {
+            return Err(self.nesting_error(MAX_TREE_HEIGHT, span));
+        }
+        Ok(())
+    }
+
+    /// Limits postfix forms that nest without parser recursion.
+    fn check_nested(&self, nested: usize, span: Span) -> Result<(), ParseError> {
+        if self.depth + nested > self.limits.max_nesting_depth + 1 {
+            return Err(self.nesting_error(self.limits.max_nesting_depth, span));
+        }
+        Ok(())
+    }
+
+    fn nesting_error(&self, limit: usize, span: Span) -> ParseError {
+        ParseError::new(
+            ParseErrorKind::NestingLimitExceeded,
+            format!("formula nesting exceeds limit {limit}"),
+            span,
+        )
+    }
+
     fn parse_expr_bp(&mut self, min_bp: u8, allow_union: bool) -> Result<Expr, ParseError> {
         self.depth += 1;
         if self.depth > self.limits.max_nesting_depth {
             let span = self.current_span();
             self.depth -= 1;
-            return Err(ParseError::new(
-                ParseErrorKind::NestingLimitExceeded,
-                format!(
-                    "formula nesting exceeds limit {}",
-                    self.limits.max_nesting_depth
-                ),
-                span,
-            ));
+            return Err(self.nesting_error(self.limits.max_nesting_depth, span));
         }
         let result = self.parse_expr_bp_inner(min_bp, allow_union);
         self.depth -= 1;
@@ -155,7 +181,9 @@ impl Parser<'_> {
 
     fn parse_expr_bp_inner(&mut self, min_bp: u8, allow_union: bool) -> Result<Expr, ParseError> {
         let mut left = self.parse_prefix(allow_union)?;
+        let mut nested = 0;
         loop {
+            let height = self.height;
             if matches!(self.peek_kind(), Some(TokenKind::LParen)) && self.can_take_call(&left) {
                 let open = self.next_token().expect("peeked LParen exists");
                 let (args, close_span) = self.parse_call_args(open.span)?;
@@ -189,6 +217,10 @@ impl Parser<'_> {
                     }
                     _ => {}
                 }
+                // `f(1)(2)` nests like `f(f(1))`: evaluating a callee recurses.
+                nested += 1;
+                self.check_nested(nested, span)?;
+                self.raise(height.max(self.height), span)?;
                 let callee = Box::new(left);
                 left = self.build(ExprKind::Call { callee, args }, span)?;
                 continue;
@@ -196,6 +228,7 @@ impl Parser<'_> {
             if matches!(self.peek_kind(), Some(TokenKind::Percent)) && BP_PERCENT > min_bp {
                 let token = self.next_token().expect("peeked percent exists");
                 let span = Span::new(left.span.start, token.span.end);
+                self.raise(height, span)?;
                 let operand = Box::new(left);
                 left = self.build(ExprKind::Percent(operand), span)?;
                 continue;
@@ -210,6 +243,10 @@ impl Parser<'_> {
                         span,
                     ));
                 }
+                // Every tree walk recurses into the operand of `#`.
+                nested += 1;
+                self.check_nested(nested, span)?;
+                self.raise(height, span)?;
                 let operand = Box::new(left);
                 left = self.build(ExprKind::Spill(operand), span)?;
                 continue;
@@ -234,6 +271,7 @@ impl Parser<'_> {
                     ));
                 }
                 let span = Span::new(left.span.start, right.span.end);
+                self.raise(height.max(self.height), span)?;
                 let left_box = Box::new(left);
                 let right_box = Box::new(right);
                 left = self.build(
@@ -261,6 +299,7 @@ impl Parser<'_> {
                     )?;
                     let rows = self.build(ExprKind::Number(code.into()), op_span)?;
                     let cols = self.build(ExprKind::Number(code.into()), op_span)?;
+                    self.raise(self.height, span)?;
                     left = self.build(
                         ExprKind::Call {
                             callee: Box::new(callee),
@@ -289,6 +328,7 @@ impl Parser<'_> {
                         span,
                     ));
                 }
+                self.raise(height.max(self.height), span)?;
                 let left_box = Box::new(left);
                 let right_box = Box::new(right);
                 left = self.build(
@@ -359,6 +399,7 @@ impl Parser<'_> {
                 _ => unreachable!(),
             };
             let span = Span::new(token.span.start, operand.span.end);
+            self.raise(self.height, span)?;
             let operand_box = Box::new(operand);
             match token.kind {
                 TokenKind::Plus => self.build(
@@ -384,6 +425,7 @@ impl Parser<'_> {
     }
 
     fn parse_primary(&mut self) -> Result<Expr, ParseError> {
+        self.height = 1;
         if let Some((qualifier, qualifier_span)) = self.try_parse_qualifier()? {
             let target_token = self.next_token().ok_or_else(|| {
                 ParseError::new(

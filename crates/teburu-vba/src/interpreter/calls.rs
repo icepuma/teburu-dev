@@ -1,7 +1,15 @@
 use super::{
-    Expr, ExprKind, Frame, Interpreter, ModuleDecl, ProcedureKind, RuntimeError, Span, Value,
-    denied_builtin, error_number, select_procedure_from_group,
+    Expr, ExprKind, Frame, Interpreter, ModuleDecl, ObjectRef, ProcedureKind, RuntimeError, Span,
+    Value, denied_builtin, error_number, select_procedure_from_group, stack,
 };
+
+/// Target of a call through an unqualified name.
+enum NameCall {
+    Procedure(usize, Option<ObjectRef>),
+    Value(Value),
+    Builtin(String),
+    Host(String),
+}
 
 impl Interpreter {
     pub(super) fn eval_call(
@@ -18,20 +26,7 @@ impl Interpreter {
                 self.eval_member_call(frame, object, name, *bang, args, span, allow_sub)
             }
             ExprKind::WithMember { name, bang } => {
-                let (with_value, _) = frame
-                    .with_stack
-                    .last()
-                    .cloned()
-                    .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
-                if let Some((index, this)) =
-                    self.interface_member(frame, callee, &with_value, name, |group| {
-                        select_procedure_from_group(group, allow_sub)
-                    })?
-                {
-                    let prepared = self.prepare_args(frame, args)?;
-                    return self.invoke_procedure(index, &prepared, Some(this));
-                }
-                self.eval_value_member_call(frame, &with_value, name, *bang, args, span, allow_sub)
+                self.eval_with_member_call(frame, callee, name, *bang, args, allow_sub)
             }
             _ => {
                 let callee_value = self.eval_expr(frame, callee)?;
@@ -40,6 +35,32 @@ impl Interpreter {
         }
     }
 
+    #[inline(never)]
+    fn eval_with_member_call(
+        &mut self,
+        frame: &mut Frame,
+        callee: &Expr,
+        name: &str,
+        bang: bool,
+        args: &[crate::ast::Arg],
+        allow_sub: bool,
+    ) -> Result<Value, RuntimeError> {
+        let (with_value, _) = frame
+            .with_stack
+            .last()
+            .cloned()
+            .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
+        if let Some((index, this)) =
+            self.interface_member(frame, callee, &with_value, name, |group| {
+                select_procedure_from_group(group, allow_sub)
+            })?
+        {
+            return self.invoke_with_args(frame, index, args, Some(this));
+        }
+        self.eval_value_member_call(frame, &with_value, name, bang, args, callee.span, allow_sub)
+    }
+
+    #[inline(never)]
     fn eval_name_call(
         &mut self,
         frame: &mut Frame,
@@ -48,6 +69,55 @@ impl Interpreter {
         span: Span,
         allow_sub: bool,
     ) -> Result<Value, RuntimeError> {
+        // Arguments and procedures recurse, so the lookup and its error paths
+        // live in a separate function.
+        match self.resolve_name_call(frame, name, allow_sub)? {
+            NameCall::Procedure(index, this) => self.invoke_with_args(frame, index, args, this),
+            NameCall::Value(value) => self.apply_value_call(frame, &value, args, span),
+            NameCall::Builtin(lower) => self.call_builtin(frame, name, &lower, args, span),
+            NameCall::Host(lower) => self.eval_host_name_call(frame, name, &lower, args, span),
+        }
+    }
+
+    /// Evaluates the arguments and calls the procedure.
+    #[inline(never)]
+    pub(super) fn invoke_with_args(
+        &mut self,
+        frame: &mut Frame,
+        index: usize,
+        args: &[crate::ast::Arg],
+        this: Option<ObjectRef>,
+    ) -> Result<Value, RuntimeError> {
+        let prepared = self.prepare_args(frame, args)?;
+        self.invoke_procedure(index, &prepared, this)
+    }
+
+    #[inline(never)]
+    fn call_builtin(
+        &mut self,
+        frame: &mut Frame,
+        name: &str,
+        lower: &str,
+        args: &[crate::ast::Arg],
+        span: Span,
+    ) -> Result<Value, RuntimeError> {
+        let values = self.eval_builtin_args(frame, args)?;
+        if lower == "callbyname" {
+            // This function runs macro code. Skip the large dispatch frame.
+            return self.builtin_call_by_name(&values);
+        }
+        let result = self.dispatch_builtin(frame, name, lower, values, span)?;
+        self.check_string_value(&result)?;
+        Ok(result)
+    }
+
+    #[inline(never)]
+    fn resolve_name_call(
+        &mut self,
+        frame: &Frame,
+        name: &str,
+        allow_sub: bool,
+    ) -> Result<NameCall, RuntimeError> {
         let lower = name.to_ascii_lowercase();
         if lower != "createobject"
             && lower != "getobject"
@@ -61,70 +131,47 @@ impl Interpreter {
         }
         // Recursive call to the current procedure (function return variable
         // has the same name, but call syntax targets the procedure).
-        if lower == frame.code.name_lower {
-            let proc_index = {
-                let module = &self.program.modules[frame.module_idx];
-                module
-                    .methods
-                    .get(&lower)
-                    .and_then(|group| select_procedure_from_group(group, allow_sub))
-            };
-            if let Some(proc_index) = proc_index {
-                let prepared = self.prepare_args(frame, args)?;
-                let result =
-                    self.invoke_procedure(proc_index, &prepared, frame.this_obj.clone())?;
-                self.check_string_value(&result)?;
-                return Ok(result);
-            }
+        if lower == frame.code.name_lower
+            && let Some(index) = self.program.modules[frame.module_idx]
+                .methods
+                .get(&lower)
+                .and_then(|group| select_procedure_from_group(group, allow_sub))
+        {
+            return Ok(NameCall::Procedure(index, frame.this_obj.clone()));
         }
         if let Some(cell) = self.find_variable_cell(frame, &lower) {
-            let value = self.read_binding(frame, &cell, &lower, None)?;
-            return self.apply_value_call(frame, &value, args, span);
+            return Ok(NameCall::Value(
+                self.read_binding(frame, &cell, &lower, None)?,
+            ));
         }
         if frame.const_names.contains(&lower) {
-            let value = frame.consts.get(&lower).cloned().unwrap_or(Value::Empty);
-            return self.apply_value_call(frame, &value, args, span);
+            return Ok(NameCall::Value(
+                frame.consts.get(&lower).cloned().unwrap_or(Value::Empty),
+            ));
         }
-        if let Some(proc_index) = self.find_unqualified_procedure(frame, &lower, allow_sub)? {
-            let proc = self.program.procedures[proc_index].clone();
-            if !allow_sub && proc.kind == ProcedureKind::Sub {
+        let procedure = match self.find_unqualified_procedure(frame, &lower, allow_sub)? {
+            Some(index) => Some((index, frame.this_obj.clone())),
+            None => self.find_class_own_member_procedure(frame, &lower),
+        };
+        if let Some((index, this)) = procedure {
+            if !allow_sub && self.program.procedures[index].kind == ProcedureKind::Sub {
                 return Err(RuntimeError::vba(
                     error_number::OBJECT_UNSUPPORTED,
                     format!("Sub '{name}' cannot be used in an expression"),
                 ));
             }
-            let prepared = self.prepare_args(frame, args)?;
-            let result = self.invoke_procedure(proc_index, &prepared, frame.this_obj.clone())?;
-            self.check_string_value(&result)?;
-            return Ok(result);
-        }
-        if let Some((proc_index, this_obj)) = self.find_class_own_member_procedure(frame, &lower) {
-            let proc = self.program.procedures[proc_index].clone();
-            if !allow_sub && proc.kind == ProcedureKind::Sub {
-                return Err(RuntimeError::vba(
-                    error_number::OBJECT_UNSUPPORTED,
-                    format!("Sub '{name}' cannot be used in an expression"),
-                ));
-            }
-            let prepared = self.prepare_args(frame, args)?;
-            let result = self.invoke_procedure(proc_index, &prepared, this_obj)?;
-            self.check_string_value(&result)?;
-            return Ok(result);
+            return Ok(NameCall::Procedure(index, this));
         }
         if crate::stdlib::is_builtin_function(&lower) {
-            let values = self.eval_builtin_args(frame, args)?;
-            let result = self.dispatch_builtin(frame, name, &lower, values, span)?;
-            self.check_string_value(&result)?;
-            return Ok(result);
+            return Ok(NameCall::Builtin(lower));
         }
         if matches!(
             lower.as_str(),
             "range" | "cells" | "sheets" | "worksheets" | "workbooks" | "names" | "load" | "unload"
         ) {
-            return self.eval_host_name_call(frame, name, &lower, args, span);
+            return Ok(NameCall::Host(lower));
         }
-        if let Some(proc_index) = self.find_declared_procedure(&lower) {
-            let _ = proc_index;
+        if self.find_declared_procedure(&lower).is_some() {
             return Err(RuntimeError::Denied {
                 code: "vba.sandbox.declare_blocked",
                 construct: name.to_string(),
@@ -162,18 +209,20 @@ impl Interpreter {
         frame: &mut Frame,
         args: &[crate::ast::Arg],
     ) -> Result<Vec<Value>, RuntimeError> {
-        let mut values = Vec::with_capacity(args.len());
-        for arg in args {
-            if arg.name.is_some() {
-                return Err(RuntimeError::vba_error(
-                    error_number::NAMED_ARGUMENT_NOT_FOUND,
-                ));
+        self.with_stack(stack::ARGUMENTS, |this| {
+            let mut values = Vec::with_capacity(args.len());
+            for arg in args {
+                if arg.name.is_some() {
+                    return Err(RuntimeError::vba_error(
+                        error_number::NAMED_ARGUMENT_NOT_FOUND,
+                    ));
+                }
+                match &arg.value {
+                    Some(expr) => values.push(this.eval_expr(frame, expr)?),
+                    None => values.push(Value::Missing),
+                }
             }
-            match &arg.value {
-                Some(expr) => values.push(self.eval_expr(frame, expr)?),
-                None => values.push(Value::Missing),
-            }
-        }
-        Ok(values)
+            Ok(values)
+        })
     }
 }

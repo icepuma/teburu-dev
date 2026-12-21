@@ -4,6 +4,7 @@ use super::{
 };
 
 impl Interpreter {
+    #[inline(never)]
     pub(super) fn execute_redim(
         &mut self,
         frame: &mut Frame,
@@ -101,6 +102,7 @@ impl Interpreter {
             })
     }
 
+    #[inline(never)]
     pub(super) fn execute_erase(
         &mut self,
         frame: &mut Frame,

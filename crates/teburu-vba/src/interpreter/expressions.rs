@@ -2,10 +2,13 @@ use super::{
     ArrayDim, BTreeMap, ClassInstance, CollectionInstance, Expr, ExprKind, Frame, Interpreter,
     Literal, ModuleKind, ObjectRef, ObjectSlot, PipeArray, PreparedArg, ProcedureKind, Rc, RefCell,
     RuntimeError, Span, Value, VbaArray, VbaType, Visibility, datetime, denied_builtin,
-    error_number, number_literal_to_value,
+    error_number, number_literal_to_value, stack,
 };
 
+use crate::ast::BinaryOp;
+
 impl Interpreter {
+    #[inline(never)]
     pub(super) fn execute_call_statement(
         &mut self,
         frame: &mut Frame,
@@ -18,91 +21,14 @@ impl Interpreter {
                 Ok(())
             }
             ExprKind::Name { name, suffix } => {
-                let lower = name.to_ascii_lowercase();
-                if let Some((code, description)) = denied_builtin(&lower) {
-                    return Err(RuntimeError::Denied {
-                        code,
-                        construct: name.clone(),
-                        detail: format!("{description} is blocked by the VBA sandbox"),
-                    });
-                }
-                if let Some(cell) = self.find_variable_cell(frame, &lower) {
-                    let _ = cell;
-                    // Bare variable expression statement: evaluate for side
-                    // effects and discard.
-                    let _ = self.resolve_name_value(frame, name, *suffix, span)?;
-                    return Ok(());
-                }
-                if self
-                    .program
-                    .procedures
-                    .iter()
-                    .any(|proc| proc.kind != ProcedureKind::Function && false)
-                {
-                    let _ = suffix;
-                }
-                if let Some(proc_index) = self.find_unqualified_procedure(frame, &lower, true)? {
-                    self.invoke_procedure(proc_index, &[], None)?;
-                    return Ok(());
-                }
-                if let Some((proc_index, this_obj)) =
-                    self.find_class_own_member_procedure(frame, &lower)
-                {
-                    self.invoke_procedure(proc_index, &[], this_obj)?;
-                    return Ok(());
-                }
-                if crate::stdlib::is_builtin_function(&lower) {
-                    let _ = self.dispatch_builtin(frame, name, &lower, Vec::new(), span)?;
-                    return Ok(());
-                }
-                if self.find_declared_procedure(&lower).is_some() {
-                    return Err(RuntimeError::Denied {
-                        code: "vba.sandbox.declare_blocked",
-                        construct: name.clone(),
-                        detail: "external Declare call is blocked in the sandbox".to_string(),
-                    });
-                }
-                if crate::symbols::is_host_placeholder(&lower) {
-                    return Err(RuntimeError::Unsupported {
-                        code: "vba.runtime.unsupported_host_object",
-                        feature: name.clone(),
-                        detail: "host/application object model is not implemented in this slice"
-                            .to_string(),
-                    });
-                }
-                if self.program.modules[frame.module_idx].options.explicit {
-                    return Err(RuntimeError::UndefinedName { name: name.clone() });
-                }
-                Ok(())
+                self.execute_name_statement(frame, name, *suffix, span)
             }
             ExprKind::Member { object, name, bang } => {
                 self.eval_member_call(frame, object, name, *bang, &[], expr.span, true)?;
                 Ok(())
             }
             ExprKind::WithMember { name, bang } => {
-                let (with_value, _) = frame
-                    .with_stack
-                    .last()
-                    .cloned()
-                    .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
-                if let Some((index, this)) =
-                    self.interface_member(frame, expr, &with_value, name, |group| {
-                        super::select_procedure_from_group(group, true)
-                    })?
-                {
-                    self.invoke_procedure(index, &[], Some(this))?;
-                } else {
-                    self.eval_value_member_call(
-                        frame,
-                        &with_value,
-                        name,
-                        *bang,
-                        &[],
-                        expr.span,
-                        true,
-                    )?;
-                }
-                Ok(())
+                self.execute_with_member_statement(frame, expr, name, *bang)
             }
             _ => {
                 let _ = self.eval_expr(frame, expr)?;
@@ -111,171 +37,277 @@ impl Interpreter {
         }
     }
 
+    #[inline(never)]
+    fn execute_name_statement(
+        &mut self,
+        frame: &mut Frame,
+        name: &str,
+        suffix: Option<char>,
+        span: Span,
+    ) -> Result<(), RuntimeError> {
+        let lower = name.to_ascii_lowercase();
+        if let Some((code, description)) = denied_builtin(&lower) {
+            return Err(RuntimeError::Denied {
+                code,
+                construct: name.to_string(),
+                detail: format!("{description} is blocked by the VBA sandbox"),
+            });
+        }
+        if let Some(cell) = self.find_variable_cell(frame, &lower) {
+            let _ = cell;
+            // Bare variable expression statement: evaluate for side
+            // effects and discard.
+            let _ = self.resolve_name_value(frame, name, suffix, span)?;
+            return Ok(());
+        }
+        if let Some(proc_index) = self.find_unqualified_procedure(frame, &lower, true)? {
+            self.invoke_procedure(proc_index, &[], None)?;
+            return Ok(());
+        }
+        if let Some((proc_index, this_obj)) = self.find_class_own_member_procedure(frame, &lower) {
+            self.invoke_procedure(proc_index, &[], this_obj)?;
+            return Ok(());
+        }
+        if crate::stdlib::is_builtin_function(&lower) {
+            let _ = self.dispatch_builtin(frame, name, &lower, Vec::new(), span)?;
+            return Ok(());
+        }
+        if self.find_declared_procedure(&lower).is_some() {
+            return Err(RuntimeError::Denied {
+                code: "vba.sandbox.declare_blocked",
+                construct: name.to_string(),
+                detail: "external Declare call is blocked in the sandbox".to_string(),
+            });
+        }
+        if crate::symbols::is_host_placeholder(&lower) {
+            return Err(RuntimeError::Unsupported {
+                code: "vba.runtime.unsupported_host_object",
+                feature: name.to_string(),
+                detail: "host/application object model is not implemented in this slice"
+                    .to_string(),
+            });
+        }
+        if self.program.modules[frame.module_idx].options.explicit {
+            return Err(RuntimeError::UndefinedName {
+                name: name.to_string(),
+            });
+        }
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn execute_with_member_statement(
+        &mut self,
+        frame: &mut Frame,
+        expr: &Expr,
+        name: &str,
+        bang: bool,
+    ) -> Result<(), RuntimeError> {
+        let (with_value, _) = frame
+            .with_stack
+            .last()
+            .cloned()
+            .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
+        if let Some((index, this)) =
+            self.interface_member(frame, expr, &with_value, name, |group| {
+                super::select_procedure_from_group(group, true)
+            })?
+        {
+            self.invoke_procedure(index, &[], Some(this))?;
+        } else {
+            self.eval_value_member_call(frame, &with_value, name, bang, &[], expr.span, true)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn eval_expr(
         &mut self,
         frame: &mut Frame,
         expr: &Expr,
     ) -> Result<Value, RuntimeError> {
         self.tick()?;
-        let value =
-            match &expr.kind {
-                ExprKind::Literal(literal) => match literal {
-                    Literal::Number(number) => number_literal_to_value(number)?,
-                    Literal::String(text) => Value::String(text.clone()),
-                    Literal::DateLiteral(text) => {
-                        let serial = datetime::parse_date_text(text).ok_or_else(|| {
-                            RuntimeError::vba(
-                                error_number::TYPE_MISMATCH,
-                                format!("invalid date literal '#{text}#'"),
-                            )
-                        })?;
-                        Value::Date(serial)
-                    }
-                    Literal::Bool(value) => Value::Bool(*value),
-                    Literal::Empty => Value::Empty,
-                    Literal::Null => Value::Null,
-                    Literal::Nothing => Value::Object(None),
-                },
-                ExprKind::Name { name, suffix } => {
-                    self.resolve_name_value(frame, name, *suffix, expr.span)?
-                }
-                ExprKind::Me => match &frame.this_obj {
-                    Some(object) => Value::Object(Some(object.clone())),
-                    None => {
-                        return Err(RuntimeError::vba(
-                            error_number::OBJECT_REQUIRED,
-                            "Me is only valid inside a class module",
-                        ));
-                    }
-                },
-                ExprKind::Member { object, name, bang } => {
-                    if let Some(module_idx) = self.module_qualifier(frame, object) {
-                        match self.read_module_member(frame, module_idx, name, expr.span) {
-                            Ok(value) => value,
-                            Err(error) => {
-                                if let Some(sheet) = self.sheet_for_module(module_idx) {
-                                    let worksheet = self.model.alloc(
-                                        crate::object_model::HostObject::Worksheet { name: sheet },
-                                    );
-                                    let call_args = Vec::new();
-                                    self.call_host_object_method(worksheet, Some(name), &call_args)?
-                                } else {
-                                    return Err(error);
-                                }
-                            }
-                        }
-                    } else {
-                        let base = self.eval_expr(frame, object)?;
-                        if let Some((index, this)) =
-                            self.interface_member(frame, object, &base, name, |group| {
-                                group.getter().or_else(|| group.function())
-                            })?
-                        {
-                            return self.invoke_procedure(index, &[], Some(this));
-                        }
-                        match self.get_member_value(frame, &base, name, *bang) {
-                            Ok(value) => value,
-                            Err(error) => {
-                                if let Value::Object(Some(ObjectRef::HostObject(id))) = &base
-                                    && matches!(
-                                        &error,
-                                        RuntimeError::Unsupported { code, .. }
-                                            if *code == "vba.object.unsupported_member"
-                                            || *code == "vba.object.r1c1_unsupported"
-                                    )
-                                {
-                                    let call_args = Vec::new();
-                                    self.call_host_object_method(*id, Some(name), &call_args)?
-                                } else {
-                                    return Err(error);
-                                }
-                            }
-                        }
-                    }
-                }
-                ExprKind::WithMember { name, bang } => {
-                    let (with_value, _) = frame
-                        .with_stack
-                        .last()
-                        .cloned()
-                        .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
-                    if let Some((index, this)) =
-                        self.interface_member(frame, expr, &with_value, name, |group| {
-                            group.getter().or_else(|| group.function())
-                        })?
-                    {
-                        self.invoke_procedure(index, &[], Some(this))?
-                    } else {
-                        self.get_member_value(frame, &with_value, name, *bang)?
-                    }
-                }
-                ExprKind::Call { callee, args } => {
-                    self.eval_call(frame, callee, args, expr.span, false)?
-                }
-                ExprKind::New { class_name } => self.eval_new(frame, class_name)?,
-                ExprKind::Paren(inner) => self.eval_expr(frame, inner)?,
-                ExprKind::Missing => Value::Missing,
-                ExprKind::Unary { op, operand } => {
-                    let value = self.eval_expr(frame, operand)?;
-                    value.unary(*op)?
-                }
-                ExprKind::Binary { op, left, right } => match op {
-                    crate::ast::BinaryOp::AndAlso => {
-                        let left_value = self.eval_expr(frame, left)?;
-                        if !left_value.to_bool()? {
-                            Value::Bool(false)
-                        } else {
-                            let right_value = self.eval_expr(frame, right)?;
-                            Value::Bool(right_value.to_bool()?)
-                        }
-                    }
-                    crate::ast::BinaryOp::OrElse => {
-                        let left_value = self.eval_expr(frame, left)?;
-                        if left_value.to_bool()? {
-                            Value::Bool(true)
-                        } else {
-                            let right_value = self.eval_expr(frame, right)?;
-                            Value::Bool(right_value.to_bool()?)
-                        }
-                    }
-                    _ => {
-                        let left_value = self.eval_expr(frame, left)?;
-                        let right_value = self.eval_expr(frame, right)?;
-                        left_value.binary(op, &right_value, self.compare_mode(frame))?
-                    }
-                },
-                ExprKind::TypeOfIs {
-                    expr: inner,
-                    type_name,
-                } => {
-                    let value = self.eval_expr(frame, inner)?;
-                    let matched = match (&value, type_name.to_ascii_lowercase().as_str()) {
-                        (Value::Object(None), "nothing")
-                        | (Value::Object(Some(ObjectRef::Collection(_))), "collection")
-                        | (Value::Object(Some(_)), "object")
-                        | (Value::Object(Some(ObjectRef::Err)), "errobject") => true,
-                        (Value::Object(Some(ObjectRef::Class(id))), class_name) => {
-                            match self.objects.get(*id) {
-                                Some(ObjectSlot::Class(instance)) => {
-                                    instance.class_name.eq_ignore_ascii_case(class_name)
-                                        || self.program.modules[instance.module_idx]
-                                            .interfaces
-                                            .iter()
-                                            .any(|name| name == class_name)
-                                }
-                                _ => false,
-                            }
-                        }
-                        _ => false,
-                    };
-                    Value::Bool(matched)
-                }
-                ExprKind::Temp(slot) => frame.temps.get(*slot).cloned().ok_or_else(|| {
-                    RuntimeError::vba(error_number::INVALID_CALL, "temporary slot out of range")
-                })?,
-            };
+        let mut expr = expr;
+        while let ExprKind::Paren(inner) = &expr.kind {
+            self.tick()?;
+            expr = inner;
+        }
+        let value = self.with_stack(stack::EXPRESSION, |this| this.eval_expr_kind(frame, expr))?;
         self.check_string_value(&value)?;
         Ok(value)
+    }
+
+    /// Dispatches one expression node. Each arm calls a separate function: this
+    /// function recurses, so its native stack frame must stay small.
+    fn eval_expr_kind(&mut self, frame: &mut Frame, expr: &Expr) -> Result<Value, RuntimeError> {
+        match &expr.kind {
+            ExprKind::Literal(literal) => literal_value(literal),
+            ExprKind::Name { name, suffix } => {
+                self.resolve_name_value(frame, name, *suffix, expr.span)
+            }
+            ExprKind::Me => me_value(frame),
+            ExprKind::Member { object, name, bang } => {
+                self.eval_member(frame, object, name, *bang, expr.span)
+            }
+            ExprKind::WithMember { name, bang } => self.eval_with_member(frame, expr, name, *bang),
+            ExprKind::Call { callee, args } => {
+                self.eval_call(frame, callee, args, expr.span, false)
+            }
+            ExprKind::New { class_name } => self.eval_new(frame, class_name),
+            ExprKind::Paren(inner) => self.eval_expr(frame, inner),
+            ExprKind::Missing => Ok(Value::Missing),
+            ExprKind::Unary { op, operand } => self.eval_unary(frame, *op, operand),
+            ExprKind::Binary { .. } => self.eval_binary(frame, expr),
+            ExprKind::TypeOfIs { expr, type_name } => self.eval_type_of(frame, expr, type_name),
+            ExprKind::Temp(slot) => temp_value(frame, *slot),
+        }
+    }
+
+    #[inline(never)]
+    fn eval_member(
+        &mut self,
+        frame: &mut Frame,
+        object: &Expr,
+        name: &str,
+        bang: bool,
+        span: Span,
+    ) -> Result<Value, RuntimeError> {
+        if let Some(module_idx) = self.module_qualifier(frame, object) {
+            let result = self.read_module_member(frame, module_idx, name, span);
+            // Only a missing member falls back to the sheet. Other errors, such
+            // as a suspension inside a property, belong to the caller.
+            let Err(RuntimeError::Vba { number: 438, .. }) = &result else {
+                return result;
+            };
+            let Some(sheet) = self.sheet_for_module(module_idx) else {
+                return result;
+            };
+            let worksheet = self
+                .model
+                .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
+            return self.call_host_object_method(worksheet, Some(name), &[]);
+        }
+        let base = self.eval_expr(frame, object)?;
+        if let Some((index, this)) = self.interface_member(frame, object, &base, name, |group| {
+            group.getter().or_else(|| group.function())
+        })? {
+            return self.invoke_procedure(index, &[], Some(this));
+        }
+        let result = self.get_member_value(frame, &base, name, bang);
+        if let Value::Object(Some(ObjectRef::HostObject(id))) = &base
+            && matches!(
+                &result,
+                Err(RuntimeError::Unsupported { code, .. })
+                    if *code == "vba.object.unsupported_member"
+                        || *code == "vba.object.r1c1_unsupported"
+            )
+        {
+            return self.call_host_object_method(*id, Some(name), &[]);
+        }
+        result
+    }
+
+    #[inline(never)]
+    fn eval_with_member(
+        &mut self,
+        frame: &mut Frame,
+        expr: &Expr,
+        name: &str,
+        bang: bool,
+    ) -> Result<Value, RuntimeError> {
+        let (with_value, _) = frame
+            .with_stack
+            .last()
+            .cloned()
+            .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
+        if let Some((index, this)) =
+            self.interface_member(frame, expr, &with_value, name, |group| {
+                group.getter().or_else(|| group.function())
+            })?
+        {
+            return self.invoke_procedure(index, &[], Some(this));
+        }
+        self.get_member_value(frame, &with_value, name, bang)
+    }
+
+    #[inline(never)]
+    fn eval_unary(
+        &mut self,
+        frame: &mut Frame,
+        op: crate::ast::UnaryOp,
+        operand: &Expr,
+    ) -> Result<Value, RuntimeError> {
+        let value = self.eval_expr(frame, operand)?;
+        Ok(value.unary(op)?)
+    }
+
+    /// Evaluates a left-associative operator chain in a loop, so a long chain
+    /// needs no native recursion.
+    #[inline(never)]
+    fn eval_binary(&mut self, frame: &mut Frame, expr: &Expr) -> Result<Value, RuntimeError> {
+        let mut pending = Vec::new();
+        let mut first = expr;
+        while let ExprKind::Binary { op, left, right } = &first.kind {
+            if !pending.is_empty() {
+                self.tick()?;
+            }
+            pending.push((op, right));
+            first = left;
+        }
+        let mut value = self.eval_expr(frame, first)?;
+        while let Some((op, right)) = pending.pop() {
+            value = self.apply_binary(frame, &value, op, right)?;
+            self.check_string_value(&value)?;
+        }
+        Ok(value)
+    }
+
+    #[inline(never)]
+    fn apply_binary(
+        &mut self,
+        frame: &mut Frame,
+        left: &Value,
+        op: &BinaryOp,
+        right: &Expr,
+    ) -> Result<Value, RuntimeError> {
+        if matches!(op, BinaryOp::AndAlso | BinaryOp::OrElse) {
+            let decided = matches!(op, BinaryOp::OrElse);
+            if left.to_bool()? == decided {
+                return Ok(Value::Bool(decided));
+            }
+            return Ok(Value::Bool(self.eval_expr(frame, right)?.to_bool()?));
+        }
+        let right = self.eval_expr(frame, right)?;
+        Ok(left.binary(op, &right, self.compare_mode(frame))?)
+    }
+
+    #[inline(never)]
+    fn eval_type_of(
+        &mut self,
+        frame: &mut Frame,
+        expr: &Expr,
+        type_name: &str,
+    ) -> Result<Value, RuntimeError> {
+        let value = self.eval_expr(frame, expr)?;
+        let matched = match (&value, type_name.to_ascii_lowercase().as_str()) {
+            (Value::Object(None), "nothing")
+            | (Value::Object(Some(ObjectRef::Collection(_))), "collection")
+            | (Value::Object(Some(_)), "object")
+            | (Value::Object(Some(ObjectRef::Err)), "errobject") => true,
+            (Value::Object(Some(ObjectRef::Class(id))), class_name) => {
+                match self.objects.get(*id) {
+                    Some(ObjectSlot::Class(instance)) => {
+                        instance.class_name.eq_ignore_ascii_case(class_name)
+                            || self.program.modules[instance.module_idx]
+                                .interfaces
+                                .iter()
+                                .any(|name| name == class_name)
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        Ok(Value::Bool(matched))
     }
 
     fn read_module_member(
@@ -286,7 +318,7 @@ impl Interpreter {
         _span: Span,
     ) -> Result<Value, RuntimeError> {
         let lower = name.to_ascii_lowercase();
-        let module = self.program.modules[module_idx].clone();
+        let module = Rc::clone(&self.program.modules[module_idx]);
         if let Some(global) = module
             .globals
             .iter()
@@ -396,7 +428,7 @@ impl Interpreter {
                 limit: self.limits.max_objects,
             });
         }
-        let module = self.program.modules[module_idx].clone();
+        let module = Rc::clone(&self.program.modules[module_idx]);
         let mut fields = BTreeMap::new();
         let mut field_types = BTreeMap::new();
         let mut field_visibility = BTreeMap::new();
@@ -452,9 +484,7 @@ impl Interpreter {
         }
         let id = self.objects.len();
         self.objects
-            .push(ObjectSlot::Collection(CollectionInstance {
-                entries: Vec::new(),
-            }));
+            .push(ObjectSlot::Collection(CollectionInstance::default()));
         Ok(Value::Object(Some(ObjectRef::Collection(id))))
     }
 
@@ -500,7 +530,7 @@ impl Interpreter {
                     let Some(ObjectSlot::Collection(collection)) = self.objects.get(*id) else {
                         return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                     };
-                    return Ok(Value::Long(collection.entries.len() as i32));
+                    return Ok(Value::Long(collection.len() as i32));
                 }
                 if bang {
                     return self.collection_get(*id, &Value::String(name.to_string()));
@@ -614,4 +644,47 @@ impl Interpreter {
             )),
         }
     }
+}
+
+#[inline(never)]
+fn literal_value(literal: &Literal) -> Result<Value, RuntimeError> {
+    Ok(match literal {
+        Literal::Number(number) => number_literal_to_value(number)?,
+        Literal::String(text) => Value::String(text.clone()),
+        Literal::DateLiteral(text) => {
+            Value::Date(datetime::parse_date_text(text).ok_or_else(|| {
+                RuntimeError::vba(
+                    error_number::TYPE_MISMATCH,
+                    format!("invalid date literal '#{text}#'"),
+                )
+            })?)
+        }
+        Literal::Bool(value) => Value::Bool(*value),
+        Literal::Empty => Value::Empty,
+        Literal::Null => Value::Null,
+        Literal::Nothing => Value::Object(None),
+    })
+}
+
+#[inline(never)]
+fn me_value(frame: &Frame) -> Result<Value, RuntimeError> {
+    frame
+        .this_obj
+        .clone()
+        .map(|object| Value::Object(Some(object)))
+        .ok_or_else(|| {
+            RuntimeError::vba(
+                error_number::OBJECT_REQUIRED,
+                "Me is only valid inside a class module",
+            )
+        })
+}
+
+#[inline(never)]
+fn temp_value(frame: &Frame, slot: usize) -> Result<Value, RuntimeError> {
+    frame
+        .temps
+        .get(slot)
+        .cloned()
+        .ok_or_else(|| RuntimeError::vba(error_number::INVALID_CALL, "temporary slot out of range"))
 }

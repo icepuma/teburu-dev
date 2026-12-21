@@ -1,6 +1,6 @@
 use super::{
-    CollectionEntry, ErrState, Frame, Interpreter, ObjectRef, ObjectSlot, RuntimeError, Span,
-    Value, error_number, vba_error_description,
+    ErrState, Frame, Interpreter, ObjectRef, ObjectSlot, RuntimeError, Span, Value, error_number,
+    vba_error_description,
 };
 
 impl Interpreter {
@@ -81,7 +81,7 @@ impl Interpreter {
                 if values.is_empty() || values.len() > 4 {
                     return Err(RuntimeError::vba_error(error_number::WRONG_ARGUMENT_COUNT));
                 }
-                self.collection_add(id, &values)
+                self.collection_add(id, values)
             }
             "remove" => {
                 if values.len() != 1 {
@@ -91,7 +91,7 @@ impl Interpreter {
                 let Some(ObjectSlot::Collection(collection)) = self.objects.get_mut(id) else {
                     return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                 };
-                collection.entries.remove(position);
+                collection.remove(position);
                 Ok(Value::Empty)
             }
             "count" => {
@@ -101,7 +101,7 @@ impl Interpreter {
                 let Some(ObjectSlot::Collection(collection)) = self.objects.get(id) else {
                     return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                 };
-                Ok(Value::Long(collection.entries.len() as i32))
+                Ok(Value::Long(collection.len() as i32))
             }
             _ => Err(RuntimeError::vba(
                 error_number::OBJECT_UNSUPPORTED,
@@ -110,30 +110,20 @@ impl Interpreter {
         }
     }
 
-    fn collection_position(&self, id: usize, key: &Value) -> Result<usize, RuntimeError> {
-        let Some(ObjectSlot::Collection(collection)) = self.objects.get(id) else {
+    fn collection_position(&mut self, id: usize, key: &Value) -> Result<usize, RuntimeError> {
+        let Some(ObjectSlot::Collection(collection)) = self.objects.get_mut(id) else {
             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
         };
         if let Value::String(text) = key {
-            let lower = text.to_lowercase();
-            collection
-                .entries
-                .iter()
-                .position(|entry| {
-                    entry
-                        .key
-                        .as_ref()
-                        .is_some_and(|key| key.to_lowercase() == lower)
-                })
-                .ok_or_else(|| {
-                    RuntimeError::vba(
-                        error_number::SUBSCRIPT_OUT_OF_RANGE,
-                        format!("Collection key '{text}' not found"),
-                    )
-                })
+            collection.position(text).ok_or_else(|| {
+                RuntimeError::vba(
+                    error_number::SUBSCRIPT_OUT_OF_RANGE,
+                    format!("Collection key '{text}' not found"),
+                )
+            })
         } else {
             let index = key.to_rounded_i64(1, i128::from(i32::MAX))?;
-            if index <= 0 || (index as usize) > collection.entries.len() {
+            if index <= 0 || (index as usize) > collection.len() {
                 return Err(RuntimeError::vba_error(
                     error_number::SUBSCRIPT_OUT_OF_RANGE,
                 ));
@@ -142,16 +132,17 @@ impl Interpreter {
         }
     }
 
-    pub(super) fn collection_get(&self, id: usize, key: &Value) -> Result<Value, RuntimeError> {
+    pub(super) fn collection_get(&mut self, id: usize, key: &Value) -> Result<Value, RuntimeError> {
         let position = self.collection_position(id, key)?;
         let Some(ObjectSlot::Collection(collection)) = self.objects.get(id) else {
             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
         };
-        Ok(collection.entries[position].item.clone())
+        Ok(collection.item(position).clone())
     }
 
-    fn collection_add(&mut self, id: usize, values: &[Value]) -> Result<Value, RuntimeError> {
-        let item = values[0].clone();
+    fn collection_add(&mut self, id: usize, mut values: Vec<Value>) -> Result<Value, RuntimeError> {
+        let item = std::mem::replace(&mut values[0], Value::Empty);
+        let item = self.own_value(item, 1)?;
         let key = match values.get(1) {
             Some(Value::Empty | Value::Missing) | None => None,
             Some(value) => {
@@ -159,19 +150,13 @@ impl Interpreter {
                 if text.is_empty() { None } else { Some(text) }
             }
         };
-        if let Some(key) = &key
-            && let Some(ObjectSlot::Collection(collection)) = self.objects.get(id)
-            && collection.entries.iter().any(|entry| {
-                entry
-                    .key
-                    .as_ref()
-                    .is_some_and(|k| k.eq_ignore_ascii_case(key))
-            })
-        {
-            return Err(RuntimeError::vba_error(error_number::COLLECTION_KEY_EXISTS));
-        }
         let len = match self.objects.get(id) {
-            Some(ObjectSlot::Collection(collection)) => collection.entries.len(),
+            Some(ObjectSlot::Collection(collection)) => {
+                if key.as_deref().is_some_and(|key| collection.contains(key)) {
+                    return Err(RuntimeError::vba_error(error_number::COLLECTION_KEY_EXISTS));
+                }
+                collection.len()
+            }
             _ => return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED)),
         };
         let mut insert_at = len;
@@ -197,10 +182,7 @@ impl Interpreter {
         let Some(ObjectSlot::Collection(collection)) = self.objects.get_mut(id) else {
             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
         };
-        collection.entries.insert(
-            insert_at.min(collection.entries.len()),
-            CollectionEntry { key, item },
-        );
+        collection.insert(insert_at.min(len), key.as_deref(), item);
         Ok(Value::Empty)
     }
 

@@ -3,8 +3,10 @@
 use crate::{
     OoxmlError, OoxmlResult,
     import::parse_xsd_bool,
-    xml::{attribute_value, scan_xml},
+    xml::{exact_attributes, scan_xml},
 };
+use quick_xml::events::BytesStart;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use teburu_core::{Limits, Package, PartRole};
 
@@ -169,7 +171,10 @@ impl CellStyles {
                         "sysClr" => "lastClr",
                         _ => return Ok(()),
                     };
-                    self.theme[index] = rgb(attribute_value(part, e, key, pos)?);
+                    self.theme[index] = rgb(exact_attributes(part, e, [key], pos)?
+                        .into_iter()
+                        .flatten()
+                        .next());
                 }
                 _ => {}
             }
@@ -191,19 +196,17 @@ impl CellStyles {
                 detail: detail.into(),
             };
             let attr = |key: &str| {
-                let v = attribute_value(part, e, key, pos)?;
-                if v.as_ref().is_some_and(|s| s.len() > 1024) {
-                    return Err(error("style attribute too long"));
-                }
-                Ok(v)
+                let [value] = attributes(part, e, [key], pos)?;
+                OoxmlResult::Ok(value)
             };
-            let id = |key: &str| OoxmlResult::Ok(attr(key)?.and_then(|s| s.parse::<u32>().ok()));
             let color = || -> OoxmlResult<_> {
+                let [direct, theme, indexed, tint] =
+                    attributes(part, e, ["rgb", "theme", "indexed", "tint"], pos)?;
                 Ok(Some(Color {
-                    rgb: rgb(attr("rgb")?),
-                    theme: id("theme")?,
-                    indexed: id("indexed")?,
-                    tint: attr("tint")?
+                    rgb: rgb(direct),
+                    theme: id(theme),
+                    indexed: id(indexed),
+                    tint: tint
                         .and_then(|s| s.parse::<f64>().ok())
                         .filter(|v| (-1.0..=1.0).contains(v)),
                 }))
@@ -221,8 +224,9 @@ impl CellStyles {
             }
             match (section.as_str(), depth, name) {
                 ("numFmts", 3, "numFmt") => {
-                    if let (Some(key), Some(code)) = (id("numFmtId")?, attr("formatCode")?) {
-                        self.numbers.insert(key, code);
+                    let [key, code] = attributes(part, e, ["numFmtId", "formatCode"], pos)?;
+                    if let (Some(key), Some(code)) = (id(key), code) {
+                        self.numbers.insert(key, code.into_owned());
                     }
                 }
                 ("fonts", 3, "font") => self.fonts.push(Font::default()),
@@ -234,7 +238,7 @@ impl CellStyles {
                                 .is_none_or(|v| parse_xsd_bool(v) == Some(true)))
                         };
                         match name {
-                            "name" => font.name = attr("val")?,
+                            "name" => font.name = attr("val")?.map(Cow::into_owned),
                             "sz" => {
                                 font.size = attr("val")?
                                     .and_then(|s| s.parse::<f64>().ok())
@@ -265,7 +269,7 @@ impl CellStyles {
                         .iter()
                         .position(|k| *k == name);
                     if let (Some(border), Some(i)) = (self.borders.last_mut(), edge) {
-                        border[i].style = attr("style")?;
+                        border[i].style = attr("style")?.map(Cow::into_owned);
                     }
                 }
                 ("borders", 5, "color") => {
@@ -274,28 +278,58 @@ impl CellStyles {
                     }
                 }
                 ("cellXfs", 3, "xf") => {
-                    apply_alignment =
-                        attr("applyAlignment")?.as_deref().and_then(parse_xsd_bool) != Some(false);
-                    let component = |key, apply| -> OoxmlResult<u32> {
-                        if attr(apply)?.as_deref().and_then(parse_xsd_bool) == Some(false) {
-                            return Ok(0);
+                    let [
+                        font,
+                        fill,
+                        border,
+                        number,
+                        on_font,
+                        on_fill,
+                        on_border,
+                        on_number,
+                        on_align,
+                    ] = attributes(
+                        part,
+                        e,
+                        [
+                            "fontId",
+                            "fillId",
+                            "borderId",
+                            "numFmtId",
+                            "applyFont",
+                            "applyFill",
+                            "applyBorder",
+                            "applyNumberFormat",
+                            "applyAlignment",
+                        ],
+                        pos,
+                    )?;
+                    let applies = |flag: Option<Cow<'_, str>>| {
+                        flag.as_deref().and_then(parse_xsd_bool) != Some(false)
+                    };
+                    apply_alignment = applies(on_align);
+                    let component = |key, flag| {
+                        if applies(flag) {
+                            id(key).unwrap_or(0)
+                        } else {
+                            0
                         }
-                        Ok(id(key)?.unwrap_or(0))
                     };
                     self.formats.push(CellFormat {
-                        font: component("fontId", "applyFont")?,
-                        fill: component("fillId", "applyFill")?,
-                        border: component("borderId", "applyBorder")?,
-                        number: component("numFmtId", "applyNumberFormat")?,
+                        font: component(font, on_font),
+                        fill: component(fill, on_fill),
+                        border: component(border, on_border),
+                        number: component(number, on_number),
                         ..Default::default()
                     });
                 }
                 ("cellXfs", 4, "alignment") if apply_alignment => {
                     if let Some(xf) = self.formats.last_mut() {
-                        xf.horizontal = attr("horizontal")?;
-                        xf.vertical = attr("vertical")?;
-                        xf.wrap =
-                            attr("wrapText")?.as_deref().and_then(parse_xsd_bool) == Some(true);
+                        let [horizontal, vertical, wrap] =
+                            attributes(part, e, ["horizontal", "vertical", "wrapText"], pos)?;
+                        xf.horizontal = horizontal.map(Cow::into_owned);
+                        xf.vertical = vertical.map(Cow::into_owned);
+                        xf.wrap = wrap.as_deref().and_then(parse_xsd_bool) == Some(true);
                     }
                 }
                 _ => {}
@@ -305,7 +339,29 @@ impl CellStyles {
     }
 }
 
-fn rgb(value: Option<String>) -> Option<u32> {
+/// Reads attributes by full name in one pass and rejects oversized values.
+fn attributes<'a, const N: usize>(
+    part: &str,
+    element: &'a BytesStart<'_>,
+    names: [&str; N],
+    position: u64,
+) -> OoxmlResult<[Option<Cow<'a, str>>; N]> {
+    let values = exact_attributes(part, element, names, position)?;
+    if values.iter().flatten().any(|value| value.len() > 1024) {
+        return Err(OoxmlError::Xml {
+            part: part.into(),
+            offset: position,
+            detail: "style attribute too long".into(),
+        });
+    }
+    Ok(values)
+}
+
+fn id(value: Option<Cow<'_, str>>) -> Option<u32> {
+    value?.parse().ok()
+}
+
+fn rgb(value: Option<Cow<'_, str>>) -> Option<u32> {
     let s = value?;
     matches!(s.len(), 6 | 8).then(|| u32::from_str_radix(&s, 16).ok().map(|v| v & 0xffffff))?
 }
@@ -376,6 +432,37 @@ mod tests {
         assert_eq!(styles.formats[2], CellFormat::default());
         assert_eq!(styles.formats[3].vertical.as_deref(), Some("bottom"));
         assert!(styles.formats[3].wrap);
+        Ok(())
+    }
+
+    #[test]
+    fn style_attributes_match_by_full_name() -> OoxmlResult<()> {
+        let parse = |xf: &str| {
+            let mut styles = CellStyles::default();
+            let xml = format!("<styleSheet><cellXfs>{xf}</cellXfs></styleSheet>");
+            styles.parse("styles", xml.as_bytes(), &Limits::default())?;
+            Ok::<_, OoxmlError>(styles.formats)
+        };
+        let formats = parse(
+            r#"<xf xmlns:x="u" x:fontId="9" fontId=" 1" fillId="2" applyFill="0" borderId="3"
+                numFmtId="4" x:applyBorder="0"><alignment x:wrapText="1" vertical="a&amp;b"/></xf>"#,
+        )?;
+        assert_eq!(
+            formats,
+            [CellFormat {
+                border: 3,
+                number: 4,
+                vertical: Some("a&b".into()),
+                ..Default::default()
+            }]
+        );
+        for bad in [
+            r#"<xf fontId="1" fontId="1"/>"#.to_owned(),
+            format!(r#"<xf numFmtId="{}"/>"#, "1".repeat(1025)),
+            r#"<xf fontId="&nope;"/>"#.to_owned(),
+        ] {
+            assert!(matches!(parse(&bad), Err(OoxmlError::Xml { .. })));
+        }
         Ok(())
     }
 

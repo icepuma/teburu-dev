@@ -43,6 +43,7 @@ mod builtins;
 mod calls;
 mod collections;
 mod constants;
+mod copying;
 mod error;
 mod events;
 mod execution;
@@ -53,6 +54,7 @@ mod indexed;
 mod initialization;
 mod instructions;
 mod interfaces;
+mod keyed;
 mod lifetime;
 mod limits;
 mod lvalue;
@@ -61,8 +63,10 @@ mod op;
 mod procedures;
 mod program;
 mod resolution;
+mod stack;
 mod statements;
 
+use keyed::CollectionInstance;
 pub use limits::ExecutionLimits;
 use lvalue::{LValue, convert_for_slot};
 pub(crate) use op::Op;
@@ -370,7 +374,7 @@ impl CompileCtx<'_> {
 pub struct Program {
     parsed: Vec<ParsedModule>,
     index: SymbolIndex,
-    pub(crate) modules: Vec<CompiledModule>,
+    pub(crate) modules: Vec<Rc<CompiledModule>>,
     procedures: Vec<Rc<CompiledProcedure>>,
     udt_defs: BTreeMap<String, Rc<UdtDef>>,
     diagnostics: Vec<SymbolDiagnostic>,
@@ -440,17 +444,6 @@ pub(crate) struct ClassInstance {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct CollectionEntry {
-    pub(crate) key: Option<String>,
-    pub(crate) item: Value,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct CollectionInstance {
-    pub(crate) entries: Vec<CollectionEntry>,
-}
-
-#[derive(Debug, Clone)]
 pub(crate) enum ObjectSlot {
     Class(ClassInstance),
     Collection(CollectionInstance),
@@ -479,6 +472,7 @@ pub struct Interpreter {
     pub(crate) rng: VbaRng,
     pub(crate) steps: u64,
     pub(crate) call_depth: usize,
+    stack_units: usize,
     pub(crate) stopped: bool,
     pub(crate) model: ObjectModelState,
     pub(crate) interaction: InteractionState,
@@ -552,6 +546,7 @@ impl Interpreter {
             rng: VbaRng::default(),
             steps: 0,
             call_depth: 0,
+            stack_units: 0,
             stopped: false,
             model: ObjectModelState::default(),
             interaction: InteractionState::default(),
@@ -737,13 +732,14 @@ impl Interpreter {
         self.last_event_report = Some(report);
     }
 
-    pub(crate) fn program_modules(&self) -> &[CompiledModule] {
+    pub(crate) fn program_modules(&self) -> &[Rc<CompiledModule>] {
         &self.program.modules
     }
 
     pub(crate) fn reset_run_state(&mut self) {
         self.steps = 0;
         self.call_depth = 0;
+        self.stack_units = 0;
         self.stopped = false;
         self.err = ErrState::default();
     }
@@ -795,9 +791,13 @@ impl Interpreter {
     }
 
     pub(crate) fn check_string(&self, text: &str) -> Result<(), RuntimeError> {
-        if text.len() > self.limits.max_string_bytes {
+        self.check_string_len(text.len())
+    }
+
+    pub(crate) const fn check_string_len(&self, bytes: usize) -> Result<(), RuntimeError> {
+        if bytes > self.limits.max_string_bytes {
             return Err(RuntimeError::StringLimitExceeded {
-                bytes: text.len(),
+                bytes,
                 limit: self.limits.max_string_bytes,
             });
         }

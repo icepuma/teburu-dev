@@ -132,8 +132,8 @@ affected formulas (`invalidationMs`), prepare the cache and order
 (`mergeMs`). These fields are zero for a full calculation.
 
 The session uses extra memory for a workbook copy and the graph. Use
-`recalculate()` for an explicit full calculation. Formula changes, cleared
-cells, custom environments, iterative calculation, spills, random functions
+`recalculate()` for an explicit full calculation. Changing or clearing a
+formula, custom environments, iterative calculation, spills, random functions
 and incomplete dynamic reference tracking require a full calculation.
 
 ## Profile a full calculation

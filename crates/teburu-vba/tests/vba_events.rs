@@ -4,8 +4,8 @@
 //! `Implements` fallback.
 
 use teburu_vba::{
-    ExecutionLimits, Interpreter, ModuleKind, ParsedModule, Program, SandboxHost, Value,
-    VbaSession, WorkbookEvent, parse_module,
+    ExecutionLimits, InteractionReply, Interpreter, ModuleKind, ParsedModule, Program, SandboxHost,
+    SessionOutcome, Value, VbaSession, WorkbookEvent, parse_module,
 };
 
 fn document_program(workbook: &str, sheet: &str) -> Program {
@@ -876,4 +876,97 @@ End Sub"#;
             .handlers
             .is_empty()
     );
+}
+
+const WRITE_WITH_EVENT: &str = concat!(
+    "Public Log As String\n",
+    "Public Function Run() As String\n",
+    "    Log = Log & \"before;\"\n",
+    "    Sheet1.Range(\"A1\").Value = 1\n",
+    "    Log = Log & \"after\"\n",
+    "    Run = Log\n",
+    "End Function\n",
+);
+
+fn change_handler(body: &str) -> String {
+    format!("Private Sub Worksheet_Change(ByVal Target As Range)\n{body}\nEnd Sub\n")
+}
+
+#[test]
+fn automatic_event_errors_and_denials_reach_the_writer() {
+    for (body, code) in [
+        ("Err.Raise 5", "error 5"),
+        ("Shell \"x\"", "vba.sandbox."),
+        ("Do\nLoop", "vba.runtime.fuel_exhausted"),
+    ] {
+        let mut interpreter = Interpreter::with_host(
+            document_program(WRITE_WITH_EVENT, &change_handler(body)),
+            ExecutionLimits {
+                max_steps: 5_000,
+                ..ExecutionLimits::default()
+            },
+            Box::new(SandboxHost::new()),
+        );
+        interpreter.enable_object_model();
+        let mut session = VbaSession::new(interpreter);
+        let SessionOutcome::Failed(report) = session.start("Run", &[]) else {
+            panic!("{body}: the run must fail")
+        };
+        let error = report.error.expect("error").to_string();
+        assert!(error.contains(code), "{body}: {error}");
+        assert_eq!(session.interpreter().current_event_depth(), 0);
+    }
+}
+
+#[test]
+fn a_writer_can_catch_an_automatic_event_error() {
+    let workbook = WRITE_WITH_EVENT.replace(
+        "    Log = Log & \"before;\"\n",
+        "    On Error Resume Next\n",
+    );
+    let mut session = session_with_docs(
+        &workbook,
+        &change_handler("Err.Raise 5"),
+        SandboxHost::new(),
+    );
+    let SessionOutcome::Completed(report) = session.start("Run", &[]) else {
+        panic!("the writer handles the error")
+    };
+    assert_eq!(report.result, Some(Value::String("after".to_string())));
+}
+
+#[test]
+fn automatic_event_suspension_resumes_the_handler_and_the_writer() {
+    let handler = change_handler(
+        "ThisWorkbook.Log = ThisWorkbook.Log & \"handler;\"\nx = InputBox(\"changed\")\nThisWorkbook.Log = ThisWorkbook.Log & \"answered;\"",
+    );
+    let mut host = SandboxHost::new();
+    host.defer_inputs = true;
+    let mut session = session_with_docs(WRITE_WITH_EVENT, &handler, host);
+    let outcome = session.start("Run", &[]);
+    assert!(
+        matches!(outcome, SessionOutcome::InputRequired { .. }),
+        "{outcome:?}"
+    );
+    let outcome = session
+        .resume(InteractionReply::Input("ok".to_string()))
+        .expect("resume");
+    let SessionOutcome::Completed(report) = outcome else {
+        panic!("the run must complete: {outcome:?}")
+    };
+    assert_eq!(
+        report.result,
+        Some(Value::String("before;handler;answered;after".to_string()))
+    );
+}
+
+#[test]
+fn automatic_calculate_event_errors_reach_the_caller() {
+    let workbook = "Public Sub Run()\nSheet1.Calculate\nEnd Sub\n";
+    let sheet = "Private Sub Worksheet_Calculate()\nErr.Raise 6\nEnd Sub\n";
+    let mut session = session_with_docs(workbook, sheet, SandboxHost::new());
+    let SessionOutcome::Failed(report) = session.start("Run", &[]) else {
+        panic!("the run must fail")
+    };
+    assert!(report.error.expect("error").to_string().contains("error 6"));
 }

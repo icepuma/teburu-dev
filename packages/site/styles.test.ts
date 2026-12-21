@@ -17,13 +17,13 @@ test('resolve theme colors, tints, and built-in formats without accepting CSS fr
         }],
         fills: [{ rgb: null, theme: 2, indexed: null, tint: -0.5 }],
         borders: [[{ style: 'url(bad)', color: null }]],
-        formats: [10, 14, 164].map((number) => ({
+        formats: [10, 14, 164, 0].map((number) => ({
             number, font: 0, border: 0, fill: 0, wrap: true,
             horizontal: 'var(--bad)', vertical: 'bottom',
         })),
     }
     const styles = gridStyles(table)
-    expect(styles.map((s) => s.code)).toEqual(['0.00%', 'm/d/yy', undefined])
+    expect(styles.map((s) => s.code)).toEqual(['0.00%', 'm/d/yy', undefined, 'General'])
     expect(styles[0]?.css).toEqual({
         backgroundColor: '#001a33',
         color: '#ffffff',

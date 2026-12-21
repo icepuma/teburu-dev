@@ -528,27 +528,35 @@ impl Interpreter {
 
     /// Dispatches an automatic `SheetChange` event from a macro mutation,
     /// applying the non-reentrant reentrancy guard.
-    pub(crate) fn notify_sheet_change(&mut self, sheet: &str, range: RangeRef) {
+    ///
+    /// Handler errors, denials and suspensions reach the statement that made
+    /// the change. A resumed session replays the macro and the handler.
+    pub(crate) fn notify_sheet_change(
+        &mut self,
+        sheet: &str,
+        range: RangeRef,
+    ) -> Result<(), RuntimeError> {
         if !self.model.events_enabled() || self.event_depth > 0 {
-            return;
+            return Ok(());
         }
         let event = WorkbookEvent::SheetChange {
             sheet: sheet.to_string(),
             range,
         };
-        let _ = dispatch_event_impl(self, &event, &[], None);
+        dispatch_event_impl(self, &event, &[], None).map(|_| ())
     }
 
     /// Dispatches an automatic `SheetCalculate` event from a recalc boundary,
     /// applying the non-reentrant reentrancy guard.
-    pub(crate) fn notify_sheet_calculate(&mut self, sheet: &str) {
+    /// Errors propagate as in [`Self::notify_sheet_change`].
+    pub(crate) fn notify_sheet_calculate(&mut self, sheet: &str) -> Result<(), RuntimeError> {
         if !self.model.events_enabled() || self.event_depth > 0 {
-            return;
+            return Ok(());
         }
         let event = WorkbookEvent::SheetCalculate {
             sheet: sheet.to_string(),
         };
-        let _ = dispatch_event_impl(self, &event, &[], None);
+        dispatch_event_impl(self, &event, &[], None).map(|_| ())
     }
 
     /// Returns the last event dispatch report.

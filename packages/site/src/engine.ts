@@ -1,3 +1,4 @@
+import { isFatal } from './fatal'
 import { importLimits } from './limits'
 import { viewport } from './viewport'
 import { gridStyles } from './styles'
@@ -63,7 +64,8 @@ function resolveStyles(ids: number[]) {
     try {
         const batch = gridStyles(book.cellStylesFor(Uint32Array.from(missing)))
         missing.forEach((id, i) => styles.set(id, batch[i]))
-    } catch {
+    } catch (error) {
+        if (isFatal(error)) throw error
         styleWarning = true
     }
 }
@@ -116,7 +118,8 @@ function inspect() {
             project = book.vbaProject()
             if (project) vba = describe(project)
             else warning = 'The VBA project is unavailable.'
-        } catch {
+        } catch (error) {
+            if (isFatal(error)) throw error
             warning = 'Teburu could not read this VBA project.'
         }
     }
@@ -136,6 +139,7 @@ function calculate() {
     try {
         calculation = book.recalculateProfiled({ incremental: true })
     } catch (error) {
+        if (isFatal(error)) throw error
         calculationError = (error as Error).message || 'Recalculation failed.'
     }
     return { calculation, calculationError, calculationMs: performance.now() - start }
@@ -320,6 +324,13 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
         }
         self.postMessage({ update: { ...calculate(), ...readView(), info: book.info() } })
     } catch (error) {
+        if (isFatal(error)) {
+            // A throw outside this async handler reaches worker.onerror on the page.
+            setTimeout(() => {
+                throw error
+            })
+            return
+        }
         const message = (error as Error)?.message
         self.postMessage({
             action: data.action,

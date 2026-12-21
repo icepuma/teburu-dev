@@ -604,3 +604,98 @@ fn cache_and_spill_edits_obey_document_guards() {
     ));
     assert_eq!(doc.revision(), before);
 }
+
+#[test]
+fn clearing_keeps_the_style_and_removing_drops_it() {
+    let styled = |value| Cell::from_value(value).with_style_index(3);
+    let mut workbook = workbook_with_sheet();
+    let sheet = sheet_id("Sheet1");
+    let data = workbook.sheet_mut(&sheet).expect("sheet").data_mut();
+    let one = CellValue::Number(1.0);
+    data.insert(addr("A1"), styled(one.clone()).with_metadata_cm(1));
+    data.insert(
+        addr("B1"),
+        Cell::from_value(one.clone()).with_metadata_vm(2),
+    );
+    let mut doc =
+        WorkbookDocument::new(package_with_archive(), workbook, Limits::default()).expect("doc");
+    for (edit, outcome) in [
+        (CellEdit::Clear, EditOutcome::Applied),
+        (CellEdit::Clear, EditOutcome::Unchanged),
+        (CellEdit::SetValue(CellValue::Empty), EditOutcome::Unchanged),
+    ] {
+        assert_eq!(doc.apply_a1_edit(&sheet, "A1", edit), Ok(outcome));
+        assert_eq!(
+            doc.cell(&sheet, addr("A1")),
+            Some(&styled(CellValue::Empty))
+        );
+    }
+    // Metadata alone describes the old value, so nothing remains to store.
+    assert_eq!(
+        doc.apply_a1_edit(&sheet, "B1", CellEdit::Clear),
+        Ok(EditOutcome::Applied)
+    );
+    assert_eq!(doc.cell(&sheet, addr("B1")), None);
+    assert_eq!(
+        doc.apply_a1_edit(&sheet, "A1", CellEdit::SetValue(one.clone())),
+        Ok(EditOutcome::Applied)
+    );
+    assert_eq!(doc.cell(&sheet, addr("A1")), Some(&styled(one)));
+    assert_eq!(
+        doc.remove_cell(&sheet, addr("A1")),
+        Ok(EditOutcome::Applied)
+    );
+    assert_eq!(
+        doc.remove_cell(&sheet, addr("A1")),
+        Ok(EditOutcome::Unchanged)
+    );
+    assert_eq!(doc.cell(&sheet, addr("A1")), None);
+    assert!(
+        doc.changes()
+            .get(&sheet, addr("A1"))
+            .expect("change")
+            .is_deletion()
+    );
+}
+
+#[test]
+fn spill_ownership_follows_anchor_edits_and_rollbacks() {
+    let mut workbook = workbook_with_sheet();
+    let sheet = sheet_id("Sheet1");
+    let data = workbook.sheet_mut(&sheet).expect("sheet").data_mut();
+    for (anchor, range) in [("A1", "A1:A3"), ("C1", "C1:C3")] {
+        let range = RangeRef::parse_a1(range).expect("range");
+        data.insert(
+            addr(anchor),
+            Cell::from_formula(Formula::new(
+                "SEQUENCE(3)",
+                FormulaKind::dynamic_array(Some(range)),
+            )),
+        );
+    }
+    let mut doc =
+        WorkbookDocument::new(package_with_archive(), workbook, Limits::default()).expect("doc");
+    let owner = |doc: &WorkbookDocument, cell| doc.spill_owner(&sheet, addr(cell)).map(|o| o.0);
+    let before = doc.clone();
+    doc.apply_spill_anchor_edit(
+        &sheet,
+        addr("A1"),
+        CellEdit::SetFormula(Formula::normal("")),
+    )
+    .expect_err("empty formula");
+    assert_eq!(doc, before);
+    assert_eq!(owner(&doc, "A2"), Some(addr("A1")));
+    doc.apply_spill_anchor_edit(&sheet, addr("A1"), CellEdit::Clear)
+        .expect("clear anchor");
+    assert_eq!(owner(&doc, "A2"), None);
+    assert_eq!(owner(&doc, "C2"), Some(addr("C1")));
+    let one = CellValue::Number(1.0);
+    assert_eq!(
+        doc.apply_a1_edit(&sheet, "A2", CellEdit::SetValue(one.clone())),
+        Ok(EditOutcome::Applied)
+    );
+    assert!(matches!(
+        doc.apply_a1_edit(&sheet, "C2", CellEdit::SetValue(one)),
+        Err(DocumentError::SpillOwnedCell { .. })
+    ));
+}

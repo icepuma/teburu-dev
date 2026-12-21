@@ -89,7 +89,8 @@ pub(super) fn patch_worksheet_with_layout(
         BTreeMap::new();
     let mut extent_cells: Vec<CellAddr> = Vec::new();
 
-    for (addr, plan) in &planned {
+    // One plan per change, in the same order.
+    for (change, (addr, plan)) in sorted_changes.iter().zip(&planned) {
         match plan {
             CellWritePlan::PreserveUnchanged => continue,
             CellWritePlan::Remove => {
@@ -102,9 +103,6 @@ pub(super) fn patch_worksheet_with_layout(
             }
             CellWritePlan::Encode(encoded) => {
                 extent_cells.push(*addr);
-                let Some(change) = sorted_changes.iter().find(|change| change.addr == *addr) else {
-                    continue;
-                };
                 let Some(current) = change.current else {
                     return Err(invalid_worksheet(
                         part,
@@ -114,13 +112,7 @@ pub(super) fn patch_worksheet_with_layout(
                 if let Some(row) = layout.rows.get(&addr.row()) {
                     if let Some(cell) = find_cell(row, addr.col()) {
                         apply_existing_cell_update(
-                            part,
-                            xml,
-                            layout.encoding,
-                            cell,
-                            encoded,
-                            mode,
-                            &mut edits,
+                            part, xml, cell, current, encoded, mode, &mut edits,
                         )?;
                     } else {
                         existing_row_inserts.entry(addr.row()).or_default().push((
@@ -185,9 +177,7 @@ pub(super) fn patch_worksheet_with_layout(
             let col = addr.col();
             let position = row
                 .cells
-                .iter()
-                .position(|candidate| candidate.addr.col() > col)
-                .unwrap_or(row.cells.len());
+                .partition_point(|candidate| candidate.addr.col() <= col);
             if position < row.cells.len() {
                 let next = &row.cells[position];
                 if next.addr.col() == col {
@@ -333,12 +323,13 @@ pub(super) fn patch_worksheet_with_layout(
 fn apply_existing_cell_update(
     part: &str,
     xml: &[u8],
-    encoding: XmlEncoding,
     cell: &CellLayout,
+    current: &Cell,
     encoded: &EncodedCellContent,
     mode: crate::options::CachedValueMode,
     edits: &mut RawEditSet,
 ) -> OoxmlResult<()> {
+    let encoding = edits.encoding();
     let tag_text = decode_start_tag_for_edit(part, encoding, xml, cell.start, cell.start_tag_end)?;
     let tag = parse_start_tag(&tag_text).map_err(|detail| {
         invalid_worksheet(
@@ -364,7 +355,15 @@ fn apply_existing_cell_update(
             ),
         });
     }
-    let local_edits = cell_type_edits(&tag, encoded.type_attr)?;
+    let mut local_edits = cell_type_edits(&tag, encoded.type_attr)?;
+    // Metadata describes the old value. A cleared cell keeps only its style.
+    if cell_content_is_empty(current) {
+        for (name, index) in [("cm", current.metadata_cm()), ("vm", current.metadata_vm())] {
+            if index.is_none() {
+                local_edits.extend(attr_local_edits(&tag, name, None)?);
+            }
+        }
+    }
     let inner = prefix_inner_xml(&encoded.inner, cell.prefix.as_deref());
     if cell.self_closing {
         let updated_tag = apply_local_edits(&tag_text, local_edits)?;
@@ -432,7 +431,12 @@ fn apply_raw_local_tag_edits(
 }
 
 fn find_cell(row: &RowLayout, col: u32) -> Option<&CellLayout> {
-    row.cells.iter().find(|cell| cell.addr.col() == col)
+    // The scanner rejects cells that are not in column order.
+    let position = row
+        .cells
+        .binary_search_by_key(&col, |cell| cell.addr.col())
+        .ok()?;
+    row.cells.get(position)
 }
 
 fn qualified_name(prefix: Option<&str>, local: &str) -> String {

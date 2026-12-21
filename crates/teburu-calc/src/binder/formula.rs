@@ -1,9 +1,10 @@
 //! Bind individual formulas and parsed expressions.
 
 use super::{
-    BindFailure, BindOptions, BindResult, BindStatus, Binder, BoundFormula, DIAG_FORMULA_OPAQUE,
-    DIAG_FORMULA_PARSE, DIAG_SHEET_MISSING, Diagnostic, DiagnosticCategory, DiagnosticLocation,
-    Expr, ModelIndex, SheetId, Workbook, opaque_result, parse_formula_with_limits, span_end_u32,
+    BinaryOp, BindFailure, BindOptions, BindResult, BindStatus, Binder, BoundExpr, BoundExprKind,
+    BoundFormula, DIAG_FORMULA_OPAQUE, DIAG_FORMULA_PARSE, DIAG_SHEET_MISSING, Diagnostic,
+    DiagnosticCategory, DiagnosticLocation, Expr, ExprKind, ModelIndex, SheetId, Workbook,
+    opaque_result, parse_formula_with_limits, span_end_u32,
 };
 
 pub(crate) fn bind_formula_in_index(
@@ -93,8 +94,35 @@ pub(super) fn bind_measured(
     };
     let mut binder = Binder::new(index, sheet_meta, options);
     let root = binder.bind_expr(formula.expr());
-    let uses_implicit_intersection = binder.uses_implicit_intersection;
-    let uses_spill = binder.uses_spill;
+    finish(binder, raw_formula, root)
+}
+
+fn finish(binder: Binder<'_>, raw_formula: &str, root: BoundExpr) -> BindResult {
+    if let Some(span) = binder.too_deep {
+        let message = format!("formula nesting exceeds limit {}", binder.max_depth);
+        let kind = teburu_formula::ParseErrorKind::NestingLimitExceeded;
+        let diagnostic = Diagnostic::error(
+            DIAG_FORMULA_PARSE,
+            DiagnosticCategory::Formula,
+            format!("formula could not be parsed: {message}"),
+            DiagnosticLocation::formula_span(
+                Some(binder.current.name),
+                binder.anchor,
+                span_end_u32(span.start),
+                span_end_u32(span.end),
+            ),
+        )
+        .with_note(kind.code());
+        return opaque_result(
+            raw_formula.to_owned(),
+            BindFailure::Parse {
+                kind,
+                span,
+                message,
+            },
+            vec![diagnostic],
+        );
+    }
     let mut diagnostics = binder.diagnostics;
     diagnostics.sort();
     diagnostics.dedup();
@@ -103,11 +131,11 @@ pub(super) fn bind_measured(
         sheet_id: binder.current.id,
         sheet_name: binder.current.name,
         anchor: binder.anchor,
-        context: options.formula_context,
-        array_formula_range: options.array_formula_range,
-        spill_range: options.spill_range,
-        uses_implicit_intersection,
-        uses_spill,
+        context: binder.options.formula_context,
+        array_formula_range: binder.options.array_formula_range,
+        spill_range: binder.options.spill_range,
+        uses_implicit_intersection: binder.uses_implicit_intersection,
+        uses_spill: binder.uses_spill,
         root,
     };
     BindResult {
@@ -116,6 +144,46 @@ pub(super) fn bind_measured(
         bound: Some(bound),
         diagnostics,
         failure: None,
+    }
+}
+
+impl Binder<'_> {
+    // `A1+A2+...` nests once per operator on the left. Follow that side in a
+    // loop so that a long chain does not use the stack.
+    pub(super) fn bind_chain(&mut self, expr: &Expr) -> BoundExpr {
+        let mut chain = Vec::with_capacity(8);
+        let mut current = expr;
+        let mut result = loop {
+            match &current.kind {
+                ExprKind::Binary { op, left, right } => {
+                    if *op == BinaryOp::Range
+                        && let Some(bound) = self.try_bind_simple_range(left, right, current.span)
+                    {
+                        break bound;
+                    }
+                    chain.push((Some((*op, right)), current.span));
+                    current = left;
+                }
+                ExprKind::Percent(operand) => {
+                    chain.push((None, current.span));
+                    current = operand;
+                }
+                _ => break self.bind_expr(current),
+            }
+        };
+        for (operator, span) in chain.into_iter().rev() {
+            let left = Box::new(result);
+            let kind = match operator {
+                Some((op, right)) => BoundExprKind::Binary {
+                    op,
+                    left,
+                    right: Box::new(self.bind_expr(right)),
+                },
+                None => BoundExprKind::Percent(left),
+            };
+            result = BoundExpr::new(kind, span);
+        }
+        result
     }
 }
 
@@ -170,28 +238,5 @@ pub fn bind_formula_ast(
     };
     let mut binder = Binder::new(&index, sheet_meta, options);
     let bound_root = binder.bind_expr(root);
-    let uses_implicit_intersection = binder.uses_implicit_intersection;
-    let uses_spill = binder.uses_spill;
-    let mut diagnostics = binder.diagnostics;
-    diagnostics.sort();
-    diagnostics.dedup();
-    let bound = BoundFormula {
-        raw: raw_formula.to_owned(),
-        sheet_id: binder.current.id,
-        sheet_name: binder.current.name,
-        anchor: binder.anchor,
-        context: options.formula_context,
-        array_formula_range: options.array_formula_range,
-        spill_range: options.spill_range,
-        uses_implicit_intersection,
-        uses_spill,
-        root: bound_root,
-    };
-    BindResult {
-        raw_formula: raw_formula.to_owned(),
-        status: BindStatus::Bound,
-        bound: Some(bound),
-        diagnostics,
-        failure: None,
-    }
+    finish(binder, raw_formula, bound_root)
 }

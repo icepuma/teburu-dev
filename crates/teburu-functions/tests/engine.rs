@@ -6,6 +6,10 @@
 mod environment;
 #[path = "engine/incremental.rs"]
 mod incremental;
+#[path = "engine/index_references.rs"]
+mod index_references;
+#[path = "engine/ranges.rs"]
+mod ranges;
 #[path = "engine/registry.rs"]
 mod registry;
 #[path = "engine/values.rs"]

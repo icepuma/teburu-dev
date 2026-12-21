@@ -150,23 +150,24 @@ pub(crate) fn collect(
     from: CellAddr,
     edges: &mut Vec<(CellAddr, CellAddr)>,
 ) -> Option<()> {
-    match &expr.kind {
-        ExprKind::Number(_) | ExprKind::Boolean(_) | ExprKind::Text(_) => {}
-        ExprKind::CellRef(r) if r.qualifier.is_none() => {
-            edges.push((from, CellAddr::new(r.row, r.col).ok()?));
+    let mut pending = vec![expr];
+    while let Some(expr) = pending.pop() {
+        match &expr.kind {
+            ExprKind::Number(_) | ExprKind::Boolean(_) | ExprKind::Text(_) => {}
+            ExprKind::CellRef(r) if r.qualifier.is_none() => {
+                edges.push((from, CellAddr::new(r.row, r.col).ok()?));
+            }
+            ExprKind::Unary { operand, .. } | ExprKind::Percent(operand) => pending.push(operand),
+            ExprKind::Binary {
+                op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Pow,
+                left,
+                right,
+            } => {
+                pending.push(right);
+                pending.push(left);
+            }
+            _ => return None,
         }
-        ExprKind::Unary { operand, .. } | ExprKind::Percent(operand) => {
-            collect(operand, from, edges)?;
-        }
-        ExprKind::Binary {
-            op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Pow,
-            left,
-            right,
-        } => {
-            collect(left, from, edges)?;
-            collect(right, from, edges)?;
-        }
-        _ => return None,
     }
     Some(())
 }

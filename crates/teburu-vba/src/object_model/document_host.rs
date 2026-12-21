@@ -222,7 +222,6 @@ impl WorkbookHost for DocumentWorkbookHost {
         range: RangeRef,
         clear_formats: bool,
     ) -> Result<(), HostError> {
-        let _ = clear_formats;
         let (id, _) = self.sheet_id_and_name(sheet)?;
         if range.cell_count() > MAX_BRIDGE_RANGE_CELLS {
             return Err(HostError::RangeTooLarge {
@@ -234,13 +233,16 @@ impl WorkbookHost for DocumentWorkbookHost {
             for col in range.top_left().col()..=range.bottom_right().col() {
                 let addr = CellAddr::new(row, col)
                     .map_err(|err| HostError::InvalidReference(err.to_string()))?;
-                self.document
-                    .apply_edit(teburu_core::DocumentEdit {
+                let result = if clear_formats {
+                    self.document.remove_cell(&id, addr)
+                } else {
+                    self.document.apply_edit(teburu_core::DocumentEdit {
                         sheet: id.clone(),
                         addr,
                         edit: CellEdit::Clear,
                     })
-                    .map_err(|err| HostError::EditBlocked(err.to_string()))?;
+                };
+                result.map_err(|err| HostError::EditBlocked(err.to_string()))?;
             }
         }
         Ok(())

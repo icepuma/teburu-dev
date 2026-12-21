@@ -83,6 +83,10 @@ const directions: Record<string, [number, number]> = {
     ArrowUp: [0, -1],
     ArrowDown: [0, 1],
 }
+function shown(key: string) {
+    const cell = cells.value.get(key)
+    return cell?.display ?? cell?.value
+}
 function copyCell(event: ClipboardEvent) {
     if (!event.clipboardData || window.getSelection()?.toString()) return
     event.preventDefault()
@@ -105,11 +109,13 @@ function finishInline(event: FocusEvent) {
     apply(false)
 }
 function typeInCell(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey || props.busy) return
+    if (event.ctrlKey || event.metaKey || event.altKey) return
     const delta = directions[event.key]
     if (Array.isArray(delta)) {
         event.preventDefault()
         move(position.value.x + delta[0], position.value.y + delta[1])
+    } else if (props.busy) {
+        return
     } else if (event.key === 'Enter' || event.key === 'F2') {
         event.preventDefault()
         editHere()
@@ -199,7 +205,8 @@ function apply(focus = true) {
                     <th :class="{ active: r === position.y }">{{ r }}</th>
                     <td v-for="c in columns" :key="c">
                         <button
-                            :aria-label="c + r"
+                            :data-cell="c + r"
+                            :aria-label="shown(c + r) ? c + r + ', ' + shown(c + r) : c + r"
                             :tabindex="address === c + r ? 0 : -1"
                             :aria-pressed="address === c + r"
                             :title="cells.get(c + r)?.formula || cells.get(c + r)?.value"
@@ -214,7 +221,7 @@ function apply(focus = true) {
                             @click="select(c + r)"
                             @dblclick="editHere()"
                         >
-                            {{ cells.get(c + r)?.display ?? cells.get(c + r)?.value }}
+                            {{ shown(c + r) }}
                         </button>
                         <input
                             v-if="inline && address === c + r"

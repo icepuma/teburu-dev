@@ -538,3 +538,45 @@ fn rejects_external_links_with_missing_relationships_and_malformed_xml() {
         Err(OoxmlError::InvalidWorkbook { .. })
     ));
 }
+
+#[test]
+fn rejects_a_worksheet_part_used_by_two_sheets() {
+    let bytes = build_xlsx(
+        r#"<sheets><sheet name="A" sheetId="1" r:id="rId1"/><sheet name="B" sheetId="2" r:id="rId2"/></sheets>"#,
+        &[
+            ("rId1", "worksheet", "worksheets/sheet1.xml"),
+            ("rId2", "worksheet", "/xl/worksheets/sheet1.xml"),
+        ],
+        &[("xl/worksheets/sheet1.xml", "<sheetData/>")],
+        &[("/xl/worksheets/sheet1.xml", WORKSHEET_CT)],
+    );
+    let error = import_bytes(&bytes).expect_err("shared worksheet part");
+    assert!(
+        matches!(&error, OoxmlError::InvalidWorkbook { detail, .. }
+            if detail.contains("\"B\"") && detail.contains("xl/worksheets/sheet1.xml")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn content_type_overrides_report_duplicates_before_case_conflicts() {
+    for (second, exact) in [("/xl/A.xml", true), ("/xl/a.XML", false)] {
+        let bytes = build_xlsx(
+            r#"<sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets>"#,
+            &[("rId1", "worksheet", "worksheets/sheet1.xml")],
+            &[("xl/worksheets/sheet1.xml", "<sheetData/>")],
+            &[("/xl/A.xml", "a/b"), ("/xl/z.xml", "a/b"), (second, "a/b")],
+        );
+        let error = read_package(&bytes, &Limits::default()).expect_err("conflict");
+        if exact {
+            assert!(
+                matches!(error, OoxmlError::DuplicateContentTypeOverride { part } if part == "xl/A.xml")
+            );
+        } else {
+            assert!(
+                matches!(error, OoxmlError::CaseConflict { existing, incoming }
+                if existing == "xl/A.xml" && incoming == "xl/a.XML")
+            );
+        }
+    }
+}

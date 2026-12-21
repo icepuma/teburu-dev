@@ -9,23 +9,23 @@ use crate::workbook_eval::WorkbookEvaluation;
 use teburu_core::sheet::FormulaKind;
 
 // Only the first operand can vary. Every other operand is a numeric literal.
-fn input(expr: &mut BoundExpr) -> Option<&mut BoundExpr> {
-    if matches!(expr.kind, BoundExprKind::Reference(_)) {
-        return Some(expr);
-    }
-    match expr.kind {
-        BoundExprKind::Binary {
-            op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div,
-            ref mut left,
-            ref right,
-        } => {
-            if !matches!(right.kind, BoundExprKind::Number(_)) {
-                return None;
+fn input(mut expr: &mut BoundExpr) -> Option<&mut BoundExpr> {
+    while !matches!(expr.kind, BoundExprKind::Reference(_)) {
+        expr = match &mut expr.kind {
+            BoundExprKind::Binary {
+                op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div,
+                left,
+                right,
+            } => {
+                if !matches!(right.kind, BoundExprKind::Number(_)) {
+                    return None;
+                }
+                left
             }
-            input(left)
-        }
-        _ => None,
+            _ => return None,
+        };
     }
+    Some(expr)
 }
 
 impl Evaluator<'_> {

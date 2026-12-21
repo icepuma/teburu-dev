@@ -28,14 +28,7 @@ pub(super) fn fingerprint_expr(expr: &BoundExpr, anchor: Option<CellAddr>) -> St
         BoundExprKind::Unary { op, operand } => {
             format!("unary({op:?},{})", fingerprint_expr(operand, anchor))
         }
-        BoundExprKind::Binary { op, left, right } => format!(
-            "bin({op:?},{},{})",
-            fingerprint_expr(left, anchor),
-            fingerprint_expr(right, anchor)
-        ),
-        BoundExprKind::Percent(operand) => {
-            format!("pct({})", fingerprint_expr(operand, anchor))
-        }
+        BoundExprKind::Binary { .. } | BoundExprKind::Percent(_) => fingerprint_chain(expr, anchor),
         BoundExprKind::Call {
             callee,
             target,
@@ -101,6 +94,37 @@ pub(super) fn fingerprint_expr(expr: &BoundExpr, anchor: Option<CellAddr>) -> St
             format!("lambda({params_text},{})", fingerprint_expr(body, anchor))
         }
     }
+}
+
+/// Long operator chains nest on the left. Follow that side in a loop.
+fn fingerprint_chain(expr: &BoundExpr, anchor: Option<CellAddr>) -> String {
+    let mut text = String::new();
+    let mut operands = Vec::new();
+    let mut current = expr;
+    loop {
+        match &current.kind {
+            BoundExprKind::Binary { op, left, right } => {
+                text.push_str(&format!("bin({op:?},"));
+                operands.push(Some(&**right));
+                current = left;
+            }
+            BoundExprKind::Percent(operand) => {
+                text.push_str("pct(");
+                operands.push(None);
+                current = operand;
+            }
+            _ => break,
+        }
+    }
+    text.push_str(&fingerprint_expr(current, anchor));
+    for right in operands.into_iter().rev() {
+        if let Some(right) = right {
+            text.push(',');
+            text.push_str(&fingerprint_expr(right, anchor));
+        }
+        text.push(')');
+    }
+    text
 }
 
 pub(super) fn dependency_touches_cell(

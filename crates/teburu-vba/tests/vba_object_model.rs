@@ -11,13 +11,13 @@ mod ranges;
 mod workbook;
 
 use teburu_core::{
-    CellAddr, CellValue, ExcelError, Limits, Package, PackagePart, PartName, RangeRef, Sheet,
+    Cell, CellAddr, CellValue, ExcelError, Limits, Package, PackagePart, PartName, RangeRef, Sheet,
     SheetId, SheetKind, SheetName, Workbook, WorkbookDocument, WorkbookId, WorkbookMetadata,
 };
 use teburu_vba::{
     CallArg, CoreWorkbookHost, DocumentWorkbookHost, ExecutionLimits, HostError, Interpreter,
     MemoryWorkbook, ObjectModelState, Program, SandboxHost, TableColumnInfo, TableInfo, Value,
-    bind_args, parse_range_reference,
+    WorkbookHost, bind_args, parse_range_reference,
 };
 
 fn object_interpreter(source: &str) -> Interpreter {

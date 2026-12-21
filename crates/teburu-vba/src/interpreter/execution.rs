@@ -1,7 +1,7 @@
 use super::{
-    ArrayDim, BTreeMap, BTreeSet, ErrState, ErrorMode, Frame, Interpreter, ObjectRef, OpOutcome,
-    PassMode, PipeArray, PreparedArg, ProcedureKind, Rc, RefCell, RuntimeError, Span, Value,
-    VbaArray, VbaType, convert_for_slot, error_number,
+    ArrayDim, BTreeMap, BTreeSet, CompiledProcedure, ErrState, ErrorMode, Frame, Interpreter,
+    ObjectRef, OpOutcome, PassMode, PipeArray, PreparedArg, ProcedureKind, Rc, RefCell,
+    RuntimeError, Span, Value, VbaArray, VbaType, convert_for_slot, error_number, stack,
 };
 
 impl Interpreter {
@@ -53,6 +53,7 @@ impl Interpreter {
         self.limits.validate()?;
         self.steps = 0;
         self.call_depth = 0;
+        self.stack_units = 0;
         self.stopped = false;
         self.err = ErrState::default();
         let (qualifier, name) = match procedure.split_once('.') {
@@ -92,15 +93,18 @@ impl Interpreter {
                 limit: self.limits.max_call_depth,
             });
         }
-        let result = self.execute_procedure(proc_index, prepared, this_obj);
+        let units = if this_obj.is_some() {
+            stack::CALL + stack::CLASS_CALL
+        } else {
+            stack::CALL
+        };
+        let result = self.with_stack(units, |this| {
+            this.execute_procedure(proc_index, prepared, this_obj)
+        });
         self.call_depth = self.call_depth.saturating_sub(1);
         result
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "long validation/dispatch flow is clearer kept together"
-    )]
     fn execute_procedure(
         &mut self,
         proc_index: usize,
@@ -111,9 +115,26 @@ impl Interpreter {
             Rc::clone(self.program.procedures.get(proc_index).ok_or_else(|| {
                 RuntimeError::vba_error(error_number::SUB_OR_FUNCTION_NOT_DEFINED)
             })?);
+        // Setup and completion are separate functions to keep the recursive
+        // part of a call small on the native stack.
+        let mut frame = self.new_frame(&code, prepared, this_obj)?;
+        self.execute_ops(&mut frame, &code)?;
+        if self.stopped {
+            return Ok(Value::Empty);
+        }
+        self.finish_procedure(&frame, &code)
+    }
+
+    #[inline(never)]
+    fn new_frame(
+        &mut self,
+        code: &Rc<CompiledProcedure>,
+        prepared: &[PreparedArg],
+        this_obj: Option<ObjectRef>,
+    ) -> Result<Box<Frame>, RuntimeError> {
         let module_idx = code.module_idx;
         let mut frame = Frame {
-            code: Rc::clone(&code),
+            code: Rc::clone(code),
             module_idx,
             this_obj,
             locals: BTreeMap::new(),
@@ -189,7 +210,14 @@ impl Interpreter {
                 .local_types
                 .insert(code.name_lower.clone(), code.return_type.clone());
         }
+        Ok(Box::new(frame))
+    }
 
+    fn execute_ops(
+        &mut self,
+        frame: &mut Frame,
+        code: &CompiledProcedure,
+    ) -> Result<(), RuntimeError> {
         let mut pc: usize = 0;
         let mut outcome: Result<(), RuntimeError> = Ok(());
         loop {
@@ -204,7 +232,7 @@ impl Interpreter {
             let step_result = match self.model.poll_cancel_key() {
                 Some(1) => Ok(OpOutcome::EndProgram),
                 Some(2) => Err(RuntimeError::vba(18, "User interrupt occurred")),
-                _ => self.execute_op(&mut frame, &code, pc, op),
+                _ => self.execute_op(frame, code, pc, op),
             };
             match step_result {
                 Ok(OpOutcome::Next) => {
@@ -217,26 +245,29 @@ impl Interpreter {
                     if target >= code.ops.len() {
                         break;
                     }
-                    self.jump_to(&mut frame, &code, &mut pc, target);
+                    self.jump_to(frame, code, &mut pc, target);
                 }
                 Ok(OpOutcome::EndProgram) => {
                     self.stopped = true;
                     break;
                 }
                 Err(error) => {
-                    if let Err(fatal) =
-                        self.handle_runtime_error(&mut frame, &code, pc, error, &mut pc)
-                    {
+                    if let Err(fatal) = self.handle_runtime_error(frame, code, pc, error, &mut pc) {
                         outcome = Err(fatal);
                         break;
                     }
                 }
             }
         }
-        outcome?;
-        if self.stopped {
-            return Ok(Value::Empty);
-        }
+        outcome
+    }
+
+    #[inline(never)]
+    fn finish_procedure(
+        &self,
+        frame: &Frame,
+        code: &CompiledProcedure,
+    ) -> Result<Value, RuntimeError> {
         // Copy-out ByRef parameters.
         for (lvalue, cell) in &frame.copy_out {
             let value = cell.borrow().clone();
@@ -418,6 +449,9 @@ impl Interpreter {
                 frame.copy_out.push((lvalue.clone(), Rc::clone(&temp)));
                 temp
             } else {
+                // `cell` and `prepared` hold the value. More handles mean that
+                // the caller still uses it.
+                let cell = self.own_value(cell, 2)?;
                 let converted = if param.is_array {
                     match cell {
                         Value::Array(_) | Value::Empty => cell,

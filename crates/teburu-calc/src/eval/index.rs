@@ -1,7 +1,8 @@
 //! Bounded indexes for the first row or column of a stable lookup table.
 //! Positions always refer to the original range, including duplicate keys.
 
-use super::{CellAddr, CellContent, Evaluator, Value};
+use super::{CellAddr, CellContent, CellKey, Evaluator, RangeRef, SheetId, Value};
+use crate::spill::SpillStatus;
 use crate::value::Area;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasherDefault, DefaultHasher};
@@ -9,6 +10,11 @@ use std::hash::{BuildHasherDefault, DefaultHasher};
 const MAX_KEYS: usize = 65_536;
 const MAX_TABLES: usize = 8;
 const MAX_TEXT: usize = 1024 * 1024;
+// Remember this many areas that are complete, or that cannot be indexed.
+const MAX_NOTES: usize = 32;
+// With more spills, treat every area as affected instead of comparing them all.
+const MAX_SPILLS: usize = 64;
+const PENDING: &str = "pending_formula";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum Key {
@@ -72,6 +78,24 @@ impl Table {
 pub(super) struct Indexes {
     tables: VecDeque<Table>,
     remaining: u64,
+    // Cells and completed results do not change during a pass. These notes stay valid.
+    refused: VecDeque<(Area, bool, &'static str)>,
+    complete: VecDeque<Area>,
+    // Areas owned by spills of the previous pass. None means too many to compare.
+    known_spills: Option<Option<Vec<(SheetId, RangeRef)>>>,
+}
+
+fn remember<T>(notes: &mut VecDeque<T>, note: T) {
+    if notes.len() == MAX_NOTES {
+        notes.pop_front();
+    }
+    notes.push_back(note);
+}
+
+fn overlaps(left: RangeRef, right: RangeRef) -> bool {
+    let (a, b) = (left.top_left(), left.bottom_right());
+    let (c, d) = (right.top_left(), right.bottom_right());
+    a.row() <= d.row() && c.row() <= b.row() && a.col() <= d.col() && c.col() <= b.col()
 }
 
 impl Indexes {
@@ -79,6 +103,9 @@ impl Indexes {
         Self {
             tables: VecDeque::new(),
             remaining: steps.min((MAX_TABLES * MAX_KEYS) as u64),
+            refused: VecDeque::new(),
+            complete: VecDeque::new(),
+            known_spills: None,
         }
     }
 }
@@ -93,6 +120,79 @@ impl Evaluator<'_> {
                 .or_default() += 1;
         }
         None
+    }
+
+    /// Returns whether ordinary cells and completed results give every value in
+    /// `area`. Check this on each use of a retained copy. A spill can start later.
+    pub(super) fn is_stable(&mut self, area: &Area) -> bool {
+        if !self.overlays.is_empty() || !self.cycle_overrides.is_empty() {
+            return false;
+        }
+        if !self.spill_child_values.is_empty()
+            && (self.spill_anchors.len() > MAX_SPILLS
+                || self.spill_anchors.iter().any(|((sheet, _), info)| {
+                    info.status == SpillStatus::Spilled
+                        && *sheet == area.sheet_id
+                        && overlaps(info.bounds, area.bounds)
+                }))
+        {
+            return false;
+        }
+        if self.known_spill_owner.is_empty() {
+            return true;
+        }
+        let owners = &self.known_spill_owner;
+        self.indexes
+            .known_spills
+            .get_or_insert_with(|| {
+                let mut spills = std::collections::BTreeMap::<&CellKey, CellAddr>::new();
+                for ((_, addr), owner) in owners {
+                    let end = spills.entry(owner).or_insert(owner.1);
+                    let (row, col) = (end.row().max(addr.row()), end.col().max(addr.col()));
+                    *end = CellAddr::new(row, col).ok()?;
+                    if spills.len() > MAX_SPILLS {
+                        return None;
+                    }
+                }
+                spills
+                    .into_iter()
+                    .map(|((sheet, start), end)| {
+                        Some((sheet.clone(), RangeRef::from_addrs(*start, end).ok()?))
+                    })
+                    .collect()
+            })
+            .as_ref()
+            .is_some_and(|spills| {
+                !spills.iter().any(|(sheet, bounds)| {
+                    *sheet == area.sheet_id && overlaps(*bounds, area.bounds)
+                })
+            })
+    }
+
+    /// Returns whether reading the area now would evaluate no formula. The caller
+    /// can then read it after other arguments without changing the results.
+    pub(super) fn is_complete(&mut self, area: &Area) -> bool {
+        if !self.is_stable(area) {
+            return false;
+        }
+        if self.indexes.complete.contains(area) {
+            return true;
+        }
+        let complete = self.workbook.sheet(&area.sheet_id).is_some_and(|sheet| {
+            sheet
+                .data()
+                .iter_range_compact(area.bounds)
+                .all(|(addr, cell)| {
+                    cell.formula().is_none()
+                        || self
+                            .scheduled_value(&(area.sheet_id.clone(), addr))
+                            .is_some()
+                })
+        });
+        if complete {
+            remember(&mut self.indexes.complete, area.clone());
+        }
+        complete
     }
 
     fn build_table(
@@ -116,7 +216,7 @@ impl Evaluator<'_> {
         for (addr, cell) in sheet.data().iter_range_compact(area.bounds) {
             if matches!(cell.content(), CellContent::Formula(_)) {
                 self.scheduled_value(&(area.sheet_id.clone(), addr))
-                    .ok_or("pending_formula")?;
+                    .ok_or(PENDING)?;
                 table.formulas = true;
             }
         }
@@ -135,11 +235,16 @@ impl Evaluator<'_> {
                 Some(CellContent::Value(v)) => Value::from(v.clone()),
                 Some(CellContent::Formula(_)) => self
                     .scheduled_value(&(area.sheet_id.clone(), addr))
-                    .ok_or("pending_formula")?
+                    .ok_or(PENDING)?
                     .clone(),
                 None => Value::Empty,
             };
-            let key = Key::new(&value).ok_or("unsupported_key")?;
+            let key = match Key::new(&value) {
+                Some(key) => key,
+                // No search matches an error.
+                None if matches!(value, Value::Error(_)) => continue,
+                None => return Err("unsupported_key"),
+            };
             if let Key::Text(s) = &key {
                 table.text += s.len();
                 if table.text > MAX_TEXT {
@@ -180,11 +285,7 @@ impl Evaluator<'_> {
         if len > MAX_KEYS || cells > self.limits.max_array_cells || cells > self.fuel.remaining() {
             return self.refuse("too_large");
         }
-        if !self.overlays.is_empty()
-            || !self.cycle_overrides.is_empty()
-            || !self.spill_child_values.is_empty()
-            || !self.known_spill_owner.is_empty()
-        {
+        if !self.is_stable(area) {
             return self.refuse("evaluation_state");
         }
         let Some(key) = Key::new(value) else {
@@ -204,6 +305,10 @@ impl Evaluator<'_> {
                 profile.lookup_hits += 1;
             }
             pos
+        } else if let Some(&(_, _, reason)) =
+            (self.indexes.refused.iter()).find(|(old, axis, _)| *axis == horizontal && old == area)
+        {
+            return self.refuse(reason);
         } else {
             // Reserve both the formula check and key scan before either can fail.
             // Exhaustion disables new builds without consuming formula fuel.
@@ -213,7 +318,17 @@ impl Evaluator<'_> {
             self.indexes.remaining = remaining;
             let table = match self.build_table(area, horizontal, len) {
                 Ok(table) => table,
-                Err(reason) => return self.refuse(reason),
+                Err(reason) => {
+                    // The range cannot change in this pass, except for pending
+                    // formulas. A failure keeps its charge, which bounds retries.
+                    if reason != PENDING {
+                        remember(
+                            &mut self.indexes.refused,
+                            (area.clone(), horizontal, reason),
+                        );
+                    }
+                    return self.refuse(reason);
+                }
             };
             if let Some((_, profile)) = &mut self.profile {
                 profile.lookup_builds += 1;

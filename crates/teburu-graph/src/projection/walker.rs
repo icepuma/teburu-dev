@@ -126,22 +126,16 @@ impl<'a> RefWalker<'a> {
             }
             ExprKind::Name(name) => self.walk_name(name),
             ExprKind::StructuredRef(reference) => self.walk_structured(reference),
-            ExprKind::Unary { operand, .. }
-            | ExprKind::Percent(operand)
-            | ExprKind::ImplicitIntersection(operand) => self.walk_expr(operand),
+            ExprKind::Unary { operand, .. } | ExprKind::ImplicitIntersection(operand) => {
+                self.walk_expr(operand);
+            }
             ExprKind::Spill(operand) => {
                 let previous = self.spill;
                 self.spill = true;
                 self.walk_expr(operand);
                 self.spill = previous;
             }
-            ExprKind::Binary { op, left, right } => {
-                if *op == BinaryOp::Range && self.try_walk_combined_range(left, right) {
-                    return;
-                }
-                self.walk_expr(left);
-                self.walk_expr(right);
-            }
+            ExprKind::Binary { .. } | ExprKind::Percent(_) => self.walk_chain(expr),
             ExprKind::Call { callee, args } => {
                 self.walk_call(expr, callee, args);
             }
@@ -152,6 +146,31 @@ impl<'a> RefWalker<'a> {
                     }
                 }
             }
+        }
+    }
+
+    // Long operator chains nest on the left: follow that side in a loop.
+    fn walk_chain(&mut self, expr: &Expr) {
+        let mut rights = Vec::new();
+        let mut current = expr;
+        loop {
+            match &current.kind {
+                ExprKind::Binary { op, left, right } => {
+                    if *op == BinaryOp::Range && self.try_walk_combined_range(left, right) {
+                        break;
+                    }
+                    rights.push(right);
+                    current = left;
+                }
+                ExprKind::Percent(operand) => current = operand,
+                _ => {
+                    self.walk_expr(current);
+                    break;
+                }
+            }
+        }
+        for right in rights.into_iter().rev() {
+            self.walk_expr(right);
         }
     }
 

@@ -594,7 +594,9 @@ impl Parser {
         let span = self.current_span();
         self.bump_node(span)?;
         self.enter_depth(span)?;
-        let result = self.parse_imp();
+        let operators = self.operators;
+        let result = self.parse_binary(0);
+        self.operators = operators;
         self.leave_depth();
         result
     }

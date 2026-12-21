@@ -452,3 +452,78 @@ fn patch_comments_and_pi_between_rows_survive_cell_and_row_insertion() {
     assert!(row2 < row3);
     assert!(text.contains(r#"<row r="2"><c r="A2"><v>3</v></c><c r="B2"><v>2</v></c></row>"#));
 }
+
+#[test]
+fn text_that_looks_like_a_character_escape_survives_a_round_trip() {
+    let xml = worksheet_xml(
+        r#"<row r="1"><c r="A1" t="inlineStr"><is><t>keep_x000D_</t></is></c></row>"#,
+    );
+    let mut doc = import_doc(&single_sheet_bytes(&xml));
+    let sid = sheet_id(&doc);
+    let texts = [
+        "_x0041_",
+        "_x0041_x0042_",
+        "__x005F_",
+        "_x000D_\r",
+        "_x0001_",
+        "é_x00e9_",
+    ];
+    let cells: Vec<_> = (2u32..)
+        .zip(texts)
+        .map(|(col, text)| (CellAddr::new(1, col).expect("address"), text))
+        .collect();
+    for (addr, text) in &cells {
+        doc.apply_edit(DocumentEdit::set_value(
+            sid.clone(),
+            *addr,
+            CellValue::text(*text),
+        ))
+        .expect("edit");
+    }
+    let emitted = emit_ok(&doc, default_options());
+    let package = read_package(&emitted.bytes, &Limits::default()).expect("package");
+    let part = package
+        .package()
+        .part_by_name("xl/worksheets/sheet1.xml")
+        .expect("sheet");
+    let text = std::str::from_utf8(part.payload()).expect("utf8");
+    assert!(text.contains("<t>keep_x000D_</t>"), "{text}");
+    assert!(text.contains("<t>_x005F_x0041_</t>"), "{text}");
+    let again = import_doc(&emitted.bytes);
+    for (addr, text) in cells {
+        let cell = again.cell(&sid, addr).expect("cell");
+        assert_eq!(cell.value(), Some(&CellValue::text(text)));
+    }
+    let kept = again.cell(&sid, a1("A1")).expect("cell");
+    assert_eq!(kept.value(), Some(&CellValue::text("keep\r")));
+}
+
+#[test]
+fn clearing_emits_the_style_and_removing_deletes_the_cell() {
+    let xml = worksheet_xml(
+        r#"<row r="1"><c r="A1" s="0" cm="1" vm="2" t="str"><f>1</f><v>q</v></c><c r="B1" s="0"/><c r="C1" s="0"><v>1</v></c><c r="D1"><v>4</v></c></row>"#,
+    );
+    let mut doc = import_doc(&single_sheet_bytes(&xml));
+    let sid = sheet_id(&doc);
+    for cell in ["A1", "B1", "D1"] {
+        doc.apply_edit(DocumentEdit::clear(sid.clone(), a1(cell)))
+            .expect("clear");
+    }
+    doc.remove_cell(&sid, a1("C1")).expect("remove");
+    let emitted = emit_ok(&doc, default_options());
+    let package = read_package(&emitted.bytes, &Limits::default()).expect("package");
+    let part = package
+        .package()
+        .part_by_name("xl/worksheets/sheet1.xml")
+        .expect("sheet");
+    let text = std::str::from_utf8(part.payload()).expect("utf8");
+    assert!(
+        text.contains(r#"<row r="1"><c r="A1" s="0"></c><c r="B1" s="0"/></row>"#),
+        "{text}"
+    );
+    let again = import_doc(&emitted.bytes);
+    assert_eq!(
+        again.workbook().sheets()[0].data(),
+        doc.workbook().sheets()[0].data()
+    );
+}

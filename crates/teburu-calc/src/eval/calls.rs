@@ -49,6 +49,9 @@ impl Evaluator<'_> {
         symbol: &FunctionSymbol,
         args: &[BoundExpr],
     ) -> Result<Value, EvalError> {
+        // Only this call may return a reference, not the calls in its arguments.
+        let wants_reference =
+            std::mem::take(&mut self.wants_reference) && symbol.canonical_name == "INDEX";
         let resolved = {
             let registry = self.registry;
             let entry = registry
@@ -95,22 +98,8 @@ impl Evaluator<'_> {
                         continue;
                     }
                     let value = self.eval_expr(arg)?;
-                    // Defer only the table read when the remaining arguments
-                    // are literals. Keep eager evaluation and error order otherwise.
-                    let defer = call_args.len() == 1
-                        && self.registry.builtin_only
-                        && matches!(metadata.canonical_name.as_str(), "VLOOKUP" | "HLOOKUP")
-                        && !matches!(call_args.first(), Some(CallArg::Value(Value::Error(_))))
-                        && args.get(2).is_some_and(|arg| matches!(arg.kind, BoundExprKind::Number(n) if n >= 1. && n <= u32::MAX as f64))
-                        && args.get(3).is_none_or(|a| {
-                            matches!(
-                                a.kind,
-                                BoundExprKind::Boolean(_)
-                                    | BoundExprKind::Missing
-                                    | BoundExprKind::Number(_)
-                            )
-                        })
-                        && matches!(&value, Value::Reference(r) if r.single_area().is_some_and(|a| !a.is_single_cell()));
+                    let defer = self.registry.builtin_only
+                        && self.defers_range(&metadata.canonical_name, &call_args, args, &value);
                     let value = if defer {
                         value
                     } else {
@@ -144,7 +133,15 @@ impl Evaluator<'_> {
                 call_args
             }
         };
+        self.wants_reference = wants_reference;
         let result = function.call(self, &call_args);
+        self.wants_reference = false;
+        self.index_source = match call_args.first() {
+            Some(CallArg::Value(Value::Reference(source))) if wants_reference => {
+                source.single_area().cloned()
+            }
+            _ => None,
+        };
         if let Some((start, previous)) = start
             && let Some((now, profile)) = self.profile.as_mut()
         {
@@ -167,6 +164,44 @@ impl Evaluator<'_> {
             Err(FunctionError::Excel(error)) => Ok(Value::Error(error)),
             Err(FunctionError::Eval(error)) => Err(error),
         }
+    }
+
+    /// Returns whether a lookup can take this range as a reference and read only
+    /// the cells it needs. Other arguments keep eager evaluation and error order.
+    fn defers_range(
+        &mut self,
+        name: &str,
+        done: &[CallArg<'_>],
+        args: &[BoundExpr],
+        value: &Value,
+    ) -> bool {
+        let table = matches!(name, "VLOOKUP" | "HLOOKUP") && done.len() == 1;
+        if !table && !(name == "LOOKUP" && matches!(done.len(), 1 | 2)) {
+            return false;
+        }
+        let Value::Reference(reference) = value else {
+            return false;
+        };
+        let Some(area) = reference.single_area().filter(|a| !a.is_single_cell()) else {
+            return false;
+        };
+        // The function skips the blank end of a range that is too large to copy.
+        if area.cell_count() > self.limits.max_array_cells {
+            return true;
+        }
+        if !table || matches!(done.first(), Some(CallArg::Value(Value::Error(_)))) {
+            return false;
+        }
+        let literal = args.get(2).is_some_and(
+            |arg| matches!(arg.kind, BoundExprKind::Number(n) if n >= 1. && n <= f64::from(u32::MAX)),
+        ) && args.get(3).is_none_or(|arg| {
+            matches!(
+                arg.kind,
+                BoundExprKind::Boolean(_) | BoundExprKind::Missing | BoundExprKind::Number(_)
+            )
+        });
+        // Calculated arguments can evaluate cells in the table. Wait for complete results.
+        literal || self.is_complete(area)
     }
 
     pub(super) fn invoke_lambda(

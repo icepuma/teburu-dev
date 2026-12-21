@@ -2,7 +2,9 @@
 //! The forward index maps a formula to its runs. The reverse index stores one
 //! envelope per run and solves the intersection inequalities for the exact offsets.
 
-use super::{BTreeMap, BTreeSet, CalcNode, Rect, RectangleIndex, SheetId};
+use std::collections::HashMap;
+
+use super::{BTreeMap, BTreeSet, CalcGraph, CalcNode, Rect, RectangleIndex, SheetId};
 
 #[derive(Debug, Clone)]
 pub(super) struct Run {
@@ -14,9 +16,16 @@ pub(super) struct Run {
     horizontal: bool,
     head: bool,
     tail: bool,
+    /// An earlier run reads the same fixed rectangle and lists this one.
+    repeated: bool,
 }
 
 impl Run {
+    // Every consumer reads the same rectangle.
+    pub(super) fn is_fixed(&self) -> bool {
+        !self.head && !self.tail
+    }
+
     pub(super) fn node(&self, offset: u32) -> usize {
         self.first + self.stride * offset as usize
     }
@@ -115,7 +124,10 @@ pub(super) struct Runs {
     pub(super) runs: Vec<Run>,
     ends: Vec<usize>,
     ids: Vec<usize>,
+    // Holds only the first run of each fixed rectangle.
     reverse: BTreeMap<SheetId, RectangleIndex>,
+    /// Next run with the same fixed rectangle, or `usize::MAX`.
+    next: Vec<usize>,
 }
 
 impl Runs {
@@ -134,17 +146,49 @@ impl Runs {
         })
     }
 
+    /// Returns the first run of each distinct fixed rectangle and every other run.
+    pub(super) fn distinct(&self) -> impl Iterator<Item = (usize, &Run)> {
+        self.runs
+            .iter()
+            .enumerate()
+            .filter(|(_, run)| !run.repeated)
+    }
+
+    /// Returns `first` and the later runs that read the same fixed rectangle.
+    pub(super) fn repeats(&self, first: usize) -> impl Iterator<Item = &Run> {
+        self.repeat_ids(first).map(|id| &self.runs[id])
+    }
+
+    /// Returns whether several consumers read the fixed rectangle of `first`.
+    pub(super) fn is_shared(&self, first: usize) -> bool {
+        let run = &self.runs[first];
+        run.is_fixed() && (run.end > 0 || self.next[first] != usize::MAX)
+    }
+
+    fn repeat_ids(&self, first: usize) -> impl Iterator<Item = usize> {
+        std::iter::successors(Some(first), |&id| {
+            Some(self.next[id]).filter(|&next| next != usize::MAX)
+        })
+    }
+
+    // `enter` decides for each distinct rectangle whether to visit its runs.
     pub(super) fn visit(
         &self,
         sheet: &SheetId,
         query: Rect,
+        enter: &mut impl FnMut(usize, &Run) -> bool,
         visit: &mut impl FnMut(usize, &Run, u32, u32),
     ) {
         if let Some(index) = self.reverse.get(sheet) {
-            index.query(query, &mut |id| {
-                let run = &self.runs[id];
-                let (lo, hi) = run.offsets(query);
-                visit(id, run, lo, hi);
+            index.query(query, &mut |first| {
+                if !enter(first, &self.runs[first]) {
+                    return;
+                }
+                for id in self.repeat_ids(first) {
+                    let run = &self.runs[id];
+                    let (lo, hi) = run.offsets(query);
+                    visit(id, run, lo, hi);
+                }
             });
         }
     }
@@ -190,13 +234,23 @@ impl Runs {
                         horizontal: false,
                         head: false,
                         tail: false,
+                        repeated: false,
                     });
                     result.runs.len() - 1
                 }));
             }
             result.ends.push(result.ids.len());
         }
-        for (id, run) in result.runs.iter().enumerate() {
+        result.next = vec![usize::MAX; result.runs.len()];
+        let mut last = HashMap::new();
+        for (id, run) in result.runs.iter_mut().enumerate() {
+            if run.is_fixed()
+                && let Some(previous) = last.insert((run.sheet.clone(), run.base), id)
+            {
+                result.next[previous] = id;
+                run.repeated = true;
+                continue;
+            }
             result
                 .reverse
                 .entry(run.sheet.clone())
@@ -226,6 +280,25 @@ impl Routing {
     fn link(&mut self, source: usize, target: usize) {
         self.providers[target].push(source);
         self.dependents[source].push(target);
+    }
+
+    /// Links providers of one rectangle to all its consumers through one router.
+    pub(super) fn connect_all(
+        &mut self,
+        providers: &[usize],
+        runs: &mut dyn Iterator<Item = &Run>,
+    ) {
+        let router = self.providers.len();
+        self.providers.push(Vec::new());
+        self.dependents.push(Vec::new());
+        for &provider in providers {
+            self.link(provider, router);
+        }
+        for run in runs {
+            for offset in 0..=run.end {
+                self.link(router, run.node(offset));
+            }
+        }
     }
 
     pub(super) fn connect(
@@ -301,10 +374,55 @@ impl Routing {
     }
 }
 
+impl CalcGraph {
+    fn indexes(&self) -> [&Runs; 2] {
+        [&self.static_index, &self.dynamic_index]
+    }
+
+    pub(super) fn in_order(&self) -> bool {
+        let mut runs = self.indexes().into_iter().flat_map(Runs::distinct);
+        runs.all(|(_, run)| {
+            let mut ordered = true;
+            self.visit_providers(&run.sheet, run.envelope(), &mut |id| {
+                let (first, _) = run.offsets(self.output(id));
+                ordered &= id < run.node(first);
+            });
+            ordered
+        })
+    }
+
+    // ponytail: only identical rectangles share a router. Many different fixed
+    // rectangles over the same providers still need an edge per pair; an
+    // interval tree over the providers would remove that.
+    pub(super) fn route(&self, count: usize) -> Routing {
+        let mut routing = Routing::new(count);
+        for index in self.indexes() {
+            for (first, run) in index.distinct() {
+                if index.is_shared(first) {
+                    let mut providers = Vec::new();
+                    self.visit_providers(&run.sheet, run.envelope(), &mut |id| providers.push(id));
+                    if !providers.is_empty() {
+                        routing.connect_all(&providers, &mut index.repeats(first));
+                    }
+                    continue;
+                }
+                let mut tree = Vec::new();
+                self.visit_providers(&run.sheet, run.envelope(), &mut |id| {
+                    let (lo, hi) = run.offsets(self.output(id));
+                    routing.connect(run, &mut tree, id, lo, hi);
+                });
+            }
+        }
+        routing
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use teburu_core::address::CellAddr;
+    use teburu_core::ids::WorkbookId;
+    use teburu_core::workbook::Workbook;
 
     #[test]
     fn growing_ranges_need_one_run_and_linear_routing_space() {
@@ -344,5 +462,56 @@ mod tests {
         }
         // 8,390,656 logical links. No quadratic allocation, even in reverse order.
         assert!(routing.providers.iter().map(Vec::len).sum::<usize>() <= 3 * count);
+    }
+
+    #[test]
+    fn separate_runs_of_one_rectangle_share_a_router() {
+        let sheet = SheetId::derive_str(&["S"]);
+        // Providers in column B and consumers in column H, on alternate rows.
+        let nodes: Vec<_> = (1..=2_000u32)
+            .map(|row| CalcNode {
+                sheet_id: sheet.clone(),
+                sheet_name: "S".into(),
+                address: CellAddr::new(row, if row % 2 == 0 { 2 } else { 8 }).expect("address"),
+                opaque: false,
+                volatile: false,
+                dynamic: false,
+            })
+            .collect();
+        let rect = Rect {
+            top_row: 1,
+            bottom_row: 2_000,
+            left_col: 2,
+            right_col: 3,
+        };
+        let refs = nodes.iter().map(|node| {
+            let reads = node.address.col() == 8;
+            reads.then(|| (sheet.clone(), rect)).into_iter().collect()
+        });
+        let index = Runs::build(&nodes, refs);
+        assert_eq!(index.runs.len(), 1_000);
+        assert_eq!(index.distinct().count(), 1);
+        let workbook = Workbook::new(WorkbookId::derive(&[b"router"]));
+        let bound = crate::bind_workbook(&workbook, &crate::BindOptions::default());
+        let mut graph = CalcGraph::from_bound_workbook(&workbook, &bound);
+        for (id, node) in nodes.iter().enumerate() {
+            graph
+                .anchor_index
+                .insert(node.sheet_id.clone(), node.address, id);
+        }
+        graph.nodes = nodes;
+        graph.static_index = index;
+        // Direct links would need 1,000,000 edges.
+        let routing = graph.route(2_000);
+        assert_eq!(routing.providers.iter().map(Vec::len).sum::<usize>(), 2_000);
+        let schedule = graph.schedule();
+        assert!(schedule.cycles.is_empty());
+        assert_eq!(
+            schedule.order[..1_000],
+            (0..1_000).map(|i| i * 2 + 1).collect::<Vec<_>>()
+        );
+        assert_eq!(graph.consumers(&sheet, rect).len(), 1_000);
+        let closure = graph.dependent_closure(&BTreeSet::from([1, 3]));
+        assert_eq!(closure.len(), 1_002);
     }
 }

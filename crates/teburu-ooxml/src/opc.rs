@@ -185,6 +185,8 @@ pub struct Relationships {
     source: RelationshipSource,
     part: PartName,
     items: Vec<Relationship>,
+    // Item positions ordered by id.
+    by_id: Vec<usize>,
 }
 
 impl Relationships {
@@ -222,7 +224,11 @@ impl Relationships {
     /// Looks up a relationship by `Id`.
     #[must_use]
     pub fn by_id(&self, id: &str) -> Option<&Relationship> {
-        self.items.iter().find(|relationship| relationship.id == id)
+        let position = self
+            .by_id
+            .binary_search_by(|&index| self.items[index].id.as_str().cmp(id))
+            .ok()?;
+        self.items.get(self.by_id[position])
     }
 
     /// Iterates relationships whose `Type` ends with `suffix`.
@@ -525,6 +531,7 @@ pub(crate) fn parse_content_types(
 ) -> OoxmlResult<ContentTypes> {
     let mut defaults: BTreeMap<String, String> = BTreeMap::new();
     let mut overrides: BTreeMap<PartName, String> = BTreeMap::new();
+    let mut folded_parts: BTreeMap<String, PartName> = BTreeMap::new();
     let mut saw_root = false;
 
     scan_xml(part_name, xml, limits, |element, depth, position| {
@@ -589,15 +596,14 @@ pub(crate) fn parse_content_types(
                         part: part.to_string(),
                     });
                 }
-                if let Some(existing) = overrides
-                    .keys()
-                    .find(|existing| existing.as_str().eq_ignore_ascii_case(part.as_str()))
-                {
+                let folded = part.as_str().to_ascii_lowercase();
+                if let Some(existing) = folded_parts.get(&folded) {
                     return Err(OoxmlError::CaseConflict {
                         existing: existing.to_string(),
                         incoming: part.to_string(),
                     });
                 }
+                folded_parts.insert(folded, part.clone());
                 overrides.insert(part, content_type);
             }
             other => {
@@ -757,10 +763,13 @@ pub(crate) fn parse_relationships(
         });
     }
 
+    let mut by_id: Vec<usize> = (0..items.len()).collect();
+    by_id.sort_by(|&a, &b| items[a].id.cmp(&items[b].id));
     Ok(Relationships {
         source,
         part: rels_part.clone(),
         items,
+        by_id,
     })
 }
 
