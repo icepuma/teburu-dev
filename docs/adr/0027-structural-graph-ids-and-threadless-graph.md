@@ -1,6 +1,6 @@
 # ADR-0027: Structural graph IDs (graph schema v2) and a graph crate without threads
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-21
 - **Deciders:** Teburu project owner (@icepuma)
 - **Related:** [ADR-0003](0003-graph-bundle-shape.md) · [ADR-0005](0005-targets-and-determinism.md) · [ADR-0012](0012-performance-first.md) · [ADR-0015](0015-foundation-crates-and-module-ownership.md) · [ADR-0024](0024-wasm-ts-facade-and-target-matrix.md) · [graph-v1.md](../schema/graph-v1.md) · [bundle-v1.md](../schema/bundle-v1.md) · [MIGRATION.md](../MIGRATION.md)
@@ -111,10 +111,6 @@ A label, a property key and a string property value are a `Text`. A `Text` holds
 The dependency index of `WorkbookGraph` holds one list per node. The list of a cell holds the cells that its formula reads. A reference target that covers several cells is listed as its own node, and that node lists the cells once. A column that every row reads is stored once.
 
 The queries return the same cells in the same order as before. This includes the tie-break of the topological order.
-
-### 7. Follow-up work
-
-1. Update the figures in the benchmark report.
 
 ## Consequences
 
