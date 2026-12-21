@@ -11,6 +11,8 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
 Some results and edit rules change. See the [migration notes](docs/MIGRATION.md#changes-since-030).
 
 Calculation:
