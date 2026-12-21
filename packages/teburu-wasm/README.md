@@ -157,7 +157,9 @@ contains elapsed milliseconds, reused results and two flags for changes to
 dynamic references and spills. The preparation time includes `parseMs` for
 ordinary formulas and `graphMs` for graph construction. Check `templateHits`,
 `lookupBuilds`, `lookupHits`, `sumHits` and `arrayCells` to see which work
-the engine repeats. Worksheet times include `compactMs` for final cell storage.
+the engine repeats. `lookupRefusals` counts lookups that scanned the range
+instead of using an index, keyed by reason, such as `pending_formula` or
+`build_budget`. Worksheet times include `compactMs` for final cell storage.
 Only copy the profiles when you share measurements. The full calculation
 response can include cell data in diagnostics.
 

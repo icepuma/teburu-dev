@@ -17,6 +17,20 @@ defineProps<{ timings: Timings; book: Inspection }>()
 function ms(n: number | undefined) {
     return n == null ? '—' : n.toFixed(1) + ' ms'
 }
+// Keys come from teburu-calc's lookup index. Unknown keys show as they are.
+const refusalLabels: Record<string, string> = {
+    too_small: 'fewer than 16 rows',
+    too_large: 'range too large',
+    evaluation_state: 'cycle or spill in progress',
+    unsupported_lookup_value: 'lookup value cannot be indexed',
+    build_budget: 'index budget used up',
+    missing_sheet: 'sheet not found',
+    pending_formula: 'formula in table not calculated yet',
+    unsupported_key: 'error in key column',
+    too_much_text: 'too much key text',
+    untraced_formulas: 'formula dependencies not traced',
+    blank_approximate: 'blank value in approximate match',
+}
 const metrics = ref<HTMLElement>()
 const copyStatus = ref('')
 async function copy() {
@@ -145,6 +159,10 @@ async function copy() {
                     <dd>{{ book.calculation.profile.lookupBuilds }}</dd>
                     <dt>Lookup index hits</dt>
                     <dd>{{ book.calculation.profile.lookupHits }}</dd>
+                    <template v-for="(count, reason) in book.calculation.profile.lookupRefusals" :key="reason">
+                        <dt>Index skipped: {{ refusalLabels[reason] ?? reason }}</dt>
+                        <dd>{{ count }}</dd>
+                    </template>
                     <dt>Reused sums</dt>
                     <dd>{{ book.calculation.profile.sumHits }}</dd>
                     <dt>Cells copied into arrays</dt>

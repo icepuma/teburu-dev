@@ -13155,6 +13155,7 @@ pub teburu_calc::workbook_eval::CalculationProfile::graph_ms: f64
 pub teburu_calc::workbook_eval::CalculationProfile::invalidation_ms: f64
 pub teburu_calc::workbook_eval::CalculationProfile::lookup_builds: u64
 pub teburu_calc::workbook_eval::CalculationProfile::lookup_hits: u64
+pub teburu_calc::workbook_eval::CalculationProfile::lookup_refusals: alloc::collections::btree::map::BTreeMap<alloc::string::String, u64>
 pub teburu_calc::workbook_eval::CalculationProfile::merge_ms: f64
 pub teburu_calc::workbook_eval::CalculationProfile::parse_ms: f64
 pub teburu_calc::workbook_eval::CalculationProfile::pass_stats: alloc::vec::Vec<(f64, usize, bool, bool)>
@@ -14806,6 +14807,7 @@ pub teburu_calc::CalculationProfile::graph_ms: f64
 pub teburu_calc::CalculationProfile::invalidation_ms: f64
 pub teburu_calc::CalculationProfile::lookup_builds: u64
 pub teburu_calc::CalculationProfile::lookup_hits: u64
+pub teburu_calc::CalculationProfile::lookup_refusals: alloc::collections::btree::map::BTreeMap<alloc::string::String, u64>
 pub teburu_calc::CalculationProfile::merge_ms: f64
 pub teburu_calc::CalculationProfile::parse_ms: f64
 pub teburu_calc::CalculationProfile::pass_stats: alloc::vec::Vec<(f64, usize, bool, bool)>

@@ -257,6 +257,11 @@ fn failed_index_builds_exhaust_only_the_index_budget() {
             .evaluate_profiled(&|| 0.)
             .unwrap();
         assert_eq!(p.lookup_builds, builds);
+        assert_eq!(p.lookup_refusals["unsupported_key"], 4);
+        assert_eq!(
+            p.lookup_refusals.get("build_budget"),
+            (builds == 0).then_some(&1)
+        );
         for row in 1..=5 {
             assert_eq!(
                 result.cell_value(&f.sheet_id("S"), CellAddr::new(row, 3).unwrap()),
