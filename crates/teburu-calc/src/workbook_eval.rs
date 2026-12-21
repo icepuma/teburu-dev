@@ -35,6 +35,7 @@ use crate::value::Value;
 
 /// Anonymous totals for one complete calculation, including stabilization passes.
 #[derive(Debug, Default, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CalculationProfile {
     /// Time finding affected formulas and preparing previous state for an edit.
     pub invalidation_ms: f64,

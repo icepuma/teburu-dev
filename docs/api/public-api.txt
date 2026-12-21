@@ -13144,7 +13144,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::value::Reference
 impl core::panic::unwind_safe::UnwindSafe for teburu_calc::value::Reference
 pub fn teburu_calc::value::excel_error_from_literal(teburu_formula::ast::ErrorLiteral) -> teburu_core::value::ExcelError
 pub mod teburu_calc::workbook_eval
-pub struct teburu_calc::workbook_eval::CalculationProfile
+#[non_exhaustive] pub struct teburu_calc::workbook_eval::CalculationProfile
 pub teburu_calc::workbook_eval::CalculationProfile::array_cells: u64
 pub teburu_calc::workbook_eval::CalculationProfile::dependencies: usize
 pub teburu_calc::workbook_eval::CalculationProfile::evaluation_ms: f64
@@ -14796,7 +14796,7 @@ impl core::marker::Unpin for teburu_calc::graph::CalcSchedule
 impl core::marker::UnsafeUnpin for teburu_calc::graph::CalcSchedule
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::graph::CalcSchedule
 impl core::panic::unwind_safe::UnwindSafe for teburu_calc::graph::CalcSchedule
-pub struct teburu_calc::CalculationProfile
+#[non_exhaustive] pub struct teburu_calc::CalculationProfile
 pub teburu_calc::CalculationProfile::array_cells: u64
 pub teburu_calc::CalculationProfile::dependencies: usize
 pub teburu_calc::CalculationProfile::evaluation_ms: f64
