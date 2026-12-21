@@ -266,6 +266,9 @@ self.onmessage = async ({ data }: MessageEvent<Command>) => {
                 const initial = inspect()
                 self.postMessage({
                     book: initial,
+                    // The page has another time origin, so send absolute times.
+                    startedAt: performance.timeOrigin + start,
+                    postedAt: performance.timeOrigin + performance.now(),
                     timings: {
                         initialStylesMs: initial.stylesMs,
                         initMs: ready - start,
