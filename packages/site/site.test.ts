@@ -141,14 +141,16 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         const expectedHeader = ['rgb(22, 90, 96)', 'rgb(255, 255, 255)', '700', 'center']
         expect(await header()).toEqual(expectedHeader)
         expect(await cell('C7').evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('2px')
-        await checkChevron('Sheet')
+        const tab = page
+            .getByRole('navigation', { name: 'Sheets' })
+            .getByRole('button', { name: 'Sheet1' })
+        expect(await tab.getAttribute('aria-pressed')).toBe('true')
         await checkChevron('More views')
         expect(await colors()).toEqual(indigo)
         if (process.env.SITE_SCREENSHOTS)
             await page.screenshot({ path: '/tmp/teburu-night-grid.png' })
         await theme.click()
         expect(await colors()).toEqual(paper)
-        await checkChevron('Sheet')
         await checkChevron('More views')
         if (process.env.SITE_SCREENSHOTS) {
             await page.screenshot({ path: '/tmp/teburu-desktop.png' })

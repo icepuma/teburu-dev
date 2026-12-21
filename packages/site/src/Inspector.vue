@@ -411,6 +411,11 @@ function resetSearch() {
 function find(step: number) {
     if (query.value) lookup(result.value < 0 ? (step < 0 ? -1 : 0) : result.value + step)
 }
+function selectSheet(name: string) {
+    if (name === sheet.value) return
+    sheet.value = name
+    resetSearch()
+}
 function showSheet(name: string) {
     sheet.value = name
     chooseTab('Sheet')
@@ -617,11 +622,6 @@ async function sample() {
                     v-show="tab !== 'Details' && tab !== 'Performance' && (!macros || showCells)"
                 >
                     <div class="sheet-tools">
-                        <select aria-label="Sheet" v-model="sheet" @change="resetSearch">
-                            <option v-for="s in book.info.sheets" :value="s.name" :key="s.id">
-                                {{ s.name }}
-                            </option>
-                        </select>
                         <span v-if="calculating" role="status">Updating saved results…</span>
                         <span class="tip" v-else-if="inGrid">{{
                             example && !edited
@@ -684,6 +684,18 @@ async function sample() {
                             @send="send"
                         />
                     </div>
+                    <nav class="sheet-tabs" :class="{ detached: !inGrid }" aria-label="Sheets">
+                        <template v-for="s in book.info.sheets" :key="s.id">
+                            <button
+                                v-if="s.visibility === 'visible' || s.name === sheet"
+                                :aria-pressed="s.name === sheet"
+                                :title="s.visibility === 'visible' ? s.name : s.name + ' (hidden)'"
+                                @click="selectSheet(s.name)"
+                            >
+                                {{ s.name }}
+                            </button>
+                        </template>
+                    </nav>
                     <template v-if="tab === 'Cells' || tab === 'Formulas'">
                         <div class="scroll">
                             <table>
