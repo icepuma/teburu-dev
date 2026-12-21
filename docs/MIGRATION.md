@@ -1,6 +1,15 @@
 # Migration and compatibility guide
 
-The workspace targets 0.2.0. The first sections describe changes since 0.1.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+The workspace targets 0.3.0. The first section describes changes since 0.2.0. The sections after it describe changes from 0.1.0 to 0.2.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+
+## Calculation profiles are non-exhaustive
+
+`CalculationProfile` is now `#[non_exhaustive]` and has a new field,
+`lookup_refusals`. It counts lookups that scanned the range instead of using
+an index, keyed by reason. Code outside `teburu-calc` can no longer build the
+profile with a struct literal. Start from `CalculationProfile::default()` and
+assign fields. Patterns that match the profile need `..`. Later profile fields
+will not break callers. TypeScript test doubles need `lookupRefusals`.
 
 ## Graph schema v2 and bundle schema v2
 

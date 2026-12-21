@@ -164,7 +164,8 @@ fn profile_json(
         "formulas":p.formulas,"dependencies":p.dependencies,"passes":p.passes,
         "prepareMs":p.prepare_ms,"totalMs":p.total_ms,"functions":p.functions,
         "parseMs":p.parse_ms,"graphMs":p.graph_ms,"templateHits":p.template_hits,
-        "lookupHits":p.lookup_hits,"lookupBuilds":p.lookup_builds,"sumHits":p.sum_hits,
+        "lookupHits":p.lookup_hits,"lookupBuilds":p.lookup_builds,
+        "lookupRefusals":p.lookup_refusals,"sumHits":p.sum_hits,
         "arrayCells":p.array_cells,"passStats":p.pass_stats,"exclusiveMs":p.exclusive_ms
     })
 }

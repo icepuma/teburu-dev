@@ -560,6 +560,8 @@ export interface CalculationProfile {
   templateHits: number;
   lookupHits: number;
   lookupBuilds: number;
+  /** Lookups that fell back to a scan, keyed by reason such as `pending_formula`. */
+  lookupRefusals: Record<string, number>;
   sumHits: number;
   arrayCells: number;
   passStats: Array<[elapsedMs: number, reused: number, dynamicChanged: boolean, spillChanged: boolean]>;

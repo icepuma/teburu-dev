@@ -11,7 +11,7 @@ Teburu does not wrap or copy existing spreadsheet engines. Its formula evaluator
 
 ## Status
 
-The latest release is 0.1.0. The workspace targets 0.2.0. See the [Rust migration guide](docs/MIGRATION.md) before updating. Public APIs can change before 1.0. See the [0.1.0 release notes](docs/RELEASE-NOTES-0.1.0.md) and [readiness audit](docs/READINESS.md). The [release PR](docs/RELEASE.md) builds CLI archives for Windows, Linux and macOS. All 13 crates are available on crates.io and require [trusted publishing](docs/RELEASE.md#trusted-publishing) for new versions. npm publication is optional.
+The latest release is 0.2.0. The workspace targets 0.3.0. See the [Rust migration guide](docs/MIGRATION.md) before updating. Public APIs can change before 1.0. See the [0.1.0 release notes](docs/RELEASE-NOTES-0.1.0.md) and [readiness audit](docs/READINESS.md). The [release PR](docs/RELEASE.md) builds CLI archives for Windows, Linux and macOS. All 13 crates are available on crates.io and require [trusted publishing](docs/RELEASE.md#trusted-publishing) for new versions. npm publication is optional.
 
 Real desktop Excel and VBA acceptance has not been executed. Behaviors implemented from specifications and synthetic fixtures remain tracked as unverified in [docs/UNVERIFIED-PARITY.md](docs/UNVERIFIED-PARITY.md). Wild-corpus macros are parsed read-only and never run automatically.
 

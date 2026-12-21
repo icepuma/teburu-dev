@@ -84,8 +84,24 @@ impl Indexes {
 }
 
 impl Evaluator<'_> {
-    fn build_table(&self, area: &Area, horizontal: bool, len: usize) -> Option<Table> {
-        let sheet = self.workbook.sheet(&area.sheet_id)?;
+    /// Counts a lookup that falls back to a scan, keyed by `reason`.
+    fn refuse(&mut self, reason: &'static str) -> Option<usize> {
+        if let Some((_, profile)) = &mut self.profile {
+            *profile
+                .lookup_refusals
+                .entry(reason.to_owned())
+                .or_default() += 1;
+        }
+        None
+    }
+
+    fn build_table(
+        &self,
+        area: &Area,
+        horizontal: bool,
+        len: usize,
+    ) -> Result<Table, &'static str> {
+        let sheet = self.workbook.sheet(&area.sheet_id).ok_or("missing_sheet")?;
         let top = area.top_left();
         let mut table = Table {
             area: area.clone(),
@@ -99,7 +115,8 @@ impl Evaluator<'_> {
         // Never consult cached results from the input file.
         for (addr, cell) in sheet.data().iter_range_compact(area.bounds) {
             if matches!(cell.content(), CellContent::Formula(_)) {
-                self.scheduled_value(&(area.sheet_id.clone(), addr))?;
+                self.scheduled_value(&(area.sheet_id.clone(), addr))
+                    .ok_or("pending_formula")?;
                 table.formulas = true;
             }
         }
@@ -108,7 +125,7 @@ impl Evaluator<'_> {
                 top.row() + if horizontal { 0 } else { i as u32 },
                 top.col() + if horizontal { i as u32 } else { 0 },
             )
-            .ok()?;
+            .map_err(|_| "too_large")?;
             let value = match sheet
                 .data()
                 .get_compact(addr)
@@ -117,15 +134,16 @@ impl Evaluator<'_> {
             {
                 Some(CellContent::Value(v)) => Value::from(v.clone()),
                 Some(CellContent::Formula(_)) => self
-                    .scheduled_value(&(area.sheet_id.clone(), addr))?
+                    .scheduled_value(&(area.sheet_id.clone(), addr))
+                    .ok_or("pending_formula")?
                     .clone(),
                 None => Value::Empty,
             };
-            let key = Key::new(&value)?;
+            let key = Key::new(&value).ok_or("unsupported_key")?;
             if let Key::Text(s) = &key {
                 table.text += s.len();
                 if table.text > MAX_TEXT {
-                    return None;
+                    return Err("too_much_text");
                 }
             }
             if let Some(lane) = key.lane() {
@@ -139,7 +157,7 @@ impl Evaluator<'_> {
             }
             table.exact.entry(key).or_insert(i);
         }
-        Some(table)
+        Ok(table)
     }
 
     pub(super) fn find_key(
@@ -156,17 +174,22 @@ impl Evaluator<'_> {
             area.bounds.row_count()
         } as usize;
         let cells = area.bounds.cell_count();
-        if !(16..=MAX_KEYS).contains(&len)
-            || cells > self.limits.max_array_cells
-            || cells > self.fuel.remaining()
-            || !self.overlays.is_empty()
+        if len < 16 {
+            return self.refuse("too_small");
+        }
+        if len > MAX_KEYS || cells > self.limits.max_array_cells || cells > self.fuel.remaining() {
+            return self.refuse("too_large");
+        }
+        if !self.overlays.is_empty()
             || !self.cycle_overrides.is_empty()
             || !self.spill_child_values.is_empty()
             || !self.known_spill_owner.is_empty()
         {
-            return None;
+            return self.refuse("evaluation_state");
         }
-        let key = Key::new(value)?;
+        let Some(key) = Key::new(value) else {
+            return self.refuse("unsupported_lookup_value");
+        };
         let same = |t: &Table| {
             t.horizontal == horizontal
                 && (&t.area == area
@@ -184,8 +207,14 @@ impl Evaluator<'_> {
         } else {
             // Reserve both the formula check and key scan before either can fail.
             // Exhaustion disables new builds without consuming formula fuel.
-            self.indexes.remaining = self.indexes.remaining.checked_sub(cells + len as u64)?;
-            let table = self.build_table(area, horizontal, len)?;
+            let Some(remaining) = self.indexes.remaining.checked_sub(cells + len as u64) else {
+                return self.refuse("build_budget");
+            };
+            self.indexes.remaining = remaining;
+            let table = match self.build_table(area, horizontal, len) {
+                Ok(table) => table,
+                Err(reason) => return self.refuse(reason),
+            };
             if let Some((_, profile)) = &mut self.profile {
                 profile.lookup_builds += 1;
             }
@@ -201,10 +230,13 @@ impl Evaluator<'_> {
         };
         let table = &self.indexes.tables[pos];
         if table.formulas && !self.trace_covers(area) {
-            return None;
+            return self.refuse("untraced_formulas");
         }
         let result = if approximate {
-            let ordered = &table.ordered[key.lane()?];
+            let Some(lane) = key.lane() else {
+                return self.refuse("blank_approximate");
+            };
+            let ordered = &table.ordered[lane];
             let end = ordered.partition_point(|(candidate, _)| candidate <= &key);
             ordered[..end].last().map(|(_, i)| *i)
         } else {

@@ -35,6 +35,7 @@ use crate::value::Value;
 
 /// Anonymous totals for one complete calculation, including stabilization passes.
 #[derive(Debug, Default, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CalculationProfile {
     /// Time finding affected formulas and preparing previous state for an edit.
     pub invalidation_ms: f64,
@@ -70,6 +71,8 @@ pub struct CalculationProfile {
     pub lookup_builds: u64,
     /// Number of probes of previously constructed indexes.
     pub lookup_hits: u64,
+    /// Lookups that fell back to a scan, by reason such as `pending_formula` or `build_budget`.
+    pub lookup_refusals: BTreeMap<String, u64>,
     /// Number of slots materialized for reference arrays.
     pub array_cells: u64,
     /// Built-in function names with actual calls and inclusive milliseconds.

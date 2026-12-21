@@ -11,6 +11,10 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+The workspace targets 0.3.0. `CalculationProfile` is now `#[non_exhaustive]`, which requires [source changes](docs/MIGRATION.md#calculation-profiles-are-non-exhaustive) for struct literals and exhaustive patterns.
+
+- Added `CalculationProfile::lookup_refusals` (`lookupRefusals` in WASM). It counts lookups that scanned the range instead of using an index, by reason. The site's performance panel lists them.
+
 ## [0.2.0] - 2026-12-21
 
 The workspace targets 0.2.0. The new Rust enum variants and shape fields require [source changes](docs/MIGRATION.md) for exhaustive matches and struct literals.
