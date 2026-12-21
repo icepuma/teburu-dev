@@ -327,3 +327,148 @@ fn host_placeholder_and_generic_unsupported_members_never_panic() {
         );
     }
 }
+
+#[test]
+fn text_compare_keeps_offsets_of_the_original_string() {
+    // These characters change their UTF-8 length when they are folded.
+    let cases = [
+        (
+            "Join(Split(\"a\u{e9}b,cc,d\", \",\", -1, 1), \"|\")",
+            "a\u{e9}b|cc|d",
+        ),
+        (
+            "Join(Split(\"\u{130}\u{130}x\u{130}Xc\", \"X\", -1, 1), \"|\")",
+            "\u{130}\u{130}|\u{130}|c",
+        ),
+        ("Join(Split(\"aXbxc\", \"x\", 2, 1), \"|\")", "a|bxc"),
+        ("Join(Split(\"axbx\", \"X\", -1, 1), \"|\")", "a|b|"),
+        ("InStr(1, \"\u{130}\u{130}\u{130}\u{130}a\", \"A\", 1)", "5"),
+        ("InStr(2, \"\u{212a}\u{212a}b\", \"B\", 1)", "3"),
+        ("InStr(1, \"abc\", \"\", 1)", "1"),
+        (
+            "Replace(\"\u{130}a\u{130}A\u{e9}\", \"a\", \"-\", 1, -1, 1)",
+            "\u{130}-\u{130}-\u{e9}",
+        ),
+        ("Replace(\"aaaa\", \"a\", \"b\", 2, 2)", "abba"),
+        ("Replace(\"aa\", \"a\", \"b\", 3)", "aa"),
+        ("Replace(\"aa\", \"a\", \"b\", 4)", ""),
+    ];
+    for (expression, expected) in cases {
+        let source = format!("Function F()\nF = CStr({expression})\nEnd Function\n");
+        assert_eq!(text(&run(&source, "F", &[])), expected, "{expression}");
+    }
+}
+
+#[test]
+fn replace_and_join_stop_at_the_string_limit() {
+    let limits = || ExecutionLimits {
+        max_string_bytes: 1000,
+        ..ExecutionLimits::default()
+    };
+    // The reported size shows how far the result grew before the check.
+    for expression in [
+        "Replace(String(900, \"a\"), \"a\", String(900, \"b\"))",
+        "Join(Array(String(900, \"a\"), String(900, \"a\"), String(900, \"a\")), \"\")",
+    ] {
+        let source = format!("Function F()\nF = {expression}\nEnd Function\n");
+        let error = Interpreter::with_limits(program(&source), limits())
+            .run("F", &[])
+            .expect_err("limit");
+        assert_eq!(
+            error,
+            RuntimeError::StringLimitExceeded {
+                bytes: 1800,
+                limit: 1000
+            },
+            "{expression}"
+        );
+    }
+}
+
+#[test]
+fn collection_keys_use_one_case_folding() {
+    let source = concat!(
+        "Function F()\n",
+        "Dim c As New Collection\n",
+        "On Error Resume Next\n",
+        "c.Add 1, \"\u{c4}b\"\n",
+        "c.Add 2, \"\u{e4}B\"\n",
+        "F = Err.Number & \":\" & c.Count & \":\" & c(\"\u{e4}B\")\n",
+        "c.Remove \"\u{c4}B\"\n",
+        "c.Add 3, \"\u{e4}b\"\n",
+        "F = F & \":\" & c.Count & \":\" & c(\"\u{c4}B\")\n",
+        "End Function\n",
+    );
+    assert_eq!(text(&run(source, "F", &[])), "457:1:1:1:3");
+}
+
+#[test]
+fn wide_integers_and_currency_convert_exactly() {
+    let long_long = Value::LongLong;
+    let cases = [
+        (
+            "CLngLng(\"9007199254740993\")",
+            long_long(9_007_199_254_740_993),
+        ),
+        (
+            "CLngLng(CLngLng(\"9007199254740993\"))",
+            long_long(9_007_199_254_740_993),
+        ),
+        ("CLngLng(\"9223372036854775807\")", long_long(i64::MAX)),
+        (
+            "CLngLng(CDec(\"9007199254740992.5\"))",
+            long_long(9_007_199_254_740_992),
+        ),
+        (
+            "CLngLng(CDec(\"-9007199254740993.5\"))",
+            long_long(-9_007_199_254_740_994),
+        ),
+        (
+            "CLngLng(CCur(\"90071992547409.5\"))",
+            long_long(90_071_992_547_410),
+        ),
+        (
+            "CCur(\"90071992547409.9301\")",
+            Value::Currency(900_719_925_474_099_301),
+        ),
+        ("CCur(CDec(\"0.00005\"))", Value::Currency(0)),
+        ("CCur(CDec(\"0.00015\"))", Value::Currency(2)),
+        (
+            "CCur(CLngLng(\"900719925474099\"))",
+            Value::Currency(9_007_199_254_740_990_000),
+        ),
+        ("CLngLng(10000000000) \\ 2", long_long(5_000_000_000)),
+        (
+            "CLngLng(\"9007199254740993\") Mod 7",
+            long_long(9_007_199_254_740_993 % 7),
+        ),
+        ("CLngLng(7) \\ 2.5", long_long(3)),
+        ("7 \\ 2", Value::Long(3)),
+        ("True + True", Value::Integer(-2)),
+        ("True - True", Value::Integer(0)),
+        ("True * True", Value::Integer(1)),
+        ("CInt(2.5)", Value::Integer(2)),
+        ("CLng(\" 3.5 \")", Value::Long(4)),
+        ("CLng(\"&H10\")", Value::Long(16)),
+    ];
+    for (expression, expected) in cases {
+        let source = format!("Function F()\nF = {expression}\nEnd Function\n");
+        assert_eq!(run(&source, "F", &[]), expected, "{expression}");
+    }
+    for expression in [
+        "CLngLng(\"9223372036854775808\")",
+        "CLngLng(9223372036854775808#)",
+        "CCur(\"922337203685477.5808\")",
+        "CLngLng(\"-9223372036854775808\") \\ -1",
+        "CLng(\"2147483648\")",
+    ] {
+        let source = format!("Function F()\nF = {expression}\nEnd Function\n");
+        let error = Interpreter::new(program(&source))
+            .run("F", &[])
+            .expect_err(expression);
+        assert!(
+            matches!(error, RuntimeError::Vba { number: 6, .. }),
+            "{expression}: {error}"
+        );
+    }
+}

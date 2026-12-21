@@ -1,10 +1,22 @@
 use super::{
-    BinaryOp, BoundExpr, BoundExprKind, CalcEnvironment, CellAddr, CellKey, DIAG_SPILL_INVALID,
-    DIAG_SPILL_NOT_SPILLED, EvalError, Evaluator, ExcelError, PrecedentTrace, Reference,
-    ReferenceResolution, Severity, SheetId, SheetTarget, SpillStatus, Value, apply_binary,
-    apply_percent, apply_reference_operator, apply_unary, excel_error_from_literal,
+    BinaryOp, BoundExpr, BoundExprKind, CalcEnvironment, CallTarget, CellAddr, CellKey,
+    DIAG_SPILL_INVALID, DIAG_SPILL_NOT_SPILLED, EvalError, Evaluator, ExcelError, PrecedentTrace,
+    Reference, ReferenceResolution, Severity, SheetId, SheetTarget, SpillStatus, Value,
+    apply_binary, apply_percent, apply_reference_operator, apply_unary, excel_error_from_literal,
     normalize_range,
 };
+use crate::registry::FunctionContext;
+use crate::value::Area;
+
+fn joins_references(expr: &BoundExpr) -> bool {
+    matches!(
+        expr.kind,
+        BoundExprKind::Binary {
+            op: BinaryOp::Range | BinaryOp::Intersect | BinaryOp::Union,
+            ..
+        }
+    )
+}
 
 impl Evaluator<'_> {
     fn eval_scalar_expr(&mut self, expr: &BoundExpr) -> Result<Value, EvalError> {
@@ -114,14 +126,105 @@ impl Evaluator<'_> {
         if self.trace_enabled {
             self.trace_stack.push(key.clone());
         }
+        // Detect a self-reference here, not after a second evaluation of this cell.
+        // A returned reference is read when the value is finished.
+        self.cell_stack.push(key.clone());
+        self.cell_stack_set.insert(key.clone());
         let raw_result = self.eval_bound_root(bound);
         let processed =
             self.finish_formula_value(&key, bound.context, bound.sheet_name.as_str(), raw_result);
+        self.cell_stack.pop();
+        self.cell_stack_set.remove(&key);
         if self.trace_enabled {
             self.trace_stack.pop();
         }
         self.restore_context(saved);
         processed
+    }
+
+    // `A1+A2+...` nests once per operator on the left. Follow that side in a
+    // loop: a long chain is not deep nesting. It still costs one step per node.
+    fn eval_chain(&mut self, expr: &BoundExpr) -> Result<Value, EvalError> {
+        let mut chain = Vec::with_capacity(8);
+        let mut current = expr;
+        while let BoundExprKind::Binary { left: operand, .. } | BoundExprKind::Percent(operand) =
+            &current.kind
+        {
+            chain.push(current);
+            current = operand;
+        }
+        let Some(innermost) = chain.last() else {
+            return Ok(Value::Error(ExcelError::Value));
+        };
+        self.fuel
+            .consume(u64::try_from(chain.len() - 1).unwrap_or(u64::MAX))?;
+        let mut sources = Vec::new();
+        let mut value = if joins_references(innermost) {
+            let value = self.eval_reference_operand(current)?;
+            sources.extend(self.index_source.take());
+            value
+        } else {
+            self.eval_scalar_expr(current)?
+        };
+        for (index, node) in chain.iter().enumerate().rev() {
+            value = match &node.kind {
+                BoundExprKind::Binary { op, right, .. } if joins_references(node) => {
+                    let right = self.eval_reference_operand(right)?;
+                    sources.extend(self.index_source.take());
+                    let joined = apply_reference_operator(*op, value, right);
+                    if *op == BinaryOp::Range {
+                        self.record_joined_range(&joined, &sources);
+                    }
+                    joined
+                }
+                BoundExprKind::Binary { op, right, .. } => {
+                    let right = self.eval_scalar_expr(right)?;
+                    let locale = self.environment.locale().clone();
+                    apply_binary(*op, &value, &right, &locale, self.limits.max_array_cells)?
+                }
+                _ => {
+                    let locale = self.environment.locale().clone();
+                    apply_percent(&value, &locale, self.limits.max_array_cells)?
+                }
+            };
+            if index > 0 && !joins_references(chain[index - 1]) {
+                value = self.deref_final(value)?;
+            }
+        }
+        Ok(value)
+    }
+
+    /// Evaluates an operand of a reference operator. `INDEX` returns a reference
+    /// here, also through a defined name. Every other use reads its value.
+    pub(super) fn eval_reference_operand(&mut self, expr: &BoundExpr) -> Result<Value, EvalError> {
+        self.index_source = None;
+        self.wants_reference = matches!(
+            &expr.kind,
+            BoundExprKind::Name(_)
+                | BoundExprKind::Call {
+                    target: CallTarget::Function(_),
+                    ..
+                }
+        );
+        let value = self.eval_expr(expr);
+        self.wants_reference = false;
+        value
+    }
+
+    /// Records `A1:INDEX(...)` if it contains cells outside the range that INDEX
+    /// selects from. The formula already depends on all cells of that range.
+    fn record_joined_range(&mut self, joined: &Value, sources: &[Area]) {
+        if let Value::Reference(reference) = joined
+            && let Some(area) = reference.single_area()
+            && !sources.is_empty()
+            && !sources.iter().any(|source| {
+                source.sheet_id == area.sheet_id
+                    && source.bounds.contains(area.top_left())
+                    && source.bounds.contains(area.bottom_right())
+            })
+        {
+            self.record_dynamic_reference("INDEX", reference);
+        }
     }
 
     pub(super) fn eval_expr_inner(&mut self, expr: &BoundExpr) -> Result<Value, EvalError> {
@@ -158,28 +261,20 @@ impl Evaluator<'_> {
                 let locale = self.environment.locale().clone();
                 apply_unary(*op, &value, &locale, self.limits.max_array_cells)
             }
-            BoundExprKind::Percent(operand) => {
-                let value = self.eval_scalar_expr(operand)?;
+            // One operator needs no list of the operators to its left.
+            BoundExprKind::Binary { op, left, right }
+                if !joins_references(expr)
+                    && !matches!(
+                        left.kind,
+                        BoundExprKind::Binary { .. } | BoundExprKind::Percent(_)
+                    ) =>
+            {
+                let left = self.eval_scalar_expr(left)?;
+                let right = self.eval_scalar_expr(right)?;
                 let locale = self.environment.locale().clone();
-                apply_percent(&value, &locale, self.limits.max_array_cells)
+                apply_binary(*op, &left, &right, &locale, self.limits.max_array_cells)
             }
-            BoundExprKind::Binary { op, left, right } => {
-                if matches!(op, BinaryOp::Range | BinaryOp::Intersect | BinaryOp::Union) {
-                    let left_value = self.eval_expr(left)?;
-                    let right_value = self.eval_expr(right)?;
-                    return Ok(apply_reference_operator(*op, left_value, right_value));
-                }
-                let left_value = self.eval_scalar_expr(left)?;
-                let right_value = self.eval_scalar_expr(right)?;
-                let locale = self.environment.locale().clone();
-                apply_binary(
-                    *op,
-                    &left_value,
-                    &right_value,
-                    &locale,
-                    self.limits.max_array_cells,
-                )
-            }
+            BoundExprKind::Percent(_) | BoundExprKind::Binary { .. } => self.eval_chain(expr),
             BoundExprKind::Call {
                 callee,
                 target,

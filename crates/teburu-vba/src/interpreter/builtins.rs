@@ -113,7 +113,7 @@ impl Interpreter {
                             *slot = object;
                         }
                         if let Some((sheet, range)) = range_mutation {
-                            self.notify_sheet_change(&sheet, range);
+                            self.notify_sheet_change(&sheet, range)?;
                         }
                         Ok(Value::Empty)
                     }
@@ -272,8 +272,9 @@ impl Interpreter {
                                 format!("CallByName {proc_name} requires a value argument"),
                             ));
                         };
-                        let stored =
-                            self.convert_assignment_value(value.clone(), &ty, call_type == 8)?;
+                        // `args` holds the second handle.
+                        let value = self.own_value(value.clone(), 2)?;
+                        let stored = self.convert_assignment_value(value, &ty, call_type == 8)?;
                         *cell.borrow_mut() = stored.clone();
                         if call_type == 8 {
                             // Event sinks bind module-level variables only; class
@@ -293,7 +294,7 @@ impl Interpreter {
                             else {
                                 return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                             };
-                            Ok(Value::Long(collection.entries.len() as i32))
+                            Ok(Value::Long(collection.len() as i32))
                         }
                         "item" => {
                             if extra.len() != 1 {

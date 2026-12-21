@@ -347,13 +347,8 @@ fn shift_bound_expr(
             op: *op,
             operand: Box::new(shift_bound_expr(operand, row_delta, col_delta)?),
         },
-        BoundExprKind::Binary { op, left, right } => BoundExprKind::Binary {
-            op: *op,
-            left: Box::new(shift_bound_expr(left, row_delta, col_delta)?),
-            right: Box::new(shift_bound_expr(right, row_delta, col_delta)?),
-        },
-        BoundExprKind::Percent(operand) => {
-            BoundExprKind::Percent(Box::new(shift_bound_expr(operand, row_delta, col_delta)?))
+        BoundExprKind::Binary { .. } | BoundExprKind::Percent(_) => {
+            return expr.map_operands(|operand| shift_bound_expr(operand, row_delta, col_delta));
         }
         BoundExprKind::Call {
             callee,

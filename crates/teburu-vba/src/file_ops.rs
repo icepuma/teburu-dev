@@ -135,6 +135,7 @@ impl Interpreter {
         clippy::too_many_lines,
         reason = "long validation/dispatch flow is clearer kept together"
     )]
+    #[inline(never)]
     pub(crate) fn execute_file_statement(
         &mut self,
         frame: &mut Frame,

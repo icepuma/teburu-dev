@@ -3,151 +3,28 @@ use super::{
     TokenKind, UnaryOp, keyword_is_contextual_name, merge, split_identifier_suffix,
 };
 
+/// Precedence level of the prefix operator `Not`.
+const NOT_LEVEL: u8 = 6;
+
 impl Parser {
-    pub(super) fn parse_imp(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_eqv()?;
-        while self.peek_keyword(Keyword::Imp) {
-            self.pos += 1;
-            let right = self.parse_eqv()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op: BinaryOp::Imp,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
-    }
-
-    fn parse_eqv(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_xor()?;
-        while self.peek_keyword(Keyword::Eqv) {
-            self.pos += 1;
-            let right = self.parse_xor()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op: BinaryOp::Eqv,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
-    }
-
-    fn parse_xor(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_or()?;
-        while self.peek_keyword(Keyword::Xor) {
-            self.pos += 1;
-            let right = self.parse_or()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op: BinaryOp::Xor,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
-    }
-
-    fn parse_or(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_and()?;
-        loop {
-            let op = if self.peek_keyword(Keyword::Or) {
-                self.pos += 1;
-                BinaryOp::Or
-            } else if self.peek_ident_text("orelse") {
-                self.pos += 1;
-                BinaryOp::OrElse
-            } else {
-                break;
-            };
-            let right = self.parse_and()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
-    }
-
-    fn parse_and(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_not()?;
-        loop {
-            let op = if self.peek_keyword(Keyword::And) {
-                self.pos += 1;
-                BinaryOp::And
-            } else if self.peek_ident_text("andalso") {
-                self.pos += 1;
-                BinaryOp::AndAlso
-            } else {
-                break;
-            };
-            let right = self.parse_not()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
-    }
-
-    fn parse_not(&mut self) -> Result<Expr, ParseError> {
-        if self.consume_keyword(Keyword::Not) {
+    /// Parses operators whose precedence level is at least `min_level`.
+    ///
+    /// One function handles every left-associative level, so a nested operand
+    /// needs few native stack frames. `Not` binds between `And` and the
+    /// comparison operators.
+    pub(super) fn parse_binary(&mut self, min_level: u8) -> Result<Expr, ParseError> {
+        let mut left = if min_level <= NOT_LEVEL && self.consume_keyword(Keyword::Not) {
             let start = self.prev_span();
-            let operand = self.parse_not()?;
-            let span = merge(start, operand.span);
-            return Ok(Expr::new(
-                ExprKind::Unary {
-                    op: UnaryOp::Not,
-                    operand: Box::new(operand),
-                },
-                span,
-            ));
-        }
-        self.parse_comparison()
-    }
-
-    fn parse_comparison(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_concat()?;
-        loop {
-            let op = match self.peek_kind() {
-                Some(TokenKind::Eq) => Some(BinaryOp::Eq),
-                Some(TokenKind::Ne) => Some(BinaryOp::Ne),
-                Some(TokenKind::Lt) => Some(BinaryOp::Lt),
-                Some(TokenKind::Le) => Some(BinaryOp::Le),
-                Some(TokenKind::Gt) => Some(BinaryOp::Gt),
-                Some(TokenKind::Ge) => Some(BinaryOp::Ge),
-                Some(TokenKind::Keyword(Keyword::Like)) => Some(BinaryOp::Like),
-                Some(TokenKind::Keyword(Keyword::Is)) => Some(BinaryOp::Is),
-                Some(TokenKind::Identifier) if self.peek_ident_text("isnot") => {
-                    Some(BinaryOp::IsNot)
-                }
-                _ => None,
-            };
-            let Some(op) = op else {
-                break;
-            };
+            self.parse_operand(UnaryOp::Not, start)?
+        } else {
+            self.parse_unary()?
+        };
+        while let Some((op, level)) = self.peek_binary_operator()
+            && level >= min_level
+        {
             self.pos += 1;
-            let right = self.parse_concat()?;
+            self.bump_operator()?;
+            let right = self.parse_binary(level + 1)?;
             let span = merge(left.span, right.span);
             left = Expr::new(
                 ExprKind::Binary {
@@ -161,136 +38,75 @@ impl Parser {
         Ok(left)
     }
 
-    fn parse_concat(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_additive()?;
-        while self.check_at(&TokenKind::Ampersand) {
-            self.pos += 1;
-            let right = self.parse_additive()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op: BinaryOp::Concat,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
+    fn peek_binary_operator(&self) -> Option<(BinaryOp, u8)> {
+        Some(match self.peek_kind()? {
+            TokenKind::Keyword(Keyword::Imp) => (BinaryOp::Imp, 1),
+            TokenKind::Keyword(Keyword::Eqv) => (BinaryOp::Eqv, 2),
+            TokenKind::Keyword(Keyword::Xor) => (BinaryOp::Xor, 3),
+            TokenKind::Keyword(Keyword::Or) => (BinaryOp::Or, 4),
+            TokenKind::Identifier if self.peek_ident_text("orelse") => (BinaryOp::OrElse, 4),
+            TokenKind::Keyword(Keyword::And) => (BinaryOp::And, 5),
+            TokenKind::Identifier if self.peek_ident_text("andalso") => (BinaryOp::AndAlso, 5),
+            // Level 6 is the prefix operator `Not`.
+            TokenKind::Eq => (BinaryOp::Eq, 7),
+            TokenKind::Ne => (BinaryOp::Ne, 7),
+            TokenKind::Lt => (BinaryOp::Lt, 7),
+            TokenKind::Le => (BinaryOp::Le, 7),
+            TokenKind::Gt => (BinaryOp::Gt, 7),
+            TokenKind::Ge => (BinaryOp::Ge, 7),
+            TokenKind::Keyword(Keyword::Like) => (BinaryOp::Like, 7),
+            TokenKind::Keyword(Keyword::Is) => (BinaryOp::Is, 7),
+            TokenKind::Identifier if self.peek_ident_text("isnot") => (BinaryOp::IsNot, 7),
+            TokenKind::Ampersand => (BinaryOp::Concat, 8),
+            TokenKind::Plus => (BinaryOp::Add, 9),
+            TokenKind::Minus => (BinaryOp::Sub, 9),
+            TokenKind::Keyword(Keyword::Mod) => (BinaryOp::Mod, 10),
+            TokenKind::Backslash => (BinaryOp::IntDiv, 11),
+            TokenKind::Star => (BinaryOp::Mul, 12),
+            TokenKind::Slash => (BinaryOp::Div, 12),
+            _ => return None,
+        })
     }
 
-    fn parse_additive(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_mod()?;
-        loop {
-            let op = if self.check_at(&TokenKind::Plus) {
-                BinaryOp::Add
-            } else if self.check_at(&TokenKind::Minus) {
-                BinaryOp::Sub
-            } else {
-                break;
-            };
-            self.pos += 1;
-            let right = self.parse_mod()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
-    }
-
-    fn parse_mod(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_intdiv()?;
-        while self.peek_keyword(Keyword::Mod) {
-            self.pos += 1;
-            let right = self.parse_intdiv()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op: BinaryOp::Mod,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
-    }
-
-    fn parse_intdiv(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_mul()?;
-        while self.check_at(&TokenKind::Backslash) {
-            self.pos += 1;
-            let right = self.parse_mul()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op: BinaryOp::IntDiv,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
-    }
-
-    fn parse_mul(&mut self) -> Result<Expr, ParseError> {
-        let mut left = self.parse_unary()?;
-        loop {
-            let op = if self.check_at(&TokenKind::Star) {
-                BinaryOp::Mul
-            } else if self.check_at(&TokenKind::Slash) {
-                BinaryOp::Div
-            } else {
-                break;
-            };
-            self.pos += 1;
-            let right = self.parse_unary()?;
-            let span = merge(left.span, right.span);
-            left = Expr::new(
-                ExprKind::Binary {
-                    op,
-                    left: Box::new(left),
-                    right: Box::new(right),
-                },
-                span,
-            );
-        }
-        Ok(left)
+    /// Parses the operand of a prefix operator. Each prefix counts as one
+    /// nesting level because the parser recurses for it.
+    fn parse_operand(&mut self, op: UnaryOp, start: Span) -> Result<Expr, ParseError> {
+        self.enter_depth(start)?;
+        let operand = if op == UnaryOp::Not {
+            self.parse_binary(NOT_LEVEL)
+        } else {
+            self.parse_unary()
+        };
+        self.leave_depth();
+        let operand = operand?;
+        let span = merge(start, operand.span);
+        Ok(Expr::new(
+            ExprKind::Unary {
+                op,
+                operand: Box::new(operand),
+            },
+            span,
+        ))
     }
 
     fn parse_unary(&mut self) -> Result<Expr, ParseError> {
-        if self.check_at(&TokenKind::Plus) || self.check_at(&TokenKind::Minus) {
-            let token = self.advance();
-            let op = if token.kind == TokenKind::Plus {
-                UnaryOp::Plus
-            } else {
-                UnaryOp::Minus
-            };
-            let operand = self.parse_unary()?;
-            let span = merge(token.span, operand.span);
-            return Ok(Expr::new(
-                ExprKind::Unary {
-                    op,
-                    operand: Box::new(operand),
-                },
-                span,
-            ));
-        }
-        self.parse_power()
+        let op = match self.peek_kind() {
+            Some(TokenKind::Plus) => UnaryOp::Plus,
+            Some(TokenKind::Minus) => UnaryOp::Minus,
+            _ => return self.parse_power(),
+        };
+        let start = self.advance().span;
+        self.parse_operand(op, start)
     }
 
     fn parse_power(&mut self) -> Result<Expr, ParseError> {
         let base = self.parse_postfix()?;
         if self.check_at(&TokenKind::Caret) {
             self.pos += 1;
-            let exponent = self.parse_unary()?;
+            self.enter_depth(base.span)?;
+            let exponent = self.parse_unary();
+            self.leave_depth();
+            let exponent = exponent?;
             let span = merge(base.span, exponent.span);
             return Ok(Expr::new(
                 ExprKind::Binary {
@@ -308,6 +124,7 @@ impl Parser {
         let mut expr = self.parse_primary()?;
         loop {
             if self.consume_kind(&TokenKind::Dot) {
+                self.bump_operator()?;
                 let (name, span) = self.parse_member_name()?;
                 let combined = merge(expr.span, span);
                 expr = Expr::new(
@@ -319,6 +136,7 @@ impl Parser {
                     combined,
                 );
             } else if self.consume_kind(&TokenKind::Bang) {
+                self.bump_operator()?;
                 let (name, span) = self.parse_member_name()?;
                 let combined = merge(expr.span, span);
                 expr = Expr::new(
@@ -330,6 +148,7 @@ impl Parser {
                     combined,
                 );
             } else if self.check_at(&TokenKind::LParen) {
+                self.bump_operator()?;
                 let args = self.parse_call_arguments(true)?;
                 let end = self.prev_span();
                 let span = merge(expr.span, end);
@@ -531,7 +350,10 @@ impl Parser {
                 }
                 if token.text.eq_ignore_ascii_case("typeof") {
                     self.pos += 1;
-                    let operand = self.parse_postfix()?;
+                    self.enter_depth(span)?;
+                    let operand = self.parse_postfix();
+                    self.leave_depth();
+                    let operand = operand?;
                     self.expect_keyword(Keyword::Is, "Is")?;
                     let (type_name, _) =
                         self.parse_plain_identifier("type name after TypeOf ... Is")?;
@@ -575,7 +397,7 @@ impl Parser {
                 ))
             }
             TokenKind::Hash => {
-                self.pos += 1;
+                while self.consume_kind(&TokenKind::Hash) {}
                 self.parse_primary()
             }
             TokenKind::LParen => {

@@ -13,6 +13,8 @@ fn compare(xml: &str, depth: u32, budget: u64) -> OoxmlResult<SheetData> {
     let shared = SharedStrings {
         entries: teburu_core::sheet::SharedText::new(vec!["shared".into()]),
         guides: BTreeMap::from([(0, Arc::from("reading"))]),
+        copied: std::cell::Cell::new(0),
+        max_copied: u64::MAX,
     };
     let limits = Limits::default().with_max_xml_depth(depth);
     let parse = |input: &mut dyn Read| {
@@ -168,5 +170,89 @@ fn shared_members_match_events_before_and_after_the_master() {
         xml.replace("si=\"9\"", "si=\"9\" si=\"1\""),
     ] {
         assert!(compare(&invalid, 5, 3).is_err());
+    }
+}
+
+fn direct_cells(xml: &str) -> u64 {
+    let mut meter = crate::reader::Meter {
+        now: &|| 0.,
+        profile: Default::default(),
+    };
+    parse_worksheet(
+        "sheet",
+        &mut xml.as_bytes(),
+        &SharedStrings::empty(),
+        DateSystem::default(),
+        &Limits::default(),
+        100,
+        Some(&mut meter),
+    )
+    .unwrap();
+    meter.profile.direct_cells
+}
+
+#[test]
+fn text_error_and_boolean_cells_match_events() {
+    // The direct reader starts after the row tag, so it can take every cell.
+    for (cell, direct) in [
+        (
+            r#"<c r="A1" t="str"><v> a &lt;&amp;&gt;&quot;&apos; é
+	</v></c>"#,
+            1,
+        ),
+        (r#"<c r="A1" s="2" t="str"><v></v></c>"#, 1),
+        (r#"<c r="A1" s="2" t="e"><v> #N/A </v></c>"#, 1),
+        (r#"<c r="A1" t="b"><v>true</v></c>"#, 1),
+        (r#"<c r="A1" t="b"><f>A2&gt;"é"</f><v>0</v></c>"#, 1),
+        (r#"<c r="A1" t="str"><f>A2&amp;"x"</f><v>&amp;x</v></c>"#, 1),
+        (r#"<c r="A1" s="1" t="e"><f>1/0</f><v>#DIV/0!</v></c>"#, 1),
+        (r#"<c r="A1" t="str"><f t="shared" si="3"/><v>q</v></c>"#, 1),
+        (r#"<c r="A1" t="str"><f>A2</f></c>"#, 1),
+        (r#"<c r="A1" t="str"><v>a_x000D__x005F_x0041_</v></c>"#, 1),
+        // The event reader owns these forms.
+        ("<c r=\"A1\" t=\"str\"><v>a\r\nb</v></c>", 0),
+        (r#"<c r="A1" t="str"><v>&#65;</v></c>"#, 0),
+        (r#"<c r="A1" t="str"><v><![CDATA[<a>]]></v></c>"#, 0),
+        (r#"<c r="A1" t="str"><v/></c>"#, 0),
+        (r#"<c r="A1" t="str"><v xml:space="preserve"> a</v></c>"#, 0),
+    ] {
+        let xml =
+            format!(r#"<worksheet><sheetData><row r="1">{cell}</row></sheetData></worksheet>"#);
+        let data = compare(&xml, 5, 1).unwrap_or_else(|error| panic!("{cell}: {error}"));
+        assert_eq!(data.len(), 1, "{cell}");
+        assert_eq!(direct_cells(&xml), direct, "{cell}");
+        assert!(matches!(
+            compare(&xml, 5, 0),
+            Err(OoxmlError::CellLimitExceeded { .. })
+        ));
+    }
+    for cell in [
+        r#"<c r="A1" t="b"><v>TRUE</v></c>"#,
+        r#"<c r="A1" t="b"><v></v></c>"#,
+        r#"<c r="A1" t="e"><v>#NOPE</v></c>"#,
+        r#"<c r="A1" t="e"><f>1</f><v></v></c>"#,
+        r#"<c r="A1" t="str"><v>&nope;</v></c>"#,
+        r#"<c r="A1" t="str"><v>a & b</v></c>"#,
+        r#"<c r="A1" t="str"><v>a</v></d>"#,
+        r#"<c r="A1" t="wat"><v>a</v></c>"#,
+    ] {
+        let xml =
+            format!(r#"<worksheet><sheetData><row r="1">{cell}</row></sheetData></worksheet>"#);
+        assert!(compare(&xml, 5, 1).is_err(), "{cell}");
+    }
+}
+
+#[test]
+fn cell_strings_decode_character_escapes() {
+    let xml = r#"<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>a_x000D_b</v></c><c r="B1" t="str"><f>1</f><v>_x0041_</v></c><c r="C1" t="inlineStr"><is><r><t>_x005F_x0041_</t></r><r><t>_x00</t></r><r><t>41_</t></r></is></c><c r="D1" t="str"><v>_x0001_ _xD83D_ _x41_ _X0041_</v></c></row></sheetData></worksheet>"#;
+    let data = compare(xml, 9, 4).unwrap();
+    for (addr, expected) in [
+        ("A1", "a\rb"),
+        ("B1", "A"),
+        ("C1", "_x0041__x0041_"),
+        ("D1", "_x0001_ _xD83D_ _x41_ _X0041_"),
+    ] {
+        let cell = data.get(CellAddr::parse_a1(addr).unwrap()).unwrap();
+        assert_eq!(cell.cached_value(), Some(&CellValue::text(expected)));
     }
 }

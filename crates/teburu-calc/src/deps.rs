@@ -426,10 +426,17 @@ impl<'a> Extractor<'a> {
                                 }
                             }
                             for function in dynamic_functions {
-                                out.push(Dependency::Dynamic {
-                                    function: function.clone(),
-                                    call: refers_to.clone(),
-                                });
+                                if function == ":" || is_dynamic_function(function) {
+                                    out.push(Dependency::Dynamic {
+                                        function: function.clone(),
+                                        call: refers_to.clone(),
+                                    });
+                                }
+                                if is_volatile_function(function) {
+                                    out.push(Dependency::Volatile {
+                                        function: function.clone(),
+                                    });
+                                }
                             }
                         }
                         DefinedNameDefinition::Opaque { code, message } => {
@@ -468,23 +475,36 @@ impl<'a> Extractor<'a> {
             BoundExprKind::StructuredReference(structured) => {
                 self.collect_structured(structured, expr.span, out);
             }
-            BoundExprKind::Unary { operand, .. }
-            | BoundExprKind::Percent(operand)
-            | BoundExprKind::ImplicitIntersection(operand) => {
+            BoundExprKind::Unary { operand, .. } | BoundExprKind::ImplicitIntersection(operand) => {
                 self.collect_expr(operand, out);
             }
             BoundExprKind::Spill { operand, .. } => self.collect_expr(operand, out),
-            BoundExprKind::Binary { op, left, right } => {
-                // Simple ranges bind directly. Computed endpoints do not describe
-                // the interior cells that an edit can change.
-                if *op == teburu_formula::BinaryOp::Range {
-                    out.push(Dependency::Dynamic {
-                        function: ":".into(),
-                        call: ":".into(),
-                    });
+            // Long operator chains nest on the left: follow that side in a loop.
+            BoundExprKind::Binary { .. } | BoundExprKind::Percent(_) => {
+                let mut rights = Vec::new();
+                let mut current = expr;
+                loop {
+                    match &current.kind {
+                        BoundExprKind::Binary { op, left, right } => {
+                            // Simple ranges bind directly. Computed endpoints do not
+                            // describe the interior cells that an edit can change.
+                            if *op == teburu_formula::BinaryOp::Range {
+                                out.push(Dependency::Dynamic {
+                                    function: ":".into(),
+                                    call: ":".into(),
+                                });
+                            }
+                            rights.push(right);
+                            current = left;
+                        }
+                        BoundExprKind::Percent(operand) => current = operand,
+                        _ => break,
+                    }
                 }
-                self.collect_expr(left, out);
-                self.collect_expr(right, out);
+                self.collect_expr(current, out);
+                for right in rights.into_iter().rev() {
+                    self.collect_expr(right, out);
+                }
             }
             BoundExprKind::Call {
                 callee,

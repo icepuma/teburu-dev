@@ -1,7 +1,7 @@
 use super::{
     Expr, ExprKind, Frame, Interpreter, LValue, MethodGroup, ObjectRef, ObjectSlot, PreparedArg,
     Rc, RuntimeError, Value, VbaType, Visibility, error_number, is_pure_lvalue_expr,
-    is_pure_member_base,
+    is_pure_member_base, stack,
 };
 
 impl Interpreter {
@@ -211,45 +211,47 @@ impl Interpreter {
         frame: &mut Frame,
         args: &[crate::ast::Arg],
     ) -> Result<Vec<PreparedArg>, RuntimeError> {
-        let mut prepared = Vec::with_capacity(args.len());
-        for arg in args {
-            let Some(expr) = &arg.value else {
-                prepared.push(PreparedArg {
-                    name: arg.name.clone(),
-                    value: None,
-                    lvalue: None,
-                    span: arg.span,
-                });
-                continue;
-            };
-            let mut lvalue = None;
-            if is_pure_lvalue_expr(expr) {
-                lvalue = self.try_lvalue(frame, expr)?;
-            }
-            if let Some(lvalue) = lvalue {
-                let value = match (&lvalue, &expr.kind) {
-                    (LValue::Cell { cell, .. }, ExprKind::Name { name, .. }) => {
-                        self.read_binding(frame, cell, &name.to_ascii_lowercase(), None)?
-                    }
-                    _ => lvalue.get()?,
+        self.with_stack(stack::ARGUMENTS, |this| {
+            let mut prepared = Vec::with_capacity(args.len());
+            for arg in args {
+                let Some(expr) = &arg.value else {
+                    prepared.push(PreparedArg {
+                        name: arg.name.clone(),
+                        value: None,
+                        lvalue: None,
+                        span: arg.span,
+                    });
+                    continue;
                 };
-                prepared.push(PreparedArg {
-                    name: arg.name.clone(),
-                    value: Some(value),
-                    lvalue: Some(lvalue),
-                    span: arg.span,
-                });
-            } else {
-                let value = self.eval_expr(frame, expr)?;
-                prepared.push(PreparedArg {
-                    name: arg.name.clone(),
-                    value: Some(value),
-                    lvalue: None,
-                    span: arg.span,
-                });
+                let mut lvalue = None;
+                if is_pure_lvalue_expr(expr) {
+                    lvalue = this.try_lvalue(frame, expr)?;
+                }
+                if let Some(lvalue) = lvalue {
+                    let value = match (&lvalue, &expr.kind) {
+                        (LValue::Cell { cell, .. }, ExprKind::Name { name, .. }) => {
+                            this.read_binding(frame, cell, &name.to_ascii_lowercase(), None)?
+                        }
+                        _ => lvalue.get()?,
+                    };
+                    prepared.push(PreparedArg {
+                        name: arg.name.clone(),
+                        value: Some(value),
+                        lvalue: Some(lvalue),
+                        span: arg.span,
+                    });
+                } else {
+                    let value = this.eval_expr(frame, expr)?;
+                    prepared.push(PreparedArg {
+                        name: arg.name.clone(),
+                        value: Some(value),
+                        lvalue: None,
+                        span: arg.span,
+                    });
+                }
             }
-        }
-        Ok(prepared)
+            Ok(prepared)
+        })
     }
 
     pub(super) fn eval_index_args(
@@ -257,20 +259,23 @@ impl Interpreter {
         frame: &mut Frame,
         args: &[crate::ast::Arg],
     ) -> Result<Vec<i32>, RuntimeError> {
-        let mut indices = Vec::with_capacity(args.len());
-        for arg in args {
-            if arg.name.is_some() {
-                return Err(RuntimeError::vba_error(
-                    error_number::NAMED_ARGUMENT_NOT_FOUND,
-                ));
+        self.with_stack(stack::ARGUMENTS, |this| {
+            let mut indices = Vec::with_capacity(args.len());
+            for arg in args {
+                if arg.name.is_some() {
+                    return Err(RuntimeError::vba_error(
+                        error_number::NAMED_ARGUMENT_NOT_FOUND,
+                    ));
+                }
+                let Some(expr) = &arg.value else {
+                    return Err(RuntimeError::vba_error(error_number::INVALID_CALL));
+                };
+                let value = this.eval_expr(frame, expr)?;
+                let index =
+                    value.to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))? as i32;
+                indices.push(index);
             }
-            let Some(expr) = &arg.value else {
-                return Err(RuntimeError::vba_error(error_number::INVALID_CALL));
-            };
-            let value = self.eval_expr(frame, expr)?;
-            let index = value.to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))? as i32;
-            indices.push(index);
-        }
-        Ok(indices)
+            Ok(indices)
+        })
     }
 }

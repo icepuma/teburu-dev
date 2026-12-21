@@ -1,7 +1,7 @@
 use super::{
     BatchOutcome, Cell, CellAddr, CellEdit, CellValue, DocumentEdit, DocumentError, EditAllowance,
     EditOutcome, Formula, OverlayKind, RangeRef, SheetId, StructuralChange, WorkbookDocument,
-    spill_owner_in_sheet, validate_formula_text, with_previous_metadata,
+    spill_range, validate_formula_text, with_previous_metadata,
 };
 
 impl WorkbookDocument {
@@ -31,6 +31,34 @@ impl WorkbookDocument {
         edit: &DocumentEdit,
         allowance: EditAllowance,
     ) -> Result<EditOutcome, DocumentError> {
+        self.apply_cell_edit(edit, allowance, true)
+    }
+
+    /// Removes a cell with its style and metadata.
+    ///
+    /// [`CellEdit::Clear`] deletes the contents and keeps the style, like
+    /// Excel's Delete key. This method also drops the formatting, like Clear
+    /// All. The checks and the change tracking are those of
+    /// [`Self::apply_edit`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DocumentError`] when validation or application fails.
+    pub fn remove_cell(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+    ) -> Result<EditOutcome, DocumentError> {
+        let edit = DocumentEdit::clear(sheet.clone(), addr);
+        self.apply_cell_edit(&edit, EditAllowance::None, false)
+    }
+
+    fn apply_cell_edit(
+        &mut self,
+        edit: &DocumentEdit,
+        allowance: EditAllowance,
+        keep_style: bool,
+    ) -> Result<EditOutcome, DocumentError> {
         if let Some(blocker) = self.fidelity.edit_blockers().first() {
             return Err(DocumentError::UnsupportedEdit {
                 reason: format!("edits blocked by fidelity report: {blocker}"),
@@ -48,8 +76,7 @@ impl WorkbookDocument {
                     sheet: edit.sheet.clone(),
                 })?;
         if allowance != EditAllowance::SpillOwnedChild
-            && let Some((anchor, range)) =
-                spill_owner_in_sheet(&self.workbook.sheets()[sheet_index], edit.addr)
+            && let Some((anchor, range)) = self.spill_owner_at(sheet_index, edit.addr)
         {
             return Err(DocumentError::SpillOwnedCell {
                 sheet: edit.sheet.clone(),
@@ -59,10 +86,16 @@ impl WorkbookDocument {
             });
         }
         let current = self.workbook.sheets()[sheet_index].cell(edit.addr).cloned();
+        let cleared = || {
+            let style = current.as_ref().and_then(Cell::style_index);
+            style
+                .filter(|_| keep_style)
+                .map(|style| Cell::from_value(CellValue::Empty).with_style_index(style))
+        };
         let new_cell = match &edit.edit {
             CellEdit::SetValue(value) => {
                 if value.is_empty() {
-                    None
+                    cleared()
                 } else {
                     Some(with_previous_metadata(
                         Cell::from_value(value.clone()),
@@ -77,7 +110,7 @@ impl WorkbookDocument {
                     current.as_ref(),
                 ))
             }
-            CellEdit::Clear => None,
+            CellEdit::Clear => cleared(),
         };
         if new_cell == current {
             return Ok(EditOutcome::Unchanged);
@@ -256,9 +289,7 @@ impl WorkbookDocument {
                 .ok_or_else(|| DocumentError::UnknownSheet {
                     sheet: sheet.clone(),
                 })?;
-        if let Some((anchor, range)) =
-            spill_owner_in_sheet(&self.workbook.sheets()[sheet_index], addr)
-        {
+        if let Some((anchor, range)) = self.spill_owner_at(sheet_index, addr) {
             return Err(DocumentError::SpillOwnedCell {
                 sheet: sheet.clone(),
                 addr,
@@ -393,7 +424,20 @@ impl WorkbookDocument {
     /// anchor itself), if the cell lies inside a declared spill range.
     #[must_use]
     pub fn spill_owner(&self, sheet: &SheetId, addr: CellAddr) -> Option<(CellAddr, RangeRef)> {
-        let sheet = self.workbook.sheet(sheet)?;
-        spill_owner_in_sheet(sheet, addr)
+        self.spill_owner_at(self.workbook.sheet_index(sheet)?, addr)
+    }
+
+    fn spill_owner_at(&self, sheet_index: usize, addr: CellAddr) -> Option<(CellAddr, RangeRef)> {
+        let data = self.workbook.sheets()[sheet_index].data();
+        self.spill_anchors
+            .get(&sheet_index)?
+            .iter()
+            .filter(|anchor| **anchor != addr)
+            .find_map(|anchor| {
+                let cell = data.get(*anchor)?;
+                spill_range(cell)
+                    .filter(|range| range.contains(addr))
+                    .map(|range| (*anchor, range))
+            })
     }
 }

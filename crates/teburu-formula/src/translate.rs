@@ -268,13 +268,8 @@ fn shift_ast_expr(expr: &Expr, row_delta: i64, col_delta: i64) -> Result<Expr, T
             op: *op,
             operand: Box::new(shift_ast_expr(operand, row_delta, col_delta)?),
         },
-        ExprKind::Binary { op, left, right } => ExprKind::Binary {
-            op: *op,
-            left: Box::new(shift_ast_expr(left, row_delta, col_delta)?),
-            right: Box::new(shift_ast_expr(right, row_delta, col_delta)?),
-        },
-        ExprKind::Percent(operand) => {
-            ExprKind::Percent(Box::new(shift_ast_expr(operand, row_delta, col_delta)?))
+        ExprKind::Binary { .. } | ExprKind::Percent(_) => {
+            return expr.map_operands(|operand| shift_ast_expr(operand, row_delta, col_delta));
         }
         ExprKind::Call { callee, args } => {
             let callee = shift_ast_expr(callee, row_delta, col_delta)?;

@@ -176,6 +176,15 @@ pub trait FunctionContext {
         let _ = (function, reference);
     }
 
+    /// Returns whether the result of this call is an operand of a reference
+    /// operator, as in `A1:INDEX(B1:B9,3)`. `INDEX` then returns a reference
+    /// instead of a value. Read this before evaluating other arguments.
+    ///
+    /// The default implementation returns `false`.
+    fn wants_reference(&self) -> bool {
+        false
+    }
+
     /// Resolves reference text for `INDIRECT` (A1 syntax, sheet-qualified
     /// references, ranges, and defined names).
     ///

@@ -8,6 +8,8 @@
 mod calculation;
 mod graph;
 mod metadata;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use metadata::{btree_byte_map_to_js, edge_json, js_byte_map_to_btree, node_json};
 use metadata::{capabilities_json, emission_report_json, fidelity_json, info_json};
@@ -20,10 +22,10 @@ use teburu::bundle::{
     export_graph_only_json, import_bundle_json, import_bundle_zip_bytes,
 };
 use teburu::teburu_calc::{WorkbookEvaluation, WorkbookSession};
-use teburu::teburu_core::address::{CellAddr, RangeRef};
+use teburu::teburu_core::address::CellAddr;
 use teburu::teburu_core::diagnostic::Diagnostic;
 use teburu::teburu_core::document::{CellEdit, WorkbookDocument};
-use teburu::teburu_core::ids::NodeId;
+use teburu::teburu_core::ids::{NodeId, SheetId};
 use teburu::teburu_graph::{Edge, GraphValue, Node, WorkbookGraph};
 use teburu::teburu_ooxml::OoxmlInfo;
 use teburu::teburu_ooxml::{NamespaceFlavor, OoxmlWorkbookKind};
@@ -53,6 +55,8 @@ pub struct WorkbookHandle {
     graph: Option<WorkbookGraph>,
     graph_diagnostics: Vec<Diagnostic>,
     evaluation: Option<WorkbookEvaluation>,
+    /// Results from before an edit or a failed calculation, without edited cells.
+    previous: Option<WorkbookEvaluation>,
     session: Option<Box<WorkbookSession<'static>>>,
     import_profile: Option<teburu::teburu_ooxml::ImportProfile>,
     #[cfg(feature = "full-functions")]
@@ -316,7 +320,7 @@ impl WorkbookHandle {
             .map_err(|error| error.to_js())
     }
 
-    /// Reads up to 1024 stored cells in row order, strictly after the optional cursor.
+    /// Reads up to 1024 stored or spilled cells in row order, strictly after the optional cursor.
     /// Each row contains address, effective value, raw formula and style index.
     #[wasm_bindgen(js_name = "readCells")]
     pub fn read_cells(
@@ -325,44 +329,16 @@ impl WorkbookHandle {
         range: &str,
         after: Option<String>,
     ) -> Result<JsValue, JsValue> {
-        let result = (|| -> Result<JsonValue, WasmError> {
-            let worksheet = find_sheet(self, sheet)?;
-            let mut range = RangeRef::parse_a1(range)
-                .map_err(|error| WasmError::invalid_argument(error.to_string()))?;
-            let cursor = after.map(|a| parse_cell_addr(&a)).transpose()?;
-            if let Some(addr) = cursor {
-                if !range.contains(addr) {
-                    return Err(WasmError::invalid_argument("cursor outside range"));
-                }
-                // Resume at the start of this row so later rows keep their left edge.
-                range = CellAddr::new(addr.row(), range.top_left().col())
-                    .and_then(|start| RangeRef::from_addrs(start, range.bottom_right()))
-                    .map_err(|error| WasmError::invalid_argument(error.to_string()))?;
-            }
-            let mut rows = Vec::new();
-            for (addr, cell) in worksheet
-                .data()
-                .iter_range_compact(range)
-                .filter(|(addr, _)| cursor.is_none_or(|last| *addr > last))
-                .take(1024)
-            {
-                let value = cell_output(self, worksheet.id(), addr, cell.cached_value())?;
-                rows.push(json!([
-                    addr.to_a1(),
-                    value,
-                    cell.formula().map(teburu::teburu_core::Formula::raw_text),
-                    cell.style_index()
-                ]));
-            }
-            Ok(JsonValue::Array(rows))
-        })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+        self.read_cells_json(sheet, range, after)
+            .and_then(json_to_js)
+            .map_err(|error| error.to_js())
     }
 
     /// Returns the effective value of a cell as an `OutputValueDto` object.
     ///
     /// Uses the last recalculation result when available, otherwise the cell
-    /// value / cached formula value.
+    /// value / cached formula value. After an edit or a failed calculation, other
+    /// cells keep their last results. `snapshot().evaluated` is then false.
     #[wasm_bindgen(js_name = "getValue")]
     pub fn get_value(&self, sheet: &str, cell: &str) -> Result<JsValue, JsValue> {
         effective_cell_value_json(self, sheet, cell)
@@ -403,16 +379,9 @@ impl WorkbookHandle {
                 .document
                 .apply_a1_edit(&sheet_id, cell, CellEdit::SetValue(cell_value.clone()))
                 .map_err(|error| map_facade(teburu::FacadeError::Document(error)))?;
-            // The lossless document commits first. Only mirror scalar edits.
-            let mut session = self.session.take();
-            self.invalidate_caches();
-            if let Some(active) = &mut session
-                && let Ok(addr) = CellAddr::parse_a1(cell)
-                && active.graph().node_id(&sheet_id, addr).is_none()
-                && active.set_cell_value(&sheet_id, addr, cell_value).is_ok()
-            {
-                self.session = session;
-            }
+            self.mirror_edit(&sheet_id, cell, |session, addr| {
+                session.set_cell_value(&sheet_id, addr, cell_value).is_ok()
+            });
             Ok(json!({
                 "applied": outcome.is_applied(),
                 "unchanged": outcome.is_unchanged(),
@@ -454,7 +423,7 @@ impl WorkbookHandle {
                     CellEdit::SetFormula(teburu::teburu_core::sheet::Formula::normal(text)),
                 )
                 .map_err(|error| map_facade(teburu::FacadeError::Document(error)))?;
-            self.invalidate_caches();
+            self.mirror_edit(&sheet_id, cell, |_, _| false);
             Ok(json!({
                 "applied": outcome.is_applied(),
                 "unchanged": outcome.is_unchanged(),
@@ -467,26 +436,9 @@ impl WorkbookHandle {
     /// Clears a cell (committed edit, advances revision).
     #[wasm_bindgen(js_name = "clearCell")]
     pub fn clear_cell(&mut self, sheet: &str, cell: &str) -> Result<JsValue, JsValue> {
-        let result = (|| -> Result<JsonValue, WasmError> {
-            let sheet_id = self
-                .document
-                .workbook()
-                .sheet_by_name(sheet)
-                .ok_or_else(|| WasmError::not_found(format!("unknown sheet {sheet:?}")))?
-                .id()
-                .clone();
-            let outcome = self
-                .document
-                .apply_a1_edit(&sheet_id, cell, CellEdit::Clear)
-                .map_err(|error| map_facade(teburu::FacadeError::Document(error)))?;
-            self.invalidate_caches();
-            Ok(json!({
-                "applied": outcome.is_applied(),
-                "unchanged": outcome.is_unchanged(),
-                "revision": self.document.revision().get(),
-            }))
-        })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+        self.clear_cell_json(sheet, cell)
+            .and_then(json_to_js)
+            .map_err(|error| error.to_js())
     }
 
     /// Recalculates all formulas with the deterministic injected environment.
@@ -652,6 +604,7 @@ impl WorkbookHandle {
             graph: None,
             graph_diagnostics: Vec::new(),
             evaluation: None,
+            previous: None,
             session: None,
             import_profile: None,
             #[cfg(feature = "full-functions")]
@@ -664,8 +617,50 @@ impl WorkbookHandle {
         self.graph = None;
         self.graph_diagnostics.clear();
         self.evaluation = None;
+        self.previous = None;
         self.session = None;
         self.last_emit_report = None;
+    }
+
+    /// Drops derived state after a committed edit. Keeps the session if the
+    /// edit does not touch a formula and the session accepts the same change.
+    fn mirror_edit(
+        &mut self,
+        sheet: &SheetId,
+        cell: &str,
+        apply: impl FnOnce(&mut WorkbookSession<'static>, CellAddr) -> bool,
+    ) {
+        let mut session = self.session.take();
+        let previous = self.evaluation.take().or_else(|| self.previous.take());
+        self.invalidate_caches();
+        let Ok(addr) = CellAddr::parse_a1(cell) else {
+            return;
+        };
+        if let Some(active) = &mut session
+            && active.graph().node_id(sheet, addr).is_none()
+            && apply(active, addr)
+        {
+            self.session = session;
+            return;
+        }
+        self.previous = session.map(|s| s.into_evaluation()).or(previous);
+        self.forget_result(&(sheet.clone(), addr));
+    }
+
+    fn clear_cell_json(&mut self, sheet: &str, cell: &str) -> Result<JsonValue, WasmError> {
+        let sheet_id = find_sheet(self, sheet)?.id().clone();
+        let outcome = self
+            .document
+            .apply_a1_edit(&sheet_id, cell, CellEdit::Clear)
+            .map_err(|error| map_facade(teburu::FacadeError::Document(error)))?;
+        self.mirror_edit(&sheet_id, cell, |session, addr| {
+            session.clear_cell(&sheet_id, addr).is_ok()
+        });
+        Ok(json!({
+            "applied": outcome.is_applied(),
+            "unchanged": outcome.is_unchanged(),
+            "revision": self.document.revision().get(),
+        }))
     }
 
     fn ensure_graph(&mut self) -> Vec<Diagnostic> {
@@ -809,7 +804,7 @@ fn cell_output(
     addr: CellAddr,
     cached: Option<&teburu::teburu_core::value::CellValue>,
 ) -> Result<JsonValue, WasmError> {
-    if let Some(evaluation) = workbook.current_evaluation()
+    if let Some(evaluation) = workbook.shown_evaluation()
         && let Some(value) = evaluation.cell_value(sheet_id, addr)
     {
         let output = raw_output_from_calc(value)

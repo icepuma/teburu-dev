@@ -110,6 +110,7 @@ impl Interpreter {
             .or_else(|| module.default_types.get(&lower.chars().next()?).cloned())
             .unwrap_or(VbaType::Variant);
         let cell = Rc::new(RefCell::new(ty.default_value()));
+        self.memory.add_local(&cell);
         frame.locals.insert(lower.clone(), Rc::clone(&cell));
         frame.local_types.insert(lower, ty);
         Ok(cell)

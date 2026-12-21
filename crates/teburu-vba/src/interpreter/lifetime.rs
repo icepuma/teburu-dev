@@ -42,8 +42,8 @@ impl Interpreter {
                     }
                 }
                 ObjectSlot::Collection(collection) => {
-                    for entry in &collection.entries {
-                        if matches_ref(&entry.item) {
+                    for item in collection.items() {
+                        if matches_ref(item) {
                             return true;
                         }
                     }
@@ -92,11 +92,7 @@ impl Interpreter {
                 let Some(ObjectSlot::Collection(collection)) = self.objects.get(*id) else {
                     return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                 };
-                Ok(collection
-                    .entries
-                    .iter()
-                    .map(|entry| entry.item.clone())
-                    .collect())
+                Ok(collection.items().cloned().collect())
             }
             Value::Object(None) => Err(RuntimeError::vba_error(error_number::OBJECT_NOT_SET)),
             Value::Object(Some(ObjectRef::Host(host))) => Err(RuntimeError::Unsupported {

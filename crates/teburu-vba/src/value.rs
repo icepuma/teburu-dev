@@ -686,10 +686,6 @@ impl Numeric {
         )
     }
 
-    fn is_bool(self) -> bool {
-        matches!(self, Self::Bool(_))
-    }
-
     fn integer_kind(self) -> Option<IntKind> {
         match self {
             Self::Bool(_) | Self::Byte(_) | Self::Integer(_) => Some(IntKind::Integer),

@@ -176,6 +176,10 @@ pub struct Evaluator<'a> {
     evaluated_formula_cells: BTreeSet<CellKey>,
     track_evaluated: bool,
     reference_resolution_depth: u32,
+    /// The next call is an operand of a reference operator.
+    wants_reference: bool,
+    /// The range that the last operand selected its reference from.
+    index_source: Option<crate::value::Area>,
 }
 
 impl std::fmt::Debug for Evaluator<'_> {
@@ -258,6 +262,8 @@ impl<'a> Evaluator<'a> {
             evaluated_formula_cells: BTreeSet::new(),
             track_evaluated: true,
             reference_resolution_depth: 0,
+            wants_reference: false,
+            index_source: None,
         }
     }
 

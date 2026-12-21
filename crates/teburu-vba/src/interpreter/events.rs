@@ -3,6 +3,7 @@ use super::{
 };
 
 impl Interpreter {
+    #[inline(never)]
     pub(super) fn raise_custom_event(
         &mut self,
         frame: &mut Frame,

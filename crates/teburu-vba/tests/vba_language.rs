@@ -5,8 +5,14 @@
 mod classes;
 #[path = "vba_language/control_flow.rs"]
 mod control_flow;
+#[path = "vba_language/copying.rs"]
+mod copying;
 #[path = "vba_language/library.rs"]
 mod library;
+#[path = "vba_language/memory.rs"]
+mod memory;
+#[path = "vba_language/nesting.rs"]
+mod nesting;
 #[path = "vba_language/parser.rs"]
 mod parser;
 #[path = "vba_language/procedures.rs"]

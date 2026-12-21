@@ -698,3 +698,39 @@ fn validation_rechecks_scoped_names_and_table_ownership() {
     assert!(matches!(err, WorkbookError::InvalidTable { .. }));
     assert!(err.to_string().contains("conflicts"));
 }
+
+#[test]
+fn duplicate_checks_follow_sheets_replaced_by_reference() {
+    let mut workbook = minimal_workbook();
+    workbook.add_sheet(sheet("Second")).expect("second");
+    *workbook.sheet_at_mut(0).expect("first") = sheet("Renamed");
+    assert_eq!(
+        workbook.add_sheet(sheet("renamed")),
+        Err(WorkbookError::DuplicateSheetName {
+            name: "renamed".to_owned()
+        })
+    );
+    workbook.add_sheet(sheet("Sheet1")).expect("free again");
+    *workbook.sheet_mut(&sheet_id("Second")).expect("second") = sheet("Third");
+    let scoped = |name: &str, on: &str| {
+        DefinedName::new(name, DefinedNameScope::Sheet(sheet_id(on)), "1").expect("name")
+    };
+    assert_eq!(
+        workbook.add_defined_name(scoped("Rate", "Second")),
+        Err(WorkbookError::MissingSheet {
+            sheet: sheet_id("Second")
+        })
+    );
+    workbook
+        .add_defined_name(scoped("Rate", "Third"))
+        .expect("scoped");
+    let copy = workbook.clone();
+    assert_eq!(copy, workbook);
+    for mut book in [copy, workbook] {
+        assert!(matches!(
+            book.add_defined_name(scoped("RATE", "Third")),
+            Err(WorkbookError::DuplicateDefinedName { .. })
+        ));
+        assert_eq!(book.validate(), Ok(()));
+    }
+}

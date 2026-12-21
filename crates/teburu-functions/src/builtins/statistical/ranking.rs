@@ -1,7 +1,7 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, NumberMode, Value, arg_number,
-    arg_number_or, array_arg, array_numbers, collect_numbers, finite_or_num, for_each_number,
-    parse_criteria_pairs, trunc_i64,
+    arg_number_or, array_arg, array_numbers, collect_numbers, criteria_ranges, finite_or_num,
+    for_each_number, trunc_i64,
 };
 
 fn conditional_extremum(
@@ -12,31 +12,14 @@ fn conditional_extremum(
     if args.len() < 3 || args.len().is_multiple_of(2) {
         return Err(ExcelError::Value.into());
     }
-    let target = array_arg(ctx, args, 0)?;
-    let rows = target.rows();
-    let cols = target.cols();
-    let pairs = parse_criteria_pairs(ctx, args, 1)?;
-    for (range, _) in &pairs {
-        if range.rows() != rows || range.cols() != cols {
-            return Err(ExcelError::Value.into());
-        }
-    }
+    let (target, pairs) = criteria_ranges(ctx, args, Some(0), 1)?;
+    let target = target.ok_or(ExcelError::Value)?;
     let locale = ctx.locale().clone();
     let mut best: Option<f64> = None;
-    for row in 0..rows {
-        for col in 0..cols {
+    for row in 0..target.rows() {
+        for col in 0..target.cols() {
             ctx.consume_fuel(1)?;
-            let mut matched = true;
-            for (range, criteria) in &pairs {
-                let Some(cell) = range.get(row, col) else {
-                    return Err(ExcelError::Value.into());
-                };
-                if !criteria.matches(cell, &locale) {
-                    matched = false;
-                    break;
-                }
-            }
-            if !matched {
+            if !pairs.matches(row, col, &locale) {
                 continue;
             }
             let Some(cell) = target.get(row, col) else {

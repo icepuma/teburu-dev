@@ -1,6 +1,47 @@
 # Migration and compatibility guide
 
-The workspace targets 0.3.0. The first section describes changes since 0.2.0. The sections after it describe changes from 0.1.0 to 0.2.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+The workspace targets 0.3.0. The first section describes unreleased changes since 0.3.0. The next one describes changes from 0.2.0 to 0.3.0. The sections after it describe changes from 0.1.0 to 0.2.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+
+## Changes since 0.3.0
+
+The Rust and TypeScript signatures stay compatible. These results and rules change:
+
+- `CellEdit::Clear`, `CellEdit::SetValue(CellValue::Empty)` and `clearCell` keep
+  the style of a cell. Use `WorkbookDocument::remove_cell` to drop it too.
+- `setValue` rejects `NaN` and infinite numbers. Callers that passed `NaN` to
+  clear a cell must use `clearCell` or `null`.
+- Import rejects a worksheet part that two sheets use. Cell strings contain the
+  decoded character of an `_xHHHH_` escape.
+- `parse_formula` returns `NestingLimitExceeded` for formula trees over 1,024
+  levels. Repeated `#` operators and repeated calls count toward the nesting
+  limit.
+- Defined names that compute a reference, such as `OFFSET(...)`, are now
+  `DefinedNameDefinition::Value`. Their `dynamic_functions` can contain
+  volatile function names and `:`.
+- Circular formulas without iteration can show other values when a workbook
+  opens. They now match the values after an edit.
+- Most workbooks with `INDIRECT` or `OFFSET` report one pass.
+- VBA arrays and user-defined types copy on assignment and `ByVal`. Macros that
+  relied on shared contents need `ByRef`.
+- A VBA error or prompt in an automatic `Change` or `Calculate` handler now
+  fails or suspends the macro that made the change. It was dropped before.
+- VBA `Collection` keys that differ only in the case of non-ASCII letters now
+  collide with error 457.
+- One VBA expression can have at most 1,024 chained operators, member accesses
+  or calls. Prefix operators, `^` and `TypeOf` count toward the nesting limit.
+- `NetworkRuntime` calls the new `Transport::resolve` for host names and blocks
+  names that resolve to a private address. Custom transports must implement it,
+  or requests to host names fail. Hosts that answer pending HTTP requests must
+  check the resolved addresses themselves.
+- A macro stops with `vba.runtime.memory_limit_exceeded` when its values use more
+  than 256 MiB in total. `On Error` cannot catch this error.
+- An indexed lookup charges 16 evaluation steps instead of the cost of a scan.
+  Calculations that failed at `max_eval_steps` can now succeed.
+- After an edit or a failed calculation, `getValue`, `computedValue` and
+  `readCells` return the last calculated results. They returned the values
+  saved in the file before. `snapshot().evaluated` is still false then.
+- `readCells` also returns cells that hold only a spilled value. Their formula
+  and style index are null.
 
 ## Calculation profiles are non-exhaustive
 

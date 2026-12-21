@@ -11,6 +11,51 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+Some results and edit rules change. See the [migration notes](docs/MIGRATION.md#changes-since-030).
+
+Calculation:
+
+- A second pass runs only when resolved `INDIRECT` or `OFFSET` references add a cycle, or with spills, truncated dynamic edges or custom functions.
+- `VLOOKUP` and `HLOOKUP` with a calculated column or match argument can use the lookup index. Error values in a key column and unrelated spills no longer disable it.
+- Running sums skip text, Boolean and empty cells. Unrelated spills no longer disable them.
+- An indexed lookup costs a fixed 16 evaluation steps. Thousands of lookups in a large table no longer exceed the default limit.
+- Whole-column lookups and conditional aggregates read only stored and spilled cells instead of failing with `ArrayLimitExceeded`.
+- `INDEX` works as an endpoint of a range, as in `A1:INDEX(A1:A10,3)`, in unions and intersections, and in defined names.
+- Defined names built on `OFFSET`, `INDIRECT`, intersections or computed ranges return the right cells. Volatile functions inside names recalculate.
+- Long operator chains calculate. Excessive ones fail only their own cell.
+- Circular formulas give the same values when a workbook opens and after an edit.
+- Dynamic references into long formula chains no longer fail with a recursion error.
+- Sessions no longer keep results or spills of replaced formulas. Blocked spills update when their cells become free.
+- `DEFAULT_MAX_DYNAMIC_EDGES` is 65,536 instead of 1,024.
+- Names that reuse each other, and many formulas that read the same range, no longer take exponential or quadratic time.
+
+Import and editing:
+
+- Clearing a cell keeps its style. Added `WorkbookDocument::remove_cell`, which also drops the style.
+- Cell strings decode `_xHHHH_` escapes. Text that looks like an escape is escaped on export.
+- Shared text copied into cells counts against `max_uncompressed_bytes`. Import rejects a worksheet part used by two sheets.
+- Import of styles, text, Boolean and error cells is faster. Large content-type, name and sheet lists no longer take quadratic time.
+
+Browser package:
+
+- Reject non-finite numbers and host values nested deeper than 128 levels instead of storing an empty cell.
+- Clearing a cell that holds no formula reuses the calculation session.
+- Cells keep their last calculated results after an edit or a failed calculation.
+- `readCells` returns spilled values.
+
+VBA:
+
+- Host names that resolve to a private address are blocked, also after redirects. Custom transports must implement `Transport::resolve`. Added `is_private_address`.
+- Macro values can use at most 256 MiB in total.
+- Arrays and user-defined types copy on assignment and `ByVal`. Large copies use steps.
+- Errors, denials and prompts in automatic `Change` and `Calculate` handlers reach the macro that made the change.
+- Deep recursion and long expressions stop with `vba.runtime.stack_depth_exceeded` or a parse error instead of a stack overflow. Deeply nested values stop with `vba.runtime.value_depth_exceeded`.
+- `Split`, `InStr` and `Replace` handle text comparison of non-ASCII text. `Replace` and `Join` check the string limit before the text grows.
+- `Range.Clear` removes cell styles. `ClearContents` keeps them.
+- `LongLong` and `Currency` conversions are exact. Boolean arithmetic returns `Integer`.
+- The private-address check blocks alternate spellings of IP addresses.
+- Module variables and keyed `Collection` items no longer take time proportional to the size of the module or collection.
+
 ## [0.3.0] - 2026-12-21
 
 The workspace targets 0.3.0. `CalculationProfile` is now `#[non_exhaustive]`, which requires [source changes](docs/MIGRATION.md#calculation-profiles-are-non-exhaustive) for struct literals and exhaustive patterns.

@@ -182,6 +182,13 @@ boundary. Consequences:
   SSRF protection blocks `localhost`, `*.localhost`, loopback, private,
   link-local, CGNAT, multicast, unspecified, and IPv4-mapped private IPv6
   targets even when allowlisted unless `allowing_private_network()` is set.
+- `NetworkRuntime` also calls `Transport::resolve` for each host name, before the
+  request and every redirect. It blocks the request if any returned address is
+  private. A transport must implement `resolve` and connect only to an address
+  that it returned. Without it, requests to host names fail.
+- A host that answers a pending HTTP request itself, including JavaScript hosts
+  with `deferHttp`, must resolve the name, check the address and repeat the check
+  for redirects. Rust hosts can use `teburu_vba::is_private_address`.
 - Header validation rejects CR/LF/NUL, invalid names, too many headers, and
   restricted headers (`Host`, `Content-Length`, `Transfer-Encoding`,
   `Connection`, `Upgrade`). Redirects are revalidated per hop (host allowlist,

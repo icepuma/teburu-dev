@@ -9,7 +9,9 @@ impl Parser {
         let start = self.current_span();
         self.bump_node(start)?;
         self.enter_depth(start)?;
+        let operators = std::mem::take(&mut self.operators);
         let result = self.parse_statement_inner();
+        self.operators = operators;
         self.leave_depth();
         result
     }

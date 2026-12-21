@@ -127,11 +127,44 @@ impl Value {
     ///
     /// Returns [`ValueError`] on conversion failure or overflow.
     pub fn to_rounded_i64(&self, min: i128, max: i128) -> Result<i64, ValueError> {
-        let number = match self {
-            Self::String(text) => parse_numeric_string(text.trim())?,
-            _ => self.to_f64()?,
+        match self.exact_rounded(0)? {
+            Some(value) if value < min || value > max => {
+                Err(ValueError::overflow("integer conversion overflow"))
+            }
+            Some(value) => i64::try_from(value)
+                .map_err(|_| ValueError::overflow("integer conversion overflow")),
+            None => rounded_to_i64(self.to_f64()?, min, max),
+        }
+    }
+
+    /// Scales an exact number by `10^digits` and applies banker's rounding.
+    /// Returns `None` for values that need floating-point conversion.
+    fn exact_rounded(&self, digits: u32) -> Result<Option<i128>, ValueError> {
+        let decimal = match self {
+            Self::Byte(value) => Decimal::new(i128::from(*value), 0),
+            Self::Integer(value) => Decimal::new(i128::from(*value), 0),
+            Self::Long(value) => Decimal::new(i128::from(*value), 0),
+            Self::LongLong(value) | Self::LongPtr(value) => Decimal::new(i128::from(*value), 0),
+            Self::Currency(value) => Decimal::new(i128::from(*value), 4),
+            Self::Decimal(value) => value.validate()?,
+            Self::String(text) => {
+                parse_numeric_string(text)?;
+                match Decimal::parse(text) {
+                    Ok(value) => value,
+                    Err(_) => return Ok(None),
+                }
+            }
+            _ => return Ok(None),
         };
-        rounded_to_i64(number, min, max)
+        let scale = u32::from(decimal.scale);
+        if scale <= digits {
+            return Ok(decimal.coefficient.checked_mul(10i128.pow(digits - scale)));
+        }
+        let unit = 10i128.pow(scale - digits);
+        let quotient = decimal.coefficient.div_euclid(unit);
+        let twice = 2 * decimal.coefficient.rem_euclid(unit);
+        let up = twice > unit || (twice == unit && quotient % 2 != 0);
+        Ok(Some(quotient + i128::from(up)))
     }
 
     /// Coerces this value to a declared [`VbaType`].
@@ -168,12 +201,18 @@ impl Value {
             }
             VbaType::Double => Ok(Value::Double(self.to_f64()?)),
             VbaType::Currency => {
-                let number = self.to_f64()?;
-                let scaled = (number * 10_000.0).round_ties_even();
-                if !scaled.is_finite() || scaled < i64::MIN as f64 || scaled > i64::MAX as f64 {
-                    return Err(ValueError::overflow("Currency overflow"));
-                }
-                Ok(Value::Currency(scaled as i64))
+                let scaled = match self.exact_rounded(4)? {
+                    Some(value) => i64::try_from(value).ok(),
+                    None => rounded_to_i64(
+                        self.to_f64()? * 10_000.0,
+                        i128::from(i64::MIN),
+                        i128::from(i64::MAX),
+                    )
+                    .ok(),
+                };
+                scaled
+                    .map(Value::Currency)
+                    .ok_or_else(|| ValueError::overflow("Currency overflow"))
             }
             VbaType::Decimal => {
                 let decimal = match self {

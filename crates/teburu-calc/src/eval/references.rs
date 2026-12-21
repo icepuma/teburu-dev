@@ -211,6 +211,7 @@ impl Evaluator<'_> {
         let Some((sheet_id, sheet_name)) = context_sheet else {
             return Ok(Value::Error(ExcelError::Ref));
         };
+        let wants_reference = std::mem::take(&mut self.wants_reference);
         self.name_stack.push(key);
         let bind_result = self.bind_runtime(&sheet_id, refers_to, None);
         let BindResult {
@@ -225,7 +226,11 @@ impl Evaluator<'_> {
                 FormulaContext::DynamicArray,
                 Vec::new(),
             );
-            let eval_result = self.eval_expr(&bound.root);
+            let eval_result = if wants_reference {
+                self.eval_reference_operand(&bound.root)
+            } else {
+                self.eval_expr(&bound.root)
+            };
             self.restore_context(saved);
             eval_result
         } else {

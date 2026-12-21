@@ -175,11 +175,12 @@ impl StructuralChange {
 /// Payload of a single cell edit.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CellEdit {
-    /// Set a scalar value. [`CellValue::Empty`] clears the cell.
+    /// Set a scalar value. [`CellValue::Empty`] acts like [`Self::Clear`].
     SetValue(CellValue),
     /// Set a formula with raw text, kind metadata, and optional cached value.
     SetFormula(Formula),
-    /// Clear the cell (remove it from sparse storage).
+    /// Clear the contents. A styled cell stays stored as a blank with its
+    /// style. Use [`WorkbookDocument::remove_cell`] to drop the style too.
     Clear,
 }
 
@@ -546,6 +547,8 @@ pub struct WorkbookDocument {
     capabilities: WorkbookCapabilities,
     fidelity: FidelityReport,
     protection: EditProtection,
+    // Edits cannot add an anchor. `apply_spill_anchor_edit` removes one.
+    spill_anchors: BTreeMap<usize, Vec<CellAddr>>,
 }
 
 impl WorkbookDocument {
@@ -575,9 +578,11 @@ impl WorkbookDocument {
             });
         }
         let capabilities = WorkbookCapabilities::detect(&workbook, &package);
+        let spill_anchors = spill_anchors(&workbook);
         Ok(Self {
             package,
             workbook,
+            spill_anchors,
             revision: Revision::ZERO,
             baseline_revision: Revision::ZERO,
             limits,
@@ -851,19 +856,28 @@ enum EditAllowance {
     DynamicArrayAnchor,
 }
 
-fn spill_owner_in_sheet(sheet: &Sheet, addr: CellAddr) -> Option<(CellAddr, RangeRef)> {
-    for (anchor, cell) in sheet.data().formula_candidates() {
-        if anchor == addr {
-            continue;
-        }
-        if let Some(formula) = cell.formula()
-            && let FormulaKind::DynamicArray { range: Some(range) } = formula.kind()
-            && range.contains(addr)
-        {
-            return Some((anchor, range));
+/// Lists the dynamic-array anchors with a declared range by sheet position.
+fn spill_anchors(workbook: &Workbook) -> BTreeMap<usize, Vec<CellAddr>> {
+    let mut anchors = BTreeMap::new();
+    for (index, sheet) in workbook.sheets().iter().enumerate() {
+        let found: Vec<_> = sheet
+            .data()
+            .formula_candidates()
+            .filter(|(_, cell)| spill_range(cell).is_some())
+            .map(|(addr, _)| addr)
+            .collect();
+        if !found.is_empty() {
+            anchors.insert(index, found);
         }
     }
-    None
+    anchors
+}
+
+fn spill_range(cell: &Cell) -> Option<RangeRef> {
+    match cell.formula()?.kind() {
+        FormulaKind::DynamicArray { range } => range,
+        _ => None,
+    }
 }
 
 fn validate_formula_text(text: &str) -> Result<(), DocumentError> {

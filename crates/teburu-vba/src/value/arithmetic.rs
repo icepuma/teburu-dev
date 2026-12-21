@@ -38,7 +38,7 @@ pub(crate) fn rounded_to_i64(value: f64, min: i128, max: i128) -> Result<i64, Va
         ));
     }
     let rounded = value.round_ties_even();
-    if !rounded.is_finite() || rounded < min as f64 || rounded > max as f64 {
+    if !rounded.is_finite() || rounded < min as f64 || rounded as i128 > max {
         return Err(ValueError::overflow("integer conversion overflow"));
     }
     Ok(rounded as i64)
@@ -122,32 +122,27 @@ pub(super) fn arithmetic(
     }
     match op {
         ArithmeticOp::IntDiv | ArithmeticOp::Mod => {
-            let a = integer_math_operand(left_num)?;
-            let b = integer_math_operand(right_num)?;
+            let kind = if [left_num, right_num]
+                .iter()
+                .any(|operand| operand.integer_kind() == Some(IntKind::LongLong))
+            {
+                IntKind::LongLong
+            } else {
+                IntKind::Long
+            };
+            let a = integer_math_operand(left, left_num, kind)?;
+            let b = integer_math_operand(right, right_num, kind)?;
             if b == 0 {
                 return Err(ValueError::division_by_zero());
             }
-            if matches!(op, ArithmeticOp::IntDiv) {
-                let quotient = a
-                    .checked_div(b)
-                    .ok_or_else(|| ValueError::overflow("integer division overflow"))?;
-                Ok(Value::Long(match i32::try_from(quotient) {
-                    Ok(value) => value,
-                    Err(_) => {
-                        return Err(ValueError::overflow("integer division result overflow"));
-                    }
-                }))
+            let result = if matches!(op, ArithmeticOp::IntDiv) {
+                a.checked_div(b)
+                    .ok_or_else(|| ValueError::overflow("integer division overflow"))?
             } else {
-                let remainder = a
-                    .checked_rem(b)
-                    .ok_or_else(|| ValueError::overflow("Mod overflow"))?;
-                Ok(Value::Long(match i32::try_from(remainder) {
-                    Ok(value) => value,
-                    Err(_) => {
-                        return Err(ValueError::overflow("Mod result overflow"));
-                    }
-                }))
-            }
+                // The one overflowing case is `MIN Mod -1`, which is 0.
+                a.wrapping_rem(b)
+            };
+            kind.value_from_bits(result)
         }
         ArithmeticOp::Pow => {
             let base = left_num.to_f64_value();
@@ -180,21 +175,18 @@ pub(super) fn arithmetic(
     }
 }
 
-fn integer_math_operand(numeric: Numeric) -> Result<i64, ValueError> {
-    if let Some(kind) = numeric.integer_kind() {
-        let bits = numeric.signed_integer()?;
-        return Ok(match kind {
-            IntKind::Integer => i64::from(bits as i16),
-            IntKind::Long => i64::from(bits as i32),
-            IntKind::LongLong => bits,
-        });
+fn integer_math_operand(value: &Value, numeric: Numeric, kind: IntKind) -> Result<i64, ValueError> {
+    if numeric.integer_kind().is_some() {
+        return numeric.signed_integer();
     }
-    let value = numeric.to_f64_value();
-    let rounded = value.round_ties_even();
-    if !rounded.is_finite() || rounded < f64::from(i32::MIN) || rounded > f64::from(i32::MAX) {
-        return Err(ValueError::overflow("integer operand overflow"));
+    if kind == IntKind::LongLong {
+        return value.to_rounded_i64(i128::from(i64::MIN), i128::from(i64::MAX));
     }
-    Ok(i64::from(rounded as i32))
+    rounded_to_i64(
+        numeric.to_f64_value(),
+        i128::from(i32::MIN),
+        i128::from(i32::MAX),
+    )
 }
 
 fn integer_arithmetic(
@@ -202,8 +194,6 @@ fn integer_arithmetic(
     right: Numeric,
     op: &ArithmeticOp,
 ) -> Result<Value, ValueError> {
-    let left_is_bool = left.is_bool();
-    let right_is_bool = right.is_bool();
     let left_kind = left.integer_kind().unwrap_or(IntKind::Integer);
     let right_kind = right.integer_kind().unwrap_or(IntKind::Integer);
     let mut result_kind = match (left_kind, right_kind) {
@@ -223,18 +213,9 @@ fn integer_arithmetic(
         _ => None,
     }
     .ok_or_else(|| ValueError::overflow("integer arithmetic overflow"))?;
-    let value = result_kind
+    result_kind
         .value_from_bits(result)
-        .map_err(|_| ValueError::overflow("integer arithmetic overflow"))?;
-    if left_is_bool && right_is_bool {
-        return Ok(Value::Bool(match value {
-            Value::Integer(v) => v != 0,
-            Value::Long(v) => v != 0,
-            Value::LongLong(v) => v != 0,
-            _ => false,
-        }));
-    }
-    Ok(value)
+        .map_err(|_| ValueError::overflow("integer arithmetic overflow"))
 }
 
 fn float_arithmetic(left: Numeric, right: Numeric, op: &ArithmeticOp) -> Result<Value, ValueError> {

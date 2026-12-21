@@ -589,6 +589,11 @@ impl ObjectModelState {
         self.objects.get(index)
     }
 
+    /// Returns the objects that the macro created.
+    pub(crate) fn objects(&self) -> &[HostObject] {
+        &self.objects
+    }
+
     /// Returns a mutable host object by slot.
     pub fn object_mut(&mut self, index: usize) -> Option<&mut HostObject> {
         self.objects.get_mut(index)

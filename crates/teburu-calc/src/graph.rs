@@ -18,9 +18,9 @@
 //! maps/sets and all returned node/cell lists are deterministic.
 
 mod taco;
-use taco::{Routing, Runs};
+use taco::Runs;
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::sync::Arc;
 
 use teburu_core::address::{CellAddr, MAX_COLS, MAX_ROWS, RangeRef};
@@ -432,19 +432,29 @@ impl CalcGraph {
         &self,
         sheet: &SheetId,
         rect: Rect,
+        mut enter: impl FnMut(usize, &taco::Run) -> bool,
         mut visit: impl FnMut(usize, &taco::Run, u32, u32),
     ) {
-        self.static_index.visit(sheet, rect, &mut visit);
+        self.static_index.visit(sheet, rect, &mut enter, &mut visit);
         let offset = self.static_index.runs.len();
-        self.dynamic_index
-            .visit(sheet, rect, &mut |i, r, a, b| visit(offset + i, r, a, b));
+        self.dynamic_index.visit(
+            sheet,
+            rect,
+            &mut |i, r| enter(offset + i, r),
+            &mut |i, r, a, b| visit(offset + i, r, a, b),
+        );
     }
 
     fn consumers(&self, sheet: &SheetId, rect: Rect) -> Vec<usize> {
         let mut ids = Vec::new();
-        self.visit_consumers(sheet, rect, |_, run, a, b| {
-            ids.extend((a..=b).map(|k| run.node(k)));
-        });
+        self.visit_consumers(
+            sheet,
+            rect,
+            |_, _| true,
+            |_, run, a, b| {
+                ids.extend((a..=b).map(|k| run.node(k)));
+            },
+        );
         ids.sort_unstable();
         ids.dedup();
         ids
@@ -511,10 +521,13 @@ impl CalcGraph {
         // Growing and shrinking ranges repeatedly touch the same suffix or prefix.
         // Skip the part of each run that has already entered the queue.
         let mut covered = Vec::new();
+        // All consumers of a fixed rectangle enter the queue together.
+        let mut finished = HashSet::new();
         while let Some((id, output)) = queue.pop_front() {
             self.visit_consumers(
                 &self.nodes[id].sheet_id,
                 output,
+                |first, run| !run.is_fixed() || finished.insert(first),
                 |index, run, mut lo, mut hi| {
                     hi = run.chain_end(&self.nodes, hi);
                     if lo != hi {
@@ -875,36 +888,6 @@ impl CalcGraph {
                     .collect()
             }),
         );
-    }
-
-    fn runs(&self) -> impl Iterator<Item = &taco::Run> {
-        self.static_index
-            .runs
-            .iter()
-            .chain(&self.dynamic_index.runs)
-    }
-
-    fn in_order(&self) -> bool {
-        self.runs().all(|run| {
-            let mut ordered = true;
-            self.visit_providers(&run.sheet, run.envelope(), &mut |id| {
-                let (first, _) = run.offsets(self.output(id));
-                ordered &= id < run.node(first);
-            });
-            ordered
-        })
-    }
-
-    fn route(&self, count: usize) -> Routing {
-        let mut routing = Routing::new(count);
-        for run in self.runs() {
-            let mut tree = Vec::new();
-            self.visit_providers(&run.sheet, run.envelope(), &mut |id| {
-                let (lo, hi) = run.offsets(self.output(id));
-                routing.connect(run, &mut tree, id, lo, hi);
-            });
-        }
-        routing
     }
 }
 

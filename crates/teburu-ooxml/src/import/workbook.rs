@@ -77,6 +77,8 @@ pub(crate) fn parse_workbook_model(
     let mut sheet_ids: Vec<SheetId> = Vec::with_capacity(parsed.sheets.len());
     let mut worksheet_parts: Vec<(SheetId, teburu_core::PartName)> = Vec::new();
     let mut total_cells: u64 = 0;
+    let mut seen_names = BTreeSet::new();
+    let mut seen_parts = BTreeSet::new();
 
     for raw in &parsed.sheets {
         let sheet_name =
@@ -84,7 +86,7 @@ pub(crate) fn parse_workbook_model(
                 part: workbook_part.to_string(),
                 detail: format!("invalid sheet name {:?}: {error}", raw.name),
             })?;
-        if workbook.sheet_by_name(sheet_name.as_str()).is_some() {
+        if !seen_names.insert(sheet_name.as_str().to_lowercase()) {
             return Err(OoxmlError::Workbook {
                 error: WorkbookError::DuplicateSheetName {
                     name: raw.name.clone(),
@@ -112,6 +114,16 @@ pub(crate) fn parse_workbook_model(
             Sheet::new(sheet_id.clone(), sheet_name, kind).with_visibility(raw.visibility);
 
         if kind == SheetKind::Worksheet {
+            // One large part could otherwise be parsed and stored once per sheet.
+            if !seen_parts.insert(target.clone()) {
+                return Err(OoxmlError::InvalidWorkbook {
+                    part: workbook_part.to_string(),
+                    detail: format!(
+                        "sheet {:?} reuses worksheet part '{target}' of another sheet",
+                        raw.name
+                    ),
+                });
+            }
             let remaining = limits.max_cells.saturating_sub(total_cells);
             let mut packing = reader.as_ref().map(|r| crate::reader::Meter {
                 now: r.meter.now,

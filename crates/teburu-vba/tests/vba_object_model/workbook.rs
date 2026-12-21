@@ -321,3 +321,47 @@ fn object_error_and_host_error_codes_are_stable() {
         Value::Bool(true)
     );
 }
+
+#[test]
+fn clear_drops_the_cell_style_and_clear_contents_keeps_it() {
+    for (method, expected) in [("ClearContents", Some(3)), ("Clear", None)] {
+        let workbook_id = WorkbookId::derive(&[b"vba-clear-style-test"]);
+        let sheet_id = SheetId::derive_for_workbook(&workbook_id, "Sheet1");
+        let mut workbook = Workbook::new(workbook_id);
+        let mut sheet = Sheet::new(
+            sheet_id.clone(),
+            SheetName::new("Sheet1").expect("name"),
+            SheetKind::Worksheet,
+        );
+        let addr = CellAddr::parse_a1("A1").expect("address");
+        sheet.data_mut().insert(
+            addr,
+            Cell::from_value(CellValue::Number(1.0)).with_style_index(3),
+        );
+        workbook.add_sheet(sheet).expect("sheet");
+        let package = Package::from_parts(
+            vec![PackagePart::new(
+                PartName::new("xl/workbook.xml").expect("name"),
+                b"<workbook/>".to_vec(),
+            )],
+            Some(b"PK-original".to_vec()),
+        )
+        .expect("package");
+        let document =
+            WorkbookDocument::new(package, workbook, Limits::default()).expect("document");
+        let mut host = DocumentWorkbookHost::new(document);
+        WorkbookHost::clear_range(
+            &mut host,
+            "Sheet1",
+            RangeRef::parse_a1("A1").expect("range"),
+            method == "Clear",
+        )
+        .expect("clear");
+        let document = host.into_document();
+        let cell = document
+            .workbook()
+            .sheet(&sheet_id)
+            .and_then(|sheet| sheet.cell(addr));
+        assert_eq!(cell.and_then(Cell::style_index), expected, "{method}");
+    }
+}

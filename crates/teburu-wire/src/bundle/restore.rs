@@ -93,15 +93,12 @@ impl WorkbookBundle {
             Revision::new(document_dto.baseline_revision),
         )?;
         for (sheet, addr, _baseline, current) in &parsed_changes {
-            let edit = match current {
-                None => DocumentEdit::clear(sheet.clone(), *addr),
-                Some(cell) => match cell.content() {
+            let edit = current.as_ref().map(|cell| {
+                match cell.content() {
+                    // Clear keeps the baseline style. The comparison below
+                    // rejects a blank with any other style or metadata.
                     CellContent::Value(CellValue::Empty) => {
-                        return Err(BundleError::InvalidDocument {
-                            reason: format!(
-                                "cannot replay a documented edit to styled/blank cell {addr} on {sheet}"
-                            ),
-                        });
+                        DocumentEdit::clear(sheet.clone(), *addr)
                     }
                     CellContent::Value(value) => {
                         DocumentEdit::set_value(sheet.clone(), *addr, value.clone())
@@ -109,13 +106,15 @@ impl WorkbookBundle {
                     CellContent::Formula(formula) => {
                         DocumentEdit::set_formula(sheet.clone(), *addr, (**formula).clone())
                     }
-                },
-            };
-            document
-                .apply_edit(edit)
-                .map_err(|source| BundleError::InvalidDocument {
-                    reason: format!("failed to replay documented edit: {source}"),
-                })?;
+                }
+            });
+            match edit {
+                Some(edit) => document.apply_edit(edit),
+                None => document.remove_cell(sheet, *addr),
+            }
+            .map_err(|source| BundleError::InvalidDocument {
+                reason: format!("failed to replay documented edit: {source}"),
+            })?;
         }
         if document.workbook() != &workbook {
             return Err(BundleError::InvalidDocument {

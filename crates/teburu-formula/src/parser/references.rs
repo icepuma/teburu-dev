@@ -153,6 +153,7 @@ impl<'a> Parser<'a> {
         _open_span: Span,
     ) -> Result<(Vec<Expr>, Span), ParseError> {
         let mut args = Vec::new();
+        let mut height = 1;
         if matches!(self.peek_kind(), Some(TokenKind::RParen)) {
             let close = self.next_token().expect("peeked RParen exists");
             return Ok((args, close.span));
@@ -185,6 +186,8 @@ impl<'a> Parser<'a> {
                 ));
             }
             let arg = self.parse_expr_bp(0, false)?;
+            height = height.max(self.height);
+            self.height = height;
             args.push(arg);
             match self.peek_kind() {
                 Some(TokenKind::Comma | TokenKind::Semicolon) => {

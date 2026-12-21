@@ -10,10 +10,12 @@
 //! Wildcards and incomparable probes require a directional scan.
 
 mod references;
+mod table;
 
 use references::{
     fn_address, fn_areas, fn_formulatext, fn_indirect, fn_offset, fn_sheet, fn_sheets,
 };
+use table::{fn_hlookup, fn_lookup, fn_vlookup};
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -27,8 +29,9 @@ use teburu_calc::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
     RegistryError, Volatility,
 };
-use teburu_calc::value::{Array, Reference, Value};
+use teburu_calc::value::{Area, Array, Reference, Value};
 
+use super::extent::{clip, extent};
 use super::{meta, register_native};
 use teburu_calc::criteria::wildcard_match;
 use teburu_calc::helpers::{
@@ -172,21 +175,26 @@ fn fn_choose(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     }
 }
 
-fn array_from_value(ctx: &mut dyn FunctionContext, value: &Value) -> FunctionResult<Array> {
-    if let Value::Error(error) = value {
-        return Err((*error).into());
-    }
-    value_to_array(ctx, value)
-}
-
 fn fn_index(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let wants_reference = ctx.wants_reference();
     let raw_array = arg_raw(ctx, args, 0)?;
     if let Value::Error(error) = raw_array {
         return Err(error.into());
     }
-    let array = array_from_value(ctx, &raw_array)?;
-    let rows = array.rows();
-    let cols = array.cols();
+    let source = if let Value::Reference(reference) = &raw_array
+        && let Some(area) = reference.single_area()
+    {
+        IndexSource::Area(area)
+    } else {
+        IndexSource::Array(value_to_array(ctx, &raw_array)?)
+    };
+    let (rows, cols) = match &source {
+        IndexSource::Area(area) => (
+            area.bounds.row_count() as usize,
+            area.bounds.col_count() as usize,
+        ),
+        IndexSource::Array(array) => (array.rows(), array.cols()),
+    };
     let row_arg_missing = is_missing_slot(args, 1);
     let column_arg_missing = is_missing_slot(args, 2);
     let area_arg_missing = is_missing_slot(args, 3);
@@ -208,23 +216,32 @@ fn fn_index(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
             _ => return Err(ExcelError::Value.into()),
         }
     };
-    let column_number = if column_arg_missing {
+    let (row_number, column_number) = if column_arg_missing {
         // A 1-row horizontal array with only row_num indexes its columns.
         if rows == 1 && cols > 1 && !row_arg_missing {
-            if row_number == 0 {
-                0
-            } else {
-                return index_value(&array, 0, row_number as usize - 1, rows, cols);
-            }
+            (row_number.min(1), row_number)
         } else {
-            1
+            (row_number, 1)
         }
     } else {
         let value = arg_number(ctx, args, 2)?;
         match trunc_i64(value) {
-            Some(number) if number >= 0 => number,
+            Some(number) if number >= 0 => (row_number, number),
             _ => return Err(ExcelError::Value.into()),
         }
+    };
+    if wants_reference && let IndexSource::Area(area) = &source {
+        return index_reference(area, row_number, column_number);
+    }
+    if row_number > 0 && column_number > 0 {
+        let row = usize::try_from(row_number - 1).map_err(|_| ExcelError::Value)?;
+        let col = usize::try_from(column_number - 1).map_err(|_| ExcelError::Value)?;
+        return index_value(ctx, &source, row, col, rows, cols);
+    }
+    // A zero selects every row or column. Copy the range for the array result.
+    let array = match source {
+        IndexSource::Area(_) => value_to_array(ctx, &raw_array)?,
+        IndexSource::Array(array) => array,
     };
     if row_number == 0 && column_number == 0 {
         return Ok(Value::Array(array));
@@ -245,24 +262,48 @@ fn fn_index(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         let result = ctx.make_array(rows, 1, values)?;
         return Ok(Value::Array(result));
     }
-    if column_number == 0 {
-        let row = usize::try_from(row_number.saturating_sub(1)).map_err(|_| ExcelError::Value)?;
-        if row >= rows {
-            return Err(ExcelError::Ref.into());
-        }
-        let Some(row_values) = array.row(row) else {
-            return Err(ExcelError::Ref.into());
-        };
-        let result = ctx.make_array(1, cols, row_values.to_vec())?;
-        return Ok(Value::Array(result));
-    }
     let row = usize::try_from(row_number.saturating_sub(1)).map_err(|_| ExcelError::Value)?;
-    let col = usize::try_from(column_number.saturating_sub(1)).map_err(|_| ExcelError::Value)?;
-    index_value(&array, row, col, rows, cols)
+    let Some(row_values) = array.row(row) else {
+        return Err(ExcelError::Ref.into());
+    };
+    let result = ctx.make_array(1, cols, row_values.to_vec())?;
+    Ok(Value::Array(result))
+}
+
+enum IndexSource<'a> {
+    Area(&'a Area),
+    Array(Array),
+}
+
+/// Returns the selected part of `area`. A zero selects every row or column.
+fn index_reference(area: &Area, row: i64, col: i64) -> FunctionResult<Value> {
+    let axis = |first: u32, last: u32, number: i64| {
+        if number == 0 {
+            return Ok((first, last));
+        }
+        u32::try_from(number - 1)
+            .ok()
+            .and_then(|offset| first.checked_add(offset))
+            .filter(|index| *index <= last)
+            .map(|index| (index, index))
+            .ok_or(ExcelError::Ref)
+    };
+    let (top, end) = (area.top_left(), area.bottom_right());
+    let rows = axis(top.row(), end.row(), row)?;
+    let cols = axis(top.col(), end.col(), col)?;
+    let bounds = CellAddr::new(rows.0, cols.0)
+        .and_then(|start| RangeRef::from_addrs(start, CellAddr::new(rows.1, cols.1)?))
+        .map_err(|_| ExcelError::Ref)?;
+    Ok(Value::Reference(Reference::single(
+        area.sheet_id.clone(),
+        area.sheet_name.clone(),
+        bounds,
+    )))
 }
 
 fn index_value(
-    array: &Array,
+    ctx: &mut dyn FunctionContext,
+    source: &IndexSource<'_>,
     row: usize,
     col: usize,
     rows: usize,
@@ -271,9 +312,14 @@ fn index_value(
     if row >= rows || col >= cols {
         return Err(ExcelError::Ref.into());
     }
-    match array.get(row, col) {
-        Some(value) => Ok(value.clone()),
-        None => Err(ExcelError::Ref.into()),
+    match source {
+        IndexSource::Area(area) => xlookup_reference_value(
+            ctx,
+            area,
+            u32::try_from(row).map_err(|_| ExcelError::Ref)?,
+            u32::try_from(col).map_err(|_| ExcelError::Ref)?,
+        ),
+        IndexSource::Array(array) => array.get(row, col).cloned().ok_or(ExcelError::Ref.into()),
     }
 }
 
@@ -321,29 +367,25 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         && let Some(area) = reference.single_area()
         && (area.bounds.row_count() == 1 || area.bounds.col_count() == 1)
     {
-        let rows = area.bounds.row_count() as usize;
-        let cols = area.bounds.col_count() as usize;
-        let len = rows.saturating_mul(cols);
-        ctx.consume_fuel(u64::try_from(len).unwrap_or(u64::MAX))?;
-        let horizontal = rows == 1;
+        let horizontal = area.bounds.row_count() == 1;
+        let declared = area.cell_count() as usize;
+        let area = &clip(area, extent(ctx, area));
+        let len = area.cell_count() as usize;
+        // Only a blank matches the cells after the last value.
+        let blank_end =
+            (match_type == 0 && len < declared && lookup_value == Value::Empty).then_some(len);
         if !wildcard
             && matches!(match_type, 0 | 1)
             && let Some(i) =
                 ctx.indexed_position(area, horizontal, &lookup_value, match_type == 1, false)
         {
-            ctx.consume_fuel(
-                2 * if match_type == 1 {
-                    len
-                } else {
-                    (i + 1).min(len)
-                } as u64,
-            )?;
-            return if i < len {
-                Ok(Value::Number((i + 1) as f64))
-            } else {
-                Err(ExcelError::Na.into())
-            };
+            return (i < len)
+                .then_some(i)
+                .or(blank_end)
+                .map(|i| Value::Number((i + 1) as f64))
+                .ok_or(ExcelError::Na.into());
         }
+        ctx.consume_fuel(len as u64)?;
         let top = area.bounds.top_left();
         let sheet_id = area.sheet_id.clone();
         let mut best: Option<usize> = None;
@@ -385,13 +427,10 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
                 _ => return Err(ExcelError::Na.into()),
             }
         }
-        return match match_type {
-            0 => Err(ExcelError::Na.into()),
-            _ => match best {
-                Some(index) => Ok(Value::Number((index + 1) as f64)),
-                None => Err(ExcelError::Na.into()),
-            },
-        };
+        return best
+            .or(blank_end)
+            .map(|index| Value::Number((index + 1) as f64))
+            .ok_or(ExcelError::Na.into());
     }
     let array = value_into_array(ctx, array_value)?;
     if array.rows() != 1 && array.cols() != 1 {
@@ -468,6 +507,7 @@ fn xlookup_find_index(
     ctx: &mut dyn FunctionContext,
     lookup_value: &Value,
     len: usize,
+    stored: usize,
     options: &SearchOptions,
     mut candidate_at: impl FnMut(&mut dyn FunctionContext, usize) -> FunctionResult<Value>,
 ) -> FunctionResult<Option<usize>> {
@@ -507,10 +547,19 @@ fn xlookup_find_index(
         }
     }
 
+    // Every position from `stored` on is blank. Only a blank matches it.
+    let blank_end = stored < len && *lookup_value == Value::Empty;
+    if blank_end && options.search_mode < 0 {
+        return Ok(Some(len - 1));
+    }
     let wanted = options.match_mode.cmp(&0);
     let mut best: Option<(usize, Value)> = None;
-    for step in 0..len {
-        let index = position(step);
+    for step in 0..stored {
+        let index = if options.search_mode > 0 {
+            step
+        } else {
+            stored - 1 - step
+        };
         ctx.consume_fuel(1)?;
         let candidate = candidate_at(ctx, index)?;
         if lookup_equal(lookup_value, &candidate, wildcard)? {
@@ -526,12 +575,15 @@ fn xlookup_find_index(
             best = Some((index, candidate));
         }
     }
+    if blank_end {
+        return Ok(Some(stored));
+    }
     Ok(best.map(|(index, _)| index))
 }
 
 fn xlookup_reference_value(
     ctx: &mut dyn FunctionContext,
-    area: &teburu_calc::value::Area,
+    area: &Area,
     row_offset: u32,
     col_offset: u32,
 ) -> FunctionResult<Value> {
@@ -551,7 +603,7 @@ fn xlookup_reference_value(
 fn search_area(
     ctx: &mut dyn FunctionContext,
     lookup_value: &Value,
-    area: &teburu_calc::value::Area,
+    area: &Area,
     options: &SearchOptions,
 ) -> FunctionResult<Option<usize>> {
     let rows = area.bounds.row_count();
@@ -559,18 +611,20 @@ fn search_area(
     if rows != 1 && cols != 1 {
         return Err(ExcelError::Value.into());
     }
+    let clipped = clip(area, extent(ctx, area));
+    let stored = clipped.cell_count() as usize;
     if options.search_mode == 1
         && options.match_mode == 0
-        && let Some(i) = ctx.indexed_position(area, rows == 1, lookup_value, false, false)
+        && let Some(i) = ctx.indexed_position(&clipped, rows == 1, lookup_value, false, false)
     {
-        let len = rows.max(cols) as usize;
-        ctx.consume_fuel(2 * (i + 1).min(len) as u64)?;
-        return Ok((i < len).then_some(i));
+        let blank_end = stored < rows.max(cols) as usize && *lookup_value == Value::Empty;
+        return Ok((i < stored || blank_end).then_some(i));
     }
     xlookup_find_index(
         ctx,
         lookup_value,
         rows.max(cols) as usize,
+        stored,
         options,
         |ctx, index| {
             let offset = u32::try_from(index).map_err(|_| ExcelError::Ref)?;
@@ -582,7 +636,7 @@ fn search_area(
 
 fn xlookup_reference_result(
     ctx: &mut dyn FunctionContext,
-    return_area: &teburu_calc::value::Area,
+    return_area: &Area,
     horizontal: bool,
     len: usize,
     index: usize,
@@ -672,6 +726,7 @@ fn fn_xlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
         ctx,
         &lookup_value,
         lookup_values.len(),
+        lookup_values.len(),
         &options,
         |_, index| Ok(lookup_values[index].clone()),
     )?;
@@ -737,143 +792,6 @@ fn xlookup_not_found(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Fun
     }
 }
 
-fn fn_vlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    table_lookup(ctx, args, false)
-}
-
-fn fn_hlookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    table_lookup(ctx, args, true)
-}
-
-fn table_offset(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<usize> {
-    let number = trunc_i64(arg_number(ctx, args, 2)?)
-        .filter(|n| *n >= 1)
-        .ok_or(ExcelError::Value)?;
-    Ok(usize::try_from(number - 1).map_err(|_| ExcelError::Ref)?)
-}
-
-fn table_lookup(
-    ctx: &mut dyn FunctionContext,
-    args: &[CallArg<'_>],
-    horizontal: bool,
-) -> FunctionResult<Value> {
-    let lookup = arg_value(ctx, args, 0)?;
-    if let Value::Error(error) = lookup {
-        return Err(error.into());
-    }
-    let raw = arg_raw(ctx, args, 1)?;
-    if let Value::Reference(reference) = &raw
-        && let Some(area) = reference.single_area()
-        && !area.is_single_cell()
-        && let Ok(offset) = table_offset(ctx, args)
-        && let Ok(approximate) = arg_bool_or(ctx, args, 3, true)
-        && (approximate || !matches!(&lookup,Value::Text(s) if s.contains(['*','?','~'])))
-    {
-        let rows = area.bounds.row_count() as usize;
-        let cols = area.bounds.col_count() as usize;
-        let (len, width) = if horizontal {
-            (cols, rows)
-        } else {
-            (rows, cols)
-        };
-        if offset < width
-            && let Some(i) = ctx.indexed_position(area, horizontal, &lookup, approximate, true)
-        {
-            let scanned = if approximate { len } else { (i + 1).min(len) };
-            // The final cell read charges one step. Include the rest of the table budget here.
-            ctx.consume_fuel(area.bounds.cell_count() + scanned as u64 - u64::from(i < len))?;
-            if i == len {
-                return Err(ExcelError::Na.into());
-            }
-            let (r, c) = if horizontal { (offset, i) } else { (i, offset) };
-            return xlookup_reference_value(ctx, area, r as u32, c as u32);
-        }
-    }
-    let table = value_into_array(ctx, raw)?;
-    let offset = table_offset(ctx, args)?;
-    if offset
-        >= if horizontal {
-            table.rows()
-        } else {
-            table.cols()
-        }
-    {
-        return Err(ExcelError::Ref.into());
-    }
-    let approximate = arg_bool_or(ctx, args, 3, true)?;
-    table_result(ctx, &lookup, &table, horizontal, offset, approximate)
-}
-
-fn table_result(
-    ctx: &mut dyn FunctionContext,
-    lookup: &Value,
-    table: &Array,
-    horizontal: bool,
-    offset: usize,
-    approximate: bool,
-) -> FunctionResult<Value> {
-    let (keys, stride) = if horizontal {
-        (table.row(0).unwrap_or_default(), 1)
-    } else {
-        (table.values(), table.cols())
-    };
-    let index = lookup_index(ctx, keys.iter().step_by(stride), lookup, approximate)?;
-    let (row, col) = if horizontal {
-        (offset, index)
-    } else {
-        (index, offset)
-    };
-    table.get(row, col).cloned().ok_or(ExcelError::Ref.into())
-}
-
-fn lookup_index<'a>(
-    ctx: &mut dyn FunctionContext,
-    keys: impl Iterator<Item = &'a Value>,
-    lookup: &Value,
-    approximate: bool,
-) -> FunctionResult<usize> {
-    let mut best = None;
-    for (index, candidate) in keys.enumerate() {
-        ctx.consume_fuel(1)?;
-        if approximate {
-            if matches!(
-                compare_lookup(candidate, lookup),
-                Some(Ordering::Equal | Ordering::Less)
-            ) {
-                best = Some(index);
-            }
-        } else if lookup_equal(lookup, candidate, true)? {
-            return Ok(index);
-        }
-    }
-    best.ok_or(ExcelError::Na.into())
-}
-
-fn fn_lookup(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let lookup = arg_value(ctx, args, 0)?;
-    if let Value::Error(error) = lookup {
-        return Err(error.into());
-    }
-    let raw = arg_value(ctx, args, 1)?;
-    let keys = value_into_array(ctx, raw)?;
-    if is_missing_slot(args, 2) {
-        let horizontal = keys.cols() > keys.rows();
-        let size = keys.rows().min(keys.cols());
-        return table_result(ctx, &lookup, &keys, horizontal, size - 1, true);
-    }
-    let raw = arg_value(ctx, args, 2)?;
-    let results = value_into_array(ctx, raw)?;
-    if keys.rows().min(keys.cols()) != 1 || results.rows().min(results.cols()) != 1 {
-        return Err(ExcelError::Na.into());
-    }
-    let index = lookup_index(ctx, keys.values().iter(), &lookup, true)?;
-    results
-        .values()
-        .get(index)
-        .cloned()
-        .ok_or(ExcelError::Na.into())
-}
-
 fn fn_xmatch(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let lookup_value = arg_value(ctx, args, 0)?;
     if let Value::Error(error) = lookup_value {
@@ -890,9 +808,14 @@ fn fn_xmatch(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
             return Err(ExcelError::Value.into());
         }
         let values = array.values();
-        xlookup_find_index(ctx, &lookup_value, values.len(), &options, |_, i| {
-            Ok(values[i].clone())
-        })?
+        xlookup_find_index(
+            ctx,
+            &lookup_value,
+            values.len(),
+            values.len(),
+            &options,
+            |_, i| Ok(values[i].clone()),
+        )?
     }
     .ok_or(ExcelError::Na)?;
     Ok(Value::Number((index + 1) as f64))

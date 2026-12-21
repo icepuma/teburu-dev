@@ -11,6 +11,8 @@ use super::{BTREE_ENTRY_OVERHEAD, Cell, CellAddr, CellValue, SheetData};
 use numbers::Numbers;
 
 const ROWS: u32 = 256;
+// Longer shared text stays in the dictionary, even in a short column.
+const MAX_COPIED_TEXT: usize = 256;
 
 /// Workbook-wide shared text. Repeated references borrow the same unstyled cell.
 #[derive(Clone, Debug, Default)]
@@ -396,7 +398,12 @@ impl SheetDataBuilder {
             };
             let PendingColumn { mut column, values } = *pending;
             let count = column.ids.len() + values.len();
-            if count < 8 {
+            let long_text = column.ids.iter().any(|&id| {
+                self.text
+                    .get(id as usize)
+                    .is_some_and(|text| text.len() > MAX_COPIED_TEXT)
+            });
+            if count < 8 && !long_text {
                 column.numbers = Numbers::Raw(values);
                 // A separate bitmap and vectors would cost more than sparse entries.
                 for (i, &bits) in column.bits().iter().enumerate() {
@@ -567,6 +574,26 @@ mod tests {
         }
         assert_eq!(data.get(addr(129, 1)), Some(&number(0.1, Some(0))));
         assert_eq!(data.iter_compact().count(), 510);
+        data.validate().unwrap();
+    }
+
+    #[test]
+    fn short_columns_share_long_text() {
+        let long = "x".repeat(1 << 20);
+        let mut builder = SheetDataBuilder::new(SharedText::new(vec![long.clone(), "ab".into()]));
+        for row in 1..=7 {
+            assert!(builder.push_shared(addr(row, 1), 0, None));
+            assert!(builder.push_number(addr(row, 2), 1., None));
+            assert!(builder.push_shared(addr(row, 3), 1, None));
+        }
+        let mut data = builder.finish();
+        assert!(data.memory_estimate_bytes() < 2 << 20);
+        for row in 1..=7 {
+            let text = data.get(addr(row, 1)).and_then(Cell::value);
+            assert_eq!(text, Some(&CellValue::text(long.as_str())));
+        }
+        assert_eq!(data.iter().count(), 21);
+        assert!(data.remove(addr(3, 1)).is_some());
         data.validate().unwrap();
     }
 

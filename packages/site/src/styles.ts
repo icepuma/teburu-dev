@@ -2,6 +2,7 @@ import type { CSSProperties } from 'vue'
 import type { CellStyles, StyleColor } from '../../teburu-wasm'
 
 const builtins: Record<number, string> = {
+    0: 'General',
     1: '0',
     2: '0.00',
     3: '#,##0',

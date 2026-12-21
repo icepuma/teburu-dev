@@ -132,8 +132,8 @@ affected formulas (`invalidationMs`), prepare the cache and order
 (`mergeMs`). These fields are zero for a full calculation.
 
 The session uses extra memory for a workbook copy and the graph. Use
-`recalculate()` for an explicit full calculation. Formula changes, cleared
-cells, custom environments, iterative calculation, spills, random functions
+`recalculate()` for an explicit full calculation. Changing or clearing a
+formula, custom environments, iterative calculation, spills, random functions
 and incomplete dynamic reference tracking require a full calculation.
 
 ## Profile a full calculation
@@ -165,10 +165,11 @@ response can include cell data in diagnostics.
 
 ## Displaying cells
 
-Use `workbook.readCells(sheet, "A1:L30")` for a grid page. This reads only
-stored cells in row order. Each result is an array of tuples
+Use `workbook.readCells(sheet, "A1:L30")` for a grid page. This reads
+stored cells and spilled values in row order. Each result is an array of tuples
 `[address, value, formula, styleIndex]`. The value includes the most recent
-calculation result when available. The formula and style index can be null.
+calculation result when available. After an edit or a failed calculation, the
+last results remain for cells that you did not edit. The formula and style index can be null.
 For larger ranges, continue after the last address in each full batch.
 
 ```ts

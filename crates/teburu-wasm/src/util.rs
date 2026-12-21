@@ -23,9 +23,10 @@ use wasm_bindgen::JsValue;
 
 use crate::error::{WasmError, map_facade};
 
-/// Converts a JS value into a JSON-compatible value.
+/// Converts a JS value into a JSON-compatible value. Rejects non-finite
+/// numbers and values nested deeper than 128 levels, including cycles.
 pub(crate) fn js_to_json(value: JsValue) -> Result<JsonValue, WasmError> {
-    serde_wasm_bindgen::from_value(value)
+    crate::host_json::from_host(serde_wasm_bindgen::Deserializer::from(value))
         .map_err(|error| WasmError::invalid_argument(format!("invalid JavaScript value: {error}")))
 }
 

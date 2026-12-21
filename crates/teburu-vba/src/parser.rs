@@ -34,6 +34,9 @@ use crate::ast::{
 use crate::lexer::{Keyword, LexErrorKind, Lexer, LexerLimits, Span, Token, TokenKind};
 use crate::module::{ModuleOptions, OptionCompare, PassMode, ProcedureKind, Visibility};
 
+/// Maximum operators, member accesses and calls chained in one expression.
+const MAX_CHAINED_OPERATORS: usize = 1024;
+
 /// Parser resource limits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParserLimits {
@@ -285,6 +288,7 @@ pub(crate) fn parse_module_with_options(
         limits: limits.clone(),
         node_count: 0,
         depth: 0,
+        operators: 0,
         eof_span,
         structured_files,
         default_types: BTreeMap::new(),
@@ -334,6 +338,8 @@ struct Parser {
     limits: ParserLimits,
     node_count: usize,
     depth: usize,
+    /// Operators on the path from the statement to the current token.
+    operators: usize,
     eof_span: Span,
     structured_files: bool,
     default_types: BTreeMap<char, &'static str>,
@@ -631,6 +637,22 @@ impl Parser {
                     self.limits.max_nesting_depth
                 ),
                 span,
+            ));
+        }
+        Ok(())
+    }
+
+    /// Counts one operator, member access or call of the current expression.
+    ///
+    /// The parser builds left-associative chains in a loop, but the tree is as
+    /// deep as the chain. The limit keeps later recursive walks bounded.
+    fn bump_operator(&mut self) -> Result<(), ParseError> {
+        self.operators += 1;
+        if self.operators > MAX_CHAINED_OPERATORS {
+            return Err(ParseError::new(
+                ParseErrorKind::NestingTooDeep,
+                format!("expression chain exceeds {MAX_CHAINED_OPERATORS} operators"),
+                self.prev_span(),
             ));
         }
         Ok(())

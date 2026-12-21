@@ -36,6 +36,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod error;
+mod host_json;
 #[cfg(feature = "runtime")]
 mod runtime;
 mod util;

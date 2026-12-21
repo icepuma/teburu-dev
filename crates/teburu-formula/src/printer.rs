@@ -59,21 +59,7 @@ pub fn write_expr(expr: &Expr, out: &mut String) {
             out.push_str(op.as_str());
             write_operand(operand, PREC_UNARY, false, out);
         }
-        ExprKind::Binary { op, left, right } => {
-            if *op == BinaryOp::Union {
-                out.push('(');
-                write_expr(left, out);
-                out.push(',');
-                write_expr(right, out);
-                out.push(')');
-            } else {
-                write_binary_operands(*op, left, right, out);
-            }
-        }
-        ExprKind::Percent(operand) => {
-            write_operand(operand, PREC_PERCENT, false, out);
-            out.push('%');
-        }
+        ExprKind::Binary { .. } | ExprKind::Percent(_) => write_chain(expr, out),
         ExprKind::Call { callee, args } => {
             if let ExprKind::Name(name) = &callee.kind {
                 if name.qualifier.is_none() {
@@ -174,22 +160,57 @@ fn write_operand(expr: &Expr, min_precedence: u8, paren_if_equal: bool, out: &mu
     }
 }
 
-fn write_binary_operands(op: BinaryOp, left: &Expr, right: &Expr, out: &mut String) {
-    let precedence = match op {
-        BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Gt | BinaryOp::Le | BinaryOp::Ge => {
-            PREC_COMPARISON
+// Long operator chains nest on the left: follow that side in a loop.
+fn write_chain(expr: &Expr, out: &mut String) {
+    // Each entry is an operator node and whether it needs parentheses.
+    let mut chain = Vec::new();
+    let mut current = expr;
+    let mut min_precedence = 0;
+    loop {
+        let parentheses =
+            !is_self_parenthesized(current) && expr_precedence(current) < min_precedence;
+        let operand = match &current.kind {
+            ExprKind::Binary { left, .. } => left,
+            ExprKind::Percent(operand) => operand,
+            _ => {
+                write_operand(current, min_precedence, false, out);
+                break;
+            }
+        };
+        if parentheses {
+            out.push('(');
         }
-        BinaryOp::Concat => PREC_CONCAT,
-        BinaryOp::Add | BinaryOp::Sub => PREC_ADD,
-        BinaryOp::Mul | BinaryOp::Div => PREC_MUL,
-        BinaryOp::Pow => PREC_POW,
-        BinaryOp::Union => PREC_UNION,
-        BinaryOp::Intersect => PREC_INTERSECT,
-        BinaryOp::Range => PREC_RANGE,
-    };
-    write_operand(left, precedence, false, out);
-    out.push_str(op.as_str());
-    write_operand(right, precedence, true, out);
+        // The operands of a union are printed as they are.
+        min_precedence = if is_self_parenthesized(current) {
+            out.push('(');
+            0
+        } else {
+            expr_precedence(current)
+        };
+        chain.push((current, parentheses));
+        current = operand;
+    }
+    for (node, parentheses) in chain.into_iter().rev() {
+        match &node.kind {
+            ExprKind::Binary {
+                op: BinaryOp::Union,
+                right,
+                ..
+            } => {
+                out.push(',');
+                write_expr(right, out);
+                out.push(')');
+            }
+            ExprKind::Binary { op, right, .. } => {
+                out.push_str(op.as_str());
+                write_operand(right, expr_precedence(node), true, out);
+            }
+            _ => out.push('%'),
+        }
+        if parentheses {
+            out.push(')');
+        }
+    }
 }
 
 /// Formats a finite numeric literal in canonical round-tripping decimal form.

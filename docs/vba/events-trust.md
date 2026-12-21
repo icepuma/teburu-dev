@@ -30,6 +30,7 @@ Events are dispatched by `teburu_vba::events` and `Interpreter`/`VbaSession::tri
 
 - `Application.EnableEvents = False` suppresses automatic event dispatch and returns `skipped_reason = events_disabled` in `EventDispatchReport`.
 - Automatic events from macro mutations are non-reentrant: nested automatic events are suppressed while a handler runs.
+- Errors, denials and suspensions in an automatic handler reach the statement that made the change. `On Error` in that macro can catch VBA errors.
 - Explicit/custom event nesting is bounded by `EventLimits { max_depth (default 16), max_handlers (default 64) }`; exceeding limits returns `vba.events.depth_limit`/`vba.events.handler_limit`.
 - Event handlers that suspend (`InputBox`, `MsgBox`, form, capability) are resumable through `VbaSession::trigger_event` / `start`; event context, sinks, and depths are part of the session snapshot/replay baseline.
 - Handler side effects and `Cancel` capture are reported in `EventDispatchReport { handlers, cancelled, skipped_reason, ... }`.

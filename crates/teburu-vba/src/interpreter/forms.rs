@@ -1,4 +1,6 @@
-use super::{Interpreter, Rc, RefCell, RuntimeError, Value, VbaArray, VbaType, error_number};
+use super::{
+    Interpreter, Rc, RefCell, RuntimeError, Value, VbaArray, VbaType, error_number, stack,
+};
 
 impl Interpreter {
     pub(super) fn form_name_from_value(
@@ -27,7 +29,9 @@ impl Interpreter {
 
     fn invoke_form_handler(&mut self, form: &str, handler: &str) -> Result<(), RuntimeError> {
         if let Ok(proc_index) = self.program.find_run_procedure(Some(form), handler) {
-            let _ = self.invoke_procedure(proc_index, &[], None)?;
+            self.with_stack(stack::HOST_CALL, |this| {
+                this.invoke_procedure(proc_index, &[], None)
+            })?;
         }
         Ok(())
     }

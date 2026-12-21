@@ -1,3 +1,6 @@
+use std::borrow::Cow;
+use std::ops::Range;
+
 use super::{
     Interpreter, Rc, RefCell, RuntimeError, Value, VbaArray, VbaType, arg_optional, arg_required,
     code_page_for, compare_mode_from_value, decode_codepage, encode_codepage, error_number,
@@ -82,26 +85,49 @@ pub(super) fn string_mid(
     }
 }
 
-fn find_substring(haystack: &str, needle: &str, text_compare: bool) -> Option<usize> {
-    if needle.is_empty() {
-        return Some(0);
-    }
-    if !text_compare {
-        haystack.find(needle)
+/// Folds case one character at a time, so character positions stay the same.
+/// The byte length can change.
+fn fold_text(text: &str, text_compare: bool) -> Cow<'_, str> {
+    if text_compare {
+        Cow::Owned(
+            text.chars()
+                .map(|ch| ch.to_lowercase().next().unwrap_or(ch))
+                .collect(),
+        )
     } else {
-        let hay_lower = haystack.to_lowercase();
-        let needle_lower = needle.to_lowercase();
-        hay_lower.find(&needle_lower).map(|byte_index| {
-            // Map lowercase byte index back approximately by matching prefix
-            // char count; deterministic for typical case-fold stable text.
-            let prefix = &hay_lower[..byte_index.min(hay_lower.len())];
-            let target_chars = prefix.chars().count();
-            haystack
-                .char_indices()
-                .nth(target_chars)
-                .map_or(byte_index, |(index, _)| index)
-        })
+        Cow::Borrowed(text)
     }
+}
+
+/// Finds non-overlapping matches in `folded`, the [`fold_text`] form of `text`,
+/// and returns their byte ranges in `text`.
+fn match_ranges<'a>(
+    text: &'a str,
+    folded: &'a str,
+    needle: &'a str,
+) -> impl Iterator<Item = Range<usize>> + 'a {
+    let mut original = 0;
+    let mut position = 0;
+    let mut advance = move |end: usize| {
+        original += text[original..]
+            .chars()
+            .zip(folded[position..end].chars())
+            .map(|(ch, _)| ch.len_utf8())
+            .sum::<usize>();
+        position = end;
+        original
+    };
+    folded
+        .match_indices(needle)
+        .map(move |(start, found)| advance(start)..advance(start + found.len()))
+}
+
+fn find_substring(haystack: &str, needle: &str, text_compare: bool) -> Option<usize> {
+    let folded = fold_text(haystack, text_compare);
+    let needle = fold_text(needle, text_compare);
+    match_ranges(haystack, &folded, &needle)
+        .next()
+        .map(|range| range.start)
 }
 
 pub(super) fn string_instr(
@@ -254,7 +280,6 @@ pub(super) fn string_replace(
     default_compare: crate::module::OptionCompare,
 ) -> Result<Value, RuntimeError> {
     require_args(args, 3, 6)?;
-    let _ = interp;
     let expression = arg_required(args, 0)?;
     if matches!(expression, Value::Null) {
         return Ok(Value::Null);
@@ -274,43 +299,26 @@ pub(super) fn string_replace(
     if find.is_empty() {
         return Ok(Value::String(text));
     }
-    let chars: Vec<char> = text.chars().collect();
-    if start > chars.len() + 1 {
-        return Ok(Value::String(String::new()));
-    }
-    let prefix: String = chars[..start - 1].iter().collect();
-    let rest: String = chars[start - 1..].iter().collect();
-    let find_chars: Vec<char> = find.chars().collect();
-    let mut result = prefix;
-    let mut index = 0usize;
-    let mut replaced = 0i64;
-    let rest_chars: Vec<char> = rest.chars().collect();
-    let fold = |ch: char| {
-        if text_compare {
-            ch.to_lowercase().next().unwrap_or(ch)
-        } else {
-            ch
-        }
+    let start = match text.char_indices().nth(start - 1) {
+        Some((offset, _)) => offset,
+        None if start == text.chars().count() + 1 => text.len(),
+        None => return Ok(Value::String(String::new())),
     };
-    while index < rest_chars.len() {
-        if count >= 0 && replaced >= count {
-            result.extend(&rest_chars[index..]);
-            break;
-        }
-        if index + find_chars.len() <= rest_chars.len()
-            && rest_chars[index..index + find_chars.len()]
-                .iter()
-                .zip(&find_chars)
-                .all(|(a, b)| fold(*a) == fold(*b))
-        {
-            result.push_str(&replacement);
-            index += find_chars.len();
-            replaced += 1;
-        } else {
-            result.push(rest_chars[index]);
-            index += 1;
-        }
+    let rest = &text[start..];
+    let folded = fold_text(rest, text_compare);
+    let find = fold_text(&find, text_compare);
+    let count = usize::try_from(count).unwrap_or(usize::MAX);
+    let mut result = text[..start].to_string();
+    let mut copied = 0;
+    for range in match_ranges(rest, &folded, &find).take(count) {
+        // Check the size before the text grows.
+        interp.check_string_len(result.len() + (range.start - copied) + replacement.len())?;
+        result.push_str(&rest[copied..range.start]);
+        result.push_str(&replacement);
+        copied = range.end;
     }
+    interp.check_string_len(result.len() + rest.len() - copied)?;
+    result.push_str(&rest[copied..]);
     Ok(Value::String(result))
 }
 
@@ -361,45 +369,20 @@ pub(super) fn string_split(
 }
 
 fn split_case_insensitive(text: &str, delimiter: &str, limit: i64) -> Vec<String> {
-    let lower_text = text.to_lowercase();
-    let lower_delim = delimiter.to_lowercase();
+    let folded = fold_text(text, true);
+    let delimiter = fold_text(delimiter, true);
+    let splits = usize::try_from(limit).map_or(usize::MAX, |limit| limit.saturating_sub(1));
+    let mut start = 0;
     let mut result = Vec::new();
-    let mut remaining = lower_text.as_str();
-    let mut original_remaining = text;
-    let mut pieces = 0i64;
-    loop {
-        if limit >= 0 && pieces + 1 >= limit {
-            result.push(original_remaining.to_string());
-            break;
-        }
-        let Some(index) = remaining.find(&lower_delim) else {
-            result.push(original_remaining.to_string());
-            break;
-        };
-        // Approximate byte index in original using char ratio prefix.
-        let prefix_chars = lower_text[..index].chars().count();
-        let original_byte = original_remaining
-            .char_indices()
-            .nth(prefix_chars)
-            .map_or(original_remaining.len(), |(i, _)| i);
-        result.push(original_remaining[..original_byte].to_string());
-        let delim_chars = delimiter.chars().count();
-        let after_byte = original_remaining[original_byte..]
-            .char_indices()
-            .nth(delim_chars)
-            .map_or(original_remaining.len(), |(i, _)| original_byte + i);
-        original_remaining = &original_remaining[after_byte..];
-        remaining = &remaining[index + lower_delim.len()..];
-        pieces += 1;
-        if remaining.is_empty() {
-            result.push(String::new());
-            break;
-        }
+    for range in match_ranges(text, &folded, &delimiter).take(splits) {
+        result.push(text[start..range.start].to_string());
+        start = range.end;
     }
+    result.push(text[start..].to_string());
     result
 }
 
-pub(super) fn string_join(args: &[Value]) -> Result<Value, RuntimeError> {
+pub(super) fn string_join(interp: &Interpreter, args: &[Value]) -> Result<Value, RuntimeError> {
     require_args(args, 1, 2)?;
     let array_value = arg_required(args, 0)?;
     let delimiter = match arg_optional(args, 1) {
@@ -413,11 +396,19 @@ pub(super) fn string_join(args: &[Value]) -> Result<Value, RuntimeError> {
         ));
     };
     let borrowed = array.borrow();
-    let mut parts = Vec::with_capacity(borrowed.elements.len());
-    for element in &borrowed.elements {
-        parts.push(to_text(element)?);
+    let mut result = String::new();
+    for (index, element) in borrowed.elements.iter().enumerate() {
+        let part = match element {
+            Value::String(text) => Cow::Borrowed(text.as_str()),
+            other => Cow::Owned(to_text(other)?),
+        };
+        let delimiter = if index == 0 { "" } else { delimiter.as_str() };
+        // Check the size before the text grows.
+        interp.check_string_len(result.len() + delimiter.len() + part.len())?;
+        result.push_str(delimiter);
+        result.push_str(&part);
     }
-    Ok(Value::String(parts.join(&delimiter)))
+    Ok(Value::String(result))
 }
 
 pub(super) fn string_filter(

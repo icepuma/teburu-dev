@@ -139,6 +139,8 @@ fn stabilization_keeps_dynamic_dependents_and_reuses_static_results() {
     }
     f.set_formula("S", "E1", "=INDIRECT(\"B1\")");
     f.set_formula("S", "E2", "=E1+2");
+    // A dynamic cycle requires a second pass.
+    f.set_formula("S", "Z1", "=INDIRECT(\"Z1\")");
     let registry = teburu_functions::builtin_registry();
     let mut env = MockEnvironment::default();
     let limits = Limits::default();
@@ -239,35 +241,31 @@ fn horizontal_lookup_keeps_limits_and_nested_profile_times() {
 }
 
 #[test]
-fn failed_index_builds_exhaust_only_the_index_budget() {
+fn failed_index_builds_leave_the_index_budget() {
     let mut f = Fixture::new(&["S"]);
     f.set_number("S", "A1", 1.);
-    f.set_value("S", "A32", CellValue::Error(ExcelError::Div0));
+    // An index does not keep text of this size.
+    f.set_text("S", "A32", &"x".repeat((1 << 20) + 1));
     f.set_number("S", "B1", 1.);
     for row in 1..=4 {
         f.set_formula("S", &format!("C{row}"), "=XMATCH(1,A1:A32)");
     }
     f.set_formula("S", "C5", "=XMATCH(1,B1:B32)");
     let registry = teburu_functions::builtin_registry();
-    // Four attempts each check 32 cells and read 32 keys before failing.
-    for (steps, builds) in [(256, 0), (320, 1)] {
-        let limits = Limits::default().with_max_eval_steps(steps);
-        let mut env = MockEnvironment::default();
-        let (result, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
-            .evaluate_profiled(&|| 0.)
-            .unwrap();
-        assert_eq!(p.lookup_builds, builds);
-        assert_eq!(p.lookup_refusals["unsupported_key"], 4);
+    // One index of 32 cells and 32 keys fits the budget four times.
+    let limits = Limits::default().with_max_eval_steps(256);
+    let mut env = MockEnvironment::default();
+    let (result, p) = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits)
+        .evaluate_profiled(&|| 0.)
+        .unwrap();
+    assert_eq!(p.lookup_builds, 1);
+    assert_eq!(p.lookup_refusals["unsupported_key"], 4);
+    assert_eq!(p.lookup_refusals.get("build_budget"), None);
+    for row in 1..=5 {
         assert_eq!(
-            p.lookup_refusals.get("build_budget"),
-            (builds == 0).then_some(&1)
+            result.cell_value(&f.sheet_id("S"), CellAddr::new(row, 3).unwrap()),
+            Some(&Value::Number(1.))
         );
-        for row in 1..=5 {
-            assert_eq!(
-                result.cell_value(&f.sheet_id("S"), CellAddr::new(row, 3).unwrap()),
-                Some(&Value::Number(1.))
-            );
-        }
     }
 }
 
@@ -281,6 +279,8 @@ fn stabilization_keeps_diagnostics_without_repeating_unrelated_work() {
     f.set_formula("S", "C2", "=IFERROR(ABS(1,2),42)");
     f.set_formula("S", "C3", "=UnknownFunction(A1)");
     f.set_formula("S", "C4", "=CONCATENATE(A1,A1)");
+    // A dynamic cycle requires a second pass.
+    f.set_formula("S", "Z1", "=INDIRECT(\"Z1\")");
     let registry = teburu_functions::builtin_registry();
     let mut env = MockEnvironment::default();
     let limits = Limits::default();
@@ -345,6 +345,8 @@ fn cycle_only_excludes_its_own_chain_from_reuse() {
     f.set_formula("S", "B2", "=B1+1");
     f.set_formula("S", "C1", "=42");
     f.set_formula("S", "C2", "=C1+1");
+    // A dynamic cycle requires a second pass.
+    f.set_formula("S", "Z1", "=INDIRECT(\"Z1\")");
     let registry = teburu_functions::builtin_registry();
     let mut env = MockEnvironment::default();
     let limits = Limits::default();
@@ -387,14 +389,16 @@ fn computed_lookup_column_reuses_completed_formula_table() {
             Some(&Value::Number(f64::from(row * 2)))
         );
     }
-    assert_eq!(p.array_cells, 40);
-    assert_eq!(p.lookup_hits, 19);
+    // VLOOKUP and MATCH each build one index and use it for the other rows.
+    assert_eq!(p.array_cells, 0);
+    assert_eq!((p.lookup_builds, p.lookup_hits), (2, 38));
     // An unrelated overlay forces ordinary reads of the same table.
     let mut uncached = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits);
     uncached.set_overlay(f.sheet_id("S"), CellAddr::new(1, 4).unwrap(), Value::Empty);
     let (reference, profile) = uncached.evaluate_profiled(&|| 0.).unwrap();
     assert_eq!(profile.array_cells, 800);
     assert_eq!(result, reference);
+    let expected_before = result;
 
     // A changed producer must join the clean rows in the lookup index.
     let (mut session, _) =
@@ -412,11 +416,14 @@ fn computed_lookup_column_reuses_completed_formula_table() {
     let expected = evaluate_workbook(session.workbook(), &registry, &mut env, &limits).unwrap();
     assert_eq!(session.evaluation().values, expected.values);
     assert_eq!(session.evaluation().diagnostics, expected.diagnostics);
-    assert_eq!(edit.lookup_hits, 19);
-    assert_eq!(edit.array_cells, 40);
+    assert_eq!(edit.lookup_hits, 38);
+    assert_eq!(edit.array_cells, 0);
 
-    // Just the table reads (1,600) and MATCH vectors (400) use this budget.
-    let low = limits.with_max_eval_steps(2000);
+    // The 40 indexed searches use 640 steps. Reading the table would use 2,000.
+    let low = limits.clone().with_max_eval_steps(1200);
+    let indexed = evaluate_workbook(&f.workbook, &registry, &mut env, &low).unwrap();
+    assert_eq!(indexed.values, expected_before.values);
+    let low = limits.with_max_eval_steps(600);
     assert!(matches!(
         evaluate_workbook(&f.workbook, &registry, &mut env, &low),
         Err(teburu_calc::EvalError::FuelExhausted { .. })

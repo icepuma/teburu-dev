@@ -374,3 +374,39 @@ fn canonical_formula_detects_feature_and_nesting_limits_with_stable_codes() {
     assert_eq!(error.kind, ParseErrorKind::NodeLimitExceeded);
     assert_eq!(error.code(), "limit.ast_nodes");
 }
+
+#[test]
+fn long_operator_chains_fit_a_small_stack() {
+    let test = || {
+        for raw in [
+            format!("={}", vec!["A1"; 1_000].join("+")),
+            format!("=A1{}", "%".repeat(1_000)),
+            format!("={}", vec!["A1"; 1_000].join("&")),
+        ] {
+            let formula = teburu_formula::parse_formula(&raw).expect("parses");
+            let expr = formula.expr().clone();
+            assert!(&expr == formula.expr());
+            let printed = teburu_formula::print_expr(&expr);
+            assert_eq!(format!("={printed}"), raw);
+            let moved = teburu_formula::translate_ast(&expr, 1, 0).expect("in range");
+            assert_eq!(
+                format!("={}", teburu_formula::print_expr(&moved)),
+                raw.replace("A1", "A2")
+            );
+        }
+        for raw in [
+            format!("=1{}", "%".repeat(8_000)),
+            format!("={}", vec!["1"; 4_000].join("^")),
+            format!("=A1{}", "#".repeat(8_000)),
+            format!("=F{}", "(1)".repeat(2_700)),
+        ] {
+            let error = teburu_formula::parse_formula(&raw).expect_err("too tall");
+            assert_eq!(
+                error.kind,
+                teburu_formula::ParseErrorKind::NestingLimitExceeded
+            );
+        }
+    };
+    let thread = std::thread::Builder::new().stack_size(1 << 20);
+    thread.spawn(test).expect("thread").join().expect("passes");
+}

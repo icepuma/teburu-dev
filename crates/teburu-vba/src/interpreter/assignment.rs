@@ -11,109 +11,15 @@ impl Interpreter {
         value: Value,
         set: bool,
     ) -> Result<(), RuntimeError> {
+        // Every `Let` store passes here, so arrays and UDTs copy once.
+        let value = self.own_value(value, 1)?;
         match &target.kind {
-            ExprKind::Name { name, suffix } => {
-                let lower = name.to_ascii_lowercase();
-                let cell = self.resolve_variable_cell(frame, name, *suffix, true)?;
-                let ty = self.variable_type(frame, &lower);
-                if set {
-                    self.check_class(self.declared_class(frame, &lower), &value)?;
-                }
-                let old = cell.borrow().clone();
-                let stored = self.convert_assignment_value(value, &ty, set)?;
-                self.check_string_value(&stored)?;
-                if set && !frame.locals.contains_key(&lower) {
-                    let owner = match frame.this_obj {
-                        Some(ObjectRef::Class(id)) => Some(id),
-                        _ => None,
-                    };
-                    self.update_event_sink_for_variable(owner, frame.module_idx, &lower, &stored)?;
-                }
-                *cell.borrow_mut() = stored.clone();
-                if set
-                    && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
-                    && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
-                {
-                    self.maybe_terminate_object(old_ref, frame)?;
-                }
-                Ok(())
-            }
+            ExprKind::Name { name, suffix } => self.assign_name(frame, name, *suffix, value, set),
             ExprKind::Member { object, name, bang } => {
-                if let Some(module_idx) = self.module_qualifier(frame, object) {
-                    match self.assign_module_member(frame, module_idx, name, value.clone(), set) {
-                        Ok(()) => return Ok(()),
-                        Err(error) => {
-                            if let Some(sheet) = self.sheet_for_module(module_idx) {
-                                let worksheet =
-                                    self.model
-                                        .alloc(crate::object_model::HostObject::Worksheet {
-                                            name: sheet,
-                                        });
-                                let base = Value::Object(Some(ObjectRef::HostObject(worksheet)));
-                                return self
-                                    .assign_member_value(frame, &base, name, *bang, value, set);
-                            }
-                            return Err(error);
-                        }
-                    }
-                }
-                if self.receiver_class(frame, object).is_some_and(|ty| {
-                    self.program
-                        .modules
-                        .iter()
-                        .any(|m| m.interfaces.iter().any(|i| i == ty))
-                }) {
-                    let base = self.eval_expr(frame, object)?;
-                    if let Some((index, this)) =
-                        self.interface_member(frame, object, &base, name, |group| {
-                            if set { group.setter() } else { group.letter() }
-                        })?
-                    {
-                        return self.write_interface_property(
-                            frame,
-                            index,
-                            this,
-                            &[],
-                            value,
-                            target.span,
-                        );
-                    }
-                    return self.assign_member_value(frame, &base, name, *bang, value, set);
-                }
-                if !set && let Some(lvalue) = self.try_lvalue(frame, target)? {
-                    if value.is_object() {
-                        return Err(RuntimeError::vba(
-                            error_number::OBJECT_UNSUPPORTED,
-                            "object assignment requires Set",
-                        ));
-                    }
-                    let _ = bang;
-                    return lvalue.set(value);
-                }
-                let base = self.eval_expr(frame, object)?;
-                self.assign_member_value(frame, &base, name, *bang, value, set)
+                self.assign_member(frame, target, object, name, *bang, value, set)
             }
             ExprKind::WithMember { name, bang } => {
-                let (base, _) = frame
-                    .with_stack
-                    .last()
-                    .cloned()
-                    .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
-                if let Some((index, this)) =
-                    self.interface_member(frame, target, &base, name, |group| {
-                        if set { group.setter() } else { group.letter() }
-                    })?
-                {
-                    return self.write_interface_property(
-                        frame,
-                        index,
-                        this,
-                        &[],
-                        value,
-                        target.span,
-                    );
-                }
-                self.assign_member_value(frame, &base, name, *bang, value, set)
+                self.assign_with_member(frame, target, name, *bang, value, set)
             }
             ExprKind::Call { callee, args } => self.assign_indexed(frame, callee, args, value, set),
             _ => Err(RuntimeError::vba(
@@ -121,6 +27,124 @@ impl Interpreter {
                 "invalid assignment target",
             )),
         }
+    }
+
+    #[inline(never)]
+    fn assign_name(
+        &mut self,
+        frame: &mut Frame,
+        name: &str,
+        suffix: Option<char>,
+        value: Value,
+        set: bool,
+    ) -> Result<(), RuntimeError> {
+        let lower = name.to_ascii_lowercase();
+        let cell = self.resolve_variable_cell(frame, name, suffix, true)?;
+        let ty = self.variable_type(frame, &lower);
+        if set {
+            self.check_class(self.declared_class(frame, &lower), &value)?;
+        }
+        let old = cell.borrow().clone();
+        let stored = self.convert_assignment_value(value, &ty, set)?;
+        self.check_string_value(&stored)?;
+        if set && !frame.locals.contains_key(&lower) {
+            let owner = match frame.this_obj {
+                Some(ObjectRef::Class(id)) => Some(id),
+                _ => None,
+            };
+            self.update_event_sink_for_variable(owner, frame.module_idx, &lower, &stored)?;
+        }
+        *cell.borrow_mut() = stored.clone();
+        if set
+            && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
+            && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
+        {
+            self.maybe_terminate_object(old_ref, frame)?;
+        }
+        Ok(())
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature mirrors the member assignment expression"
+    )]
+    #[inline(never)]
+    fn assign_member(
+        &mut self,
+        frame: &mut Frame,
+        target: &Expr,
+        object: &Expr,
+        name: &str,
+        bang: bool,
+        value: Value,
+        set: bool,
+    ) -> Result<(), RuntimeError> {
+        if let Some(module_idx) = self.module_qualifier(frame, object) {
+            match self.assign_module_member(frame, module_idx, name, value.clone(), set) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    if let Some(sheet) = self.sheet_for_module(module_idx) {
+                        let worksheet = self
+                            .model
+                            .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
+                        let base = Value::Object(Some(ObjectRef::HostObject(worksheet)));
+                        return self.assign_member_value(frame, &base, name, bang, value, set);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        if self.receiver_class(frame, object).is_some_and(|ty| {
+            self.program
+                .modules
+                .iter()
+                .any(|m| m.interfaces.iter().any(|i| i == ty))
+        }) {
+            let base = self.eval_expr(frame, object)?;
+            if let Some((index, this)) =
+                self.interface_member(frame, object, &base, name, |group| {
+                    if set { group.setter() } else { group.letter() }
+                })?
+            {
+                return self.write_interface_property(frame, index, this, &[], value, target.span);
+            }
+            return self.assign_member_value(frame, &base, name, bang, value, set);
+        }
+        if !set && let Some(lvalue) = self.try_lvalue(frame, target)? {
+            if value.is_object() {
+                return Err(RuntimeError::vba(
+                    error_number::OBJECT_UNSUPPORTED,
+                    "object assignment requires Set",
+                ));
+            }
+            let _ = bang;
+            return lvalue.set(value);
+        }
+        let base = self.eval_expr(frame, object)?;
+        self.assign_member_value(frame, &base, name, bang, value, set)
+    }
+
+    #[inline(never)]
+    fn assign_with_member(
+        &mut self,
+        frame: &mut Frame,
+        target: &Expr,
+        name: &str,
+        bang: bool,
+        value: Value,
+        set: bool,
+    ) -> Result<(), RuntimeError> {
+        let (base, _) = frame
+            .with_stack
+            .last()
+            .cloned()
+            .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
+        if let Some((index, this)) = self.interface_member(frame, target, &base, name, |group| {
+            if set { group.setter() } else { group.letter() }
+        })? {
+            return self.write_interface_property(frame, index, this, &[], value, target.span);
+        }
+        self.assign_member_value(frame, &base, name, bang, value, set)
     }
 
     pub(super) fn convert_assignment_value(
@@ -166,7 +190,7 @@ impl Interpreter {
         set: bool,
     ) -> Result<(), RuntimeError> {
         let lower = name.to_ascii_lowercase();
-        let module = self.program.modules[module_idx].clone();
+        let module = Rc::clone(&self.program.modules[module_idx]);
         let Some(global) = module
             .globals
             .iter()
@@ -210,10 +234,6 @@ impl Interpreter {
         Ok(())
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "long validation/dispatch flow is clearer kept together"
-    )]
     fn assign_member_value(
         &mut self,
         frame: &mut Frame,
@@ -257,155 +277,17 @@ impl Interpreter {
                 let _ = (bang, set);
                 result?;
                 if let Some((sheet, range)) = range_mutation {
-                    self.notify_sheet_change(&sheet, range);
+                    self.notify_sheet_change(&sheet, range)?;
                 }
                 Ok(())
             }
-            Value::Object(Some(ObjectRef::Err)) => {
-                if set {
-                    return Err(RuntimeError::vba(
-                        error_number::OBJECT_UNSUPPORTED,
-                        "cannot Set a property on Err",
-                    ));
-                }
-                match name.to_ascii_lowercase().as_str() {
-                    "number" => {
-                        self.err.number = value
-                            .to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))?
-                            as i32;
-                        Ok(())
-                    }
-                    "description" => {
-                        self.err.description = value.to_vba_string()?;
-                        Ok(())
-                    }
-                    "source" => {
-                        self.err.source = value.to_vba_string()?;
-                        Ok(())
-                    }
-                    "helpfile" => {
-                        self.err.help_file = value.to_vba_string()?;
-                        Ok(())
-                    }
-                    "helpcontext" => {
-                        self.err.help_context = value
-                            .to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))?
-                            as i32;
-                        Ok(())
-                    }
-                    "lastdllerror" => {
-                        self.err.last_dll_error = value
-                            .to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))?
-                            as i32;
-                        Ok(())
-                    }
-                    _ => Err(RuntimeError::vba(
-                        error_number::OBJECT_UNSUPPORTED,
-                        format!("Err has no writable property '{name}'"),
-                    )),
-                }
-            }
+            Value::Object(Some(ObjectRef::Err)) => self.assign_err_member(name, &value, set),
             Value::Object(Some(ObjectRef::Collection(_))) => Err(RuntimeError::vba(
                 error_number::OBJECT_UNSUPPORTED,
                 "Collection properties are read-only; use Add/Remove",
             )),
             Value::Object(Some(ObjectRef::Class(id))) => {
-                let object_id = *id;
-                let module_idx = match self.objects.get(object_id) {
-                    Some(ObjectSlot::Class(instance)) => instance.module_idx,
-                    _ => return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED)),
-                };
-                let lower = name.to_ascii_lowercase();
-                let group = self.program.modules[module_idx]
-                    .methods
-                    .get(&lower)
-                    .cloned();
-                if let Some(group) = group {
-                    let index = if set { group.setter() } else { group.letter() };
-                    if let Some(index) = index {
-                        let proc = self.program.procedures[index].clone();
-                        if !self.proc_accessible(frame, module_idx, proc.visibility, object_id) {
-                            return Err(RuntimeError::vba(
-                                error_number::OBJECT_UNSUPPORTED,
-                                format!("property '{name}' is private"),
-                            ));
-                        }
-                        let prepared = vec![PreparedArg {
-                            name: None,
-                            value: Some(value),
-                            lvalue: None,
-                            span: Span::new(0, 0, 1, 1, 1, 1),
-                        }];
-                        let _ = self.invoke_procedure(
-                            index,
-                            &prepared,
-                            Some(ObjectRef::Class(object_id)),
-                        )?;
-                        return Ok(());
-                    }
-                    if !set && group.getter().is_some() {
-                        return Err(RuntimeError::vba(
-                            451,
-                            format!("property '{name}' is read-only (Property Let not defined)"),
-                        ));
-                    }
-                    if set && group.getter().is_some() {
-                        return Err(RuntimeError::vba(
-                            451,
-                            format!("property '{name}' has no Property Set procedure"),
-                        ));
-                    }
-                }
-                let field = match self.objects.get(object_id) {
-                    Some(ObjectSlot::Class(instance)) => instance
-                        .fields
-                        .get(&lower)
-                        .map(|cell| {
-                            (
-                                Rc::clone(cell),
-                                instance.field_types.get(&lower).cloned(),
-                                instance.field_visibility.get(&lower).copied(),
-                            )
-                        })
-                        .map(|(cell, ty, visibility)| {
-                            let ty = ty.unwrap_or(VbaType::Variant);
-                            let visibility = visibility.unwrap_or(Visibility::Private);
-                            (cell, ty, visibility)
-                        }),
-                    _ => None,
-                };
-                if let Some((cell, ty, visibility)) = field {
-                    if !self.class_member_accessible(frame, module_idx, visibility, object_id) {
-                        return Err(RuntimeError::vba(
-                            error_number::OBJECT_UNSUPPORTED,
-                            format!("field '{name}' is private"),
-                        ));
-                    }
-                    let old = cell.borrow().clone();
-                    let stored = self.convert_assignment_value(value, &ty, set)?;
-                    self.check_string_value(&stored)?;
-                    if set {
-                        self.update_event_sink_for_variable(
-                            Some(object_id),
-                            module_idx,
-                            &lower,
-                            &stored,
-                        )?;
-                    }
-                    *cell.borrow_mut() = stored.clone();
-                    if set
-                        && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
-                        && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
-                    {
-                        self.maybe_terminate_object(old_ref, frame)?;
-                    }
-                    return Ok(());
-                }
-                let _ = bang;
-                Err(RuntimeError::vba(
-                    error_number::OBJECT_UNSUPPORTED,
-                    format!("object has no writable member '{name}'"),
-                ))
+                self.assign_class_member(frame, *id, name, value, set)
             }
             Value::Udt(udt) => {
                 let lower = name.to_ascii_lowercase();
@@ -428,6 +310,151 @@ impl Interpreter {
             _ => Err(RuntimeError::vba(
                 error_number::OBJECT_REQUIRED,
                 format!("value has no writable member '{name}'"),
+            )),
+        }
+    }
+
+    #[inline(never)]
+    fn assign_class_member(
+        &mut self,
+        frame: &Frame,
+        object_id: usize,
+        name: &str,
+        value: Value,
+        set: bool,
+    ) -> Result<(), RuntimeError> {
+        let module_idx = match self.objects.get(object_id) {
+            Some(ObjectSlot::Class(instance)) => instance.module_idx,
+            _ => return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED)),
+        };
+        let lower = name.to_ascii_lowercase();
+        let group = self.program.modules[module_idx]
+            .methods
+            .get(&lower)
+            .cloned();
+        if let Some(group) = group {
+            let index = if set { group.setter() } else { group.letter() };
+            if let Some(index) = index {
+                let proc = self.program.procedures[index].clone();
+                if !self.proc_accessible(frame, module_idx, proc.visibility, object_id) {
+                    return Err(RuntimeError::vba(
+                        error_number::OBJECT_UNSUPPORTED,
+                        format!("property '{name}' is private"),
+                    ));
+                }
+                let prepared = vec![PreparedArg {
+                    name: None,
+                    value: Some(value),
+                    lvalue: None,
+                    span: Span::new(0, 0, 1, 1, 1, 1),
+                }];
+                let _ =
+                    self.invoke_procedure(index, &prepared, Some(ObjectRef::Class(object_id)))?;
+                return Ok(());
+            }
+            if !set && group.getter().is_some() {
+                return Err(RuntimeError::vba(
+                    451,
+                    format!("property '{name}' is read-only (Property Let not defined)"),
+                ));
+            }
+            if set && group.getter().is_some() {
+                return Err(RuntimeError::vba(
+                    451,
+                    format!("property '{name}' has no Property Set procedure"),
+                ));
+            }
+        }
+        let field = match self.objects.get(object_id) {
+            Some(ObjectSlot::Class(instance)) => instance
+                .fields
+                .get(&lower)
+                .map(|cell| {
+                    (
+                        Rc::clone(cell),
+                        instance.field_types.get(&lower).cloned(),
+                        instance.field_visibility.get(&lower).copied(),
+                    )
+                })
+                .map(|(cell, ty, visibility)| {
+                    let ty = ty.unwrap_or(VbaType::Variant);
+                    let visibility = visibility.unwrap_or(Visibility::Private);
+                    (cell, ty, visibility)
+                }),
+            _ => None,
+        };
+        if let Some((cell, ty, visibility)) = field {
+            if !self.class_member_accessible(frame, module_idx, visibility, object_id) {
+                return Err(RuntimeError::vba(
+                    error_number::OBJECT_UNSUPPORTED,
+                    format!("field '{name}' is private"),
+                ));
+            }
+            let old = cell.borrow().clone();
+            let stored = self.convert_assignment_value(value, &ty, set)?;
+            self.check_string_value(&stored)?;
+            if set {
+                self.update_event_sink_for_variable(Some(object_id), module_idx, &lower, &stored)?;
+            }
+            *cell.borrow_mut() = stored.clone();
+            if set
+                && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
+                && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
+            {
+                self.maybe_terminate_object(old_ref, frame)?;
+            }
+            return Ok(());
+        }
+        Err(RuntimeError::vba(
+            error_number::OBJECT_UNSUPPORTED,
+            format!("object has no writable member '{name}'"),
+        ))
+    }
+
+    #[inline(never)]
+    fn assign_err_member(
+        &mut self,
+        name: &str,
+        value: &Value,
+        set: bool,
+    ) -> Result<(), RuntimeError> {
+        if set {
+            return Err(RuntimeError::vba(
+                error_number::OBJECT_UNSUPPORTED,
+                "cannot Set a property on Err",
+            ));
+        }
+        match name.to_ascii_lowercase().as_str() {
+            "number" => {
+                self.err.number =
+                    value.to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))? as i32;
+                Ok(())
+            }
+            "description" => {
+                self.err.description = value.to_vba_string()?;
+                Ok(())
+            }
+            "source" => {
+                self.err.source = value.to_vba_string()?;
+                Ok(())
+            }
+            "helpfile" => {
+                self.err.help_file = value.to_vba_string()?;
+                Ok(())
+            }
+            "helpcontext" => {
+                self.err.help_context =
+                    value.to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))? as i32;
+                Ok(())
+            }
+            "lastdllerror" => {
+                self.err.last_dll_error =
+                    value.to_rounded_i64(i128::from(i32::MIN), i128::from(i32::MAX))? as i32;
+                Ok(())
+            }
+            _ => Err(RuntimeError::vba(
+                error_number::OBJECT_UNSUPPORTED,
+                format!("Err has no writable property '{name}'"),
             )),
         }
     }

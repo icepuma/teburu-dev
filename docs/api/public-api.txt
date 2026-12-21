@@ -1150,7 +1150,7 @@ pub fn teburu_core::DocumentTransaction<'_>::set_value(&mut self, &teburu_core::
 impl<'a> core::fmt::Debug for teburu_core::DocumentTransaction<'a>
 pub fn teburu_core::DocumentTransaction<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_core::DocumentTransaction<'a>
-impl<'a> core::marker::Freeze for teburu_core::DocumentTransaction<'a>
+impl<'a> !core::marker::Freeze for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Move for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Send for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Sync for teburu_core::DocumentTransaction<'a>
@@ -1293,6 +1293,7 @@ pub fn teburu_core::document::WorkbookDocument::apply_edit(&mut self, teburu_cor
 pub fn teburu_core::document::WorkbookDocument::apply_edits<I>(&mut self, I) -> core::result::Result<teburu_core::document::BatchOutcome, teburu_core::DocumentError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_core::document::DocumentEdit>
 pub fn teburu_core::document::WorkbookDocument::apply_formula_text(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, &str) -> core::result::Result<teburu_core::document::EditOutcome, teburu_core::DocumentError>
 pub fn teburu_core::document::WorkbookDocument::apply_structural_change(&mut self, teburu_core::document::StructuralChange) -> core::result::Result<(), teburu_core::DocumentError>
+pub fn teburu_core::document::WorkbookDocument::remove_cell(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::result::Result<teburu_core::document::EditOutcome, teburu_core::DocumentError>
 pub fn teburu_core::document::WorkbookDocument::set_computed_result(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, teburu_core::value::CellValue) -> core::result::Result<bool, teburu_core::DocumentError>
 pub fn teburu_core::document::WorkbookDocument::set_formula_cached_value(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, core::option::Option<teburu_core::value::CellValue>) -> core::result::Result<teburu_core::document::EditOutcome, teburu_core::DocumentError>
 pub fn teburu_core::document::WorkbookDocument::set_runtime_input(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, teburu_core::value::CellValue) -> core::result::Result<bool, teburu_core::DocumentError>
@@ -1354,7 +1355,7 @@ impl core::fmt::Debug for teburu_core::document::WorkbookDocument
 pub fn teburu_core::document::WorkbookDocument::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_core::document::WorkbookDocument
 impl core::marker::Forget for teburu_core::document::WorkbookDocument
-impl core::marker::Freeze for teburu_core::document::WorkbookDocument
+impl !core::marker::Freeze for teburu_core::document::WorkbookDocument
 impl core::marker::Move for teburu_core::document::WorkbookDocument
 impl core::marker::Send for teburu_core::document::WorkbookDocument
 impl core::marker::Sync for teburu_core::document::WorkbookDocument
@@ -3116,7 +3117,7 @@ impl core::fmt::Debug for teburu_core::workbook::Workbook
 pub fn teburu_core::workbook::Workbook::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_core::workbook::Workbook
 impl core::marker::Forget for teburu_core::workbook::Workbook
-impl core::marker::Freeze for teburu_core::workbook::Workbook
+impl !core::marker::Freeze for teburu_core::workbook::Workbook
 impl core::marker::Move for teburu_core::workbook::Workbook
 impl core::marker::Send for teburu_core::workbook::Workbook
 impl core::marker::Sync for teburu_core::workbook::Workbook
@@ -5010,7 +5011,7 @@ pub fn teburu_core::DocumentTransaction<'_>::set_value(&mut self, &teburu_core::
 impl<'a> core::fmt::Debug for teburu_core::DocumentTransaction<'a>
 pub fn teburu_core::DocumentTransaction<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_core::DocumentTransaction<'a>
-impl<'a> core::marker::Freeze for teburu_core::DocumentTransaction<'a>
+impl<'a> !core::marker::Freeze for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Move for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Send for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Sync for teburu_core::DocumentTransaction<'a>
@@ -5969,7 +5970,7 @@ impl core::fmt::Debug for teburu_core::workbook::Workbook
 pub fn teburu_core::workbook::Workbook::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_core::workbook::Workbook
 impl core::marker::Forget for teburu_core::workbook::Workbook
-impl core::marker::Freeze for teburu_core::workbook::Workbook
+impl !core::marker::Freeze for teburu_core::workbook::Workbook
 impl core::marker::Move for teburu_core::workbook::Workbook
 impl core::marker::Send for teburu_core::workbook::Workbook
 impl core::marker::Sync for teburu_core::workbook::Workbook
@@ -6016,6 +6017,7 @@ pub fn teburu_core::document::WorkbookDocument::apply_edit(&mut self, teburu_cor
 pub fn teburu_core::document::WorkbookDocument::apply_edits<I>(&mut self, I) -> core::result::Result<teburu_core::document::BatchOutcome, teburu_core::DocumentError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_core::document::DocumentEdit>
 pub fn teburu_core::document::WorkbookDocument::apply_formula_text(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, &str) -> core::result::Result<teburu_core::document::EditOutcome, teburu_core::DocumentError>
 pub fn teburu_core::document::WorkbookDocument::apply_structural_change(&mut self, teburu_core::document::StructuralChange) -> core::result::Result<(), teburu_core::DocumentError>
+pub fn teburu_core::document::WorkbookDocument::remove_cell(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::result::Result<teburu_core::document::EditOutcome, teburu_core::DocumentError>
 pub fn teburu_core::document::WorkbookDocument::set_computed_result(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, teburu_core::value::CellValue) -> core::result::Result<bool, teburu_core::DocumentError>
 pub fn teburu_core::document::WorkbookDocument::set_formula_cached_value(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, core::option::Option<teburu_core::value::CellValue>) -> core::result::Result<teburu_core::document::EditOutcome, teburu_core::DocumentError>
 pub fn teburu_core::document::WorkbookDocument::set_runtime_input(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, teburu_core::value::CellValue) -> core::result::Result<bool, teburu_core::DocumentError>
@@ -6077,7 +6079,7 @@ impl core::fmt::Debug for teburu_core::document::WorkbookDocument
 pub fn teburu_core::document::WorkbookDocument::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_core::document::WorkbookDocument
 impl core::marker::Forget for teburu_core::document::WorkbookDocument
-impl core::marker::Freeze for teburu_core::document::WorkbookDocument
+impl !core::marker::Freeze for teburu_core::document::WorkbookDocument
 impl core::marker::Move for teburu_core::document::WorkbookDocument
 impl core::marker::Send for teburu_core::document::WorkbookDocument
 impl core::marker::Sync for teburu_core::document::WorkbookDocument
@@ -10928,7 +10930,7 @@ pub fn teburu_calc::engine::WorkbookSession<'a>::workbook(&self) -> &teburu_core
 impl core::fmt::Debug for teburu_calc::engine::WorkbookSession<'_>
 pub fn teburu_calc::engine::WorkbookSession<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_calc::engine::WorkbookSession<'a>
-impl<'a> core::marker::Freeze for teburu_calc::engine::WorkbookSession<'a>
+impl<'a> !core::marker::Freeze for teburu_calc::engine::WorkbookSession<'a>
 impl<'a> core::marker::Move for teburu_calc::engine::WorkbookSession<'a>
 impl<'a> !core::marker::Send for teburu_calc::engine::WorkbookSession<'a>
 impl<'a> !core::marker::Sync for teburu_calc::engine::WorkbookSession<'a>
@@ -10948,7 +10950,7 @@ pub fn teburu_calc::WorkbookSessionBuilder<'a>::with_options(self, teburu_calc::
 impl core::fmt::Debug for teburu_calc::WorkbookSessionBuilder<'_>
 pub fn teburu_calc::WorkbookSessionBuilder<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_calc::WorkbookSessionBuilder<'a>
-impl<'a> core::marker::Freeze for teburu_calc::WorkbookSessionBuilder<'a>
+impl<'a> !core::marker::Freeze for teburu_calc::WorkbookSessionBuilder<'a>
 impl<'a> core::marker::Move for teburu_calc::WorkbookSessionBuilder<'a>
 impl<'a> !core::marker::Send for teburu_calc::WorkbookSessionBuilder<'a>
 impl<'a> !core::marker::Sync for teburu_calc::WorkbookSessionBuilder<'a>
@@ -11224,6 +11226,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
+pub fn teburu_calc::eval::Evaluator<'_>::wants_reference(&self) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 impl<'a> core::marker::Forget for teburu_calc::eval::Evaluator<'a>
 impl<'a> core::marker::Freeze for teburu_calc::eval::Evaluator<'a>
@@ -12565,6 +12568,7 @@ pub fn teburu_calc::registry::FunctionContext::row_filtered(&self, &str, u32) ->
 pub fn teburu_calc::registry::FunctionContext::row_hidden(&self, &str, u32) -> bool
 pub fn teburu_calc::registry::FunctionContext::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::registry::FunctionContext::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
+pub fn teburu_calc::registry::FunctionContext::wants_reference(&self) -> bool
 pub fn teburu_calc::registry::FunctionContext::workbook(&self) -> &teburu_core::workbook::Workbook
 impl teburu_calc::registry::FunctionContext for teburu_calc::eval::Evaluator<'_>
 pub fn teburu_calc::eval::Evaluator<'_>::call_lambda(&mut self, &teburu_calc::value::Value, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
@@ -12595,6 +12599,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
+pub fn teburu_calc::eval::Evaluator<'_>::wants_reference(&self) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 pub trait teburu_calc::registry::FunctionFactory
 pub fn teburu_calc::registry::FunctionFactory::create(&self) -> alloc::vec::Vec<teburu_calc::registry::FunctionDefinition>
@@ -15133,6 +15138,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
+pub fn teburu_calc::eval::Evaluator<'_>::wants_reference(&self) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 impl<'a> core::marker::Forget for teburu_calc::eval::Evaluator<'a>
 impl<'a> core::marker::Freeze for teburu_calc::eval::Evaluator<'a>
@@ -15909,7 +15915,7 @@ pub fn teburu_calc::engine::WorkbookSession<'a>::workbook(&self) -> &teburu_core
 impl core::fmt::Debug for teburu_calc::engine::WorkbookSession<'_>
 pub fn teburu_calc::engine::WorkbookSession<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_calc::engine::WorkbookSession<'a>
-impl<'a> core::marker::Freeze for teburu_calc::engine::WorkbookSession<'a>
+impl<'a> !core::marker::Freeze for teburu_calc::engine::WorkbookSession<'a>
 impl<'a> core::marker::Move for teburu_calc::engine::WorkbookSession<'a>
 impl<'a> !core::marker::Send for teburu_calc::engine::WorkbookSession<'a>
 impl<'a> !core::marker::Sync for teburu_calc::engine::WorkbookSession<'a>
@@ -15929,7 +15935,7 @@ pub fn teburu_calc::WorkbookSessionBuilder<'a>::with_options(self, teburu_calc::
 impl core::fmt::Debug for teburu_calc::WorkbookSessionBuilder<'_>
 pub fn teburu_calc::WorkbookSessionBuilder<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_calc::WorkbookSessionBuilder<'a>
-impl<'a> core::marker::Freeze for teburu_calc::WorkbookSessionBuilder<'a>
+impl<'a> !core::marker::Freeze for teburu_calc::WorkbookSessionBuilder<'a>
 impl<'a> core::marker::Move for teburu_calc::WorkbookSessionBuilder<'a>
 impl<'a> !core::marker::Send for teburu_calc::WorkbookSessionBuilder<'a>
 impl<'a> !core::marker::Sync for teburu_calc::WorkbookSessionBuilder<'a>
@@ -16025,6 +16031,7 @@ pub fn teburu_calc::FunctionContext::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::FunctionContext::row_hidden(&self, &str, u32) -> bool
 pub fn teburu_calc::FunctionContext::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::FunctionContext::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
+pub fn teburu_calc::FunctionContext::wants_reference(&self) -> bool
 pub fn teburu_calc::FunctionContext::workbook(&self) -> &teburu_core::workbook::Workbook
 impl teburu_calc::registry::FunctionContext for teburu_calc::eval::Evaluator<'_>
 pub fn teburu_calc::eval::Evaluator<'_>::call_lambda(&mut self, &teburu_calc::value::Value, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
@@ -16055,6 +16062,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::row_filtered(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::row_hidden(&self, &str, u32) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::stored_dot_product(&mut self, &teburu_calc::value::Reference, &teburu_calc::value::Reference) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::stored_sum(&mut self, &teburu_calc::value::Reference) -> core::result::Result<core::option::Option<f64>, teburu_calc::error::EvalError>
+pub fn teburu_calc::eval::Evaluator<'_>::wants_reference(&self) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::workbook(&self) -> &teburu_core::workbook::Workbook
 pub trait teburu_calc::FunctionFactory
 pub fn teburu_calc::FunctionFactory::create(&self) -> alloc::vec::Vec<teburu_calc::registry::FunctionDefinition>
@@ -18111,7 +18119,7 @@ pub fn teburu_runtime::runtime::WorkbookRuntime::run_workflow(&mut self, &str) -
 impl core::fmt::Debug for teburu_runtime::runtime::WorkbookRuntime
 pub fn teburu_runtime::runtime::WorkbookRuntime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_runtime::runtime::WorkbookRuntime
-impl core::marker::Freeze for teburu_runtime::runtime::WorkbookRuntime
+impl !core::marker::Freeze for teburu_runtime::runtime::WorkbookRuntime
 impl core::marker::Move for teburu_runtime::runtime::WorkbookRuntime
 impl !core::marker::Send for teburu_runtime::runtime::WorkbookRuntime
 impl !core::marker::Sync for teburu_runtime::runtime::WorkbookRuntime
@@ -21072,7 +21080,7 @@ pub fn teburu_runtime::runtime::WorkbookRuntime::run_workflow(&mut self, &str) -
 impl core::fmt::Debug for teburu_runtime::runtime::WorkbookRuntime
 pub fn teburu_runtime::runtime::WorkbookRuntime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_runtime::runtime::WorkbookRuntime
-impl core::marker::Freeze for teburu_runtime::runtime::WorkbookRuntime
+impl !core::marker::Freeze for teburu_runtime::runtime::WorkbookRuntime
 impl core::marker::Move for teburu_runtime::runtime::WorkbookRuntime
 impl !core::marker::Send for teburu_runtime::runtime::WorkbookRuntime
 impl !core::marker::Sync for teburu_runtime::runtime::WorkbookRuntime
@@ -24676,7 +24684,7 @@ pub fn teburu_vba::interpreter::Interpreter::run_ready_procedure(&mut self, &str
 impl core::fmt::Debug for teburu_vba::interpreter::Interpreter
 pub fn teburu_vba::interpreter::Interpreter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_vba::interpreter::Interpreter
-impl core::marker::Freeze for teburu_vba::interpreter::Interpreter
+impl !core::marker::Freeze for teburu_vba::interpreter::Interpreter
 impl core::marker::Move for teburu_vba::interpreter::Interpreter
 impl !core::marker::Send for teburu_vba::interpreter::Interpreter
 impl !core::marker::Sync for teburu_vba::interpreter::Interpreter
@@ -25434,6 +25442,7 @@ impl teburu_vba::network::MockTransport
 pub fn teburu_vba::network::MockTransport::new() -> Self
 pub fn teburu_vba::network::MockTransport::recorded(&self) -> &[teburu_vba::capability::HttpRequest]
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest, u64) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
+pub fn teburu_vba::network::MockTransport::with_addresses(self, impl core::convert::Into<alloc::string::String>, impl core::iter::traits::collect::IntoIterator<Item = core::net::ip_addr::IpAddr>) -> Self
 pub fn teburu_vba::network::MockTransport::with_default(self, teburu_vba::network::MockResponse) -> Self
 pub fn teburu_vba::network::MockTransport::with_route(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, teburu_vba::network::MockResponse) -> Self
 impl core::clone::Clone for teburu_vba::network::MockTransport
@@ -25447,6 +25456,7 @@ impl core::fmt::Debug for teburu_vba::network::MockTransport
 pub fn teburu_vba::network::MockTransport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_vba::network::MockTransport
 impl teburu_vba::network::Transport for teburu_vba::network::MockTransport
+pub fn teburu_vba::network::MockTransport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 impl core::marker::Forget for teburu_vba::network::MockTransport
 impl core::marker::Freeze for teburu_vba::network::MockTransport
@@ -25546,10 +25556,13 @@ pub const teburu_vba::network::DEFAULT_MAX_REQUEST_BYTES: u64
 pub const teburu_vba::network::DEFAULT_MAX_RESPONSE_BYTES: u64
 pub const teburu_vba::network::DEFAULT_TIMEOUT_MS: u64
 pub trait teburu_vba::network::Transport
+pub fn teburu_vba::network::Transport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::Transport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 impl teburu_vba::network::Transport for teburu_vba::network::MockTransport
+pub fn teburu_vba::network::MockTransport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::host_matches_pattern(&str, &str) -> bool
+pub fn teburu_vba::network::is_private_address(core::net::ip_addr::IpAddr) -> bool
 pub fn teburu_vba::network::parse_http_url(&str) -> core::result::Result<teburu_vba::network::ParsedUrl, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::policy_denied_event(&teburu_vba::network::NetworkError) -> teburu_vba::capability::ExecutionEvent
 pub fn teburu_vba::network::validate_request(&teburu_vba::capability::HttpRequest, &teburu_vba::network::NetworkPolicy, u64) -> core::result::Result<teburu_vba::network::ParsedUrl, teburu_vba::network::NetworkError>
@@ -26255,7 +26268,7 @@ pub fn teburu_vba::CoreWorkbookHost::workbook_name(&self) -> alloc::string::Stri
 pub fn teburu_vba::CoreWorkbookHost::workbook_protection(&self) -> core::result::Result<teburu_vba::WorkbookProtection, teburu_vba::HostError>
 pub fn teburu_vba::CoreWorkbookHost::worksheet_function(&mut self, &str, &[teburu_core::value::CellValue]) -> core::result::Result<teburu_core::value::CellValue, teburu_vba::HostError>
 impl core::marker::Forget for teburu_vba::CoreWorkbookHost
-impl core::marker::Freeze for teburu_vba::CoreWorkbookHost
+impl !core::marker::Freeze for teburu_vba::CoreWorkbookHost
 impl core::marker::Move for teburu_vba::CoreWorkbookHost
 impl core::marker::Send for teburu_vba::CoreWorkbookHost
 impl core::marker::Sync for teburu_vba::CoreWorkbookHost
@@ -26389,7 +26402,7 @@ pub fn teburu_vba::DocumentWorkbookHost::workbook_name(&self) -> alloc::string::
 pub fn teburu_vba::DocumentWorkbookHost::workbook_protection(&self) -> core::result::Result<teburu_vba::WorkbookProtection, teburu_vba::HostError>
 pub fn teburu_vba::DocumentWorkbookHost::worksheet_function(&mut self, &str, &[teburu_core::value::CellValue]) -> core::result::Result<teburu_core::value::CellValue, teburu_vba::HostError>
 impl core::marker::Forget for teburu_vba::DocumentWorkbookHost
-impl core::marker::Freeze for teburu_vba::DocumentWorkbookHost
+impl !core::marker::Freeze for teburu_vba::DocumentWorkbookHost
 impl core::marker::Move for teburu_vba::DocumentWorkbookHost
 impl core::marker::Send for teburu_vba::DocumentWorkbookHost
 impl core::marker::Sync for teburu_vba::DocumentWorkbookHost
@@ -28488,7 +28501,7 @@ pub fn teburu_vba::resume::VbaSession::timeout(&mut self) -> core::result::Resul
 impl core::fmt::Debug for teburu_vba::resume::VbaSession
 pub fn teburu_vba::resume::VbaSession::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_vba::resume::VbaSession
-impl core::marker::Freeze for teburu_vba::resume::VbaSession
+impl !core::marker::Freeze for teburu_vba::resume::VbaSession
 impl core::marker::Move for teburu_vba::resume::VbaSession
 impl !core::marker::Send for teburu_vba::resume::VbaSession
 impl !core::marker::Sync for teburu_vba::resume::VbaSession
@@ -33274,7 +33287,7 @@ pub fn teburu_vba::CoreWorkbookHost::workbook_name(&self) -> alloc::string::Stri
 pub fn teburu_vba::CoreWorkbookHost::workbook_protection(&self) -> core::result::Result<teburu_vba::WorkbookProtection, teburu_vba::HostError>
 pub fn teburu_vba::CoreWorkbookHost::worksheet_function(&mut self, &str, &[teburu_core::value::CellValue]) -> core::result::Result<teburu_core::value::CellValue, teburu_vba::HostError>
 impl core::marker::Forget for teburu_vba::CoreWorkbookHost
-impl core::marker::Freeze for teburu_vba::CoreWorkbookHost
+impl !core::marker::Freeze for teburu_vba::CoreWorkbookHost
 impl core::marker::Move for teburu_vba::CoreWorkbookHost
 impl core::marker::Send for teburu_vba::CoreWorkbookHost
 impl core::marker::Sync for teburu_vba::CoreWorkbookHost
@@ -33693,7 +33706,7 @@ pub fn teburu_vba::DocumentWorkbookHost::workbook_name(&self) -> alloc::string::
 pub fn teburu_vba::DocumentWorkbookHost::workbook_protection(&self) -> core::result::Result<teburu_vba::WorkbookProtection, teburu_vba::HostError>
 pub fn teburu_vba::DocumentWorkbookHost::worksheet_function(&mut self, &str, &[teburu_core::value::CellValue]) -> core::result::Result<teburu_core::value::CellValue, teburu_vba::HostError>
 impl core::marker::Forget for teburu_vba::DocumentWorkbookHost
-impl core::marker::Freeze for teburu_vba::DocumentWorkbookHost
+impl !core::marker::Freeze for teburu_vba::DocumentWorkbookHost
 impl core::marker::Move for teburu_vba::DocumentWorkbookHost
 impl core::marker::Send for teburu_vba::DocumentWorkbookHost
 impl core::marker::Sync for teburu_vba::DocumentWorkbookHost
@@ -34661,7 +34674,7 @@ pub fn teburu_vba::interpreter::Interpreter::run_ready_procedure(&mut self, &str
 impl core::fmt::Debug for teburu_vba::interpreter::Interpreter
 pub fn teburu_vba::interpreter::Interpreter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_vba::interpreter::Interpreter
-impl core::marker::Freeze for teburu_vba::interpreter::Interpreter
+impl !core::marker::Freeze for teburu_vba::interpreter::Interpreter
 impl core::marker::Move for teburu_vba::interpreter::Interpreter
 impl !core::marker::Send for teburu_vba::interpreter::Interpreter
 impl !core::marker::Sync for teburu_vba::interpreter::Interpreter
@@ -35022,6 +35035,7 @@ impl teburu_vba::network::MockTransport
 pub fn teburu_vba::network::MockTransport::new() -> Self
 pub fn teburu_vba::network::MockTransport::recorded(&self) -> &[teburu_vba::capability::HttpRequest]
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest, u64) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
+pub fn teburu_vba::network::MockTransport::with_addresses(self, impl core::convert::Into<alloc::string::String>, impl core::iter::traits::collect::IntoIterator<Item = core::net::ip_addr::IpAddr>) -> Self
 pub fn teburu_vba::network::MockTransport::with_default(self, teburu_vba::network::MockResponse) -> Self
 pub fn teburu_vba::network::MockTransport::with_route(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, teburu_vba::network::MockResponse) -> Self
 impl core::clone::Clone for teburu_vba::network::MockTransport
@@ -35035,6 +35049,7 @@ impl core::fmt::Debug for teburu_vba::network::MockTransport
 pub fn teburu_vba::network::MockTransport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_vba::network::MockTransport
 impl teburu_vba::network::Transport for teburu_vba::network::MockTransport
+pub fn teburu_vba::network::MockTransport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 impl core::marker::Forget for teburu_vba::network::MockTransport
 impl core::marker::Freeze for teburu_vba::network::MockTransport
@@ -37511,7 +37526,7 @@ pub fn teburu_vba::resume::VbaSession::timeout(&mut self) -> core::result::Resul
 impl core::fmt::Debug for teburu_vba::resume::VbaSession
 pub fn teburu_vba::resume::VbaSession::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_vba::resume::VbaSession
-impl core::marker::Freeze for teburu_vba::resume::VbaSession
+impl !core::marker::Freeze for teburu_vba::resume::VbaSession
 impl core::marker::Move for teburu_vba::resume::VbaSession
 impl !core::marker::Send for teburu_vba::resume::VbaSession
 impl !core::marker::Sync for teburu_vba::resume::VbaSession
@@ -37901,8 +37916,10 @@ pub fn teburu_vba::ProjectPasswordVerifier::verify_password(&self, &teburu_vba::
 impl teburu_vba::project::ProjectPasswordVerifier for teburu_vba::project::MsOvbaPasswordVerifier
 pub fn teburu_vba::project::MsOvbaPasswordVerifier::verify_password(&self, &teburu_vba::project::VbaProject, &str) -> bool
 pub trait teburu_vba::Transport
+pub fn teburu_vba::Transport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::Transport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 impl teburu_vba::network::Transport for teburu_vba::network::MockTransport
+pub fn teburu_vba::network::MockTransport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 pub trait teburu_vba::WorkbookHost: core::fmt::Debug
 pub fn teburu_vba::WorkbookHost::active_sheet(&self) -> alloc::string::String
@@ -38489,6 +38506,7 @@ pub fn teburu_vba::form_spec_to_runtime(&teburu_vba::capability::FormSpec) -> te
 pub fn teburu_vba::host_matches_pattern(&str, &str) -> bool
 pub fn teburu_vba::input_response_to_reply(&teburu_vba::capability::PendingInteraction, &teburu_runtime::request::InputResponse) -> core::result::Result<teburu_vba::capability::InteractionReply, teburu_vba::runtime_protocol::VbaProtocolError>
 pub fn teburu_vba::input_value_to_vba_value(&teburu_runtime::value::InputValue, teburu_core::date::DateSystem) -> teburu_vba::value::Value
+pub fn teburu_vba::is_private_address(core::net::ip_addr::IpAddr) -> bool
 pub fn teburu_vba::language_inventory() -> core::result::Result<teburu_vba::coverage::InventoryDocument, teburu_vba::coverage::CoverageError>
 pub fn teburu_vba::lex(&str) -> teburu_vba::lexer::LexOutput
 pub fn teburu_vba::lex_checked(&str) -> core::result::Result<alloc::vec::Vec<teburu_vba::lexer::Token>, teburu_vba::lexer::LexError>
@@ -44574,7 +44592,7 @@ impl core::fmt::Debug for teburu_wire::bundle::RestoredBundle
 pub fn teburu_wire::bundle::RestoredBundle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_wire::bundle::RestoredBundle
 impl core::marker::Forget for teburu_wire::bundle::RestoredBundle
-impl core::marker::Freeze for teburu_wire::bundle::RestoredBundle
+impl !core::marker::Freeze for teburu_wire::bundle::RestoredBundle
 impl core::marker::Move for teburu_wire::bundle::RestoredBundle
 impl core::marker::Send for teburu_wire::bundle::RestoredBundle
 impl core::marker::Sync for teburu_wire::bundle::RestoredBundle
@@ -53527,7 +53545,7 @@ impl core::fmt::Debug for teburu_wire::bundle::RestoredBundle
 pub fn teburu_wire::bundle::RestoredBundle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_wire::bundle::RestoredBundle
 impl core::marker::Forget for teburu_wire::bundle::RestoredBundle
-impl core::marker::Freeze for teburu_wire::bundle::RestoredBundle
+impl !core::marker::Freeze for teburu_wire::bundle::RestoredBundle
 impl core::marker::Move for teburu_wire::bundle::RestoredBundle
 impl core::marker::Send for teburu_wire::bundle::RestoredBundle
 impl core::marker::Sync for teburu_wire::bundle::RestoredBundle
@@ -53930,7 +53948,7 @@ pub fn teburu::workbook::ImportedWorkbook::clone(&self) -> Self
 impl core::fmt::Debug for teburu::workbook::ImportedWorkbook
 pub fn teburu::workbook::ImportedWorkbook::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu::workbook::ImportedWorkbook
-impl core::marker::Freeze for teburu::workbook::ImportedWorkbook
+impl !core::marker::Freeze for teburu::workbook::ImportedWorkbook
 impl core::marker::Move for teburu::workbook::ImportedWorkbook
 impl core::marker::Send for teburu::workbook::ImportedWorkbook
 impl core::marker::Sync for teburu::workbook::ImportedWorkbook
@@ -54029,7 +54047,7 @@ pub fn teburu::runtime::Runtime::from(teburu_runtime::runtime::WorkbookRuntime) 
 impl core::fmt::Debug for teburu::runtime::Runtime
 pub fn teburu::runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu::runtime::Runtime
-impl core::marker::Freeze for teburu::runtime::Runtime
+impl !core::marker::Freeze for teburu::runtime::Runtime
 impl core::marker::Move for teburu::runtime::Runtime
 impl !core::marker::Send for teburu::runtime::Runtime
 impl !core::marker::Sync for teburu::runtime::Runtime
@@ -54134,7 +54152,7 @@ pub fn teburu::runtime::Runtime::from(teburu_runtime::runtime::WorkbookRuntime) 
 impl core::fmt::Debug for teburu::runtime::Runtime
 pub fn teburu::runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu::runtime::Runtime
-impl core::marker::Freeze for teburu::runtime::Runtime
+impl !core::marker::Freeze for teburu::runtime::Runtime
 impl core::marker::Move for teburu::runtime::Runtime
 impl !core::marker::Send for teburu::runtime::Runtime
 impl !core::marker::Sync for teburu::runtime::Runtime
@@ -54219,7 +54237,7 @@ pub fn teburu::workbook::ImportedWorkbook::clone(&self) -> Self
 impl core::fmt::Debug for teburu::workbook::ImportedWorkbook
 pub fn teburu::workbook::ImportedWorkbook::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu::workbook::ImportedWorkbook
-impl core::marker::Freeze for teburu::workbook::ImportedWorkbook
+impl !core::marker::Freeze for teburu::workbook::ImportedWorkbook
 impl core::marker::Move for teburu::workbook::ImportedWorkbook
 impl core::marker::Send for teburu::workbook::ImportedWorkbook
 impl core::marker::Sync for teburu::workbook::ImportedWorkbook
@@ -54318,7 +54336,7 @@ pub fn teburu::workbook::ImportedWorkbook::clone(&self) -> Self
 impl core::fmt::Debug for teburu::workbook::ImportedWorkbook
 pub fn teburu::workbook::ImportedWorkbook::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu::workbook::ImportedWorkbook
-impl core::marker::Freeze for teburu::workbook::ImportedWorkbook
+impl !core::marker::Freeze for teburu::workbook::ImportedWorkbook
 impl core::marker::Move for teburu::workbook::ImportedWorkbook
 impl core::marker::Send for teburu::workbook::ImportedWorkbook
 impl core::marker::Sync for teburu::workbook::ImportedWorkbook
@@ -54417,7 +54435,7 @@ pub fn teburu::runtime::Runtime::from(teburu_runtime::runtime::WorkbookRuntime) 
 impl core::fmt::Debug for teburu::runtime::Runtime
 pub fn teburu::runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu::runtime::Runtime
-impl core::marker::Freeze for teburu::runtime::Runtime
+impl !core::marker::Freeze for teburu::runtime::Runtime
 impl core::marker::Move for teburu::runtime::Runtime
 impl !core::marker::Send for teburu::runtime::Runtime
 impl !core::marker::Sync for teburu::runtime::Runtime

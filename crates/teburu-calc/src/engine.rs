@@ -35,12 +35,14 @@ mod edits;
 mod full;
 mod incremental;
 mod iteration;
+mod order;
 mod trace;
 
 pub use builder::{WorkbookSessionBuilder, workbook_session_builder};
 
 pub(crate) use full::run_full_evaluation;
 use iteration::run_iterative_scc;
+use order::{competing_anchors, expand_changed_with_spills, learn_references, settled_first};
 use trace::{attach_spill_trace, build_trace};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -77,7 +79,7 @@ pub const DEFAULT_MAX_SPILL_CELLS: u64 = 1_000_000;
 /// Default maximum bounded trace entries.
 pub const DEFAULT_MAX_TRACE_ENTRIES: usize = 256;
 /// Default maximum dynamic dependency edges retained.
-pub const DEFAULT_MAX_DYNAMIC_EDGES: usize = 1024;
+pub const DEFAULT_MAX_DYNAMIC_EDGES: usize = 65_536;
 
 /// Engine options controlling dynamic passes, spill stabilization, budgets, and
 /// trace collection.
@@ -859,41 +861,6 @@ fn filter_diagnostics_at(
         } => !targets.contains(&(sheet.clone(), *cell)),
         _ => true,
     });
-}
-
-fn expand_changed_with_spills(
-    pending: &BTreeSet<CellKey>,
-    spills: &BTreeMap<CellKey, SpillInfo>,
-    spill_owners: &BTreeMap<CellKey, CellKey>,
-) -> BTreeSet<CellKey> {
-    let mut expanded = pending.clone();
-    let mut queue: Vec<CellKey> = pending.iter().cloned().collect();
-    while let Some(key) = queue.pop() {
-        let mut affected_anchors: Vec<CellKey> = Vec::new();
-        if spills.contains_key(&key) {
-            affected_anchors.push(key.clone());
-        }
-        if let Some(owner) = spill_owners.get(&key) {
-            affected_anchors.push(owner.clone());
-        }
-        // Any anchor whose spill bounds contain this cell affects the spill.
-        for (anchor, info) in spills {
-            if anchor.0 == key.0 && info.bounds.contains(key.1) {
-                affected_anchors.push(anchor.clone());
-            }
-        }
-        for anchor in affected_anchors {
-            if expanded.insert(anchor.clone()) {
-                queue.push(anchor.clone());
-            }
-            for (child, owner) in spill_owners {
-                if *owner == anchor && expanded.insert(child.clone()) {
-                    queue.push(child.clone());
-                }
-            }
-        }
-    }
-    expanded
 }
 
 /// Convenience: runs a full evaluation over a workbook and returns the

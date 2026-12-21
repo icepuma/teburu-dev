@@ -342,19 +342,20 @@ pub enum DefinedNameTarget {
 /// Classified definition of a defined name's `refers_to` text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DefinedNameDefinition {
-    /// The name refers to one or more reference targets (possibly with dynamic
-    /// reference functions such as `INDIRECT`/`OFFSET`).
+    /// The name refers to exactly its reference targets.
     Reference {
         /// Direct resolved/unresolved reference targets in source order.
         targets: Vec<DefinedNameTarget>,
-        /// Sorted dynamic reference function names used by the definition.
+        /// Always empty: a definition with functions is a [`Self::Value`].
         dynamic_functions: Vec<String>,
     },
-    /// The name evaluates to a constant or value-producing formula.
+    /// The name must be evaluated: a constant, a formula, or a computed
+    /// reference such as `OFFSET(...)` or an intersection.
     Value {
         /// Reference targets used by the value formula (empty for constants).
         targets: Vec<DefinedNameTarget>,
-        /// Sorted dynamic reference function names used by the definition.
+        /// Sorted dynamic reference and volatile function names used by the
+        /// definition, and `:` when it computes the end of a range.
         dynamic_functions: Vec<String>,
     },
     /// The `refers_to` text could not be parsed or resolved into a definition.
@@ -483,7 +484,7 @@ pub struct BoundArray {
 }
 
 /// A bound expression node with its source span.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct BoundExpr {
     /// Bound expression payload.
     pub kind: BoundExprKind,
@@ -491,7 +492,58 @@ pub struct BoundExpr {
     pub span: Span,
 }
 
+// Deriving this would use one stack frame per operator of a long chain.
+impl Clone for BoundExpr {
+    fn clone(&self) -> Self {
+        // The derived code is faster for the common expression without a chain.
+        let is_chain = matches!(
+            &self.kind,
+            BoundExprKind::Binary { left: operand, .. } | BoundExprKind::Percent(operand)
+                if matches!(operand.kind, BoundExprKind::Binary { .. } | BoundExprKind::Percent(_))
+        );
+        if !is_chain {
+            return Self::new(self.kind.clone(), self.span);
+        }
+        let Ok(cloned) = self.map_operands(|operand| {
+            Ok::<_, std::convert::Infallible>(Self::new(operand.kind.clone(), operand.span))
+        });
+        cloned
+    }
+}
+
 impl BoundExpr {
+    /// Rebuilds an operator chain with `map` applied to its operands. Chains such
+    /// as `A1+A2+...` nest on the left, so that side is followed in a loop.
+    /// Any other expression is itself the only operand.
+    pub(crate) fn map_operands<E>(
+        &self,
+        mut map: impl FnMut(&Self) -> Result<Self, E>,
+    ) -> Result<Self, E> {
+        let mut chain = Vec::with_capacity(8);
+        let mut current = self;
+        while let BoundExprKind::Binary { left: operand, .. } | BoundExprKind::Percent(operand) =
+            &current.kind
+        {
+            chain.push(current);
+            current = operand;
+        }
+        let mut result = map(current)?;
+        for node in chain.into_iter().rev() {
+            let left = Box::new(result);
+            let kind = if let BoundExprKind::Binary { op, right, .. } = &node.kind {
+                BoundExprKind::Binary {
+                    op: *op,
+                    left,
+                    right: Box::new(map(right)?),
+                }
+            } else {
+                BoundExprKind::Percent(left)
+            };
+            result = Self::new(kind, node.span);
+        }
+        Ok(result)
+    }
+
     /// Creates a bound expression node.
     #[must_use]
     pub fn new(kind: BoundExprKind, span: Span) -> Self {

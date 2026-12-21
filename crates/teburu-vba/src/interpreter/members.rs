@@ -1,6 +1,6 @@
 use super::{
     Expr, Frame, Interpreter, ObjectRef, ObjectSlot, ProcedureKind, Rc, RuntimeError, Span, Value,
-    Visibility, error_number, select_procedure_from_group,
+    Visibility, error_number, select_procedure_from_group, stack,
 };
 
 impl Interpreter {
@@ -27,6 +27,19 @@ impl Interpreter {
     }
 
     pub(super) fn call_host_object_method(
+        &mut self,
+        id: usize,
+        name: Option<&str>,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
+        let buffered = |this: &Self| this.model.object(id).map_or(0, super::memory::buffer_bytes);
+        let before = buffered(self);
+        let result = self.dispatch_host_object_method(id, name, args);
+        self.memory.count(buffered(self).saturating_sub(before));
+        result
+    }
+
+    fn dispatch_host_object_method(
         &mut self,
         id: usize,
         name: Option<&str>,
@@ -137,6 +150,18 @@ impl Interpreter {
                 }
                 return result;
             }
+            (crate::object_model::HostObject::Dictionary(_), Some(method))
+                if method.eq_ignore_ascii_case("add") =>
+            {
+                let mut owned = args.to_vec();
+                for arg in &mut owned {
+                    if let Some(value) = arg.value.take() {
+                        // `args` holds the second handle.
+                        arg.value = Some(self.own_value(value, 2)?);
+                    }
+                }
+                crate::object_model::call_method(&mut self.model, &mut object, name, &owned)
+            }
             (crate::object_model::HostObject::Dictionary(_), None) => {
                 crate::object_model::call_method(&mut self.model, &mut object, None, args)
             }
@@ -149,10 +174,10 @@ impl Interpreter {
         if let Some((sheet, range)) = range_mutation
             && !matches!(mapped, Value::Bool(false))
         {
-            self.notify_sheet_change(&sheet, range);
+            self.notify_sheet_change(&sheet, range)?;
         }
         if let Some(sheet) = calc_sheet {
-            self.notify_sheet_calculate(&sheet);
+            self.notify_sheet_calculate(&sheet)?;
         }
         Ok(mapped)
     }
@@ -276,6 +301,7 @@ impl Interpreter {
         clippy::too_many_arguments,
         reason = "signature mirrors the underlying API/protocol shape"
     )]
+    #[inline(never)]
     pub(super) fn eval_member_call(
         &mut self,
         frame: &mut Frame,
@@ -288,7 +314,7 @@ impl Interpreter {
     ) -> Result<Value, RuntimeError> {
         if let Some(module_idx) = self.module_qualifier(frame, object_expr) {
             let lower = name.to_ascii_lowercase();
-            let module = self.program.modules[module_idx].clone();
+            let module = Rc::clone(&self.program.modules[module_idx]);
             if let Some(group) = module.methods.get(&lower)
                 && let Some(index) = select_procedure_from_group(group, allow_sub)
             {
@@ -349,7 +375,9 @@ impl Interpreter {
                 format!("module '{}' has no procedure '{}'", module.name, name),
             ));
         }
-        let object_value = self.eval_expr(frame, object_expr)?;
+        let object_value = self.with_stack(stack::MEMBER_CALL, |this| {
+            this.eval_expr(frame, object_expr)
+        })?;
         if let Some((index, this)) =
             self.interface_member(frame, object_expr, &object_value, name, |group| {
                 select_procedure_from_group(group, allow_sub)

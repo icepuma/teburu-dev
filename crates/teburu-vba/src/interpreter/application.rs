@@ -1,6 +1,6 @@
 use super::{
     Interpreter, ObjectRef, PreparedArg, Rc, RefCell, RuntimeError, Span, Value, VbaType,
-    error_number,
+    error_number, stack,
 };
 
 impl Interpreter {
@@ -100,6 +100,7 @@ impl Interpreter {
         Ok(Value::Object(Some(ObjectRef::HostObject(index))))
     }
 
+    #[inline(never)]
     pub(super) fn call_application_run(
         &mut self,
         args: &[crate::object_model::CallArg],
@@ -136,7 +137,9 @@ impl Interpreter {
             })
             .collect();
         let _ = CallArg::omitted;
-        self.invoke_procedure(proc_index, &prepared, None)
+        self.with_stack(stack::HOST_CALL, |this| {
+            this.invoke_procedure(proc_index, &prepared, None)
+        })
     }
 
     pub(super) fn call_application_picker(

@@ -4,6 +4,7 @@ use super::{
 };
 
 impl Interpreter {
+    #[inline(never)]
     pub(super) fn assign_indexed(
         &mut self,
         frame: &mut Frame,
@@ -126,7 +127,7 @@ impl Interpreter {
             ExprKind::Member { object, name, bang } => {
                 if let Some(module_idx) = self.module_qualifier(frame, object) {
                     let lower = name.to_ascii_lowercase();
-                    let module = self.program.modules[module_idx].clone();
+                    let module = Rc::clone(&self.program.modules[module_idx]);
                     let Some(global) = module
                         .globals
                         .iter()

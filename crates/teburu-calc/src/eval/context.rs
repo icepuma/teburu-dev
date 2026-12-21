@@ -159,6 +159,10 @@ impl FunctionContext for Evaluator<'_> {
         }
     }
 
+    fn wants_reference(&self) -> bool {
+        self.wants_reference
+    }
+
     fn resolve_reference_text(&mut self, text: &str) -> Result<Value, EvalError> {
         self.resolve_reference_text_inner(text)
     }
@@ -181,10 +185,8 @@ impl FunctionContext for Evaluator<'_> {
             || a.bounds.col_count() != b.bounds.col_count()
             || n > self.limits.max_array_cells
             || n * 3 > self.remaining_fuel()
-            || !self.overlays.is_empty()
-            || !self.cycle_overrides.is_empty()
-            || !self.spill_child_values.is_empty()
-            || !self.known_spill_owner.is_empty()
+            || !self.is_stable(a)
+            || !self.is_stable(b)
         {
             return None;
         }
@@ -221,14 +223,12 @@ impl FunctionContext for Evaluator<'_> {
     }
 
     fn stored_sum(&mut self, reference: &Reference) -> Result<Option<f64>, EvalError> {
+        // Adding negative zero does not change any number.
+        const SKIPPED: f64 = -0.0;
         let Some(area) = reference.single_area() else {
             return Ok(None);
         };
-        if !self.overlays.is_empty()
-            || !self.cycle_overrides.is_empty()
-            || !self.spill_child_values.is_empty()
-            || !self.known_spill_owner.is_empty()
-        {
+        if !self.is_stable(area) {
             return Ok(None);
         }
         let Some(sheet) = self.workbook.sheet(&area.sheet_id) else {
@@ -268,18 +268,19 @@ impl FunctionContext for Evaluator<'_> {
             bounds = tail;
         }
         for (addr, cell) in sheet.data().iter_range_compact(bounds) {
+            // SUM skips text, Boolean values and blanks in a range. An error needs
+            // the ordinary read. So does a pending formula. Never read a file cache.
             sum += match cell.content() {
                 CellContent::Value(teburu_core::CellValue::Number(n)) => *n,
-                // Only completed nodes are stable for this pass. Never read a file cache.
+                CellContent::Value(teburu_core::CellValue::Error(_)) => return Ok(None),
+                CellContent::Value(_) => SKIPPED,
                 CellContent::Formula(_) => {
-                    let Some(Value::Number(n)) =
-                        self.scheduled_value(&(area.sheet_id.clone(), addr))
-                    else {
-                        return Ok(None);
-                    };
-                    *n
+                    match self.scheduled_value(&(area.sheet_id.clone(), addr)) {
+                        Some(Value::Number(n)) => *n,
+                        Some(Value::Text(_) | Value::Bool(_) | Value::Empty) => SKIPPED,
+                        _ => return Ok(None),
+                    }
                 }
-                _ => return Ok(None),
             };
             count += 1;
         }
@@ -318,20 +319,22 @@ impl FunctionContext for Evaluator<'_> {
                     targets.insert((area.sheet_id.clone(), addr));
                 }
             }
-            for key in self.spill_child_values.keys() {
-                if key.0 == area.sheet_id && area.bounds.contains(key.1) {
-                    targets.insert(key.clone());
-                }
+            let (start, end) = (area.top_left(), area.bottom_right());
+            if start > end {
+                continue;
             }
-            for key in self.overlays.keys() {
-                if key.0 == area.sheet_id && area.bounds.contains(key.1) {
-                    targets.insert(key.clone());
-                }
-            }
-            for key in self.cycle_overrides.keys() {
-                if key.0 == area.sheet_id && area.bounds.contains(key.1) {
-                    targets.insert(key.clone());
-                }
+            let rows = (area.sheet_id.clone(), start)..=(area.sheet_id.clone(), end);
+            for cells in [
+                &self.spill_child_values,
+                &self.overlays,
+                &self.cycle_overrides,
+            ] {
+                targets.extend(
+                    cells
+                        .range(rows.clone())
+                        .filter(|(key, _)| area.bounds.contains(key.1))
+                        .map(|(key, _)| key.clone()),
+                );
             }
         }
         targets.into_iter().collect()

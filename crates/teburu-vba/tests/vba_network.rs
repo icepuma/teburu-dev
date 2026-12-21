@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use teburu_vba::{
     CapabilityKind, CapabilityResult, ExecutionLimits, HostServices, HttpRequest, HttpResponse,
     Interpreter, MockResponse, MockTransport, NetworkError, NetworkPolicy, NetworkRuntime,
-    PendingInteractionKind, Program, SandboxHost, Value, VbaSession, host_matches_pattern,
-    parse_http_url, validate_request,
+    PendingInteractionKind, Program, SandboxHost, Transport, Value, VbaSession,
+    host_matches_pattern, parse_http_url, validate_request,
 };
 
 fn runtime(policy: NetworkPolicy, transport: MockTransport) -> NetworkRuntime<MockTransport> {
@@ -116,6 +116,22 @@ fn ssrf_targets_blocked_by_default_even_when_allowlisted() {
         "http://[::1]/",
         "http://[::ffff:127.0.0.1]/",
         "http://0.0.0.0/",
+        "http://127.1/",
+        "http://2130706433/",
+        "http://0x7f000001/",
+        "http://0X7F.1/",
+        "http://0177.0.0.1/",
+        "http://127.0.0.1./",
+        "http://0251.0376.0251.0376/",
+        "http://256.1.1.1/",
+        "http://08.8.8.8/",
+        "http://1.2.3.4.5/",
+        "http://[::127.0.0.1]/",
+        "http://[::ffff:100.64.0.1]/",
+        "http://[::ffff:0:127.0.0.1]/",
+        "http://[64:ff9b::7f00:1]/",
+        "http://[2002:7f00:1::1]/",
+        "http://[fec0::1]/",
     ] {
         let host = parse_http_url(target).unwrap().host;
         let mut rt = runtime(
@@ -603,4 +619,93 @@ fn external_data_and_host_object_capabilities_are_explicit() {
         host.resolve_capability(&missing),
         teburu_vba::HostReply::Denied { .. }
     ));
+}
+
+#[test]
+fn public_addresses_and_names_with_digits_are_not_private() {
+    let transport = MockTransport::new().with_default(MockResponse::ok_text("ok"));
+    for target in [
+        "http://8.8.8.8/",
+        "http://134744072/",
+        "http://[2606:4700::1111]/",
+        "http://[64:ff9b::808:808]/",
+        "http://127.0.0.1.example.com/",
+        "http://10.example/",
+        "http://0x7f.example/",
+    ] {
+        let mut rt = runtime(NetworkPolicy::allow(["*"]), transport.clone());
+        let result = rt.execute(&HttpRequest::get(target));
+        assert!(result.is_ok(), "{target}: {result:?}");
+    }
+}
+
+#[test]
+fn names_that_resolve_to_private_addresses_are_blocked_on_every_hop() {
+    let transport = || {
+        MockTransport::new()
+            .with_default(MockResponse::ok_text("secret"))
+            .with_addresses(
+                "inside.example",
+                ["93.184.215.14", "10.0.0.7"].map(|a| a.parse().unwrap()),
+            )
+            .with_addresses(
+                "inside6.example",
+                ["::ffff:169.254.169.254".parse().unwrap()],
+            )
+            .with_addresses("nowhere.example", [])
+            .with_route(
+                "GET",
+                "https://public.example/",
+                MockResponse::Respond {
+                    status: 302,
+                    headers: BTreeMap::from([(
+                        "Location".to_string(),
+                        "https://inside.example/".to_string(),
+                    )]),
+                    body: Vec::new(),
+                },
+            )
+    };
+    for url in [
+        "https://inside.example/",
+        "https://INSIDE.example./",
+        "https://inside6.example/",
+        "https://public.example/",
+    ] {
+        let mut runtime = runtime(NetworkPolicy::allow(["*"]), transport());
+        let request = HttpRequest {
+            follow_redirects: true,
+            ..HttpRequest::get(url)
+        };
+        let result = runtime.execute(&request);
+        assert!(
+            matches!(result, Err(NetworkError::PrivateAddressBlocked(_))),
+            "{url}: {result:?}"
+        );
+    }
+    let mut blocked = runtime(NetworkPolicy::allow(["*"]), transport());
+    let missing = blocked.execute(&HttpRequest::get("https://nowhere.example/"));
+    assert!(matches!(missing, Err(NetworkError::Transport(_))));
+    let mut allowed = runtime(
+        NetworkPolicy::allow(["*"]).allowing_private_network(),
+        transport(),
+    );
+    assert!(
+        allowed
+            .execute(&HttpRequest::get("https://inside.example/"))
+            .is_ok()
+    );
+}
+
+#[test]
+fn transports_that_do_not_report_addresses_are_refused() {
+    struct Silent;
+    impl Transport for Silent {
+        fn send(&mut self, _: &HttpRequest) -> Result<HttpResponse, NetworkError> {
+            panic!("sent without an address check");
+        }
+    }
+    let mut runtime = NetworkRuntime::new(NetworkPolicy::allow(["*"]), Silent);
+    let result = runtime.execute(&HttpRequest::get("https://example.com/"));
+    assert!(matches!(result, Err(NetworkError::Transport(_))));
 }

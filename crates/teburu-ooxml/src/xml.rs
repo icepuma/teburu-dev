@@ -593,37 +593,59 @@ pub(crate) fn attribute_local_value(
     Ok(value.map(std::borrow::Cow::into_owned))
 }
 
-/// Reads selected attributes in one pass. Borrow values that need no normalization.
+/// Reads selected attributes by local name in one pass. Borrow values that need no normalization.
 pub(crate) fn local_attributes<'a, const N: usize>(
     part: &str,
     element: &'a BytesStart<'_>,
     names: [&str; N],
     position: u64,
 ) -> OoxmlResult<[Option<std::borrow::Cow<'a, str>>; N]> {
+    select_attributes(part, element, names, position, true)
+}
+
+/// Reads selected attributes by full name, including any prefix, in one pass.
+pub(crate) fn exact_attributes<'a, const N: usize>(
+    part: &str,
+    element: &'a BytesStart<'_>,
+    names: [&str; N],
+    position: u64,
+) -> OoxmlResult<[Option<std::borrow::Cow<'a, str>>; N]> {
+    select_attributes(part, element, names, position, false)
+}
+
+fn select_attributes<'a, const N: usize>(
+    part: &str,
+    element: &'a BytesStart<'_>,
+    names: [&str; N],
+    position: u64,
+    ignore_prefix: bool,
+) -> OoxmlResult<[Option<std::borrow::Cow<'a, str>>; N]> {
+    let error = |detail: String| OoxmlError::Xml {
+        part: part.to_owned(),
+        offset: position,
+        detail,
+    };
     let mut found = [const { None }; N];
     for attribute in element.attributes() {
-        let attribute = attribute.map_err(|error| OoxmlError::Xml {
-            part: part.to_owned(),
-            offset: position,
-            detail: format!("invalid attribute: {error}"),
-        })?;
+        let attribute =
+            attribute.map_err(|problem| error(format!("invalid attribute: {problem}")))?;
         let raw_key = attribute.key.as_ref();
-        let local = raw_key.rsplit_once(':').map_or(raw_key, |(_, local)| local);
-        if let Some(i) = names.iter().position(|name| *name == local) {
+        let key = match raw_key.rsplit_once(':') {
+            Some((_, local)) if ignore_prefix => local,
+            _ => raw_key,
+        };
+        if let Some(i) = names.iter().position(|name| *name == key) {
             if found[i].is_some() {
-                return Err(OoxmlError::Xml {
-                    part: part.to_owned(),
-                    offset: position,
-                    detail: format!("duplicate attribute with local name '{local}'"),
-                });
+                let kind = if ignore_prefix {
+                    " with local name"
+                } else {
+                    ""
+                };
+                return Err(error(format!("duplicate attribute{kind} '{key}'")));
             }
             let value = attribute
                 .normalized_value(XmlVersion::Implicit1_0)
-                .map_err(|error| OoxmlError::Xml {
-                    part: part.to_owned(),
-                    offset: position,
-                    detail: format!("invalid attribute '{raw_key}': {error}"),
-                })?;
+                .map_err(|problem| error(format!("invalid attribute '{raw_key}': {problem}")))?;
             found[i] = Some(value);
         }
     }
@@ -638,32 +660,8 @@ pub(crate) fn attribute_value(
     name: &str,
     position: u64,
 ) -> OoxmlResult<Option<String>> {
-    let mut found = None;
-    for attribute in element.attributes() {
-        let attribute = attribute.map_err(|error| OoxmlError::Xml {
-            part: part.to_owned(),
-            offset: position,
-            detail: format!("invalid attribute: {error}"),
-        })?;
-        if attribute.key.as_ref() == name {
-            if found.is_some() {
-                return Err(OoxmlError::Xml {
-                    part: part.to_owned(),
-                    offset: position,
-                    detail: format!("duplicate attribute '{name}'"),
-                });
-            }
-            let value = attribute
-                .normalized_value(XmlVersion::Implicit1_0)
-                .map_err(|error| OoxmlError::Xml {
-                    part: part.to_owned(),
-                    offset: position,
-                    detail: format!("invalid attribute '{name}': {error}"),
-                })?;
-            found = Some(value.into_owned());
-        }
-    }
-    Ok(found)
+    let [value] = exact_attributes(part, element, [name], position)?;
+    Ok(value.map(std::borrow::Cow::into_owned))
 }
 
 /// Reads the root element name and namespace IRI of an XML document.

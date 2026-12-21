@@ -283,7 +283,7 @@ pub use module::{
 };
 pub use network::{
     MockResponse, MockTransport, NetworkError, NetworkPolicy, NetworkRuntime, ParsedUrl, Transport,
-    host_matches_pattern, parse_http_url, validate_request,
+    host_matches_pattern, is_private_address, parse_http_url, validate_request,
 };
 pub use object_model::{
     ApplicationState, AutoFilterCriterion, AutoFilterInfo, BorderFormat, CallArg, CellSnapshot,

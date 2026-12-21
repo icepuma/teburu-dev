@@ -31,6 +31,7 @@ use ranking::{
 use teburu_core::value::ExcelError;
 
 use super::criteria_arg;
+use super::extent::aligned_arrays;
 use teburu_calc::error::FunctionResult;
 use teburu_calc::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
@@ -574,56 +575,98 @@ fn fn_countif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
     finite_or_num(count as f64)
 }
 
-fn parse_criteria_pairs(
+struct CriteriaRanges {
+    ranges: Vec<Array>,
+    criteria: Vec<teburu_calc::criteria::Criteria>,
+    /// Positions after the last value. They are blank in every range.
+    omitted: u64,
+}
+
+impl CriteriaRanges {
+    /// Returns whether the position satisfies every criterion.
+    fn matches(&self, row: usize, col: usize, locale: &teburu_calc::coerce::Locale) -> bool {
+        self.ranges
+            .iter()
+            .zip(&self.criteria)
+            .all(|(range, criteria)| {
+                range
+                    .get(row, col)
+                    .is_some_and(|cell| criteria.matches(cell, locale))
+            })
+    }
+}
+
+/// Reads criteria pairs from `args[start..]`. The optional
+/// `target` argument must have the same shape as the ranges.
+fn criteria_ranges(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
+    target: Option<usize>,
     start: usize,
-) -> FunctionResult<Vec<(Array, teburu_calc::criteria::Criteria)>> {
-    let mut pairs = Vec::new();
+) -> FunctionResult<(Option<Array>, CriteriaRanges)> {
+    let mut values = Vec::new();
+    if let Some(index) = target {
+        values.push(range_arg(ctx, args, index)?);
+    }
+    let mut criteria = Vec::new();
     let mut index = start;
     while index + 1 < args.len() {
-        let range = array_arg(ctx, args, index)?;
-        let criteria = criteria_arg(ctx, args, index + 1)?;
-        pairs.push((range, criteria));
+        values.push(range_arg(ctx, args, index)?);
+        criteria.push(criteria_arg(ctx, args, index + 1)?);
         index += 2;
     }
     if index != args.len() {
         return Err(ExcelError::Value.into());
     }
-    Ok(pairs)
+    let (mut ranges, omitted) = aligned_arrays(ctx, values)?;
+    let target = target.map(|_| ranges.remove(0));
+    Ok((
+        target,
+        CriteriaRanges {
+            ranges,
+            criteria,
+            omitted,
+        },
+    ))
+}
+
+fn range_arg(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    index: usize,
+) -> FunctionResult<Value> {
+    match teburu_calc::helpers::arg_raw(ctx, args, index)? {
+        Value::Error(error) => Err(error.into()),
+        Value::Reference(reference) if reference.single_area().is_none() => {
+            Err(ExcelError::Value.into())
+        }
+        value => Ok(value),
+    }
 }
 
 fn fn_countifs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     if args.len() < 2 || !args.len().is_multiple_of(2) {
         return Err(ExcelError::Value.into());
     }
-    let pairs = parse_criteria_pairs(ctx, args, 0)?;
-    let Some((first, _)) = pairs.first() else {
+    let (_, pairs) = criteria_ranges(ctx, args, None, 0)?;
+    let Some(first) = pairs.ranges.first() else {
         return Err(ExcelError::Value.into());
     };
-    let rows = first.rows();
-    let cols = first.cols();
-    for (range, _) in &pairs {
-        if range.rows() != rows || range.cols() != cols {
-            return Err(ExcelError::Value.into());
-        }
-    }
+    let (rows, cols) = (first.rows(), first.cols());
     let locale = ctx.locale().clone();
     let mut count = 0u64;
+    if pairs.omitted > 0
+        && pairs
+            .criteria
+            .iter()
+            .all(|criteria| criteria.matches(&Value::Empty, &locale))
+    {
+        count = pairs.omitted;
+    }
     for row in 0..rows {
         for col in 0..cols {
             ctx.consume_fuel(1)?;
-            let mut matched = true;
-            for (range, criteria) in &pairs {
-                let Some(cell) = range.get(row, col) else {
-                    return Err(ExcelError::Value.into());
-                };
-                if !criteria.matches(cell, &locale) {
-                    matched = false;
-                    break;
-                }
-            }
-            if matched {
+            if pairs.matches(row, col, &locale) {
                 count = count.saturating_add(1);
             }
         }
@@ -633,86 +676,46 @@ fn fn_countifs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionR
 
 fn fn_averageif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let criteria = criteria_arg(ctx, args, 1)?;
-    let criteria_array = array_arg(ctx, args, 0)?;
-    let average_array = if is_missing_slot(args, 2) {
-        criteria_array.clone()
-    } else {
-        array_arg(ctx, args, 2)?
+    let mut values = vec![range_arg(ctx, args, 0)?];
+    if !is_missing_slot(args, 2) {
+        values.push(range_arg(ctx, args, 2)?);
+    }
+    let (mut arrays, omitted) = aligned_arrays(ctx, values)?;
+    let range = arrays.remove(0);
+    let target = arrays.pop().unwrap_or_else(|| range.clone());
+    let pairs = CriteriaRanges {
+        ranges: vec![range],
+        criteria: vec![criteria],
+        omitted,
     };
-    if criteria_array.rows() != average_array.rows()
-        || criteria_array.cols() != average_array.cols()
-    {
-        return Err(ExcelError::Value.into());
-    }
-    let locale = ctx.locale().clone();
-    let mut sum = 0.0;
-    let mut count = 0u64;
-    for row in 0..criteria_array.rows() {
-        for col in 0..criteria_array.cols() {
-            ctx.consume_fuel(1)?;
-            let Some(criteria_cell) = criteria_array.get(row, col) else {
-                return Err(ExcelError::Value.into());
-            };
-            if !criteria.matches(criteria_cell, &locale) {
-                continue;
-            }
-            let Some(cell) = average_array.get(row, col) else {
-                return Err(ExcelError::Value.into());
-            };
-            match cell {
-                Value::Error(error) => return Err((*error).into()),
-                Value::Number(number) => {
-                    sum += number;
-                    count = count.saturating_add(1);
-                }
-                _ => {}
-            }
-        }
-    }
-    if count == 0 {
-        return Err(ExcelError::Div0.into());
-    }
-    finite_or_num(sum / count as f64)
+    average_matches(ctx, &target, &pairs)
 }
 
 fn fn_averageifs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     if args.len() < 3 || args.len().is_multiple_of(2) {
         return Err(ExcelError::Value.into());
     }
-    let average_array = array_arg(ctx, args, 0)?;
-    let rows = average_array.rows();
-    let cols = average_array.cols();
-    let pairs = parse_criteria_pairs(ctx, args, 1)?;
-    for (range, _) in &pairs {
-        if range.rows() != rows || range.cols() != cols {
-            return Err(ExcelError::Value.into());
-        }
-    }
+    let (target, pairs) = criteria_ranges(ctx, args, Some(0), 1)?;
+    average_matches(ctx, &target.ok_or(ExcelError::Value)?, &pairs)
+}
+
+fn average_matches(
+    ctx: &mut dyn FunctionContext,
+    target: &Array,
+    pairs: &CriteriaRanges,
+) -> FunctionResult<Value> {
     let locale = ctx.locale().clone();
     let mut sum = 0.0;
     let mut count = 0u64;
-    for row in 0..rows {
-        for col in 0..cols {
+    for row in 0..target.rows() {
+        for col in 0..target.cols() {
             ctx.consume_fuel(1)?;
-            let mut matched = true;
-            for (range, criteria) in &pairs {
-                let Some(cell) = range.get(row, col) else {
-                    return Err(ExcelError::Value.into());
-                };
-                if !criteria.matches(cell, &locale) {
-                    matched = false;
-                    break;
-                }
-            }
-            if !matched {
+            if !pairs.matches(row, col, &locale) {
                 continue;
             }
-            let Some(cell) = average_array.get(row, col) else {
-                return Err(ExcelError::Value.into());
-            };
-            match cell {
-                Value::Error(error) => return Err((*error).into()),
-                Value::Number(number) => {
+            match target.get(row, col) {
+                Some(Value::Error(error)) => return Err((*error).into()),
+                Some(Value::Number(number)) => {
                     sum += number;
                     count = count.saturating_add(1);
                 }

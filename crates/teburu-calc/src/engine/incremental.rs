@@ -1,8 +1,9 @@
 use super::{
     BTreeMap, BTreeSet, CalcNodeId, CellKey, DIAG_DYNAMIC_PASS_LIMIT, DIAG_STABILIZATION_LIMIT,
-    Diagnostic, EvalError, Evaluator, Profiler, RoundOutput, Severity, SpillState, Value,
-    WorkbookSession, attach_spill_trace, bind_state, build_trace, engine_diagnostic,
-    expand_changed_with_spills, filter_diagnostics_at, filter_iterative_reports, run_iterative_scc,
+    Diagnostic, DiagnosticLocation, EvalError, Evaluator, Profiler, RoundOutput, Severity,
+    SpillState, Value, WorkbookSession, attach_spill_trace, bind_state, build_trace,
+    competing_anchors, engine_diagnostic, expand_changed_with_spills, filter_diagnostics_at,
+    filter_iterative_reports, learn_references, run_iterative_scc, settled_first,
     stats_from_evaluation,
 };
 
@@ -23,16 +24,14 @@ impl WorkbookSession<'_> {
             p.data.formulas = self.graph.node_count();
             p.data.dependencies = self.graph.dependency_count;
         }
-        let expanded_changed = expand_changed_with_spills(
-            &self.pending_edits,
-            &self.evaluation.spills,
-            &self.evaluation.spill_owners,
-        );
+        let expanded_changed =
+            expand_changed_with_spills(&self.pending_edits, &self.evaluation.spills);
         let mut dirty_nodes = self.initial_dirty_nodes(&expanded_changed);
         let initial_dirty_count = dirty_nodes.len();
 
         let mut current_diagnostics = self.evaluation.diagnostics.clone();
         filter_diagnostics_at(&mut current_diagnostics, &expanded_changed, &self.workbook);
+        current_diagnostics.retain(|diagnostic| !is_unplaced(diagnostic));
         let mut limit_diagnostics: Vec<Diagnostic> = Vec::new();
         let mut merged_trace_cells = self.evaluation.trace.cells.clone();
         let mut trace_truncated = self.evaluation.trace.truncated;
@@ -46,6 +45,11 @@ impl WorkbookSession<'_> {
         let mut evaluated_formula_cells_total: BTreeSet<CellKey> = BTreeSet::new();
         let settings = self.workbook.calc_settings().clone();
 
+        if self.pending_formula_change {
+            // A failed calculation is retried without the dropped spill layout.
+            self.pending_edits.clone_from(&expanded_changed);
+            self.drop_removed_formulas();
+        }
         if let Some(p) = profile.as_mut() {
             p.data.invalidation_ms = (p.now)() - start;
         }
@@ -110,6 +114,14 @@ impl WorkbookSession<'_> {
             for &id in &dirty_nodes {
                 dirty[id] = true;
             }
+            // A dynamic reference can move to a formula that is still pending.
+            let moving = graph_snapshot
+                .dynamic_nodes()
+                .into_iter()
+                .chain(graph_snapshot.fixed_edit_seeds.iter().copied())
+                .filter(|&id| dirty[id])
+                .collect();
+            let (settled, deferred) = settled_first(graph_snapshot, &schedule, &moving);
             let evaluation_start = profile.as_ref().map_or(0., |p| (p.now)());
 
             let RoundOutput {
@@ -160,39 +172,59 @@ impl WorkbookSession<'_> {
                 evaluator.set_known_spill_owners(known_owners);
                 let mut round_values: BTreeMap<CellKey, Value> = BTreeMap::new();
                 let mut round_iterative_reports = Vec::new();
-                for group in &schedule.groups {
-                    let group_dirty = group.nodes.iter().any(|&node| dirty[node]);
-                    if !group_dirty {
-                        continue;
-                    }
-                    if group.cyclic && settings.iterate() {
-                        let report = run_iterative_scc(
-                            &mut evaluator,
-                            graph_snapshot,
-                            &group.nodes,
-                            &settings,
-                            &mut round_values,
-                        )?;
-                        round_iterative_reports.push(report);
-                    } else {
-                        for &node_id in &group.nodes {
-                            if !dirty[node_id] {
-                                continue;
-                            }
-                            let Some(node) = graph_snapshot.node(node_id) else {
-                                continue;
-                            };
-                            let value =
-                                evaluator.evaluate_cell_value(&node.sheet_id, node.address)?;
-                            // Only publish completed acyclic producers to lookup
-                            // and array caches. Recursive reads are not settled.
-                            if reuse_clean && !group.cyclic {
-                                evaluator.scheduled_values.insert(node.cell_key(), value);
-                            } else {
-                                round_values.insert(node.cell_key(), value);
+                let evaluate = || -> Result<(), EvalError> {
+                    for group in settled.into_iter().chain(deferred) {
+                        let group_dirty = group.nodes.iter().any(|&node| dirty[node]);
+                        if !group_dirty {
+                            continue;
+                        }
+                        if group.cyclic && settings.iterate() {
+                            let report = run_iterative_scc(
+                                &mut evaluator,
+                                graph_snapshot,
+                                &group.nodes,
+                                &settings,
+                                &mut round_values,
+                            )?;
+                            round_iterative_reports.push(report);
+                        } else {
+                            for &node_id in &group.nodes {
+                                if !dirty[node_id] {
+                                    continue;
+                                }
+                                let Some(node) = graph_snapshot.node(node_id) else {
+                                    continue;
+                                };
+                                let value =
+                                    evaluator.evaluate_cell_value(&node.sheet_id, node.address)?;
+                                // Only publish completed acyclic producers to lookup
+                                // and array caches. Recursive reads are not settled.
+                                if reuse_clean && !group.cyclic {
+                                    evaluator.scheduled_values.insert(node.cell_key(), value);
+                                } else {
+                                    round_values.insert(node.cell_key(), value);
+                                }
                             }
                         }
                     }
+                    Ok(())
+                };
+                if let Err(error) = evaluate() {
+                    let references = evaluator.dynamic_references().clone();
+                    drop(evaluator);
+                    if matches!(error, EvalError::RecursionLimitExceeded { .. })
+                        && passes.dynamic < self.options.max_dynamic_passes
+                        && learn_references(&mut self.graph, references)
+                    {
+                        passes.dynamic += 1;
+                        if let Some(p) = profile.as_mut() {
+                            p.data
+                                .pass_stats
+                                .push(((p.now)() - pass_start, 0, true, false));
+                        }
+                        continue;
+                    }
+                    return Err(error);
                 }
                 round_values.append(&mut evaluator.scheduled_values);
                 let evaluated_cells = evaluator.evaluated_formula_cells().clone();
@@ -337,7 +369,18 @@ impl WorkbookSession<'_> {
                     }
                 }
             }
-            if dyn_changed && settings.iterate() {
+            for key in competing_anchors(
+                &old_spills,
+                &new_spills,
+                &old_spill_owners,
+                &new_child_owner,
+                &changed_spill_cells,
+                &dirty_keys,
+            ) {
+                next_dirty_seeds.extend(self.graph.node_id(&key.0, key.1));
+            }
+            // The old order can enter a changed cycle at a different member.
+            if dyn_changed {
                 let new_schedule = self.graph.shared_schedule();
                 for group in &new_schedule.groups {
                     if group.cyclic && group.nodes.iter().any(|node| dirty_nodes.contains(node)) {
@@ -422,6 +465,21 @@ impl WorkbookSession<'_> {
         }
         Ok(())
     }
+
+    /// Drops results of formulas that an edit replaced or cleared. Their
+    /// dependents are already marked, and the passes only visit formulas.
+    fn drop_removed_formulas(&mut self) {
+        let graph = &self.graph;
+        let is_formula = |key: &CellKey| graph.node_id(&key.0, key.1).is_some();
+        let evaluation = &mut self.evaluation;
+        evaluation.spills.retain(|anchor, _| is_formula(anchor));
+        evaluation.spill_owners.retain(|_, owner| is_formula(owner));
+        let owners = &evaluation.spill_owners;
+        evaluation
+            .values
+            .retain(|key, _| is_formula(key) || owners.contains_key(key));
+    }
+
     fn initial_dirty_nodes(
         &mut self,
         expanded_changed: &BTreeSet<CellKey>,
@@ -460,6 +518,16 @@ impl WorkbookSession<'_> {
             if let Some(id) = self.graph.node_id(&key.0, key.1) {
                 seed_nodes.insert(id);
             }
+        }
+        // Expressions inside names report errors without a cell. Evaluate all
+        // users of names again, because the owner of such an error is unknown.
+        if self
+            .evaluation
+            .diagnostics
+            .iter()
+            .any(|d| is_unplaced(d) && !self.bound.diagnostics.contains(d))
+        {
+            seed_nodes.extend(&self.graph.name_nodes);
         }
         let fixed_edit = self.options.fixed_inputs
             && self.registry.builtin_only
@@ -538,4 +606,8 @@ impl WorkbookSession<'_> {
         }
         continue_loop
     }
+}
+
+fn is_unplaced(diagnostic: &Diagnostic) -> bool {
+    matches!(diagnostic.primary, DiagnosticLocation::Sheet { .. })
 }

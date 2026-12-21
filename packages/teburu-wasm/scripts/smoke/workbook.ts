@@ -270,6 +270,22 @@ test('Workbook typed errors and lifecycle loops', () => {
   );
 });
 
+test('host values reject non-finite numbers and excessive nesting', () => {
+  const book = Workbook.fromBytes(quoteBytes);
+  try {
+    book.setValue('Sheet1', 'A1', 5);
+    for (const value of [NaN, Infinity, -Infinity, [[1, NaN]]])
+      assertTeburuError(() => book.setValue('Sheet1', 'A1', value as never), 'teburu.invalid_argument');
+    const cycle: unknown[] = [];
+    cycle.push(cycle);
+    assertTeburuError(() => book.setValue('Sheet1', 'A1', cycle as never), 'teburu.invalid_argument');
+    assert.equal(book.revision(), 1);
+    assert.deepEqual(book.getValue('Sheet1', 'A1'), { kind: 'number', value: 5 });
+  } finally {
+    book.free();
+  }
+});
+
 test('profiled scalar edits preserve full results and reset after structural changes', () => {
   const book = Workbook.fromBytes(quoteBytes);
   const reference = Workbook.fromBytes(quoteBytes);
@@ -307,7 +323,10 @@ test('profiled scalar edits preserve full results and reset after structural cha
     for (const b of [book, reference]) b.setValue('Sheet1', 'D1', 22);
     compare(false);
     for (const b of [book, reference]) b.clearCell('Sheet1', 'D1');
-    compare(false);
+    compare(true);
+    for (const b of [book, reference]) b.clearCell('Sheet1', 'A1');
+    const cleared = compare(true);
+    assert.ok(cleared.evaluatedFormulas > 0 && cleared.evaluatedFormulas < cleared.formulas);
     assert.equal(book.recalculateProfiled({ incremental: true, environment: { year: 2020 } }).profile.incremental, false);
     for (const b of [book, reference]) b.setValue('Sheet1', 'A1', 8);
     compare(false);

@@ -36,7 +36,7 @@ The engine implements **sandboxed capabilities, not ambient OS access** (ADR-001
 
 - `NetworkPolicy`: exact/`*.suffix`/`*` domain allowlists, `require_consent`, request/response byte limits, timeout, redirect controls, max requests, allowed methods/ports, and `allow_private_network` (default **false**).
 - URL validation rejects non-http(s) schemes, userinfo (`@`), percent-encoded hosts, backslashes, whitespace/control chars, invalid ports, overlong URLs.
-- SSRF protection blocks `localhost`, `*.localhost`, loopback, private, link-local, CGNAT, multicast, unspecified, and IPv4-mapped private IPv6 targets even if allowlisted unless `allowing_private_network()` is explicitly set.
+- SSRF protection blocks `localhost`, `*.localhost`, loopback, private, link-local, CGNAT, multicast, unspecified, and IPv4-mapped private IPv6 targets even if allowlisted unless `allowing_private_network()` is explicitly set. `NetworkRuntime` applies the same rule to the addresses that `Transport::resolve` returns for a host name, before the request and every redirect. Hosts that answer pending HTTP requests must do this check themselves.
 - Header validation rejects CR/LF/NUL, invalid names, too many headers, and restricted headers (`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`).
 - Redirects are revalidated per hop (allowlist, SSRF, loop detection, max redirects); 303/301/302 POST switches to GET.
 - No raw sockets/DNS/TLS in the engine: TLS/proxy/DNS/sockets are host-side; host adapters must enforce their own policy in addition to engine metadata. `responseXML` is unsupported.

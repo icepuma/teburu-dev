@@ -6,6 +6,7 @@ mod decode;
 
 use decode::{consume_cells, finish_cell};
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -566,13 +567,18 @@ fn parse_formula_kind(
     Ok((kind, range))
 }
 
-#[derive(Clone, Copy)]
 enum Scalar<'a> {
     Number(&'a str, Option<u32>),
     Text(&'a str, Option<u32>),
     StyledBlank(u32),
-    Formula(&'a str, Option<&'a str>, Option<u32>),
-    SharedMember(u32, Option<&'a str>, Option<u32>),
+    Value(CellValue, Option<u32>),
+    Formula(Cow<'a, str>, Option<Cached<'a>>, Option<u32>),
+    SharedMember(u32, Option<Cached<'a>>, Option<u32>),
+}
+
+enum Cached<'a> {
+    Number(&'a str),
+    Value(CellValue),
 }
 
 #[cfg(test)]
