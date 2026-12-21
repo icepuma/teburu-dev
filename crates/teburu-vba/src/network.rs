@@ -7,7 +7,13 @@
 //! offline runs. Native/browser hosts provide their own `Transport` and remain
 //! responsible for TLS, proxy policy, and enforcement of timeouts.
 
+mod address;
+
 use std::collections::BTreeMap;
+use std::net::{IpAddr, Ipv4Addr};
+
+pub use address::is_private_address;
+use address::{is_address, is_private_or_special_host};
 
 use crate::capability::{
     CapabilityPolicy, ExecutionEvent, HttpRequest, HttpResponse, MAX_HTTP_HEADER_BYTES,
@@ -413,97 +419,6 @@ pub fn parse_http_url(url: &str) -> Result<ParsedUrl, NetworkError> {
     })
 }
 
-fn is_private_or_special_host(host: &str) -> bool {
-    if host == "localhost" || host.ends_with(".localhost") {
-        return true;
-    }
-    if let Some(ipv6) = parse_ipv6(host) {
-        return is_special_ipv6(ipv6);
-    }
-    // Resolvers read a host with a numeric last label as an IPv4 address in
-    // `inet_aton` notation. Block it if this reading fails.
-    let last = host.rsplit('.').next().unwrap_or(host);
-    is_ipv4_number(last) && parse_ipv4(host).is_none_or(is_special_ipv4)
-}
-
-fn is_special_ipv4(address: std::net::Ipv4Addr) -> bool {
-    let [a, b, _, _] = address.octets();
-    a == 0
-        || a == 10
-        || a == 127
-        || (a == 100 && (b & 0xC0) == 64)
-        || (a == 169 && b == 254)
-        || (a == 172 && (16..=31).contains(&b))
-        || (a == 192 && b == 168)
-        || (a == 192 && b == 0)
-        || (a == 198 && (b == 18 || b == 19))
-        || a >= 224
-}
-
-fn is_special_ipv6(address: std::net::Ipv6Addr) -> bool {
-    let embedded =
-        |high: u16, low: u16| is_special_ipv4((u32::from(high) << 16 | u32::from(low)).into());
-    address.is_loopback()
-        || address.is_unspecified()
-        || address.is_unique_local()
-        || address.is_unicast_link_local()
-        || address.is_multicast()
-        || match address.segments() {
-            // IPv4-compatible, IPv4-mapped, IPv4-translated and NAT64.
-            [0, 0, 0, 0, 0, 0 | 0xffff, high, low]
-            | [0, 0, 0, 0, 0xffff, 0, high, low]
-            | [0x64, 0xff9b, 0, 0, 0, 0, high, low]
-            // 6to4.
-            | [0x2002, high, low, ..] => embedded(high, low),
-            // Local-use NAT64, Teredo and site-local.
-            [0x64, 0xff9b, 1, ..] | [0x2001, 0, ..] | [0xfec0..=0xfeff, ..] => true,
-            _ => false,
-        }
-}
-
-fn is_ipv4_number(part: &str) -> bool {
-    part.strip_prefix("0x").map_or_else(
-        || !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()),
-        |hex| hex.bytes().all(|byte| byte.is_ascii_hexdigit()),
-    )
-}
-
-/// Parses the `inet_aton` forms: one to four decimal, octal (`0`) or
-/// hexadecimal (`0x`) parts. The last part fills the remaining bytes.
-fn parse_ipv4(host: &str) -> Option<std::net::Ipv4Addr> {
-    let number = |part: &str| {
-        if !is_ipv4_number(part) {
-            return None;
-        }
-        match part.strip_prefix("0x") {
-            Some("") => Some(0),
-            Some(hex) => u32::from_str_radix(hex, 16).ok(),
-            None if part.len() > 1 && part.starts_with('0') => u32::from_str_radix(part, 8).ok(),
-            None => part.parse().ok(),
-        }
-    };
-    let parts: Vec<u32> = host.split('.').map(number).collect::<Option<_>>()?;
-    let (last, leading) = parts.split_last()?;
-    if leading.len() > 3 {
-        return None;
-    }
-    let mut address = 0;
-    for (index, part) in leading.iter().enumerate() {
-        address |= u32::from(u8::try_from(*part).ok()?) << (24 - 8 * index);
-    }
-    if u64::from(*last) >= 1 << (32 - 8 * leading.len()) {
-        return None;
-    }
-    Some((address | last).into())
-}
-
-fn parse_ipv6(host: &str) -> Option<std::net::Ipv6Addr> {
-    if !host.contains(':') {
-        return None;
-    }
-    host.parse::<std::net::Ipv6Addr>().ok()
-}
-
 /// Returns whether `host` matches an allowlist entry (exact or `*.suffix`).
 #[must_use]
 pub fn host_matches_pattern(host: &str, pattern: &str) -> bool {
@@ -668,6 +583,7 @@ impl MockResponse {
 pub struct MockTransport {
     routes: BTreeMap<(String, String), MockResponse>,
     default_response: Option<MockResponse>,
+    addresses: BTreeMap<String, Vec<IpAddr>>,
     recorded: Vec<HttpRequest>,
 }
 
@@ -695,6 +611,21 @@ impl MockTransport {
     #[must_use]
     pub fn with_default(mut self, response: MockResponse) -> Self {
         self.default_response = Some(response);
+        self
+    }
+
+    /// Sets the addresses that `host` resolves to. Other hosts resolve to a
+    /// fixed public address.
+    #[must_use]
+    pub fn with_addresses(
+        mut self,
+        host: impl Into<String>,
+        addresses: impl IntoIterator<Item = IpAddr>,
+    ) -> Self {
+        self.addresses.insert(
+            host.into().to_ascii_lowercase(),
+            addresses.into_iter().collect(),
+        );
         self
     }
 
@@ -754,11 +685,36 @@ pub trait Transport {
     ///
     /// Returns [`NetworkError`] on transport failure or timeout.
     fn send(&mut self, request: &HttpRequest) -> Result<HttpResponse, NetworkError>;
+
+    /// Resolves a host name before each request and redirect.
+    ///
+    /// [`NetworkRuntime`] blocks the request if any address is private, unless
+    /// the policy allows private networks. [`Self::send`] must then connect to
+    /// one of the returned addresses. A second lookup could return another one.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NetworkError`] when the lookup fails. The default always
+    /// fails, because the runtime cannot check a transport that does not report
+    /// its addresses.
+    fn resolve(&mut self, host: &str) -> Result<Vec<IpAddr>, NetworkError> {
+        Err(NetworkError::Transport(format!(
+            "the transport does not report the addresses of '{host}'"
+        )))
+    }
 }
 
 impl Transport for MockTransport {
     fn send(&mut self, request: &HttpRequest) -> Result<HttpResponse, NetworkError> {
         self.send(request, DEFAULT_TIMEOUT_MS)
+    }
+
+    fn resolve(&mut self, host: &str) -> Result<Vec<IpAddr>, NetworkError> {
+        Ok(self
+            .addresses
+            .get(host)
+            .cloned()
+            .unwrap_or_else(|| vec![Ipv4Addr::new(1, 1, 1, 1).into()]))
     }
 }
 
@@ -838,6 +794,7 @@ impl<T: Transport> NetworkRuntime<T> {
             if timeout == 0 {
                 return Err(NetworkError::Timeout("zero timeout".to_string()));
             }
+            self.check_resolved(&parsed.host)?;
             let mut response = self.transport.send(&current)?;
             let response_len = response.body.len() as u64;
             if response_len > self.policy.max_response_bytes {
@@ -910,6 +867,23 @@ impl<T: Transport> NetworkRuntime<T> {
             };
             return Ok((response, effect));
         }
+    }
+
+    /// Blocks a host name that resolves to a private address.
+    fn check_resolved(&mut self, host: &str) -> Result<(), NetworkError> {
+        if self.policy.allow_private_network || is_address(host) {
+            return Ok(());
+        }
+        let addresses = self.transport.resolve(host)?;
+        if addresses.is_empty() {
+            return Err(NetworkError::Transport(format!(
+                "no address found for '{host}'"
+            )));
+        }
+        if addresses.into_iter().any(is_private_address) {
+            return Err(NetworkError::PrivateAddressBlocked(host.to_string()));
+        }
+        Ok(())
     }
 }
 

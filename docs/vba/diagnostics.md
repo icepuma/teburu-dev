@@ -73,7 +73,7 @@ Diagnostics are stable, typed, and deterministic. There are three main error sur
 | `vba.runtime.function_not_implemented` | Inventoried `not_started` runtime function (reserved; currently 0 entries — `CallByName`, `FileAttr`, `Loc`, `Spc`, `Tab`, `Erl` are supported) |
 | `vba.runtime.unsupported_format` | Explicitly unsupported `Format` pattern (DBNum, `*`/`_`, unknown tags, unmatched condition, >4 sections) |
 | `vba.runtime.unsupported_host_object` / `unsupported_object_member` / `unsupported_feature` | Unsupported language/host object feature |
-| `vba.runtime.fuel_exhausted` / `call_depth_exceeded` / `stack_depth_exceeded` / `value_depth_exceeded` / `array_limit_exceeded` / `string_limit_exceeded` / `object_limit_exceeded` | Resource limits |
+| `vba.runtime.fuel_exhausted` / `call_depth_exceeded` / `stack_depth_exceeded` / `value_depth_exceeded` / `array_limit_exceeded` / `string_limit_exceeded` / `object_limit_exceeded` / `memory_limit_exceeded` | Resource limits |
 | `vba.runtime.undefined_name` | `Option Explicit` unresolved identifier |
 | `vba.runtime.vba_error` | Catchable `RuntimeError::Vba` wrapper code (use `vba_number()` for number) |
 | `vba.runtime.suspended` | Suspension pending host interaction |

@@ -32,6 +32,19 @@ impl Interpreter {
         name: Option<&str>,
         args: &[crate::object_model::CallArg],
     ) -> Result<Value, RuntimeError> {
+        let buffered = |this: &Self| this.model.object(id).map_or(0, super::memory::buffer_bytes);
+        let before = buffered(self);
+        let result = self.dispatch_host_object_method(id, name, args);
+        self.memory.count(buffered(self).saturating_sub(before));
+        result
+    }
+
+    fn dispatch_host_object_method(
+        &mut self,
+        id: usize,
+        name: Option<&str>,
+        args: &[crate::object_model::CallArg],
+    ) -> Result<Value, RuntimeError> {
         let Some(mut object) = self.model.object(id).cloned() else {
             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
         };

@@ -118,7 +118,7 @@ impl Interpreter {
         // Setup and completion are separate functions to keep the recursive
         // part of a call small on the native stack.
         let mut frame = self.new_frame(&code, prepared, this_obj)?;
-        self.execute_ops(&mut frame, &code)?;
+        self.with_live_frame(&mut frame, |this, frame| this.execute_ops(frame, &code))?;
         if self.stopped {
             return Ok(Value::Empty);
         }
@@ -224,7 +224,7 @@ impl Interpreter {
             if self.stopped || pc >= code.ops.len() {
                 break;
             }
-            if let Err(error) = self.tick() {
+            if let Err(error) = self.tick().and_then(|()| self.check_memory()) {
                 outcome = Err(error);
                 break;
             }
@@ -373,6 +373,7 @@ impl Interpreter {
                     elements,
                     VbaType::Variant,
                 ))));
+                self.memory.count_value(&value);
                 frame
                     .locals
                     .insert(param.name_lower.clone(), Rc::new(RefCell::new(value)));

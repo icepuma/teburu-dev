@@ -18,6 +18,7 @@ Calculation:
 - A second pass runs only when resolved `INDIRECT` or `OFFSET` references add a cycle, or with spills, truncated dynamic edges or custom functions.
 - `VLOOKUP` and `HLOOKUP` with a calculated column or match argument can use the lookup index. Error values in a key column and unrelated spills no longer disable it.
 - Running sums skip text, Boolean and empty cells. Unrelated spills no longer disable them.
+- An indexed lookup costs a fixed 16 evaluation steps. Thousands of lookups in a large table no longer exceed the default limit.
 - Whole-column lookups and conditional aggregates read only stored and spilled cells instead of failing with `ArrayLimitExceeded`.
 - `INDEX` works as an endpoint of a range, as in `A1:INDEX(A1:A10,3)`, in unions and intersections, and in defined names.
 - Defined names built on `OFFSET`, `INDIRECT`, intersections or computed ranges return the right cells. Volatile functions inside names recalculate.
@@ -39,9 +40,13 @@ Browser package:
 
 - Reject non-finite numbers and host values nested deeper than 128 levels instead of storing an empty cell.
 - Clearing a cell that holds no formula reuses the calculation session.
+- Cells keep their last calculated results after an edit or a failed calculation.
+- `readCells` returns spilled values.
 
 VBA:
 
+- Host names that resolve to a private address are blocked, also after redirects. Custom transports must implement `Transport::resolve`. Added `is_private_address`.
+- Macro values can use at most 256 MiB in total.
 - Arrays and user-defined types copy on assignment and `ByVal`. Large copies use steps.
 - Errors, denials and prompts in automatic `Change` and `Calculate` handlers reach the macro that made the change.
 - Deep recursion and long expressions stop with `vba.runtime.stack_depth_exceeded` or a parse error instead of a stack overflow. Deeply nested values stop with `vba.runtime.value_depth_exceeded`.

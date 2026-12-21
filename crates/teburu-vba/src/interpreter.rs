@@ -59,6 +59,7 @@ mod lifetime;
 mod limits;
 mod lvalue;
 mod members;
+mod memory;
 mod op;
 mod procedures;
 mod program;
@@ -409,7 +410,7 @@ enum LoopState {
     },
     ForEach {
         variable: String,
-        items: Vec<Value>,
+        items: Rc<Vec<Value>>,
         index: usize,
     },
 }
@@ -473,6 +474,7 @@ pub struct Interpreter {
     pub(crate) steps: u64,
     pub(crate) call_depth: usize,
     stack_units: usize,
+    memory: memory::Memory,
     pub(crate) stopped: bool,
     pub(crate) model: ObjectModelState,
     pub(crate) interaction: InteractionState,
@@ -547,6 +549,7 @@ impl Interpreter {
             steps: 0,
             call_depth: 0,
             stack_units: 0,
+            memory: memory::Memory::default(),
             stopped: false,
             model: ObjectModelState::default(),
             interaction: InteractionState::default(),
@@ -794,7 +797,8 @@ impl Interpreter {
         self.check_string_len(text.len())
     }
 
-    pub(crate) const fn check_string_len(&self, bytes: usize) -> Result<(), RuntimeError> {
+    pub(crate) fn check_string_len(&self, bytes: usize) -> Result<(), RuntimeError> {
+        self.memory.count(bytes);
         if bytes > self.limits.max_string_bytes {
             return Err(RuntimeError::StringLimitExceeded {
                 bytes,
@@ -812,6 +816,7 @@ impl Interpreter {
     }
 
     pub(crate) fn check_array_cells(&self, cells: usize) -> Result<(), RuntimeError> {
+        self.memory.count_cells(cells);
         if cells > self.limits.max_array_cells {
             return Err(RuntimeError::ArrayLimitExceeded {
                 cells,

@@ -271,3 +271,34 @@ fn whole_columns_include_spilled_cells_beyond_the_stored_extent() {
         assert_eq!(value(&f, &result, addr), Value::Number(want), "{addr}");
     }
 }
+
+#[test]
+fn many_indexed_lookups_stay_within_the_default_step_limit() {
+    for lookup in [
+        "VLOOKUP(A{i},A1:D2000,4,FALSE)",
+        "VLOOKUP(A{i},A1:D2000,4,TRUE)",
+        "INDEX(D1:D2000,MATCH(A{i},A1:A2000,0))",
+        "INDEX(D1:D2000,MATCH(A{i},A1:A2000,1))",
+        "XLOOKUP(A{i},A1:A2000,D1:D2000)",
+    ] {
+        let mut f = Fixture::new(&["S"]);
+        for i in 1..=2000 {
+            f.set_number("S", &format!("A{i}"), f64::from(i));
+            f.set_formula("S", &format!("D{i}"), &format!("=A{i}*2"));
+            let formula = lookup.replace("{i}", &i.to_string());
+            f.set_formula("S", &format!("F{i}"), &format!("={formula}"));
+            f.set_formula("S", &format!("G{i}"), &format!("={formula}+1"));
+            f.set_formula("S", &format!("H{i}"), &format!("={formula}+2"));
+        }
+        let registry = teburu_functions::builtin_registry();
+        let mut env = MockEnvironment::default();
+        let limits = Limits::default();
+        let result = teburu_calc::evaluate_workbook(&f.workbook, &registry, &mut env, &limits)
+            .unwrap_or_else(|error| panic!("{lookup}: {error}"));
+        assert_eq!(
+            result.cell_value(&f.sheet_id("S"), CellAddr::parse_a1("H2000").unwrap()),
+            Some(&Value::Number(4002.)),
+            "{lookup}"
+        );
+    }
+}

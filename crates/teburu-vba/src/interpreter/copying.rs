@@ -29,6 +29,8 @@ impl Interpreter {
         value: Value,
         holders: usize,
     ) -> Result<Value, RuntimeError> {
+        // Every value that a macro stores passes here.
+        self.memory.count_value(&value);
         if matches!(value, Value::Array(_) | Value::Udt(_)) {
             self.own_container(value, holders, 1, &mut 0)
         } else {

@@ -165,10 +165,11 @@ response can include cell data in diagnostics.
 
 ## Displaying cells
 
-Use `workbook.readCells(sheet, "A1:L30")` for a grid page. This reads only
-stored cells in row order. Each result is an array of tuples
+Use `workbook.readCells(sheet, "A1:L30")` for a grid page. This reads
+stored cells and spilled values in row order. Each result is an array of tuples
 `[address, value, formula, styleIndex]`. The value includes the most recent
-calculation result when available. The formula and style index can be null.
+calculation result when available. After an edit or a failed calculation, the
+last results remain for cells that you did not edit. The formula and style index can be null.
 For larger ranges, continue after the last address in each full batch.
 
 ```ts

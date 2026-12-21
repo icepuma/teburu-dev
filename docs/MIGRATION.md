@@ -29,6 +29,19 @@ The Rust and TypeScript signatures stay compatible. These results and rules chan
   collide with error 457.
 - One VBA expression can have at most 1,024 chained operators, member accesses
   or calls. Prefix operators, `^` and `TypeOf` count toward the nesting limit.
+- `NetworkRuntime` calls the new `Transport::resolve` for host names and blocks
+  names that resolve to a private address. Custom transports must implement it,
+  or requests to host names fail. Hosts that answer pending HTTP requests must
+  check the resolved addresses themselves.
+- A macro stops with `vba.runtime.memory_limit_exceeded` when its values use more
+  than 256 MiB in total. `On Error` cannot catch this error.
+- An indexed lookup charges 16 evaluation steps instead of the cost of a scan.
+  Calculations that failed at `max_eval_steps` can now succeed.
+- After an edit or a failed calculation, `getValue`, `computedValue` and
+  `readCells` return the last calculated results. They returned the values
+  saved in the file before. `snapshot().evaluated` is still false then.
+- `readCells` also returns cells that hold only a spilled value. Their formula
+  and style index are null.
 
 ## Calculation profiles are non-exhaustive
 

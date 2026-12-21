@@ -227,7 +227,7 @@ export interface WorkbookSnapshot {
   evaluatedCells: number;
 }
 
-/** One stored cell from a compact row-major scan. */
+/** One stored cell or spilled value from a compact row-major scan. */
 export type RangeCell = [address: string, value: OutputValueDto, formula: string | null, styleIndex: number | null];
 
 export interface CellSnapshot {
@@ -479,6 +479,7 @@ export interface VbaHostOptions {
   deferInputs?: boolean;
   deferMessages?: boolean;
   deferForms?: boolean;
+  /** Answer HTTP requests yourself. Check resolved addresses and redirects against private networks. */
   deferHttp?: boolean;
   deferPickers?: boolean;
   vfs?: { defaultMount?: boolean; readOnly?: boolean; files?: Record<string, string> };

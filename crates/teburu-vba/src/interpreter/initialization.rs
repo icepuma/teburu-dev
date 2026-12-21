@@ -1,8 +1,8 @@
 //! Initialize module globals and typed values.
 
 use super::{
-    BTreeMap, GlobalDef, Interpreter, ModuleKind, ModuleState, Rc, RefCell, UdtFieldValue,
-    UdtValue, Value, VbaArray, VbaType,
+    ArrayDim, BTreeMap, GlobalDef, Interpreter, ModuleKind, ModuleState, Rc, RefCell,
+    UdtFieldValue, UdtValue, Value, VbaArray, VbaType, constants::fixed_bounds_cells,
 };
 
 impl Interpreter {
@@ -30,40 +30,30 @@ impl Interpreter {
 
     fn initial_value_for_global(&self, global: &GlobalDef) -> Value {
         if global.is_array {
-            if let Some(bounds) = &global.fixed_bounds
-                && let Ok(array) = VbaArray::new(bounds.clone(), global.ty.clone())
-            {
-                return Value::Array(Rc::new(RefCell::new(array)));
-            }
-            return Value::Array(Rc::new(RefCell::new(VbaArray::unallocated(
-                global.ty.clone(),
-            ))));
+            return self.initial_array(global.fixed_bounds.as_deref(), &global.ty);
         }
         self.default_value_for_type(&global.ty)
+    }
+
+    fn initial_array(&self, bounds: Option<&[ArrayDim]>, ty: &VbaType) -> Value {
+        let array = bounds
+            .filter(|bounds| self.memory.count_initial_cells(fixed_bounds_cells(bounds)))
+            .and_then(|bounds| VbaArray::new(bounds.to_vec(), ty.clone()).ok())
+            .unwrap_or_else(|| VbaArray::unallocated(ty.clone()));
+        Value::Array(Rc::new(RefCell::new(array)))
     }
 
     pub(crate) fn default_value_for_type(&self, ty: &VbaType) -> Value {
         match ty {
             VbaType::UserDefined(name) => {
                 let lower = name.to_ascii_lowercase();
-                if let Some(def) = self.program.udt_defs.get(&lower) {
+                if let Some(def) = self.program.udt_defs.get(&lower)
+                    && self.memory.count_initial_fields(def.fields.len())
+                {
                     let mut udt = UdtValue::empty(&def.name);
                     for field in &def.fields {
                         let value = if field.is_array {
-                            match &field.fixed_bounds {
-                                Some(bounds) => VbaArray::new(bounds.clone(), field.ty.clone())
-                                    .map_or_else(
-                                        |_| {
-                                            Value::Array(Rc::new(RefCell::new(
-                                                VbaArray::unallocated(field.ty.clone()),
-                                            )))
-                                        },
-                                        |array| Value::Array(Rc::new(RefCell::new(array))),
-                                    ),
-                                None => Value::Array(Rc::new(RefCell::new(VbaArray::unallocated(
-                                    field.ty.clone(),
-                                )))),
-                            }
+                            self.initial_array(field.fixed_bounds.as_deref(), &field.ty)
                         } else {
                             self.default_value_for_type(&field.ty)
                         };

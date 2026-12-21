@@ -429,6 +429,7 @@ impl Interpreter {
             });
         }
         let module = Rc::clone(&self.program.modules[module_idx]);
+        self.memory.count_fields(module.globals.len());
         let mut fields = BTreeMap::new();
         let mut field_types = BTreeMap::new();
         let mut field_visibility = BTreeMap::new();

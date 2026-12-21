@@ -10,6 +10,8 @@ use std::hash::{BuildHasherDefault, DefaultHasher};
 const MAX_KEYS: usize = 65_536;
 const MAX_TABLES: usize = 8;
 const MAX_TEXT: usize = 1024 * 1024;
+/// Steps for one search, enough for a binary search of `MAX_KEYS` keys.
+const SEARCH_STEPS: u64 = 16;
 // Remember this many areas that are complete, or that cannot be indexed.
 const MAX_NOTES: usize = 32;
 // With more spills, treat every area as affected instead of comparing them all.
@@ -282,7 +284,7 @@ impl Evaluator<'_> {
         if len < 16 {
             return self.refuse("too_small");
         }
-        if len > MAX_KEYS || cells > self.limits.max_array_cells || cells > self.fuel.remaining() {
+        if len > MAX_KEYS || cells > self.limits.max_array_cells {
             return self.refuse("too_large");
         }
         if !self.is_stable(area) {
@@ -357,10 +359,8 @@ impl Evaluator<'_> {
         } else {
             table.exact.get(&key).copied()
         };
-        // Offset by the extra cell reads charged for materializing formula tables.
-        if table_read && table.formulas {
-            self.fuel.consume(cells).ok()?;
-        }
+        // The index budget covers the build. If this fails, the scan fails too.
+        self.fuel.consume(SEARCH_STEPS).ok()?;
         Some(result.unwrap_or(len))
     }
 }

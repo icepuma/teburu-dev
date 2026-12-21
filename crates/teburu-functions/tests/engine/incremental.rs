@@ -398,6 +398,7 @@ fn computed_lookup_column_reuses_completed_formula_table() {
     let (reference, profile) = uncached.evaluate_profiled(&|| 0.).unwrap();
     assert_eq!(profile.array_cells, 800);
     assert_eq!(result, reference);
+    let expected_before = result;
 
     // A changed producer must join the clean rows in the lookup index.
     let (mut session, _) =
@@ -418,8 +419,11 @@ fn computed_lookup_column_reuses_completed_formula_table() {
     assert_eq!(edit.lookup_hits, 38);
     assert_eq!(edit.array_cells, 0);
 
-    // Just the table reads (1,600) and MATCH vectors (400) use this budget.
-    let low = limits.with_max_eval_steps(2000);
+    // The 40 indexed searches use 640 steps. Reading the table would use 2,000.
+    let low = limits.clone().with_max_eval_steps(1200);
+    let indexed = evaluate_workbook(&f.workbook, &registry, &mut env, &low).unwrap();
+    assert_eq!(indexed.values, expected_before.values);
+    let low = limits.with_max_eval_steps(600);
     assert!(matches!(
         evaluate_workbook(&f.workbook, &registry, &mut env, &low),
         Err(teburu_calc::EvalError::FuelExhausted { .. })

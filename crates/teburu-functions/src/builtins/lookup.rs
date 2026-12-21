@@ -181,11 +181,12 @@ fn fn_index(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
     if let Value::Error(error) = raw_array {
         return Err(error.into());
     }
-    let source = match &raw_array {
-        Value::Reference(reference) if let Some(area) = reference.single_area() => {
-            IndexSource::Area(area)
-        }
-        value => IndexSource::Array(value_to_array(ctx, value)?),
+    let source = if let Value::Reference(reference) = &raw_array
+        && let Some(area) = reference.single_area()
+    {
+        IndexSource::Area(area)
+    } else {
+        IndexSource::Array(value_to_array(ctx, &raw_array)?)
     };
     let (rows, cols) = match &source {
         IndexSource::Area(area) => (
@@ -370,7 +371,6 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         let declared = area.cell_count() as usize;
         let area = &clip(area, extent(ctx, area));
         let len = area.cell_count() as usize;
-        ctx.consume_fuel(len as u64)?;
         // Only a blank matches the cells after the last value.
         let blank_end =
             (match_type == 0 && len < declared && lookup_value == Value::Empty).then_some(len);
@@ -379,19 +379,13 @@ fn fn_match(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
             && let Some(i) =
                 ctx.indexed_position(area, horizontal, &lookup_value, match_type == 1, false)
         {
-            ctx.consume_fuel(
-                2 * if match_type == 1 {
-                    len
-                } else {
-                    (i + 1).min(len)
-                } as u64,
-            )?;
             return (i < len)
                 .then_some(i)
                 .or(blank_end)
                 .map(|i| Value::Number((i + 1) as f64))
                 .ok_or(ExcelError::Na.into());
         }
+        ctx.consume_fuel(len as u64)?;
         let top = area.bounds.top_left();
         let sheet_id = area.sheet_id.clone();
         let mut best: Option<usize> = None;
@@ -623,7 +617,6 @@ fn search_area(
         && options.match_mode == 0
         && let Some(i) = ctx.indexed_position(&clipped, rows == 1, lookup_value, false, false)
     {
-        ctx.consume_fuel(2 * (i + 1).min(stored) as u64)?;
         let blank_end = stored < rows.max(cols) as usize && *lookup_value == Value::Empty;
         return Ok((i < stored || blank_end).then_some(i));
     }

@@ -325,6 +325,8 @@ For ascending approximate searches, the index keeps separate lists for numbers,
 text and Boolean values. A later key replaces earlier keys of the same type
 that are greater than or equal to it. A binary search then returns the last
 eligible position in the original range, even with gaps or unordered keys.
+An indexed search charges 16 evaluation steps, whatever the table size. A scan
+charges for each cell that it reads.
 Building the lists takes linear time. Other searches can use the existing scan.
 
 Each pass can retain up to 32 running sums and eight arrays with a combined

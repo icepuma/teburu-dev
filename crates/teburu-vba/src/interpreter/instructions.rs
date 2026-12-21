@@ -1,6 +1,6 @@
 use super::{
     CompiledProcedure, ErrState, ErrorMode, Expr, Frame, Interpreter, LoopState, OnErrorAction, Op,
-    OpOutcome, ResumeKind, RuntimeError, Value, VbaType, convert_for_slot, error_number, stack,
+    OpOutcome, Rc, ResumeKind, RuntimeError, Value, VbaType, convert_for_slot, error_number, stack,
 };
 
 impl Interpreter {
@@ -320,7 +320,8 @@ impl Interpreter {
         collection: &Expr,
     ) -> Result<OpOutcome, RuntimeError> {
         let value = self.eval_expr(frame, collection)?;
-        let items = self.collect_iterable(&value)?;
+        let items = Rc::new(self.collect_iterable(&value)?);
+        self.memory.add_loop(&items);
         let variable_lower = variable.to_ascii_lowercase();
         frame.for_stack.push(LoopState::ForEach {
             variable: variable_lower,

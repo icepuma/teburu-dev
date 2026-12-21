@@ -9,6 +9,8 @@ mod control_flow;
 mod copying;
 #[path = "vba_language/library.rs"]
 mod library;
+#[path = "vba_language/memory.rs"]
+mod memory;
 #[path = "vba_language/nesting.rs"]
 mod nesting;
 #[path = "vba_language/parser.rs"]

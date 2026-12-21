@@ -3,6 +3,7 @@
 use super::{
     CellAddr, CellEdit, OutputValue, WorkbookHandle, WorkbookSession, raw_output_from_calc,
 };
+use serde_json::json;
 use teburu::teburu_calc::WorkbookSessionBuilder;
 use teburu::teburu_core::sheet::Formula;
 use teburu::teburu_core::value::CellValue;
@@ -116,4 +117,98 @@ fn clearing_an_obstruction_releases_the_spill() {
     let spilled = [1.0, 2.0, 3.0].map(OutputValue::Number);
     assert_eq!(results(session, 3), spilled);
     assert_eq!(results(&fresh(&book), 3), spilled);
+}
+
+fn read(book: &WorkbookHandle, range: &str, after: Option<&str>) -> Vec<serde_json::Value> {
+    let rows = book.read_cells_json(SHEET, range, after.map(str::to_owned));
+    rows.expect("read").as_array().expect("rows").clone()
+}
+
+/// Replaces a formula in the same way as `setFormula`.
+fn set_formula(book: &mut WorkbookHandle, cell: &str, formula: &str) {
+    let sheet = super::find_sheet(book, SHEET).expect("sheet").id().clone();
+    book.document
+        .apply_a1_edit(&sheet, cell, CellEdit::SetFormula(Formula::normal(formula)))
+        .expect("formula");
+    book.mirror_edit(&sheet, cell, |_, _| false);
+}
+
+#[test]
+fn a_failed_calculation_keeps_the_last_results_of_other_cells() {
+    let mut book = open(
+        &[("J1", CellValue::Number(4.0))],
+        &["=J1*2", "=J1*3", "=K1+K2", "=SEQUENCE(3)"],
+    );
+    book.session = None;
+    book.calculate_json(None, false).expect("calculate");
+    let number = |n: f64| json!({"kind": "number", "value": n});
+    let value = |book: &WorkbookHandle, cell: &str| {
+        super::effective_cell_value_json(book, SHEET, cell).expect("value")
+    };
+    assert_eq!(value(&book, "K6"), number(3.0));
+
+    // The array limit stops the whole calculation.
+    set_formula(&mut book, "K2", "=SUM(SEQUENCE(1048576,1000))");
+    book.calculate_json(None, false).expect_err("array limit");
+    assert!(book.current_evaluation().is_none());
+    assert_eq!(value(&book, "K1"), number(8.0));
+    assert_eq!(value(&book, "K2"), json!({"kind": "empty"}));
+    assert_eq!(value(&book, "K3"), number(20.0));
+    assert_eq!(value(&book, "K6"), number(3.0));
+
+    // A removed anchor takes its spilled cells with it.
+    book.clear_cell_json(SHEET, "K4").expect("clear");
+    assert_eq!(value(&book, "K6"), json!({"kind": "empty"}));
+    assert_eq!(value(&book, "K1"), number(8.0));
+
+    set_formula(&mut book, "K2", "=J1*5");
+    book.calculate_json(None, false).expect("calculate");
+    assert!(book.previous.is_none());
+    assert_eq!(value(&book, "K3"), number(28.0));
+}
+
+#[test]
+fn an_edit_with_a_kept_session_shows_the_last_results() {
+    let mut book = open(&[("J1", CellValue::Number(4.0))], &["=J1*2"]);
+    book.clear_cell_json(SHEET, "J1").expect("clear");
+    assert!(book.session.is_some() && book.current_evaluation().is_none());
+    assert_eq!(read(&book, "J1:K1", None)[0][1]["value"], 8.0);
+}
+
+#[test]
+fn read_cells_merges_spilled_values_in_row_order() {
+    let mut book = open(
+        &[("M2", CellValue::Number(7.0))],
+        &["=SEQUENCE(3,2)", "=SEQUENCE(1,1)"],
+    );
+    book.clear_cell_json(SHEET, "K2").expect("clear");
+    book.session = None;
+    book.calculate_json(None, false).expect("calculate");
+    let rows = read(&book, "K1:M3", None);
+    let cells: Vec<_> = rows
+        .iter()
+        .map(|r| (r[0].clone(), r[1]["value"].clone()))
+        .collect();
+    let expected = [
+        ("K1", 1.0),
+        ("L1", 2.0),
+        ("K2", 3.0),
+        ("L2", 4.0),
+        ("M2", 7.0),
+        ("K3", 5.0),
+        ("L3", 6.0),
+    ]
+    .map(|(cell, value)| (json!(cell), json!(value)));
+    assert_eq!(cells, expected);
+    assert_eq!(rows[1][2], json!(null));
+    assert_eq!(read(&book, "K1:M3", Some("K2")), rows[3..]);
+    assert_eq!(read(&book, "L1:L3", None).len(), 3);
+
+    set_formula(&mut book, "K1", "=SEQUENCE(1500)");
+    book.clear_cell_json(SHEET, "M2").expect("clear");
+    book.calculate_json(None, false).expect("calculate");
+    let first = read(&book, "K1:M2000", None);
+    assert_eq!((first.len(), &first[1023][0]), (1024, &json!("K1024")));
+    let rest = read(&book, "K1:M2000", Some("K1024"));
+    assert_eq!((rest.len(), &rest[475][0]), (476, &json!("K1500")));
 }

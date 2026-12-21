@@ -24684,7 +24684,7 @@ pub fn teburu_vba::interpreter::Interpreter::run_ready_procedure(&mut self, &str
 impl core::fmt::Debug for teburu_vba::interpreter::Interpreter
 pub fn teburu_vba::interpreter::Interpreter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_vba::interpreter::Interpreter
-impl core::marker::Freeze for teburu_vba::interpreter::Interpreter
+impl !core::marker::Freeze for teburu_vba::interpreter::Interpreter
 impl core::marker::Move for teburu_vba::interpreter::Interpreter
 impl !core::marker::Send for teburu_vba::interpreter::Interpreter
 impl !core::marker::Sync for teburu_vba::interpreter::Interpreter
@@ -25442,6 +25442,7 @@ impl teburu_vba::network::MockTransport
 pub fn teburu_vba::network::MockTransport::new() -> Self
 pub fn teburu_vba::network::MockTransport::recorded(&self) -> &[teburu_vba::capability::HttpRequest]
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest, u64) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
+pub fn teburu_vba::network::MockTransport::with_addresses(self, impl core::convert::Into<alloc::string::String>, impl core::iter::traits::collect::IntoIterator<Item = core::net::ip_addr::IpAddr>) -> Self
 pub fn teburu_vba::network::MockTransport::with_default(self, teburu_vba::network::MockResponse) -> Self
 pub fn teburu_vba::network::MockTransport::with_route(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, teburu_vba::network::MockResponse) -> Self
 impl core::clone::Clone for teburu_vba::network::MockTransport
@@ -25455,6 +25456,7 @@ impl core::fmt::Debug for teburu_vba::network::MockTransport
 pub fn teburu_vba::network::MockTransport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_vba::network::MockTransport
 impl teburu_vba::network::Transport for teburu_vba::network::MockTransport
+pub fn teburu_vba::network::MockTransport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 impl core::marker::Forget for teburu_vba::network::MockTransport
 impl core::marker::Freeze for teburu_vba::network::MockTransport
@@ -25554,10 +25556,13 @@ pub const teburu_vba::network::DEFAULT_MAX_REQUEST_BYTES: u64
 pub const teburu_vba::network::DEFAULT_MAX_RESPONSE_BYTES: u64
 pub const teburu_vba::network::DEFAULT_TIMEOUT_MS: u64
 pub trait teburu_vba::network::Transport
+pub fn teburu_vba::network::Transport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::Transport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 impl teburu_vba::network::Transport for teburu_vba::network::MockTransport
+pub fn teburu_vba::network::MockTransport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::host_matches_pattern(&str, &str) -> bool
+pub fn teburu_vba::network::is_private_address(core::net::ip_addr::IpAddr) -> bool
 pub fn teburu_vba::network::parse_http_url(&str) -> core::result::Result<teburu_vba::network::ParsedUrl, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::policy_denied_event(&teburu_vba::network::NetworkError) -> teburu_vba::capability::ExecutionEvent
 pub fn teburu_vba::network::validate_request(&teburu_vba::capability::HttpRequest, &teburu_vba::network::NetworkPolicy, u64) -> core::result::Result<teburu_vba::network::ParsedUrl, teburu_vba::network::NetworkError>
@@ -28496,7 +28501,7 @@ pub fn teburu_vba::resume::VbaSession::timeout(&mut self) -> core::result::Resul
 impl core::fmt::Debug for teburu_vba::resume::VbaSession
 pub fn teburu_vba::resume::VbaSession::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_vba::resume::VbaSession
-impl core::marker::Freeze for teburu_vba::resume::VbaSession
+impl !core::marker::Freeze for teburu_vba::resume::VbaSession
 impl core::marker::Move for teburu_vba::resume::VbaSession
 impl !core::marker::Send for teburu_vba::resume::VbaSession
 impl !core::marker::Sync for teburu_vba::resume::VbaSession
@@ -34669,7 +34674,7 @@ pub fn teburu_vba::interpreter::Interpreter::run_ready_procedure(&mut self, &str
 impl core::fmt::Debug for teburu_vba::interpreter::Interpreter
 pub fn teburu_vba::interpreter::Interpreter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_vba::interpreter::Interpreter
-impl core::marker::Freeze for teburu_vba::interpreter::Interpreter
+impl !core::marker::Freeze for teburu_vba::interpreter::Interpreter
 impl core::marker::Move for teburu_vba::interpreter::Interpreter
 impl !core::marker::Send for teburu_vba::interpreter::Interpreter
 impl !core::marker::Sync for teburu_vba::interpreter::Interpreter
@@ -35030,6 +35035,7 @@ impl teburu_vba::network::MockTransport
 pub fn teburu_vba::network::MockTransport::new() -> Self
 pub fn teburu_vba::network::MockTransport::recorded(&self) -> &[teburu_vba::capability::HttpRequest]
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest, u64) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
+pub fn teburu_vba::network::MockTransport::with_addresses(self, impl core::convert::Into<alloc::string::String>, impl core::iter::traits::collect::IntoIterator<Item = core::net::ip_addr::IpAddr>) -> Self
 pub fn teburu_vba::network::MockTransport::with_default(self, teburu_vba::network::MockResponse) -> Self
 pub fn teburu_vba::network::MockTransport::with_route(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, teburu_vba::network::MockResponse) -> Self
 impl core::clone::Clone for teburu_vba::network::MockTransport
@@ -35043,6 +35049,7 @@ impl core::fmt::Debug for teburu_vba::network::MockTransport
 pub fn teburu_vba::network::MockTransport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for teburu_vba::network::MockTransport
 impl teburu_vba::network::Transport for teburu_vba::network::MockTransport
+pub fn teburu_vba::network::MockTransport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 impl core::marker::Forget for teburu_vba::network::MockTransport
 impl core::marker::Freeze for teburu_vba::network::MockTransport
@@ -37519,7 +37526,7 @@ pub fn teburu_vba::resume::VbaSession::timeout(&mut self) -> core::result::Resul
 impl core::fmt::Debug for teburu_vba::resume::VbaSession
 pub fn teburu_vba::resume::VbaSession::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_vba::resume::VbaSession
-impl core::marker::Freeze for teburu_vba::resume::VbaSession
+impl !core::marker::Freeze for teburu_vba::resume::VbaSession
 impl core::marker::Move for teburu_vba::resume::VbaSession
 impl !core::marker::Send for teburu_vba::resume::VbaSession
 impl !core::marker::Sync for teburu_vba::resume::VbaSession
@@ -37909,8 +37916,10 @@ pub fn teburu_vba::ProjectPasswordVerifier::verify_password(&self, &teburu_vba::
 impl teburu_vba::project::ProjectPasswordVerifier for teburu_vba::project::MsOvbaPasswordVerifier
 pub fn teburu_vba::project::MsOvbaPasswordVerifier::verify_password(&self, &teburu_vba::project::VbaProject, &str) -> bool
 pub trait teburu_vba::Transport
+pub fn teburu_vba::Transport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::Transport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 impl teburu_vba::network::Transport for teburu_vba::network::MockTransport
+pub fn teburu_vba::network::MockTransport::resolve(&mut self, &str) -> core::result::Result<alloc::vec::Vec<core::net::ip_addr::IpAddr>, teburu_vba::network::NetworkError>
 pub fn teburu_vba::network::MockTransport::send(&mut self, &teburu_vba::capability::HttpRequest) -> core::result::Result<teburu_vba::capability::HttpResponse, teburu_vba::network::NetworkError>
 pub trait teburu_vba::WorkbookHost: core::fmt::Debug
 pub fn teburu_vba::WorkbookHost::active_sheet(&self) -> alloc::string::String
@@ -38497,6 +38506,7 @@ pub fn teburu_vba::form_spec_to_runtime(&teburu_vba::capability::FormSpec) -> te
 pub fn teburu_vba::host_matches_pattern(&str, &str) -> bool
 pub fn teburu_vba::input_response_to_reply(&teburu_vba::capability::PendingInteraction, &teburu_runtime::request::InputResponse) -> core::result::Result<teburu_vba::capability::InteractionReply, teburu_vba::runtime_protocol::VbaProtocolError>
 pub fn teburu_vba::input_value_to_vba_value(&teburu_runtime::value::InputValue, teburu_core::date::DateSystem) -> teburu_vba::value::Value
+pub fn teburu_vba::is_private_address(core::net::ip_addr::IpAddr) -> bool
 pub fn teburu_vba::language_inventory() -> core::result::Result<teburu_vba::coverage::InventoryDocument, teburu_vba::coverage::CoverageError>
 pub fn teburu_vba::lex(&str) -> teburu_vba::lexer::LexOutput
 pub fn teburu_vba::lex_checked(&str) -> core::result::Result<alloc::vec::Vec<teburu_vba::lexer::Token>, teburu_vba::lexer::LexError>

@@ -96,11 +96,7 @@ fn area_lookup(
         && (*approximate || !matches!(lookup, Value::Text(s) if s.contains(['*', '?', '~'])))
         && let Some(i) = ctx.indexed_position(area, horizontal, lookup, *approximate, true)
     {
-        let scanned = if *approximate { len } else { (i + 1).min(len) };
-        let found = i < len || (blank_end && !approximate);
-        // The final cell read charges one step. Include the rest of the table budget here.
-        ctx.consume_fuel(area.bounds.cell_count() + scanned as u64 - u64::from(found))?;
-        if !found {
+        if i >= len && (*approximate || !blank_end) {
             return Err(ExcelError::Na.into());
         }
         return read(ctx, *offset, i);
