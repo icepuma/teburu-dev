@@ -405,7 +405,6 @@ function apply(focus = true) {
     padding: 4px 8px;
     border: 1px solid var(--colors-line);
     border-top: 0;
-    border-radius: 0 0 8px 8px;
     background: var(--panel);
 }
 .paging button {
