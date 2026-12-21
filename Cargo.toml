@@ -20,7 +20,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.89"
 license = "AGPL-3.0-or-later"
@@ -31,18 +31,18 @@ categories = ["parsing", "wasm", "finance"]
 publish = true
 
 [workspace.dependencies]
-teburu-core = { path = "crates/teburu-core", version = "0.2.0" }
-teburu-formula = { path = "crates/teburu-formula", version = "0.2.0" }
-teburu-graph = { path = "crates/teburu-graph", version = "0.2.0" }
-teburu-calc = { path = "crates/teburu-calc", version = "0.2.0", default-features = false }
-teburu-functions = { path = "crates/teburu-functions", version = "0.2.0", default-features = false }
-teburu-runtime = { path = "crates/teburu-runtime", version = "0.2.0", default-features = false }
-teburu-vba = { path = "crates/teburu-vba", version = "0.2.0", default-features = false }
-teburu-ooxml = { path = "crates/teburu-ooxml", version = "0.2.0" }
-teburu-wire = { path = "crates/teburu-wire", version = "0.2.0", default-features = false }
-teburu-testkit = { path = "crates/teburu-testkit", version = "0.2.0" }
-teburu = { path = "crates/teburu", version = "0.2.0", default-features = false }
-teburu-bench = { path = "crates/teburu-bench", version = "0.2.0" }
+teburu-core = { path = "crates/teburu-core", version = "0.3.0" }
+teburu-formula = { path = "crates/teburu-formula", version = "0.3.0" }
+teburu-graph = { path = "crates/teburu-graph", version = "0.3.0" }
+teburu-calc = { path = "crates/teburu-calc", version = "0.3.0", default-features = false }
+teburu-functions = { path = "crates/teburu-functions", version = "0.3.0", default-features = false }
+teburu-runtime = { path = "crates/teburu-runtime", version = "0.3.0", default-features = false }
+teburu-vba = { path = "crates/teburu-vba", version = "0.3.0", default-features = false }
+teburu-ooxml = { path = "crates/teburu-ooxml", version = "0.3.0" }
+teburu-wire = { path = "crates/teburu-wire", version = "0.3.0", default-features = false }
+teburu-testkit = { path = "crates/teburu-testkit", version = "0.3.0" }
+teburu = { path = "crates/teburu", version = "0.3.0", default-features = false }
+teburu-bench = { path = "crates/teburu-bench", version = "0.3.0" }
 base64 = "0.23.1"
 cfb = "0.17.0"
 codepage = "0.1.3"
