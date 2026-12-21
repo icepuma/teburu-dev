@@ -372,7 +372,7 @@ impl GraphComputationOverlay {
     /// Returns a deterministic reason string when an overlay record is invalid.
     pub fn validate(&self) -> Result<(), String> {
         for ((sheet_id, addr), cell) in &self.cells {
-            if sheet_id.as_str().is_empty() {
+            if sheet_id.to_text().is_empty() {
                 return Err("overlay cell has empty sheet id".to_owned());
             }
             if !cell.is_valid() {

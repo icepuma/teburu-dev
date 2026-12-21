@@ -1,24 +1,24 @@
 use super::{
     BTreeMap, BTreeSet, BundleError, BundleKindDto, GraphValue, Node, NodeKind, PartName,
-    SCHEMA_ID, SCHEMA_VERSION, SheetId, WorkbookBundle, WorkbookId, change_from_dto, compare_hash,
+    SCHEMA_VERSION, SheetId, WorkbookBundle, WorkbookId, change_from_dto, compare_hash,
     computation_from_dto, compute_hashes, decode_graph_records, diagnostic_from_dto,
-    fidelity_from_dto, limits_from_dto, overlay_from_dto, part_role_from_wire, validate_blobs,
-    validate_counts, validate_graph_domain, validate_graph_errors, validate_sha256_hex,
-    workbook_from_dto, zip_metadata_from_dto,
+    fidelity_from_dto, limits_from_dto, overlay_from_dto, part_role_from_wire, schema_id_for,
+    validate_blobs, validate_counts, validate_graph_domain, validate_graph_errors,
+    validate_sha256_hex, workbook_from_dto, zip_metadata_from_dto,
 };
 
 impl WorkbookBundle {
     pub(crate) fn validate_structure(&self) -> Result<(), BundleError> {
-        if self.manifest.schema_version != SCHEMA_VERSION {
+        let Some(expected) = schema_id_for(self.manifest.schema_version) else {
             return Err(BundleError::UnsupportedSchemaVersion {
                 found: u64::from(self.manifest.schema_version),
                 supported: SCHEMA_VERSION,
             });
-        }
-        if self.manifest.schema != SCHEMA_ID {
+        };
+        if self.manifest.schema != expected {
             return Err(BundleError::UnsupportedSchema {
                 found: self.manifest.schema.clone(),
-                expected: SCHEMA_ID,
+                expected,
             });
         }
         let workbook_id = WorkbookId::parse(&self.manifest.workbook_id).map_err(|error| {
@@ -135,7 +135,7 @@ impl WorkbookBundle {
                 }
                 if let Some(node) = workbook_nodes.first()
                     && node.property("workbook_id").and_then(GraphValue::as_str)
-                        != Some(workbook_id.as_str())
+                        != Some(workbook_id.to_text().as_str())
                 {
                     return Err(BundleError::InvalidGraphValue {
                         property: "workbook_id".to_owned(),
@@ -314,7 +314,7 @@ impl WorkbookBundle {
                 validate_graph_errors(validate_graph_domain(&nodes, &edges))?;
                 if let Some(node) = nodes.iter().find(|node| node.kind == NodeKind::Workbook)
                     && node.property("workbook_id").and_then(GraphValue::as_str)
-                        != Some(workbook_id.as_str())
+                        != Some(workbook_id.to_text().as_str())
                 {
                     return Err(BundleError::InvalidGraphValue {
                         property: "workbook_id".to_owned(),

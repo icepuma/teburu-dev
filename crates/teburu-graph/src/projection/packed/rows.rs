@@ -3,8 +3,7 @@
 //! the general graph before any partial results become visible.
 use super::super::{ModelIndex, RangeForm, RangeRef, RangeSheetScope, build, ids, parse_formula};
 use super::{
-    Adjacency, Digest, EdgeKind, Link, NodeId, NodeKind, Packed, Payload, Records, Revision,
-    Vertex, Workbook, decode_id,
+    Adjacency, Digest, EdgeKind, Link, NodeId, Packed, Payload, Records, Revision, Vertex, Workbook,
 };
 use std::collections::BTreeMap;
 use teburu_core::Sheet;
@@ -39,13 +38,13 @@ pub(super) fn build(workbook: &Workbook, revision: Revision) -> Option<Packed<'_
     let mut records = Records::default();
     for node in header.nodes.into_values() {
         records.vertices.push(Vertex {
-            digest: decode_id(node.id.as_str())?,
+            digest: *node.id.digest(),
             data: Payload::Structural(Box::new(node)),
         });
     }
     for edge in header.edges.into_values() {
         records.links.push(Link {
-            digest: decode_id(edge.id.as_str())?,
+            digest: *edge.id.digest(),
             source: *ids.get(&edge.from)?,
             target: *ids.get(&edge.to)?,
             kind: edge.kind,
@@ -53,50 +52,24 @@ pub(super) fn build(workbook: &Workbook, revision: Revision) -> Option<Packed<'_
             record: Some(Box::new(edge)),
         });
     }
-    let project = |range| project(sheet, workbook, &sheet_id, range);
-    #[cfg(not(target_arch = "wasm32"))]
-    let batches = build::parallel::batches(sheet, project);
-    #[cfg(target_arch = "wasm32")]
-    let batches = None::<Vec<Option<Records<'_>>>>;
-    let batches = batches
-        .unwrap_or_else(|| vec![project(used)])
-        .into_iter()
-        .collect::<Option<Vec<_>>>()?;
-    records
-        .vertices
-        .reserve_exact(batches.iter().map(|b| b.vertices.len()).sum());
+    let cells = project(sheet, workbook, &sheet_id, used)?;
+    let base = records.vertices.len();
+    records.vertices.reserve_exact(cells.vertices.len());
+    records.links.reserve_exact(cells.links.len());
+    records.vertices.extend(cells.vertices);
     records
         .links
-        .reserve_exact(batches.iter().map(|b| b.links.len()).sum());
-    for batch in batches {
-        let base = records.vertices.len();
-        records.vertices.extend(batch.vertices);
-        records
-            .links
-            .extend(batch.links.into_iter().map(|mut edge| {
-                edge.source = if edge.kind == EdgeKind::Contains {
-                    parent
-                } else {
-                    edge.source + base
-                };
-                edge.target += base;
-                edge
-            }));
-    }
-    let nodes = || order(&records.vertices, |v| &v.digest);
-    let edges = || order(&records.links, |e| &e.digest);
-    #[cfg(not(target_arch = "wasm32"))]
-    let sorted = if records.vertices.len() >= 16384 {
-        std::thread::scope(|s| {
-            let task = std::thread::Builder::new().spawn_scoped(s, edges).ok()?;
-            Some((nodes(), task.join().ok()?))
-        })
-    } else {
-        None
-    };
-    #[cfg(target_arch = "wasm32")]
-    let sorted = None;
-    let (nodes, edges) = sorted.unwrap_or_else(|| (nodes(), edges()));
+        .extend(cells.links.into_iter().map(|mut edge| {
+            edge.source = if edge.kind == EdgeKind::Contains {
+                parent
+            } else {
+                edge.source + base
+            };
+            edge.target += base;
+            edge
+        }));
+    let nodes = order(&records.vertices, |v| &v.digest);
+    let edges = order(&records.links, |e| &e.digest);
     let (outgoing, incoming) = Adjacency::from_positions(
         nodes.len(),
         edges.len(),
@@ -137,13 +110,13 @@ fn project<'a>(
     let mut points = BTreeMap::new();
     let mut refs = Vec::new();
     let mut row = 0;
+    // One digest per scope. Every ID below is built from fields.
+    let cell_ids = ids::Structural::cells(workbook.id(), sheet.id());
+    let point_ids = ids::Structural::points(workbook.id(), &scope);
+    let contains_ids = ids::Structural::contains(parent, &cell_ids.at(range.top_left()));
+    let reference_ids = ids::Structural::references(&cell_ids.at(range.top_left()));
     for (address, cell) in sheet.data().iter_range_compact(range) {
-        let text = address.to_a1();
-        let digest = ids::node_digest(
-            NodeKind::Cell,
-            &[workbook.id().as_str(), sheet.id().as_str(), &text],
-        );
-        let id = NodeId::from_digest(digest);
+        let digest = cell_ids.at(address);
         let source = records.vertices.len();
         refs.clear();
         if let Some(formula) = cell.formula() {
@@ -159,7 +132,7 @@ fn project<'a>(
             },
         });
         records.links.push(Link {
-            digest: ids::edge_digest(parent, &id, EdgeKind::Contains, 0),
+            digest: contains_ids.edge(&digest, 0),
             source: 0,
             target: source,
             kind: EdgeKind::Contains,
@@ -176,16 +149,7 @@ fn project<'a>(
             }
             let target = *points.entry(addr).or_insert_with(|| {
                 let target = records.vertices.len();
-                let digest = ids::node_digest(
-                    NodeKind::Range,
-                    &[
-                        workbook.id().as_str(),
-                        RangeForm::Cell.as_str(),
-                        &scope,
-                        &addr.to_a1(),
-                        "",
-                    ],
-                );
+                let digest = point_ids.at(addr);
                 records.vertices.push(Vertex {
                     digest,
                     data: Payload::Point(addr),
@@ -193,9 +157,8 @@ fn project<'a>(
                 target
             });
             let ordinal = u32::try_from(occurrence).ok()?;
-            let to = NodeId::from_digest(records.vertices[target].digest);
             records.links.push(Link {
-                digest: ids::edge_digest(&id, &to, EdgeKind::References, ordinal),
+                digest: reference_ids.edge(&digest, ordinal),
                 source,
                 target,
                 ordinal,
@@ -207,21 +170,18 @@ fn project<'a>(
     Some(records)
 }
 
+// IDs of one scope share their first 16 bytes, and the records of one scope
+// arrive in row and column order. Group by scope, then sort each group. The
+// stable sort returns at once for a group that is already in order.
 fn order<T>(items: &[T], digest: impl Fn(&T) -> &Digest) -> Vec<usize> {
-    let mut keys: Vec<_> = items
-        .iter()
-        .enumerate()
-        .map(|(i, item)| {
-            let mut key = [0; 8];
-            key.copy_from_slice(&digest(item)[..8]);
-            (u64::from_be_bytes(key), i)
-        })
-        .collect();
-    keys.sort_unstable_by_key(|p| p.0);
-    for tied in keys.chunk_by_mut(|a, b| a.0 == b.0) {
-        if tied.len() > 1 {
-            tied.sort_unstable_by_key(|p| digest(&items[p.1]));
-        }
+    let mut scopes: BTreeMap<&[u8], Vec<usize>> = BTreeMap::new();
+    for (i, item) in items.iter().enumerate() {
+        scopes.entry(&digest(item)[..16]).or_default().push(i);
     }
-    keys.into_iter().map(|(_, i)| i).collect()
+    let mut positions = Vec::with_capacity(items.len());
+    for mut group in scopes.into_values() {
+        group.sort_by(|&a, &b| digest(&items[a]).cmp(digest(&items[b])));
+        positions.append(&mut group);
+    }
+    positions
 }

@@ -259,8 +259,8 @@ snapshot.
 
 ### `GET /v1/sessions/{id}/export?format=...`
 
-- `format=json` (default): canonical single-file `teburu.bundle.v1` JSON
-  (`manifest.schema = "teburu.bundle.v1"`, `manifest.kind = "full"`).
+- `format=json` (default): canonical single-file `teburu.bundle.v2` JSON
+  (`manifest.schema = "teburu.bundle.v2"`, `manifest.kind = "full"`).
 - `format=zip`: deterministic ZIP container (`application/zip`), decodable with
   `bundle_format: "zip"` on session import.
 - `format=graph-json`: read-only graph-only projection JSON

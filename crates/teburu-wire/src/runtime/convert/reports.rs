@@ -55,7 +55,7 @@ fn error_kind_from_dto(kind: ErrorKindDto) -> ErrorKind {
 
 fn cell_location_to_dto(location: &CellLocation) -> CellLocationDto {
     CellLocationDto {
-        sheet_id: location.sheet_id.as_str().to_owned(),
+        sheet_id: location.sheet_id.to_string().to_owned(),
         sheet_name: location.sheet_name.clone(),
         cell: location.cell.to_a1(),
     }

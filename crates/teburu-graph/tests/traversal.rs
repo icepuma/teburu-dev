@@ -686,3 +686,58 @@ fn sut_subgraph_round_trips_validation_after_extraction() {
     assert_eq!(subgraph, subgraph_again);
     let _ = WorkbookGraph::from_document;
 }
+
+// Every row of column B reads all of column A.
+fn shared_column_graph(rows: usize, cycle: bool) -> WorkbookGraph {
+    let wb_id = workbook_id("shared-column");
+    let mut sheet = make_sheet(&wb_id, "Sheet1");
+    for row in 1..=rows {
+        set_number(&mut sheet, &format!("A{row}"), 1.0);
+        set_formula(&mut sheet, &format!("B{row}"), &format!("=SUM(A1:A{rows})"));
+    }
+    if cycle {
+        // C1 reads a range that holds C1.
+        set_formula(&mut sheet, "C1", "=SUM(B1:C2)");
+    }
+    let mut workbook = Workbook::new(wb_id);
+    workbook.add_sheet(sheet).expect("sheet");
+    graph_for(workbook)
+}
+
+#[test]
+fn rows_that_read_one_range_keep_cell_level_results() {
+    const ROWS: usize = 400;
+    let column = |graph: &WorkbookGraph, letter: &str| -> Vec<NodeId> {
+        (1..=ROWS)
+            .map(|row| cell_id(graph, "Sheet1", &format!("{letter}{row}")))
+            .collect()
+    };
+
+    let graph = shared_column_graph(ROWS, false);
+    let (a, b) = (column(&graph, "A"), column(&graph, "B"));
+    assert_eq!(graph.direct_precedents(&b[6]), a);
+    assert_eq!(graph.direct_dependents(&a[2]), b);
+    assert_eq!(graph.transitive_precedents(&b[6]), a);
+    assert_eq!(graph.impact_set(&a[..2]), b);
+    assert!(!graph.has_cycle());
+    assert_eq!(graph.strongly_connected_components().len(), 2 * ROWS);
+    // B waits for the last cell of A, then follows in ID order.
+    let order = graph.topological_order().expect("no cycle");
+    assert_eq!(order, [a.clone(), b.clone()].concat());
+
+    // The index holds the column once. Twice the rows must not need four
+    // times the memory.
+    let double = shared_column_graph(2 * ROWS, false);
+    assert!(!double.has_cycle());
+    assert!(double.memory_estimate_bytes() < 3 * graph.memory_estimate_bytes());
+
+    let graph = shared_column_graph(ROWS, true);
+    let c1 = cell_id(&graph, "Sheet1", "C1");
+    assert_eq!(graph.cycles(), vec![vec![c1.clone()]]);
+    assert_eq!(graph.strongly_connected_components().len(), 2 * ROWS + 1);
+    assert_eq!(
+        graph.transitive_dependents(&a[2]),
+        sorted([b, vec![c1]].concat())
+    );
+    assert!(graph.topological_order().is_err());
+}

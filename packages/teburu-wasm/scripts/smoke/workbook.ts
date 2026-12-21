@@ -22,7 +22,7 @@ test('facade metadata and manifest helpers', () => {
   assert.equal(VERSION(), packageVersion);
   const schema = schemaInfo();
   assert.equal(schema.manifestSchema, 'teburu.runtime.manifest.v1');
-  assert.equal(schema.bundleSchema, 'teburu.bundle.v1');
+  assert.equal(schema.bundleSchema, 'teburu.bundle.v2');
   const parsed = parseManifest(manifestJson);
   assert.equal(parsed.schema, 'teburu.runtime.manifest.v1');
   assert.deepEqual(parsed, manifest);
@@ -218,7 +218,7 @@ test('Workbook import, info, graph, recalc, edit, emit, and bundle parity', () =
       fromNdjson.free();
     }
     const graphOnly = fresh.exportGraphOnlyJson();
-    assert.ok(graphOnly.includes('teburu.bundle.v1'));
+    assert.ok(graphOnly.includes('teburu.bundle.v2'));
     const graphOnlyError = assertTeburuError(() => Workbook.fromBundleJson(graphOnly), 'teburu.bundle');
     assert.equal(graphOnlyError.details.variant, 'graph_only_read_only');
   } finally {

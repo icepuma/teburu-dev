@@ -1,9 +1,10 @@
-# Teburu Property Graph Schema — `graph-v1`
+# Teburu Property Graph Schema — `teburu.graph.v2`
 
-- **Status:** Normative for schema `teburu.graph.v1`
-- **Schema tag:** `teburu.graph.v1` (included in every node/edge ID derivation)
+- **Status:** Normative for schema `teburu.graph.v2`
+- **Schema tag:** `teburu.graph.v2` (included in every node/edge ID derivation)
 - **Implementation:** `crates/teburu-graph`
-- **Related:** [ADR-0003](../adr/0003-graph-bundle-shape.md), [docs/plan/README.md §2.3, §2.9](../plan/README.md)
+- **Related:** [ADR-0003](../adr/0003-graph-bundle-shape.md), [ADR-0027](../adr/0027-structural-graph-ids-and-threadless-graph.md), [docs/plan/README.md §2.3, §2.9](../plan/README.md)
+- **File name:** this file keeps the name `graph-v1.md` so that existing links work. Version 2 differs from version 1 only in the ID rules of §4.1.
 
 This document is the normative specification of the deterministic workbook property graph produced by `teburu-graph` from a `WorkbookDocument` plus parsed `teburu-formula` ASTs. The Rust types in `teburu-graph` implement this schema; the future bundle/wire layer encodes the same records as canonical JSON/NDJSON.
 
@@ -311,34 +312,60 @@ After evaluation, resolved `INDIRECT`/`OFFSET` references are added as additiona
 
 ### 4.1 ID derivation
 
-Node and edge IDs use the core domain-separated SHA-256 helpers:
+An ID is 32 bytes. Its text form is `nd_` or `ed_` followed by 64 lowercase hexadecimal digits. Most IDs are a digest. The most numerous records have a structural ID that needs no digest per record.
+
+#### Hashed IDs
+
+Hashed IDs use the core domain-separated SHA-256 helpers:
 
 - `NodeId::derive_typed(kind_tag, parts)` (domain `teburu.id.v1.node`, prefix `nd_`)
 - `EdgeId::derive_typed(edge_kind_tag, parts)` (domain `teburu.id.v1.edge`, prefix `ed_`)
 
-The core framing length-prefixes every domain/part; each graph derivation passes `teburu.graph.v1` as the first hashed part after the kind tag. All parts are UTF-8 canonical strings:
+The core framing length-prefixes every domain/part; each graph derivation passes `teburu.graph.v2` as the first hashed part after the kind tag. All parts are UTF-8 canonical strings:
 
-| Record | Kind tag | Parts after `teburu.graph.v1` |
+| Record | Kind tag | Parts after `teburu.graph.v2` |
 |---|---|---|
 | `Workbook` node | `workbook` | workbook ID string |
 | `Sheet` node | `sheet` | workbook ID, sheet ID string |
-| `Cell` node | `cell` | workbook ID, sheet ID, canonical A1 address |
-| `Range` node | `range` | workbook ID, `form`, `sheet_scope.canonical_string()`, bounds A1 or empty, `detail` or empty |
+| `Range` node (not a point, see below) | `range` | workbook ID, `form`, `sheet_scope.canonical_string()`, bounds A1 or empty, `detail` or empty |
 | `DefinedName` node | `defined_name` | workbook ID, `workbook` \| `sheet`, (sheet ID for sheet scope), case-folded name |
 | `Table` node | `table` | workbook ID, case-folded table name |
 | `TableColumn` node | `table_column` | workbook ID, case-folded table name, case-folded column name |
 | `ExternalWorkbook` (declared) | `external_workbook` | workbook ID, `declared`, decimal link index, target |
 | `ExternalWorkbook` (undeclared) | `external_workbook` | workbook ID, `undeclared`, case-folded target |
-| Any edge | edge kind tag (`contains`, `references`, `defines`, `table_region`, `column_region`, `structured_table`, `external`, `spill`) | `teburu.graph.v1`, source `NodeId`, target `NodeId`, decimal `ordinal` |
+| Edge other than `contains` and `references` | edge kind tag (`defines`, `table_region`, `column_region`, `structured_table`, `external`, `spill`) | source `NodeId`, target `NodeId`, decimal `ordinal` |
+
+#### Structural IDs
+
+A structural ID has four fields:
+
+```text
+scope[0..16] || u32_be(row) || u32_be(col) || u32_be(ordinal) || 00 00 00 00
+```
+
+`scope` is the first 16 bytes of one digest per scope. The digest uses the same framing, kind tag and `teburu.graph.v2` part as a hashed ID. IDs of one scope sort by row, column and ordinal.
+
+| Record | Scope digest: kind tag, parts after `teburu.graph.v2` | Row and column | Ordinal |
+|---|---|---|---|
+| `Cell` node | `cell`: workbook ID, sheet ID string | cell address | `0` |
+| `Range` node for a point | `range`: workbook ID, `cell`, `sheet_scope.canonical_string()` | cell address | `0` |
+| `contains` edge | `contains`: source `NodeId` bytes, bytes 0 to 15 of the target `NodeId` | bytes 16 to 23 of the target `NodeId` | edge `ordinal` |
+| `references` edge | `references`: bytes 0 to 15 of the source `NodeId` | bytes 16 to 23 of the source `NodeId` | edge `ordinal` |
+
+- A point is a `Range` with `form = cell`, a `Single` sheet scope, one cell as bounds and no `detail`.
+- The edge scope digests take raw ID bytes as parts, not ID text.
+- A `references` edge ID does not contain its target. Source and ordinal identify the edge, because ordinals are unique per source cell (§3.3, §3.8).
+- A `contains` edge to a cell takes the row and column of that cell. For other targets, the same bytes are part of the target digest.
 
 Rules and stability:
 
 - The document's user-supplied `WorkbookId` is part of every derivation; identical semantic inputs under the same workbook ID derive identical IDs.
 - Re-importing identical document bytes produces identical IDs.
 - IDs depend only on semantic identity, not on cell/table/name insertion order or hash-map iteration.
-- Editing a cell value or replacing a formula in the same cell keeps that cell node ID and all unrelated node IDs stable; editing a formula may change its `references`/`defines` edges (and thus edge IDs) and remove range nodes that are no longer referenced after rebuild, while surviving semantic entities retain IDs.
+- Editing a cell value or replacing a formula in the same cell keeps that cell node ID and all unrelated node IDs stable. A `references` edge keeps its ID when the formula edit changes its target. Range nodes that are no longer referenced after rebuild are removed, while surviving semantic entities retain IDs.
 - `Range` IDs ignore `$` absolute flags and use resolved canonical sheet/table names; unresolved sheet/name/table tokens are case-folded for identity. Structured references include the formula anchor row in the key only for this-row specifiers.
-- Changing any derivation rule or the graph schema tag requires a new schema version (`teburu.graph.v2`); v1 IDs must not silently drift.
+- Changing any derivation rule or the graph schema tag requires a new schema version (`teburu.graph.v3`); v2 IDs must not silently drift.
+- Schema `teburu.graph.v1` hashed every ID, including the records in the structural table, and included the target in every edge ID. Its records stay valid in a version 1 bundle. See [ADR-0027](../adr/0027-structural-graph-ids-and-threadless-graph.md).
 
 ### 4.2 Ordering
 
@@ -411,7 +438,7 @@ Identical keys always resolve to one `Range` node with identical properties (pro
 
 The merge is deterministic and **incremental/idempotent**: it strips any prior overlay (`calc_*` properties except base `calc_mode`, nodes/edges marked `calc_overlay = true`) and re-applies the supplied overlay, so updating an existing enriched graph after edits/recalc produces exactly the same nodes/edges as rebuilding from a fresh base projection. Base graph records, IDs, range interning, ordering, and traversal semantics are unchanged.
 
-Overlay data is additive within `teburu.graph.v1`:
+Overlay data is additive within `teburu.graph.v2`:
 
 - **Workbook node properties:** `calc_revision: Int`, `calc_epoch: Int`, `calc_dirty: Bool`, `calc_values_persisted: Bool`, `calc_overlay_version: Int` (`1`).
 - **Cell node properties (stored cells):** `calc_authored: Bool`, `calc_computed: Bool`, `calc_dirty: Bool`, `calc_provenance: String` (`authored` | `computed` | `authored_and_computed` | `none`), `calc_revision: Int`, `calc_epoch: Int`, `calc_flags: Array<String>` (sorted subset of `dynamic`, `volatile`, `capability`, `host`, `external`, `unresolved`, `spill_anchor`, `spill_child`, `error`, `dirty`), optional `calc_computed_value_kind: String` + `calc_computed_value: GraphValue` (only when computed values are persisted), optional sorted function arrays `calc_dynamic_functions`, `calc_volatile_functions`, `calc_capability_functions`, `calc_host_functions`, optional `calc_unresolved_references: Int`, optional spill-owner/anchor fields (`calc_spill_owner_sheet_id`, `calc_spill_owner_address`, `calc_spill_bounds`, `calc_spill_rows`, `calc_spill_cols`, `calc_spill_status`, `calc_spill_child_count`, `calc_spill_obstructed_by`).
@@ -525,7 +552,7 @@ Projection guarantees all invariants for valid `WorkbookDocument`s; malformed fo
 
 ## 10. Versioning and compatibility
 
-- Schema version `teburu.graph.v1` is identified by `GRAPH_SCHEMA_ID = "teburu.graph.v1"` and is included in every ID derivation.
+- Schema version `teburu.graph.v2` is identified by `GRAPH_SCHEMA_ID = "teburu.graph.v2"` and is included in every ID derivation.
 - Within v1, optional properties may be added additively; consumers must tolerate unknown properties (canonical wire encoding sorts property keys and preserves all values). Existing property names, types, node/edge kinds, ordinal rules, and ID derivation inputs are frozen for v1. The computation overlay adds the additive `spill` edge kind and `calc_*` properties without changing existing IDs, required properties, or base projection output; older bundle readers that do not know `spill` fail closed, while newer readers validate and preserve it.
 - Any change to required properties, ID derivation inputs, range interning keys, or traversal/ordinal semantics requires a new schema version and new schema tag; v1 bundles remain readable under v1 rules.
 - User-supplied workbook IDs are preserved in node properties and in all derived IDs; re-importing identical bytes derives identical graph IDs, and graph equality is structural over sorted nodes/edges and diagnostics.

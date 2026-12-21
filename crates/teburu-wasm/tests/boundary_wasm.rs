@@ -111,7 +111,7 @@ fn workbook_import_edit_emit_bundle_and_errors() {
 
     let workbook = WorkbookHandle::from_bytes(QUOTE, None).expect("import quote again");
     let bundle = workbook.export_bundle_json().expect("bundle json");
-    assert!(bundle.contains("teburu.bundle.v1"));
+    assert!(bundle.contains("teburu.bundle.v2"));
     let mut restored = WorkbookHandle::from_bundle_json(&bundle).expect("restore bundle");
     let restored_emit = restored.emit_workbook().expect("restored emit");
     assert_eq!(restored_emit, QUOTE);

@@ -359,21 +359,21 @@ fn rejects_malformed_json_and_unknown_fields() {
 
 #[test]
 fn rejects_newer_and_unknown_schema_versions() {
-    assert_eq!(SCHEMA_VERSION, 1);
-    assert_eq!(SCHEMA_ID, "teburu.bundle.v1");
+    assert_eq!(SCHEMA_VERSION, 2);
+    assert_eq!(SCHEMA_ID, "teburu.bundle.v2");
     let (bundle, _, _, _, _) = sample_bundle();
     let mut value = json_value(&bundle);
     value
         .get_mut("manifest")
         .and_then(JsonValue::as_object_mut)
         .expect("manifest")
-        .insert("schema_version".to_owned(), JsonValue::from(2u64));
+        .insert("schema_version".to_owned(), JsonValue::from(3u64));
     let text = to_canonical_string_exact(&value).expect("json");
     assert!(matches!(
         decode_error(&text),
         BundleError::UnsupportedSchemaVersion {
-            found: 2,
-            supported: 1
+            found: 3,
+            supported: 2
         }
     ));
 
@@ -384,7 +384,7 @@ fn rejects_newer_and_unknown_schema_versions() {
         .expect("manifest")
         .insert(
             "schema".to_owned(),
-            JsonValue::String("teburu.bundle.v2".to_owned()),
+            JsonValue::String("teburu.bundle.v1".to_owned()),
         );
     let text = to_canonical_string_exact(&value).expect("json");
     assert!(matches!(
@@ -408,9 +408,29 @@ fn rejects_newer_and_unknown_schema_versions() {
         .get("manifest")
         .cloned()
         .expect("manifest");
-    let migrated = migrate_manifest_to_current(manifest).expect("v1 migration identity");
+    let migrated = migrate_manifest_to_current(manifest).expect("current version identity");
     assert_eq!(
         migrated.get("schema_version").and_then(JsonValue::as_u64),
-        Some(1)
+        Some(2)
     );
+}
+
+#[test]
+fn version_1_bundles_decode_and_keep_their_bytes() {
+    let (bundle, _, _, _, _) = sample_bundle();
+    let mut value = json_value(&bundle);
+    let manifest = value
+        .get_mut("manifest")
+        .and_then(JsonValue::as_object_mut)
+        .expect("manifest");
+    manifest.insert("schema_version".to_owned(), JsonValue::from(1u64));
+    manifest.insert(
+        "schema".to_owned(),
+        JsonValue::String("teburu.bundle.v1".to_owned()),
+    );
+    let text = to_canonical_string_exact(&value).expect("json");
+    let decoded = teburu_wire::WorkbookBundle::from_json_str(&text).expect("version 1 bundle");
+    assert_eq!(decoded.manifest().schema_version, 1);
+    assert_eq!(decoded.to_canonical_json_string().expect("json"), text);
+    decoded.restore().expect("restore");
 }

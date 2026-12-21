@@ -1,4 +1,4 @@
-//! Versioned wire DTOs for `teburu.bundle.v1`.
+//! Versioned wire DTOs for `teburu.bundle.v2`.
 //!
 //! These types are intentionally separate from domain types in `teburu-core`
 //! and `teburu-graph`. They use `serde` derives for canonical JSON/NDJSON

@@ -1,9 +1,10 @@
-# Teburu WorkbookBundle Schema — `bundle-v1`
+# Teburu WorkbookBundle Schema — `teburu.bundle.v2`
 
-- **Status:** Normative for schema `teburu.bundle.v1` (`SCHEMA_VERSION = 1`)
-- **Schema tag:** `teburu.bundle.v1` (`SCHEMA_ID`)
+- **Status:** Normative for schema `teburu.bundle.v2` (`SCHEMA_VERSION = 2`). Version 1 bundles are still read (§8).
+- **Schema tag:** `teburu.bundle.v2` (`SCHEMA_ID`)
 - **Implementation:** `crates/teburu-wire/src/bundle` (`teburu_wire::bundle`)
 - **Related:** [ADR-0003](../adr/0003-graph-bundle-shape.md), [ADR-0011](../adr/0011-export-import-only.md), [ADR-0015](../adr/0015-foundation-crates-and-module-ownership.md), [graph-v1.md](./graph-v1.md), [bundle-export-import.schema.json](./bundle-export-import.schema.json), [docs/plan/README.md §2.3, §2.9](../plan/README.md)
+- **File name:** this file keeps the name `bundle-v1.md` so that existing links work. Version 2 has the structure of version 1 and carries `teburu.graph.v2` records.
 - **Storage scope:** Export/import values only. There is no database, storage adapter, ORM, SQL DDL, or persistence client in this schema or crate (ADR-0011). Hosts decide where exported bytes live.
 
 This document is the normative specification of the lossless `WorkbookBundle`. The Rust DTOs in `teburu_wire::bundle::dto` implement this schema; conversions to/from domain types in `teburu-core` and `teburu-graph` are explicit and separate from wire types.
@@ -51,7 +52,7 @@ All wire values use portable JSON types only: UTF-8 strings, booleans, finite IE
 - **Integer/float distinction:** bundle canonical encoding uses `teburu_wire::json::to_canonical_string_exact` / `write_canonical_exact`, which preserve the distinction between integer zero (`0`) and floating-point zero (`0.0`): float zero is emitted as `0.0` (and `-0.0` is normalized to `0.0`), so typed values such as `GraphValue::Int(0)` and `GraphValue::Number(0.0)` round-trip losslessly. The generic wire helper `to_canonical_string` retains its documented behavior of collapsing numeric zero to integer `0`; bundle code always uses the exact variant.
 - **Strings:** standard RFC 8259 escaping by `serde_json`; invalid UTF-8/escapes/surrogates are rejected at parse time.
 - **Duplicate JSON object keys:** follow `serde_json` semantics (last value wins). Uniqueness invariants are enforced on the decoded structures (node/edge IDs, blob digests, package entry names/orders, change/overlay coordinates, graph records).
-- **Unknown fields:** fail closed. Every v1 structural DTO denies unknown fields (`#[serde(deny_unknown_fields)]`). Additive structural changes require a new schema version, except the two explicitly optional M7-02 fields added to `document` (`computation`) and `manifest` (`persist_computed_values`), which are omitted from legacy/default canonical output and default to absent on decode (old v1 manifests/bundles remain byte-canonical; new bundles carrying computation still use schema tag `teburu.bundle.v1`, and old readers that lack these fields fail closed). **Exception:** graph node/edge `properties` are arbitrary string-keyed maps of canonical JSON values and are preserved verbatim, so additive property keys within `teburu.graph.v1` (including `calc_*` overlay properties) round-trip untouched.
+- **Unknown fields:** fail closed. Every v1 structural DTO denies unknown fields (`#[serde(deny_unknown_fields)]`). Additive structural changes require a new schema version, except the two explicitly optional M7-02 fields added to `document` (`computation`) and `manifest` (`persist_computed_values`), which are omitted from legacy/default canonical output and default to absent on decode (old v1 manifests/bundles remain byte-canonical; new bundles carrying computation still use schema tag `teburu.bundle.v2`, and old readers that lack these fields fail closed). **Exception:** graph node/edge `properties` are arbitrary string-keyed maps of canonical JSON values and are preserved verbatim, so additive property keys within `teburu.graph.v2` (including `calc_*` overlay properties) round-trip untouched.
 - **Tagged values:** Excel errors, empty values, and graph property type variants use explicit `kind` tags (Section 3.3). Dates in Excel are finite numeric serials paired with workbook `calc_settings.date_system` (`"1900"` or `"1904"`); core has no separate date cell-value variant, so no lossy conversion is introduced.
 
 ---
@@ -62,8 +63,8 @@ The manifest is the `manifest` object in single-file JSON and the contents of `m
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
-| `schema` | string | yes | Must equal `"teburu.bundle.v1"`. |
-| `schema_version` | integer | yes | Must equal `1` (`SCHEMA_VERSION`). Newer versions are rejected with `UnsupportedSchemaVersion`. |
+| `schema` | string | yes | `"teburu.bundle.v2"`. Readers also accept `"teburu.bundle.v1"` with `schema_version = 1`. |
+| `schema_version` | integer | yes | `2` (`SCHEMA_VERSION`). Readers also accept `1`. Newer versions are rejected with `UnsupportedSchemaVersion`. |
 | `kind` | string | yes | `"full"` or `"graph_only"` (Section 1.1). |
 | `workbook_id` | string | yes | Canonical `wb_<64 lowercase hex>` workbook identifier; must match `document.workbook.id` (full) and the graph `Workbook` node `workbook_id` property when present. |
 | `revision` | integer (`u64`) | yes | Committed document revision preserved by export/import. Bumped by committed edits in core; never re-derived from content hashes. |
@@ -317,7 +318,7 @@ Blob descriptors in the manifest and embedded/raw blob records must agree on `sh
 
 ### 6.1 Graph records
 
-`nodes` and `edges` follow [graph-v1.md](./graph-v1.md) (`teburu.graph.v1`):
+`nodes` and `edges` follow [graph-v1.md](./graph-v1.md) (`teburu.graph.v2`):
 
 - `NodeRecordDto`: `{ "id": "nd_...", "kind": <node kind tag>, "label": string, "properties": { string: canonical JSON value } }`.
 - `EdgeRecordDto`: `{ "id": "ed_...", "from": "nd_...", "to": "nd_...", "kind": <edge kind tag>, "ordinal": u32, "properties": { string: canonical JSON value } }`.
@@ -425,12 +426,13 @@ blobs/<sha256>            raw blob bytes (full bundles only)
 
 ## 8. Versioning, migrations, and compatibility
 
-- Current version: `SCHEMA_VERSION = 1`, schema tag `"teburu.bundle.v1"`.
+- Current version: `SCHEMA_VERSION = 2`, schema tag `"teburu.bundle.v2"`.
+- Version 1 (`"teburu.bundle.v1"`) has the same structure. Its graph records carry `teburu.graph.v1` IDs. A reader accepts a version 1 bundle as it is: the bundle keeps its version, its records and its canonical bytes. Export the restored document again to get a version 2 bundle. A version 1 graph-only bundle has no document and stays version 1.
 - Decoders inspect `manifest.schema_version` before DTO decoding:
-  - version `> 1` → `BundleError::UnsupportedSchemaVersion { found, supported: 1 }`.
+  - version `> 2` → `BundleError::UnsupportedSchemaVersion { found, supported: 2 }`.
   - version `0` or no migration path → `UnsupportedSchemaVersion`.
   - mismatched `schema` string → `UnsupportedSchema`.
-- `teburu_wire::bundle::migrate` provides an ordered `SchemaMigration` registry (`from_version`, `to_version`, `apply`). v1 has no legacy migrations (`MIGRATIONS = []`); future versions append ordered steps. Migration output must itself validate as the target version.
+- `teburu_wire::bundle::migrate` provides an ordered `SchemaMigration` registry (`from_version`, `to_version`, `apply`). No version needs a migration yet (`MIGRATIONS = []`); future versions append ordered steps. Migration output must itself validate as the target version.
 - **Downgrade policy:** not supported. Exporters always emit the current schema version; older readers are expected to reject newer schemas cleanly.
 - **Forward compatibility policy:** v1 rejects unknown structural fields fail-closed. To add other structural fields, bump `SCHEMA_VERSION`/`SCHEMA_ID` and add a migration. The only additive optional fields within v1 are `document.computation` and `manifest.persist_computed_values` (M7-02), which are omitted when unused so legacy canonical bytes and the v1 golden hash are unchanged; old readers reject them fail-closed. Additive graph properties inside `properties` maps remain forward-compatible without a bundle version bump (preserved as arbitrary JSON values).
 - Releases must keep canonical bytes deterministic across platforms for the same logical data and versions; canonical ordering, fixed ZIP metadata, and `BTreeMap` iteration avoid randomized-order drift.
@@ -445,7 +447,7 @@ blobs/<sha256>            raw blob bytes (full bundles only)
 4. **Graph fidelity:** node/edge IDs, kinds, labels, typed properties (including integer vs float zero), endpoints, edge ordinals, and deterministic ID-sorted ordering round-trip exactly (`Node`/`Edge` equality).
 5. **Document fidelity:** revision, committed changes relative to baseline, runtime/calculation overlays and provenance, optional persisted calculation state (`document.computation`), capabilities, fidelity report, diagnostics, and document limits are preserved; restore replays edits through core APIs and verifies the resulting workbook/change set matches the canonical document. Optional computation state round-trips exactly with computed values persisted (or omitted with markers/provenance retained).
 6. **F0 emission:** original archive bytes are stored as a blob and restored as `Package::original_archive()`. For unmodified packages `is_f0_eligible()` remains true after restore. `teburu-wire` has no `teburu-ooxml` dependency; a higher layer emits F0 bytes from the restored package/archive and modified output from the restored `WorkbookDocument`/`Package`.
-7. **Source of truth on restore:** graph records are preserved verbatim and validated against `teburu.graph.v1`; the canonical `document.workbook` + `changes` + `overlays` are authoritative for restoring core `Workbook`/`WorkbookDocument` state because graph properties do not carry every core field. Raw package parts/blobs are authoritative for unmodeled OPC content. Cross-consistency checked by the wire layer includes `workbook_id`; graph invariants and workbook/document invariants are validated independently.
+7. **Source of truth on restore:** graph records are preserved verbatim and validated against `teburu.graph.v2`; the canonical `document.workbook` + `changes` + `overlays` are authoritative for restoring core `Workbook`/`WorkbookDocument` state because graph properties do not carry every core field. Raw package parts/blobs are authoritative for unmodeled OPC content. Cross-consistency checked by the wire layer includes `workbook_id`; graph invariants and workbook/document invariants are validated independently.
 8. **Graph-only read-only:** graph-only projections round-trip nodes/edges losslessly but have no package/workbook/document; emission claims are rejected with `GraphOnlyReadOnly`.
 
 ### 9.1 Known core-API representation limits
@@ -506,8 +508,8 @@ Normative output is compact canonical JSON with sorted keys and no newlines. Log
 ```json
 {
   "manifest": {
-    "schema": "teburu.bundle.v1",
-    "schema_version": 1,
+    "schema": "teburu.bundle.v2",
+    "schema_version": 2,
     "kind": "full",
     "workbook_id": "wb_<64hex>",
     "revision": 4,
@@ -582,7 +584,7 @@ Normative output is compact canonical JSON with sorted keys and no newlines. Log
 manifest.json
   {"blob_descriptors":[...],"capabilities":{...},"counts":{...},"diagnostics":[],"document":{...},
    "fidelity":{...},"hashes":{...},"kind":"full","original_archive_blob":"<sha>",
-   "revision":4,"schema":"teburu.bundle.v1","schema_version":1,"source_format":"xlsx",
+   "revision":4,"schema":"teburu.bundle.v2","schema_version":2,"source_format":"xlsx",
    "source_sha256":"<sha>","workbook_id":"wb_<64hex>"}
 nodes.ndjson
   {"id":"nd_<64hex>","kind":"workbook","label":"Example","properties":{"revision":"0","workbook_id":"wb_<64hex>"}}\n

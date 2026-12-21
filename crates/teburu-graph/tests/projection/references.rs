@@ -21,7 +21,10 @@ fn empty_workbook_projects_workbook_and_sheets_with_contains_edges() {
     assert_eq!(graph.nodes_of_kind(NodeKind::Range).count(), 0);
 
     let workbook_node = graph.workbook_node().expect("workbook node");
-    assert_eq!(prop_str(workbook_node, "workbook_id"), wb_id.as_str());
+    assert_eq!(
+        prop_str(workbook_node, "workbook_id"),
+        wb_id.to_text().as_str()
+    );
     assert_eq!(prop_int(workbook_node, "sheet_count"), 2);
     assert_eq!(prop_str(workbook_node, "calc_mode"), "automatic");
     assert_eq!(prop_str(workbook_node, "date_system"), "1900");
@@ -509,7 +512,10 @@ fn defined_names_resolve_by_scope_and_emit_defines_edges() {
     assert_eq!(prop_str(target1, "scope"), "workbook");
     assert_eq!(prop_str(target2, "scope"), "sheet");
     assert_eq!(prop_str(target2, "scope_sheet_name"), "Sheet2");
-    assert_eq!(prop_str(target2, "scope_sheet_id"), s2_id.as_str());
+    assert_eq!(
+        prop_str(target2, "scope_sheet_id"),
+        s2_id.to_text().as_str()
+    );
 
     for (name, expected_bounds) in [(target1, "A1"), (target2, "B2")] {
         assert_eq!(prop_str(name, "refers_to_status"), "reference");

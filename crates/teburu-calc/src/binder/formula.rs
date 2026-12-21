@@ -37,7 +37,7 @@ pub(super) fn bind_measured(
         return opaque_result(
             raw_formula.to_owned(),
             BindFailure::SheetNotFound {
-                sheet_id: sheet_id.as_str().to_owned(),
+                sheet_id: sheet_id.to_string().to_owned(),
             },
             vec![diagnostic],
         );
@@ -163,7 +163,7 @@ pub fn bind_formula_ast(
         return opaque_result(
             raw_formula.to_owned(),
             BindFailure::SheetNotFound {
-                sheet_id: sheet_id.as_str().to_owned(),
+                sheet_id: sheet_id.to_string().to_owned(),
             },
             vec![diagnostic],
         );

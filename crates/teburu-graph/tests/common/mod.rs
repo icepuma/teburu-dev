@@ -245,6 +245,6 @@ pub fn diagnostic_codes(diagnostics: &[teburu_core::Diagnostic]) -> Vec<&str> {
 pub fn property_keys(node: &Node) -> BTreeMap<String, &GraphValue> {
     node.properties
         .iter()
-        .map(|(key, value)| (key.clone(), value))
+        .map(|(key, value)| (key.to_string(), value))
         .collect()
 }

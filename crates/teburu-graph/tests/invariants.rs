@@ -131,11 +131,11 @@ fn user_supplied_workbook_id_is_part_of_derivation() {
     assert_ne!(cell_a, cell_b);
     assert_eq!(
         prop_str(graph_a.workbook_node().expect("wb"), "workbook_id"),
-        wb_a.as_str()
+        wb_a.to_text().as_str()
     );
     assert_eq!(
         prop_str(graph_b.workbook_node().expect("wb"), "workbook_id"),
-        wb_b.as_str()
+        wb_b.to_text().as_str()
     );
     assert_eq!(
         cell_a,
@@ -324,7 +324,7 @@ fn validate_graph_detects_property_type_and_finiteness_violations() {
     let mut non_finite_nodes = nodes.clone();
     let mut node = non_finite_nodes[0].clone();
     node.properties
-        .insert("bad_number".to_owned(), GraphValue::Number(f64::NAN));
+        .insert("bad_number".into(), GraphValue::Number(f64::NAN));
     non_finite_nodes[0] = node;
     let errors = validate_graph(&non_finite_nodes, &edges).expect_err("non-finite");
     assert!(errors.iter().any(|error| matches!(
@@ -339,7 +339,7 @@ fn validate_graph_detects_property_type_and_finiteness_violations() {
         .expect("workbook");
     wrong_type[workbook_index]
         .properties
-        .insert("sheet_count".to_owned(), GraphValue::string("many"));
+        .insert("sheet_count".into(), GraphValue::string("many"));
     let errors = validate_graph(&wrong_type, &edges).expect_err("wrong type");
     assert!(errors.iter().any(|error| matches!(
         error,
@@ -570,19 +570,19 @@ fn manual_node_and_edge_constructors_work_with_validation() {
         NodeKind::Workbook,
         "manual",
         std::collections::BTreeMap::from([
-            ("workbook_id".to_owned(), GraphValue::string("wb_x")),
-            ("revision".to_owned(), GraphValue::string("0")),
-            ("calc_mode".to_owned(), GraphValue::string("automatic")),
-            ("date_system".to_owned(), GraphValue::string("1900")),
-            ("iterate".to_owned(), GraphValue::Bool(false)),
-            ("iterate_count".to_owned(), GraphValue::Int(100)),
-            ("iterate_delta".to_owned(), GraphValue::Number(0.001)),
-            ("full_calc_on_load".to_owned(), GraphValue::Bool(false)),
-            ("sheet_count".to_owned(), GraphValue::Int(0)),
-            ("cell_count".to_owned(), GraphValue::Int(0)),
-            ("defined_name_count".to_owned(), GraphValue::Int(0)),
-            ("table_count".to_owned(), GraphValue::Int(0)),
-            ("external_workbook_count".to_owned(), GraphValue::Int(0)),
+            ("workbook_id".into(), GraphValue::string("wb_x")),
+            ("revision".into(), GraphValue::string("0")),
+            ("calc_mode".into(), GraphValue::string("automatic")),
+            ("date_system".into(), GraphValue::string("1900")),
+            ("iterate".into(), GraphValue::Bool(false)),
+            ("iterate_count".into(), GraphValue::Int(100)),
+            ("iterate_delta".into(), GraphValue::Number(0.001)),
+            ("full_calc_on_load".into(), GraphValue::Bool(false)),
+            ("sheet_count".into(), GraphValue::Int(0)),
+            ("cell_count".into(), GraphValue::Int(0)),
+            ("defined_name_count".into(), GraphValue::Int(0)),
+            ("table_count".into(), GraphValue::Int(0)),
+            ("external_workbook_count".into(), GraphValue::Int(0)),
         ]),
     );
     assert_eq!(node.property("sheet_count"), Some(&GraphValue::Int(0)));
@@ -608,7 +608,7 @@ fn shared_property_records_preserve_links_before_and_after_traversal() {
     for row in 1..=4096 {
         set_number(&mut sheet, &format!("A{row}"), f64::from(row));
     }
-    // These IDs share the cached prefix and sort in reverse address order.
+    // Cell IDs of one sheet share a prefix and sort in address order.
     set_number(&mut sheet, "A56771", 3.0);
     set_number(&mut sheet, "A68168", 4.0);
     set_formula(&mut sheet, "B1", "=A1*2");
@@ -631,8 +631,8 @@ fn shared_property_records_preserve_links_before_and_after_traversal() {
     assert!(records > compact);
     let first = graph.cell_node_id(&id, addr("A56771")).expect("first");
     let last = graph.cell_node_id(&id, addr("A68168")).expect("last");
-    assert_eq!(&first.as_str()[..11], &last.as_str()[..11]);
-    assert!(first > last);
+    assert_eq!(&first.to_text()[..11], &last.to_text()[..11]);
+    assert!(first < last);
     assert_eq!(graph.validate(), Ok(()));
     for node in graph.nodes() {
         assert_eq!(graph.node(&node.id), Some(node));

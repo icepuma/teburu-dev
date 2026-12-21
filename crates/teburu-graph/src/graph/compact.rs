@@ -2,7 +2,7 @@
 //! sheets all other edges are local point references. Resolve both directions
 //! here and defer allocating labels, properties and sorted wire records.
 use super::Records;
-use crate::ids::cell_node_id;
+use crate::ids::Structural;
 use std::collections::BTreeMap;
 use teburu_core::address::CellAddr;
 use teburu_core::ids::{NodeId, Revision, SheetId};
@@ -55,9 +55,10 @@ impl Compact {
         let mut endpoints: Vec<_> = forward.iter().flat_map(|&(a, b)| [a, b]).collect();
         endpoints.sort_unstable();
         endpoints.dedup();
+        let cell_ids = Structural::cells(workbook.id(), sheet.id());
         let ids: BTreeMap<_, _> = endpoints
             .into_iter()
-            .map(|a| (a, cell_node_id(workbook.id(), sheet.id(), a)))
+            .map(|a| (a, NodeId::from_digest(cell_ids.at(a))))
             .collect();
         let mut by_id: Vec<_> = ids.iter().map(|(&a, id)| (id.clone(), a)).collect();
         by_id.sort_unstable();
@@ -110,7 +111,11 @@ impl Compact {
             + (self.forward.capacity() + self.reverse.capacity())
                 * size_of::<(CellAddr, CellAddr)>()
             + (self.ids.len() + self.by_id.capacity()) * size_of::<(NodeId, CellAddr)>()
-            + self.ids.values().map(|id| id.as_str().len()).sum::<usize>()
+            + self
+                .ids
+                .values()
+                .map(|id| id.to_text().len())
+                .sum::<usize>()
     }
 
     // The compact graph has already resolved missing targets and duplicate
@@ -136,7 +141,7 @@ impl Compact {
     }
 
     pub(super) fn expand(&self) -> Records {
-        crate::projection::expand(&self.workbook, self.revision, true).0
+        crate::projection::expand(&self.workbook, self.revision).0
     }
 }
 

@@ -1458,12 +1458,13 @@ pub struct teburu_core::ids::EdgeId(_)
 impl teburu_core::ids::EdgeId
 pub const teburu_core::ids::EdgeId::DOMAIN: teburu_core::ids::IdDomain
 pub const teburu_core::ids::EdgeId::PREFIX: &'static str
-pub fn teburu_core::ids::EdgeId::as_str(&self) -> &str
 pub fn teburu_core::ids::EdgeId::derive(&[&[u8]]) -> Self
 pub fn teburu_core::ids::EdgeId::derive_str(&[&str]) -> Self
-pub fn teburu_core::ids::EdgeId::from_digest([u8; 32]) -> Self
+pub const fn teburu_core::ids::EdgeId::digest(&self) -> &[u8; 32]
+pub const fn teburu_core::ids::EdgeId::from_digest([u8; 32]) -> Self
 pub fn teburu_core::ids::EdgeId::into_string(self) -> alloc::string::String
 pub fn teburu_core::ids::EdgeId::parse(&str) -> core::result::Result<Self, teburu_core::ids::IdParseError>
+pub fn teburu_core::ids::EdgeId::to_text(&self) -> teburu_core::ids::IdText
 impl teburu_core::ids::EdgeId
 pub fn teburu_core::ids::EdgeId::derive_typed(&str, &[&[u8]]) -> Self
 impl core::clone::Clone for teburu_core::ids::EdgeId
@@ -1475,8 +1476,6 @@ impl core::cmp::PartialEq for teburu_core::ids::EdgeId
 pub fn teburu_core::ids::EdgeId::eq(&self, &Self) -> bool
 impl core::cmp::PartialOrd for teburu_core::ids::EdgeId
 pub fn teburu_core::ids::EdgeId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
-impl core::convert::AsRef<str> for teburu_core::ids::EdgeId
-pub fn teburu_core::ids::EdgeId::as_ref(&self) -> &str
 impl core::convert::From<teburu_core::ids::EdgeId> for alloc::string::String
 pub fn alloc::string::String::from(teburu_core::ids::EdgeId) -> Self
 impl core::convert::TryFrom<&str> for teburu_core::ids::EdgeId
@@ -1490,7 +1489,8 @@ pub fn teburu_core::ids::EdgeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> co
 impl core::fmt::Display for teburu_core::ids::EdgeId
 pub fn teburu_core::ids::EdgeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for teburu_core::ids::EdgeId
-pub fn teburu_core::ids::EdgeId::hash<H: core::hash::Hasher>(&self, &mut H)
+pub fn teburu_core::ids::EdgeId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for teburu_core::ids::EdgeId
 impl core::str::traits::FromStr for teburu_core::ids::EdgeId
 pub type teburu_core::ids::EdgeId::Err = teburu_core::ids::IdParseError
 pub fn teburu_core::ids::EdgeId::from_str(&str) -> core::result::Result<Self, Self::Err>
@@ -1503,16 +1503,51 @@ impl core::marker::Unpin for teburu_core::ids::EdgeId
 impl core::marker::UnsafeUnpin for teburu_core::ids::EdgeId
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_core::ids::EdgeId
 impl core::panic::unwind_safe::UnwindSafe for teburu_core::ids::EdgeId
+pub struct teburu_core::ids::IdText(_)
+impl teburu_core::ids::IdText
+pub fn teburu_core::ids::IdText::as_str(&self) -> &str
+impl core::clone::Clone for teburu_core::ids::IdText
+pub fn teburu_core::ids::IdText::clone(&self) -> Self
+impl core::cmp::Eq for teburu_core::ids::IdText
+impl core::cmp::Ord for teburu_core::ids::IdText
+pub fn teburu_core::ids::IdText::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for teburu_core::ids::IdText
+pub fn teburu_core::ids::IdText::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for teburu_core::ids::IdText
+pub fn teburu_core::ids::IdText::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::AsRef<str> for teburu_core::ids::IdText
+pub fn teburu_core::ids::IdText::as_ref(&self) -> &str
+impl core::fmt::Debug for teburu_core::ids::IdText
+pub fn teburu_core::ids::IdText::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for teburu_core::ids::IdText
+pub fn teburu_core::ids::IdText::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for teburu_core::ids::IdText
+pub fn teburu_core::ids::IdText::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for teburu_core::ids::IdText
+impl core::marker::StructuralPartialEq for teburu_core::ids::IdText
+impl core::ops::deref::Deref for teburu_core::ids::IdText
+pub type teburu_core::ids::IdText::Target = str
+pub fn teburu_core::ids::IdText::deref(&self) -> &str
+impl core::marker::Forget for teburu_core::ids::IdText
+impl core::marker::Freeze for teburu_core::ids::IdText
+impl core::marker::Move for teburu_core::ids::IdText
+impl core::marker::Send for teburu_core::ids::IdText
+impl core::marker::Sync for teburu_core::ids::IdText
+impl core::marker::Unpin for teburu_core::ids::IdText
+impl core::marker::UnsafeUnpin for teburu_core::ids::IdText
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_core::ids::IdText
+impl core::panic::unwind_safe::UnwindSafe for teburu_core::ids::IdText
 pub struct teburu_core::ids::NodeId(_)
 impl teburu_core::ids::NodeId
 pub const teburu_core::ids::NodeId::DOMAIN: teburu_core::ids::IdDomain
 pub const teburu_core::ids::NodeId::PREFIX: &'static str
-pub fn teburu_core::ids::NodeId::as_str(&self) -> &str
 pub fn teburu_core::ids::NodeId::derive(&[&[u8]]) -> Self
 pub fn teburu_core::ids::NodeId::derive_str(&[&str]) -> Self
-pub fn teburu_core::ids::NodeId::from_digest([u8; 32]) -> Self
+pub const fn teburu_core::ids::NodeId::digest(&self) -> &[u8; 32]
+pub const fn teburu_core::ids::NodeId::from_digest([u8; 32]) -> Self
 pub fn teburu_core::ids::NodeId::into_string(self) -> alloc::string::String
 pub fn teburu_core::ids::NodeId::parse(&str) -> core::result::Result<Self, teburu_core::ids::IdParseError>
+pub fn teburu_core::ids::NodeId::to_text(&self) -> teburu_core::ids::IdText
 impl teburu_core::ids::NodeId
 pub fn teburu_core::ids::NodeId::derive_typed(&str, &[&[u8]]) -> Self
 impl core::clone::Clone for teburu_core::ids::NodeId
@@ -1524,8 +1559,6 @@ impl core::cmp::PartialEq for teburu_core::ids::NodeId
 pub fn teburu_core::ids::NodeId::eq(&self, &Self) -> bool
 impl core::cmp::PartialOrd for teburu_core::ids::NodeId
 pub fn teburu_core::ids::NodeId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
-impl core::convert::AsRef<str> for teburu_core::ids::NodeId
-pub fn teburu_core::ids::NodeId::as_ref(&self) -> &str
 impl core::convert::From<teburu_core::ids::NodeId> for alloc::string::String
 pub fn alloc::string::String::from(teburu_core::ids::NodeId) -> Self
 impl core::convert::TryFrom<&str> for teburu_core::ids::NodeId
@@ -1539,7 +1572,8 @@ pub fn teburu_core::ids::NodeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> co
 impl core::fmt::Display for teburu_core::ids::NodeId
 pub fn teburu_core::ids::NodeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for teburu_core::ids::NodeId
-pub fn teburu_core::ids::NodeId::hash<H: core::hash::Hasher>(&self, &mut H)
+pub fn teburu_core::ids::NodeId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for teburu_core::ids::NodeId
 impl core::str::traits::FromStr for teburu_core::ids::NodeId
 pub type teburu_core::ids::NodeId::Err = teburu_core::ids::IdParseError
 pub fn teburu_core::ids::NodeId::from_str(&str) -> core::result::Result<Self, Self::Err>
@@ -1598,12 +1632,13 @@ pub struct teburu_core::ids::SheetId(_)
 impl teburu_core::ids::SheetId
 pub const teburu_core::ids::SheetId::DOMAIN: teburu_core::ids::IdDomain
 pub const teburu_core::ids::SheetId::PREFIX: &'static str
-pub fn teburu_core::ids::SheetId::as_str(&self) -> &str
 pub fn teburu_core::ids::SheetId::derive(&[&[u8]]) -> Self
 pub fn teburu_core::ids::SheetId::derive_str(&[&str]) -> Self
-pub fn teburu_core::ids::SheetId::from_digest([u8; 32]) -> Self
+pub const fn teburu_core::ids::SheetId::digest(&self) -> &[u8; 32]
+pub const fn teburu_core::ids::SheetId::from_digest([u8; 32]) -> Self
 pub fn teburu_core::ids::SheetId::into_string(self) -> alloc::string::String
 pub fn teburu_core::ids::SheetId::parse(&str) -> core::result::Result<Self, teburu_core::ids::IdParseError>
+pub fn teburu_core::ids::SheetId::to_text(&self) -> teburu_core::ids::IdText
 impl teburu_core::ids::SheetId
 pub fn teburu_core::ids::SheetId::derive_for_workbook(&teburu_core::ids::WorkbookId, &str) -> Self
 impl core::clone::Clone for teburu_core::ids::SheetId
@@ -1615,8 +1650,6 @@ impl core::cmp::PartialEq for teburu_core::ids::SheetId
 pub fn teburu_core::ids::SheetId::eq(&self, &Self) -> bool
 impl core::cmp::PartialOrd for teburu_core::ids::SheetId
 pub fn teburu_core::ids::SheetId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
-impl core::convert::AsRef<str> for teburu_core::ids::SheetId
-pub fn teburu_core::ids::SheetId::as_ref(&self) -> &str
 impl core::convert::From<teburu_core::ids::SheetId> for alloc::string::String
 pub fn alloc::string::String::from(teburu_core::ids::SheetId) -> Self
 impl core::convert::TryFrom<&str> for teburu_core::ids::SheetId
@@ -1630,7 +1663,8 @@ pub fn teburu_core::ids::SheetId::fmt(&self, &mut core::fmt::Formatter<'_>) -> c
 impl core::fmt::Display for teburu_core::ids::SheetId
 pub fn teburu_core::ids::SheetId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for teburu_core::ids::SheetId
-pub fn teburu_core::ids::SheetId::hash<H: core::hash::Hasher>(&self, &mut H)
+pub fn teburu_core::ids::SheetId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for teburu_core::ids::SheetId
 impl core::str::traits::FromStr for teburu_core::ids::SheetId
 pub type teburu_core::ids::SheetId::Err = teburu_core::ids::IdParseError
 pub fn teburu_core::ids::SheetId::from_str(&str) -> core::result::Result<Self, Self::Err>
@@ -1647,12 +1681,13 @@ pub struct teburu_core::ids::WorkbookId(_)
 impl teburu_core::ids::WorkbookId
 pub const teburu_core::ids::WorkbookId::DOMAIN: teburu_core::ids::IdDomain
 pub const teburu_core::ids::WorkbookId::PREFIX: &'static str
-pub fn teburu_core::ids::WorkbookId::as_str(&self) -> &str
 pub fn teburu_core::ids::WorkbookId::derive(&[&[u8]]) -> Self
 pub fn teburu_core::ids::WorkbookId::derive_str(&[&str]) -> Self
-pub fn teburu_core::ids::WorkbookId::from_digest([u8; 32]) -> Self
+pub const fn teburu_core::ids::WorkbookId::digest(&self) -> &[u8; 32]
+pub const fn teburu_core::ids::WorkbookId::from_digest([u8; 32]) -> Self
 pub fn teburu_core::ids::WorkbookId::into_string(self) -> alloc::string::String
 pub fn teburu_core::ids::WorkbookId::parse(&str) -> core::result::Result<Self, teburu_core::ids::IdParseError>
+pub fn teburu_core::ids::WorkbookId::to_text(&self) -> teburu_core::ids::IdText
 impl core::clone::Clone for teburu_core::ids::WorkbookId
 pub fn teburu_core::ids::WorkbookId::clone(&self) -> Self
 impl core::cmp::Eq for teburu_core::ids::WorkbookId
@@ -1662,8 +1697,6 @@ impl core::cmp::PartialEq for teburu_core::ids::WorkbookId
 pub fn teburu_core::ids::WorkbookId::eq(&self, &Self) -> bool
 impl core::cmp::PartialOrd for teburu_core::ids::WorkbookId
 pub fn teburu_core::ids::WorkbookId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
-impl core::convert::AsRef<str> for teburu_core::ids::WorkbookId
-pub fn teburu_core::ids::WorkbookId::as_ref(&self) -> &str
 impl core::convert::From<teburu_core::ids::WorkbookId> for alloc::string::String
 pub fn alloc::string::String::from(teburu_core::ids::WorkbookId) -> Self
 impl core::convert::TryFrom<&str> for teburu_core::ids::WorkbookId
@@ -1677,7 +1710,8 @@ pub fn teburu_core::ids::WorkbookId::fmt(&self, &mut core::fmt::Formatter<'_>) -
 impl core::fmt::Display for teburu_core::ids::WorkbookId
 pub fn teburu_core::ids::WorkbookId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for teburu_core::ids::WorkbookId
-pub fn teburu_core::ids::WorkbookId::hash<H: core::hash::Hasher>(&self, &mut H)
+pub fn teburu_core::ids::WorkbookId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for teburu_core::ids::WorkbookId
 impl core::str::traits::FromStr for teburu_core::ids::WorkbookId
 pub type teburu_core::ids::WorkbookId::Err = teburu_core::ids::IdParseError
 pub fn teburu_core::ids::WorkbookId::from_str(&str) -> core::result::Result<Self, Self::Err>
@@ -1692,6 +1726,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for teburu_core::ids::WorkbookId
 impl core::panic::unwind_safe::UnwindSafe for teburu_core::ids::WorkbookId
 pub const teburu_core::ids::ID_HEX_LEN: usize
 pub const teburu_core::ids::ID_SCHEME_VERSION: &str
+pub const teburu_core::ids::ID_TEXT_LEN: usize
 pub fn teburu_core::ids::derive_digest(teburu_core::ids::IdDomain, &[&[u8]]) -> [u8; 32]
 pub mod teburu_core::limits
 pub enum teburu_core::limits::LimitError
@@ -4987,12 +5022,13 @@ pub struct teburu_core::EdgeId(_)
 impl teburu_core::ids::EdgeId
 pub const teburu_core::ids::EdgeId::DOMAIN: teburu_core::ids::IdDomain
 pub const teburu_core::ids::EdgeId::PREFIX: &'static str
-pub fn teburu_core::ids::EdgeId::as_str(&self) -> &str
 pub fn teburu_core::ids::EdgeId::derive(&[&[u8]]) -> Self
 pub fn teburu_core::ids::EdgeId::derive_str(&[&str]) -> Self
-pub fn teburu_core::ids::EdgeId::from_digest([u8; 32]) -> Self
+pub const fn teburu_core::ids::EdgeId::digest(&self) -> &[u8; 32]
+pub const fn teburu_core::ids::EdgeId::from_digest([u8; 32]) -> Self
 pub fn teburu_core::ids::EdgeId::into_string(self) -> alloc::string::String
 pub fn teburu_core::ids::EdgeId::parse(&str) -> core::result::Result<Self, teburu_core::ids::IdParseError>
+pub fn teburu_core::ids::EdgeId::to_text(&self) -> teburu_core::ids::IdText
 impl teburu_core::ids::EdgeId
 pub fn teburu_core::ids::EdgeId::derive_typed(&str, &[&[u8]]) -> Self
 impl core::clone::Clone for teburu_core::ids::EdgeId
@@ -5004,8 +5040,6 @@ impl core::cmp::PartialEq for teburu_core::ids::EdgeId
 pub fn teburu_core::ids::EdgeId::eq(&self, &Self) -> bool
 impl core::cmp::PartialOrd for teburu_core::ids::EdgeId
 pub fn teburu_core::ids::EdgeId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
-impl core::convert::AsRef<str> for teburu_core::ids::EdgeId
-pub fn teburu_core::ids::EdgeId::as_ref(&self) -> &str
 impl core::convert::From<teburu_core::ids::EdgeId> for alloc::string::String
 pub fn alloc::string::String::from(teburu_core::ids::EdgeId) -> Self
 impl core::convert::TryFrom<&str> for teburu_core::ids::EdgeId
@@ -5019,7 +5053,8 @@ pub fn teburu_core::ids::EdgeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> co
 impl core::fmt::Display for teburu_core::ids::EdgeId
 pub fn teburu_core::ids::EdgeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for teburu_core::ids::EdgeId
-pub fn teburu_core::ids::EdgeId::hash<H: core::hash::Hasher>(&self, &mut H)
+pub fn teburu_core::ids::EdgeId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for teburu_core::ids::EdgeId
 impl core::str::traits::FromStr for teburu_core::ids::EdgeId
 pub type teburu_core::ids::EdgeId::Err = teburu_core::ids::IdParseError
 pub fn teburu_core::ids::EdgeId::from_str(&str) -> core::result::Result<Self, Self::Err>
@@ -5231,12 +5266,13 @@ pub struct teburu_core::NodeId(_)
 impl teburu_core::ids::NodeId
 pub const teburu_core::ids::NodeId::DOMAIN: teburu_core::ids::IdDomain
 pub const teburu_core::ids::NodeId::PREFIX: &'static str
-pub fn teburu_core::ids::NodeId::as_str(&self) -> &str
 pub fn teburu_core::ids::NodeId::derive(&[&[u8]]) -> Self
 pub fn teburu_core::ids::NodeId::derive_str(&[&str]) -> Self
-pub fn teburu_core::ids::NodeId::from_digest([u8; 32]) -> Self
+pub const fn teburu_core::ids::NodeId::digest(&self) -> &[u8; 32]
+pub const fn teburu_core::ids::NodeId::from_digest([u8; 32]) -> Self
 pub fn teburu_core::ids::NodeId::into_string(self) -> alloc::string::String
 pub fn teburu_core::ids::NodeId::parse(&str) -> core::result::Result<Self, teburu_core::ids::IdParseError>
+pub fn teburu_core::ids::NodeId::to_text(&self) -> teburu_core::ids::IdText
 impl teburu_core::ids::NodeId
 pub fn teburu_core::ids::NodeId::derive_typed(&str, &[&[u8]]) -> Self
 impl core::clone::Clone for teburu_core::ids::NodeId
@@ -5248,8 +5284,6 @@ impl core::cmp::PartialEq for teburu_core::ids::NodeId
 pub fn teburu_core::ids::NodeId::eq(&self, &Self) -> bool
 impl core::cmp::PartialOrd for teburu_core::ids::NodeId
 pub fn teburu_core::ids::NodeId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
-impl core::convert::AsRef<str> for teburu_core::ids::NodeId
-pub fn teburu_core::ids::NodeId::as_ref(&self) -> &str
 impl core::convert::From<teburu_core::ids::NodeId> for alloc::string::String
 pub fn alloc::string::String::from(teburu_core::ids::NodeId) -> Self
 impl core::convert::TryFrom<&str> for teburu_core::ids::NodeId
@@ -5263,7 +5297,8 @@ pub fn teburu_core::ids::NodeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> co
 impl core::fmt::Display for teburu_core::ids::NodeId
 pub fn teburu_core::ids::NodeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for teburu_core::ids::NodeId
-pub fn teburu_core::ids::NodeId::hash<H: core::hash::Hasher>(&self, &mut H)
+pub fn teburu_core::ids::NodeId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for teburu_core::ids::NodeId
 impl core::str::traits::FromStr for teburu_core::ids::NodeId
 pub type teburu_core::ids::NodeId::Err = teburu_core::ids::IdParseError
 pub fn teburu_core::ids::NodeId::from_str(&str) -> core::result::Result<Self, Self::Err>
@@ -5664,12 +5699,13 @@ pub struct teburu_core::SheetId(_)
 impl teburu_core::ids::SheetId
 pub const teburu_core::ids::SheetId::DOMAIN: teburu_core::ids::IdDomain
 pub const teburu_core::ids::SheetId::PREFIX: &'static str
-pub fn teburu_core::ids::SheetId::as_str(&self) -> &str
 pub fn teburu_core::ids::SheetId::derive(&[&[u8]]) -> Self
 pub fn teburu_core::ids::SheetId::derive_str(&[&str]) -> Self
-pub fn teburu_core::ids::SheetId::from_digest([u8; 32]) -> Self
+pub const fn teburu_core::ids::SheetId::digest(&self) -> &[u8; 32]
+pub const fn teburu_core::ids::SheetId::from_digest([u8; 32]) -> Self
 pub fn teburu_core::ids::SheetId::into_string(self) -> alloc::string::String
 pub fn teburu_core::ids::SheetId::parse(&str) -> core::result::Result<Self, teburu_core::ids::IdParseError>
+pub fn teburu_core::ids::SheetId::to_text(&self) -> teburu_core::ids::IdText
 impl teburu_core::ids::SheetId
 pub fn teburu_core::ids::SheetId::derive_for_workbook(&teburu_core::ids::WorkbookId, &str) -> Self
 impl core::clone::Clone for teburu_core::ids::SheetId
@@ -5681,8 +5717,6 @@ impl core::cmp::PartialEq for teburu_core::ids::SheetId
 pub fn teburu_core::ids::SheetId::eq(&self, &Self) -> bool
 impl core::cmp::PartialOrd for teburu_core::ids::SheetId
 pub fn teburu_core::ids::SheetId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
-impl core::convert::AsRef<str> for teburu_core::ids::SheetId
-pub fn teburu_core::ids::SheetId::as_ref(&self) -> &str
 impl core::convert::From<teburu_core::ids::SheetId> for alloc::string::String
 pub fn alloc::string::String::from(teburu_core::ids::SheetId) -> Self
 impl core::convert::TryFrom<&str> for teburu_core::ids::SheetId
@@ -5696,7 +5730,8 @@ pub fn teburu_core::ids::SheetId::fmt(&self, &mut core::fmt::Formatter<'_>) -> c
 impl core::fmt::Display for teburu_core::ids::SheetId
 pub fn teburu_core::ids::SheetId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for teburu_core::ids::SheetId
-pub fn teburu_core::ids::SheetId::hash<H: core::hash::Hasher>(&self, &mut H)
+pub fn teburu_core::ids::SheetId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for teburu_core::ids::SheetId
 impl core::str::traits::FromStr for teburu_core::ids::SheetId
 pub type teburu_core::ids::SheetId::Err = teburu_core::ids::IdParseError
 pub fn teburu_core::ids::SheetId::from_str(&str) -> core::result::Result<Self, Self::Err>
@@ -6054,12 +6089,13 @@ pub struct teburu_core::WorkbookId(_)
 impl teburu_core::ids::WorkbookId
 pub const teburu_core::ids::WorkbookId::DOMAIN: teburu_core::ids::IdDomain
 pub const teburu_core::ids::WorkbookId::PREFIX: &'static str
-pub fn teburu_core::ids::WorkbookId::as_str(&self) -> &str
 pub fn teburu_core::ids::WorkbookId::derive(&[&[u8]]) -> Self
 pub fn teburu_core::ids::WorkbookId::derive_str(&[&str]) -> Self
-pub fn teburu_core::ids::WorkbookId::from_digest([u8; 32]) -> Self
+pub const fn teburu_core::ids::WorkbookId::digest(&self) -> &[u8; 32]
+pub const fn teburu_core::ids::WorkbookId::from_digest([u8; 32]) -> Self
 pub fn teburu_core::ids::WorkbookId::into_string(self) -> alloc::string::String
 pub fn teburu_core::ids::WorkbookId::parse(&str) -> core::result::Result<Self, teburu_core::ids::IdParseError>
+pub fn teburu_core::ids::WorkbookId::to_text(&self) -> teburu_core::ids::IdText
 impl core::clone::Clone for teburu_core::ids::WorkbookId
 pub fn teburu_core::ids::WorkbookId::clone(&self) -> Self
 impl core::cmp::Eq for teburu_core::ids::WorkbookId
@@ -6069,8 +6105,6 @@ impl core::cmp::PartialEq for teburu_core::ids::WorkbookId
 pub fn teburu_core::ids::WorkbookId::eq(&self, &Self) -> bool
 impl core::cmp::PartialOrd for teburu_core::ids::WorkbookId
 pub fn teburu_core::ids::WorkbookId::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
-impl core::convert::AsRef<str> for teburu_core::ids::WorkbookId
-pub fn teburu_core::ids::WorkbookId::as_ref(&self) -> &str
 impl core::convert::From<teburu_core::ids::WorkbookId> for alloc::string::String
 pub fn alloc::string::String::from(teburu_core::ids::WorkbookId) -> Self
 impl core::convert::TryFrom<&str> for teburu_core::ids::WorkbookId
@@ -6084,7 +6118,8 @@ pub fn teburu_core::ids::WorkbookId::fmt(&self, &mut core::fmt::Formatter<'_>) -
 impl core::fmt::Display for teburu_core::ids::WorkbookId
 pub fn teburu_core::ids::WorkbookId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for teburu_core::ids::WorkbookId
-pub fn teburu_core::ids::WorkbookId::hash<H: core::hash::Hasher>(&self, &mut H)
+pub fn teburu_core::ids::WorkbookId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::StructuralPartialEq for teburu_core::ids::WorkbookId
 impl core::str::traits::FromStr for teburu_core::ids::WorkbookId
 pub type teburu_core::ids::WorkbookId::Err = teburu_core::ids::IdParseError
 pub fn teburu_core::ids::WorkbookId::from_str(&str) -> core::result::Result<Self, Self::Err>
@@ -8440,10 +8475,10 @@ pub teburu_graph::model::Edge::from: teburu_core::ids::NodeId
 pub teburu_graph::model::Edge::id: teburu_core::ids::EdgeId
 pub teburu_graph::model::Edge::kind: teburu_graph::model::EdgeKind
 pub teburu_graph::model::Edge::ordinal: u32
-pub teburu_graph::model::Edge::properties: alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>
+pub teburu_graph::model::Edge::properties: teburu_graph::value::Properties
 pub teburu_graph::model::Edge::to: teburu_core::ids::NodeId
 impl teburu_graph::model::Edge
-pub fn teburu_graph::model::Edge::new(teburu_core::ids::EdgeId, teburu_core::ids::NodeId, teburu_core::ids::NodeId, teburu_graph::model::EdgeKind, u32, alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>) -> Self
+pub fn teburu_graph::model::Edge::new(teburu_core::ids::EdgeId, teburu_core::ids::NodeId, teburu_core::ids::NodeId, teburu_graph::model::EdgeKind, u32, teburu_graph::value::Properties) -> Self
 pub fn teburu_graph::model::Edge::property(&self, &str) -> core::option::Option<&teburu_graph::value::GraphValue>
 impl core::clone::Clone for teburu_graph::model::Edge
 pub fn teburu_graph::model::Edge::clone(&self) -> Self
@@ -8464,10 +8499,10 @@ impl core::panic::unwind_safe::UnwindSafe for teburu_graph::model::Edge
 pub struct teburu_graph::model::Node
 pub teburu_graph::model::Node::id: teburu_core::ids::NodeId
 pub teburu_graph::model::Node::kind: teburu_graph::model::NodeKind
-pub teburu_graph::model::Node::label: alloc::string::String
-pub teburu_graph::model::Node::properties: alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>
+pub teburu_graph::model::Node::label: teburu_graph::text::Text
+pub teburu_graph::model::Node::properties: teburu_graph::value::Properties
 impl teburu_graph::model::Node
-pub fn teburu_graph::model::Node::new(teburu_core::ids::NodeId, teburu_graph::model::NodeKind, impl core::convert::Into<alloc::string::String>, alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>) -> Self
+pub fn teburu_graph::model::Node::new(teburu_core::ids::NodeId, teburu_graph::model::NodeKind, impl core::convert::Into<teburu_graph::text::Text>, teburu_graph::value::Properties) -> Self
 pub fn teburu_graph::model::Node::property(&self, &str) -> core::option::Option<&teburu_graph::value::GraphValue>
 impl core::clone::Clone for teburu_graph::model::Node
 pub fn teburu_graph::model::Node::clone(&self) -> Self
@@ -8852,6 +8887,57 @@ pub fn teburu_graph::projection::build_workbook_graph(&teburu_core::document::Wo
 pub fn teburu_graph::projection::build_workbook_graph_from_workbook(&teburu_core::workbook::Workbook, teburu_core::ids::Revision) -> teburu_graph::projection::GraphBuildResult
 pub fn teburu_graph::projection::build_workbook_graph_from_workbook_with_overlay(&teburu_core::workbook::Workbook, teburu_core::ids::Revision, &teburu_graph::overlay::GraphComputationOverlay) -> teburu_graph::projection::GraphBuildResult
 pub fn teburu_graph::projection::build_workbook_graph_with_overlay(&teburu_core::document::WorkbookDocument, &teburu_graph::overlay::GraphComputationOverlay) -> teburu_graph::projection::GraphBuildResult
+pub mod teburu_graph::text
+pub struct teburu_graph::text::Text(_)
+impl teburu_graph::text::Text
+pub fn teburu_graph::text::Text::as_str(&self) -> &str
+pub fn teburu_graph::text::Text::from_display(impl core::fmt::Display) -> Self
+pub const fn teburu_graph::text::Text::from_static(&'static str) -> Self
+impl core::borrow::Borrow<str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::borrow(&self) -> &str
+impl core::clone::Clone for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::clone(&self) -> Self
+impl core::cmp::Eq for teburu_graph::text::Text
+impl core::cmp::Ord for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::eq(&self, &Self) -> bool
+impl core::cmp::PartialEq<&str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::eq(&self, &&str) -> bool
+impl core::cmp::PartialEq<str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::eq(&self, &str) -> bool
+impl core::cmp::PartialOrd for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::AsRef<str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::as_ref(&self) -> &str
+impl core::convert::From<&str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::from(&str) -> Self
+impl core::convert::From<alloc::rcs::arc::Arc<str>> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::from(alloc::rcs::arc::Arc<str>) -> Self
+impl core::convert::From<alloc::string::String> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::from(alloc::string::String) -> Self
+impl core::convert::From<teburu_graph::text::Text> for alloc::string::String
+pub fn alloc::string::String::from(teburu_graph::text::Text) -> Self
+impl core::default::Default for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::default() -> Self
+impl core::fmt::Debug for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::ops::deref::Deref for teburu_graph::text::Text
+pub type teburu_graph::text::Text::Target = str
+pub fn teburu_graph::text::Text::deref(&self) -> &str
+impl core::marker::Forget for teburu_graph::text::Text
+impl core::marker::Freeze for teburu_graph::text::Text
+impl core::marker::Move for teburu_graph::text::Text
+impl core::marker::Send for teburu_graph::text::Text
+impl core::marker::Sync for teburu_graph::text::Text
+impl core::marker::Unpin for teburu_graph::text::Text
+impl core::marker::UnsafeUnpin for teburu_graph::text::Text
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_graph::text::Text
+impl core::panic::unwind_safe::UnwindSafe for teburu_graph::text::Text
 pub mod teburu_graph::traversal
 pub enum teburu_graph::traversal::Direction
 pub teburu_graph::traversal::Direction::Both
@@ -8982,34 +9068,34 @@ pub enum teburu_graph::value::GraphValue
 pub teburu_graph::value::GraphValue::Array(alloc::vec::Vec<teburu_graph::value::GraphValue>)
 pub teburu_graph::value::GraphValue::Bool(bool)
 pub teburu_graph::value::GraphValue::Int(i64)
-pub teburu_graph::value::GraphValue::Map(alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>)
+pub teburu_graph::value::GraphValue::Map(teburu_graph::value::Properties)
 pub teburu_graph::value::GraphValue::Null
 pub teburu_graph::value::GraphValue::Number(f64)
-pub teburu_graph::value::GraphValue::String(alloc::string::String)
+pub teburu_graph::value::GraphValue::String(teburu_graph::text::Text)
 impl teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::array(impl core::iter::traits::collect::IntoIterator<Item = Self>) -> Self
 pub fn teburu_graph::value::GraphValue::as_array(&self) -> core::option::Option<&[teburu_graph::value::GraphValue]>
 pub const fn teburu_graph::value::GraphValue::as_bool(&self) -> core::option::Option<bool>
 pub const fn teburu_graph::value::GraphValue::as_f64(&self) -> core::option::Option<f64>
 pub const fn teburu_graph::value::GraphValue::as_i64(&self) -> core::option::Option<i64>
-pub const fn teburu_graph::value::GraphValue::as_map(&self) -> core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>>
+pub const fn teburu_graph::value::GraphValue::as_map(&self) -> core::option::Option<&teburu_graph::value::Properties>
 pub fn teburu_graph::value::GraphValue::as_str(&self) -> core::option::Option<&str>
 pub const fn teburu_graph::value::GraphValue::bool(bool) -> Self
 pub const fn teburu_graph::value::GraphValue::int(i64) -> Self
 pub const fn teburu_graph::value::GraphValue::is_null(&self) -> bool
 pub fn teburu_graph::value::GraphValue::is_valid(&self) -> bool
-pub fn teburu_graph::value::GraphValue::map<P, V>(P) -> Self where P: core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, V)>, V: core::convert::Into<teburu_graph::value::GraphValue>
+pub fn teburu_graph::value::GraphValue::map<P, K, V>(P) -> Self where P: core::iter::traits::collect::IntoIterator<Item = (K, V)>, K: core::convert::Into<teburu_graph::text::Text>, V: core::convert::Into<teburu_graph::value::GraphValue>
 pub const fn teburu_graph::value::GraphValue::null() -> Self
 pub fn teburu_graph::value::GraphValue::number(f64) -> core::result::Result<Self, teburu_graph::value::GraphValueError>
-pub fn teburu_graph::value::GraphValue::string(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn teburu_graph::value::GraphValue::string(impl core::convert::Into<teburu_graph::text::Text>) -> Self
 impl core::clone::Clone for teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::clone(&self) -> Self
 impl core::cmp::PartialEq for teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::eq(&self, &Self) -> bool
 impl core::convert::From<&str> for teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::from(&str) -> Self
-impl core::convert::From<alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>> for teburu_graph::value::GraphValue
-pub fn teburu_graph::value::GraphValue::from(alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>) -> Self
+impl core::convert::From<alloc::collections::btree::map::BTreeMap<teburu_graph::text::Text, teburu_graph::value::GraphValue>> for teburu_graph::value::GraphValue
+pub fn teburu_graph::value::GraphValue::from(teburu_graph::value::Properties) -> Self
 impl core::convert::From<alloc::string::String> for teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::from(alloc::string::String) -> Self
 impl core::convert::From<alloc::vec::Vec<teburu_graph::value::GraphValue>> for teburu_graph::value::GraphValue
@@ -9055,6 +9141,7 @@ impl core::marker::Unpin for teburu_graph::value::GraphValueError
 impl core::marker::UnsafeUnpin for teburu_graph::value::GraphValueError
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_graph::value::GraphValueError
 impl core::panic::unwind_safe::UnwindSafe for teburu_graph::value::GraphValueError
+pub type teburu_graph::value::Properties = alloc::collections::btree::map::BTreeMap<teburu_graph::text::Text, teburu_graph::value::GraphValue>
 pub enum teburu_graph::ComputationFlag
 pub teburu_graph::ComputationFlag::Capability
 pub teburu_graph::ComputationFlag::Dirty
@@ -9213,34 +9300,34 @@ pub enum teburu_graph::GraphValue
 pub teburu_graph::GraphValue::Array(alloc::vec::Vec<teburu_graph::value::GraphValue>)
 pub teburu_graph::GraphValue::Bool(bool)
 pub teburu_graph::GraphValue::Int(i64)
-pub teburu_graph::GraphValue::Map(alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>)
+pub teburu_graph::GraphValue::Map(teburu_graph::value::Properties)
 pub teburu_graph::GraphValue::Null
 pub teburu_graph::GraphValue::Number(f64)
-pub teburu_graph::GraphValue::String(alloc::string::String)
+pub teburu_graph::GraphValue::String(teburu_graph::text::Text)
 impl teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::array(impl core::iter::traits::collect::IntoIterator<Item = Self>) -> Self
 pub fn teburu_graph::value::GraphValue::as_array(&self) -> core::option::Option<&[teburu_graph::value::GraphValue]>
 pub const fn teburu_graph::value::GraphValue::as_bool(&self) -> core::option::Option<bool>
 pub const fn teburu_graph::value::GraphValue::as_f64(&self) -> core::option::Option<f64>
 pub const fn teburu_graph::value::GraphValue::as_i64(&self) -> core::option::Option<i64>
-pub const fn teburu_graph::value::GraphValue::as_map(&self) -> core::option::Option<&alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>>
+pub const fn teburu_graph::value::GraphValue::as_map(&self) -> core::option::Option<&teburu_graph::value::Properties>
 pub fn teburu_graph::value::GraphValue::as_str(&self) -> core::option::Option<&str>
 pub const fn teburu_graph::value::GraphValue::bool(bool) -> Self
 pub const fn teburu_graph::value::GraphValue::int(i64) -> Self
 pub const fn teburu_graph::value::GraphValue::is_null(&self) -> bool
 pub fn teburu_graph::value::GraphValue::is_valid(&self) -> bool
-pub fn teburu_graph::value::GraphValue::map<P, V>(P) -> Self where P: core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, V)>, V: core::convert::Into<teburu_graph::value::GraphValue>
+pub fn teburu_graph::value::GraphValue::map<P, K, V>(P) -> Self where P: core::iter::traits::collect::IntoIterator<Item = (K, V)>, K: core::convert::Into<teburu_graph::text::Text>, V: core::convert::Into<teburu_graph::value::GraphValue>
 pub const fn teburu_graph::value::GraphValue::null() -> Self
 pub fn teburu_graph::value::GraphValue::number(f64) -> core::result::Result<Self, teburu_graph::value::GraphValueError>
-pub fn teburu_graph::value::GraphValue::string(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn teburu_graph::value::GraphValue::string(impl core::convert::Into<teburu_graph::text::Text>) -> Self
 impl core::clone::Clone for teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::clone(&self) -> Self
 impl core::cmp::PartialEq for teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::eq(&self, &Self) -> bool
 impl core::convert::From<&str> for teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::from(&str) -> Self
-impl core::convert::From<alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>> for teburu_graph::value::GraphValue
-pub fn teburu_graph::value::GraphValue::from(alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>) -> Self
+impl core::convert::From<alloc::collections::btree::map::BTreeMap<teburu_graph::text::Text, teburu_graph::value::GraphValue>> for teburu_graph::value::GraphValue
+pub fn teburu_graph::value::GraphValue::from(teburu_graph::value::Properties) -> Self
 impl core::convert::From<alloc::string::String> for teburu_graph::value::GraphValue
 pub fn teburu_graph::value::GraphValue::from(alloc::string::String) -> Self
 impl core::convert::From<alloc::vec::Vec<teburu_graph::value::GraphValue>> for teburu_graph::value::GraphValue
@@ -9689,10 +9776,10 @@ pub teburu_graph::Edge::from: teburu_core::ids::NodeId
 pub teburu_graph::Edge::id: teburu_core::ids::EdgeId
 pub teburu_graph::Edge::kind: teburu_graph::model::EdgeKind
 pub teburu_graph::Edge::ordinal: u32
-pub teburu_graph::Edge::properties: alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>
+pub teburu_graph::Edge::properties: teburu_graph::value::Properties
 pub teburu_graph::Edge::to: teburu_core::ids::NodeId
 impl teburu_graph::model::Edge
-pub fn teburu_graph::model::Edge::new(teburu_core::ids::EdgeId, teburu_core::ids::NodeId, teburu_core::ids::NodeId, teburu_graph::model::EdgeKind, u32, alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>) -> Self
+pub fn teburu_graph::model::Edge::new(teburu_core::ids::EdgeId, teburu_core::ids::NodeId, teburu_core::ids::NodeId, teburu_graph::model::EdgeKind, u32, teburu_graph::value::Properties) -> Self
 pub fn teburu_graph::model::Edge::property(&self, &str) -> core::option::Option<&teburu_graph::value::GraphValue>
 impl core::clone::Clone for teburu_graph::model::Edge
 pub fn teburu_graph::model::Edge::clone(&self) -> Self
@@ -9765,10 +9852,10 @@ impl core::panic::unwind_safe::UnwindSafe for teburu_graph::overlay::GraphComput
 pub struct teburu_graph::Node
 pub teburu_graph::Node::id: teburu_core::ids::NodeId
 pub teburu_graph::Node::kind: teburu_graph::model::NodeKind
-pub teburu_graph::Node::label: alloc::string::String
-pub teburu_graph::Node::properties: alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>
+pub teburu_graph::Node::label: teburu_graph::text::Text
+pub teburu_graph::Node::properties: teburu_graph::value::Properties
 impl teburu_graph::model::Node
-pub fn teburu_graph::model::Node::new(teburu_core::ids::NodeId, teburu_graph::model::NodeKind, impl core::convert::Into<alloc::string::String>, alloc::collections::btree::map::BTreeMap<alloc::string::String, teburu_graph::value::GraphValue>) -> Self
+pub fn teburu_graph::model::Node::new(teburu_core::ids::NodeId, teburu_graph::model::NodeKind, impl core::convert::Into<teburu_graph::text::Text>, teburu_graph::value::Properties) -> Self
 pub fn teburu_graph::model::Node::property(&self, &str) -> core::option::Option<&teburu_graph::value::GraphValue>
 impl core::clone::Clone for teburu_graph::model::Node
 pub fn teburu_graph::model::Node::clone(&self) -> Self
@@ -9941,6 +10028,56 @@ impl core::marker::Unpin for teburu_graph::traversal::Subgraph
 impl core::marker::UnsafeUnpin for teburu_graph::traversal::Subgraph
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_graph::traversal::Subgraph
 impl core::panic::unwind_safe::UnwindSafe for teburu_graph::traversal::Subgraph
+pub struct teburu_graph::Text(_)
+impl teburu_graph::text::Text
+pub fn teburu_graph::text::Text::as_str(&self) -> &str
+pub fn teburu_graph::text::Text::from_display(impl core::fmt::Display) -> Self
+pub const fn teburu_graph::text::Text::from_static(&'static str) -> Self
+impl core::borrow::Borrow<str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::borrow(&self) -> &str
+impl core::clone::Clone for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::clone(&self) -> Self
+impl core::cmp::Eq for teburu_graph::text::Text
+impl core::cmp::Ord for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::eq(&self, &Self) -> bool
+impl core::cmp::PartialEq<&str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::eq(&self, &&str) -> bool
+impl core::cmp::PartialEq<str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::eq(&self, &str) -> bool
+impl core::cmp::PartialOrd for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::AsRef<str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::as_ref(&self) -> &str
+impl core::convert::From<&str> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::from(&str) -> Self
+impl core::convert::From<alloc::rcs::arc::Arc<str>> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::from(alloc::rcs::arc::Arc<str>) -> Self
+impl core::convert::From<alloc::string::String> for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::from(alloc::string::String) -> Self
+impl core::convert::From<teburu_graph::text::Text> for alloc::string::String
+pub fn alloc::string::String::from(teburu_graph::text::Text) -> Self
+impl core::default::Default for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::default() -> Self
+impl core::fmt::Debug for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for teburu_graph::text::Text
+pub fn teburu_graph::text::Text::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::ops::deref::Deref for teburu_graph::text::Text
+pub type teburu_graph::text::Text::Target = str
+pub fn teburu_graph::text::Text::deref(&self) -> &str
+impl core::marker::Forget for teburu_graph::text::Text
+impl core::marker::Freeze for teburu_graph::text::Text
+impl core::marker::Move for teburu_graph::text::Text
+impl core::marker::Send for teburu_graph::text::Text
+impl core::marker::Sync for teburu_graph::text::Text
+impl core::marker::Unpin for teburu_graph::text::Text
+impl core::marker::UnsafeUnpin for teburu_graph::text::Text
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_graph::text::Text
+impl core::panic::unwind_safe::UnwindSafe for teburu_graph::text::Text
 pub struct teburu_graph::TopologicalOrderError
 pub teburu_graph::TopologicalOrderError::cycles: alloc::vec::Vec<alloc::vec::Vec<teburu_core::ids::NodeId>>
 impl core::clone::Clone for teburu_graph::traversal::TopologicalOrderError
@@ -10044,6 +10181,7 @@ pub fn teburu_graph::undeclared_external_workbook_node_id(&teburu_core::ids::Wor
 pub fn teburu_graph::validate_graph(&[teburu_graph::model::Node], &[teburu_graph::model::Edge]) -> core::result::Result<(), alloc::vec::Vec<teburu_graph::validate::GraphInvariantError>>
 pub fn teburu_graph::workbook_node_id(&teburu_core::ids::WorkbookId) -> teburu_core::ids::NodeId
 pub type teburu_graph::OverlayCellKey = (teburu_core::ids::SheetId, teburu_core::address::CellAddr)
+pub type teburu_graph::Properties = alloc::collections::btree::map::BTreeMap<teburu_graph::text::Text, teburu_graph::value::GraphValue>
 == teburu-calc ==
 pub mod teburu_calc
 pub use teburu_calc::Limits
@@ -43292,6 +43430,7 @@ pub const teburu_wire::bundle::migrate::SCHEMA_VERSION: u32
 pub fn teburu_wire::bundle::migrate::manifest_schema_version(&serde_json::value::Value) -> core::result::Result<u32, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::migrate::migrate_manifest_to_current(serde_json::value::Value) -> core::result::Result<serde_json::value::Value, teburu_wire::bundle::error::BundleError>
 pub const fn teburu_wire::bundle::migrate::schema_id() -> &'static str
+pub const fn teburu_wire::bundle::migrate::schema_id_for(u32) -> core::option::Option<&'static str>
 pub enum teburu_wire::bundle::BundleError
 pub teburu_wire::bundle::BundleError::Base64
 pub teburu_wire::bundle::BundleError::Base64::context: alloc::string::String
@@ -44838,6 +44977,7 @@ pub fn teburu_wire::bundle::encode_ndjson_records<T: serde_core::ser::Serialize>
 pub fn teburu_wire::bundle::manifest_schema_version(&serde_json::value::Value) -> core::result::Result<u32, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::migrate_manifest_to_current(serde_json::value::Value) -> core::result::Result<serde_json::value::Value, teburu_wire::bundle::error::BundleError>
 pub const fn teburu_wire::bundle::schema_id() -> &'static str
+pub const fn teburu_wire::bundle::schema_id_for(u32) -> core::option::Option<&'static str>
 pub type teburu_wire::bundle::ImportedBundle = teburu_wire::bundle::RestoredBundle
 pub mod teburu_wire::json
 pub use teburu_wire::json::JsonMap

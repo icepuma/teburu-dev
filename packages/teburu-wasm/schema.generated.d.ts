@@ -313,8 +313,8 @@ export interface FidelityReportDto {
 export type DiagnosticDto = Record<string, unknown>;
 
 export interface BundleManifestDto {
-  schema: 'teburu.bundle.v1';
-  schema_version: 1;
+  schema: 'teburu.bundle.v1' | 'teburu.bundle.v2';
+  schema_version: 1 | 2;
   kind: 'full' | 'graph_only';
   workbook_id: string;
   revision: number;

@@ -88,7 +88,7 @@ pub fn bind_shared_formula_member(
         return opaque_result(
             master_raw.to_owned(),
             BindFailure::SheetNotFound {
-                sheet_id: sheet_id.as_str().to_owned(),
+                sheet_id: sheet_id.to_string().to_owned(),
             },
             vec![diagnostic],
         );

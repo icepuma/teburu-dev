@@ -72,6 +72,7 @@ pub mod ids;
 pub mod model;
 pub mod overlay;
 pub mod projection;
+pub mod text;
 pub mod traversal;
 pub mod validate;
 pub mod value;
@@ -96,6 +97,7 @@ pub use projection::{
     build_workbook_graph_from_workbook, build_workbook_graph_from_workbook_with_overlay,
     build_workbook_graph_with_overlay,
 };
+pub use text::Text;
 pub use traversal::{Direction, Subgraph, TopologicalOrderError};
 pub use validate::{GraphInvariantError, validate_graph};
-pub use value::{GraphValue, GraphValueError};
+pub use value::{GraphValue, GraphValueError, Properties};

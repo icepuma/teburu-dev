@@ -1,7 +1,4 @@
 //! Assemble structural records first, then project each cell and its references.
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) mod parallel;
-
 use super::{
     BTreeMap, CellAddr, DeclaredExternal, DefinedNameScope, Diagnostic, DiagnosticCategory,
     DiagnosticLocation, EdgeKind, GraphAssembler, GraphBuildResult, GraphValue, ModelIndex, Node,
@@ -10,6 +7,7 @@ use super::{
     put_bool, put_int, put_str, put_u32_int, single_sheet_range_spec,
 };
 use super::{Edge, NodeId, SheetMeta};
+use crate::Text;
 use teburu_core::sheet::{Formula, Sheet};
 
 pub(super) fn build_projection_parts(workbook: &Workbook, revision: Revision) -> GraphBuildResult {
@@ -19,7 +17,7 @@ pub(super) fn build_projection_parts(workbook: &Workbook, revision: Revision) ->
             diagnostics: Vec::new(),
         };
     }
-    let (records, diagnostics) = expand(workbook, revision, false);
+    let (records, diagnostics) = expand(workbook, revision);
     GraphBuildResult {
         graph: WorkbookGraph::expanded(records),
         diagnostics,
@@ -67,7 +65,6 @@ pub(super) fn header(
 pub(crate) fn expand(
     workbook: &Workbook,
     revision: Revision,
-    _compact: bool,
 ) -> (crate::graph::Records, Vec<Diagnostic>) {
     let index = ModelIndex::new(workbook);
     let mut assembler = header(workbook, revision, &index);
@@ -76,10 +73,6 @@ pub(crate) fn expand(
         let Some(meta) = index.sheet_meta(sheet.id()) else {
             continue;
         };
-        #[cfg(not(target_arch = "wasm32"))]
-        if _compact && parallel::project(&mut assembler, &mut batch, sheet, meta, &index) {
-            continue;
-        }
         let mut cells = Vec::with_capacity(sheet.cell_count());
         if let Some(range) = sheet.data().used_range() {
             batch.project(&mut assembler, sheet, meta, &index, range, &mut cells);
@@ -117,47 +110,11 @@ pub(crate) fn expand(
     (graph, diagnostics.into_iter().collect())
 }
 
+// Records of one sheet arrive in row and column order, which is ID order.
+// The stable sort finds those runs and merges them in linear time.
 fn sort_projection(nodes: &mut [Node], edges: &mut [Edge]) {
-    #[cfg(not(target_arch = "wasm32"))]
-    if nodes.len() >= 16384
-        && std::thread::scope(|scope| {
-            let Ok(_worker) = std::thread::Builder::new()
-                .spawn_scoped(scope, || sort_records(edges, |e| e.id.as_str()))
-            else {
-                return false;
-            };
-            sort_records(nodes, |n| n.id.as_str());
-            true
-        })
-    {
-        return;
-    }
-    sort_records(nodes, |n| n.id.as_str());
-    sort_records(edges, |e| e.id.as_str());
-}
-
-// Cache the first eight hexadecimal digits on large native projections.
-// This keeps the sort keys contiguous and avoids moving whole records for
-// each comparison. Equal prefixes still require the complete ID comparison.
-fn sort_records<T>(records: &mut [T], id: impl Fn(&T) -> &str) {
-    #[cfg(not(target_arch = "wasm32"))]
-    if records.len() >= 4096 {
-        let prefix = |record: &T| {
-            let mut key = [0; 8];
-            if let Some(bytes) = id(record).as_bytes().get(3..11) {
-                key.copy_from_slice(bytes);
-            }
-            u64::from_be_bytes(key)
-        };
-        records.sort_by_cached_key(prefix);
-        for group in records.chunk_by_mut(|a, b| prefix(a) == prefix(b)) {
-            if group.len() > 1 {
-                group.sort_unstable_by(|a, b| id(a).cmp(id(b)));
-            }
-        }
-        return;
-    }
-    records.sort_unstable_by(|a, b| id(a).cmp(id(b)));
+    nodes.sort_by(|a, b| a.id.cmp(&b.id));
+    edges.sort_by(|a, b| a.id.cmp(&b.id));
 }
 
 impl GraphAssembler {
@@ -167,7 +124,7 @@ impl GraphAssembler {
         put_str(
             &mut workbook_properties,
             "workbook_id",
-            workbook.id().as_str(),
+            workbook.id().to_text().as_str(),
         );
         put_str(&mut workbook_properties, "revision", &revision.to_string());
         if let Some(title) = workbook.metadata().title.as_deref() {
@@ -184,9 +141,9 @@ impl GraphAssembler {
             calc.iterate_count(),
         );
         if let Ok(number) = GraphValue::number(calc.iterate_delta()) {
-            workbook_properties.insert("iterate_delta".to_owned(), number);
+            workbook_properties.insert(Text::from_static("iterate_delta"), number);
         } else {
-            workbook_properties.insert("iterate_delta".to_owned(), GraphValue::Null);
+            workbook_properties.insert(Text::from_static("iterate_delta"), GraphValue::Null);
         }
         put_bool(
             &mut workbook_properties,
@@ -232,7 +189,7 @@ impl GraphAssembler {
             .title
             .as_deref()
             .filter(|title| !title.is_empty())
-            .map_or_else(|| workbook.id().as_str().to_owned(), str::to_owned);
+            .map_or_else(|| workbook.id().to_string().to_owned(), str::to_owned);
         self.add_node(Node::new(
             self.workbook_node_id.clone(),
             NodeKind::Workbook,
@@ -245,7 +202,11 @@ impl GraphAssembler {
         for (tab_index, sheet) in workbook.sheets().iter().enumerate() {
             let sheet_node_id = ids::sheet_node_id(workbook.id(), sheet.id());
             let mut sheet_properties = BTreeMap::new();
-            put_str(&mut sheet_properties, "sheet_id", sheet.id().as_str());
+            put_str(
+                &mut sheet_properties,
+                "sheet_id",
+                sheet.id().to_text().as_str(),
+            );
             put_str(&mut sheet_properties, "name", sheet.name().as_str());
             put_str(&mut sheet_properties, "kind", sheet.kind().as_str());
             put_str(
@@ -289,7 +250,11 @@ impl GraphAssembler {
                 DefinedNameScope::Workbook => put_str(&mut properties, "scope", "workbook"),
                 DefinedNameScope::Sheet(sheet_id) => {
                     put_str(&mut properties, "scope", "sheet");
-                    put_str(&mut properties, "scope_sheet_id", sheet_id.as_str());
+                    put_str(
+                        &mut properties,
+                        "scope_sheet_id",
+                        sheet_id.to_text().as_str(),
+                    );
                     if let Some(meta) = index.sheet_meta(sheet_id) {
                         put_str(&mut properties, "scope_sheet_name", &meta.name);
                     }
@@ -305,7 +270,7 @@ impl GraphAssembler {
                 DefinedNameScope::Workbook => defined.name().to_owned(),
                 DefinedNameScope::Sheet(sheet_id) => match index.sheet_meta(sheet_id) {
                     Some(meta) => format!("{}!{}", meta.name, defined.name()),
-                    None => format!("{}!{}", sheet_id.as_str(), defined.name()),
+                    None => format!("{}!{}", sheet_id.to_text(), defined.name()),
                 },
             };
             self.add_node(Node::new(
@@ -331,7 +296,11 @@ impl GraphAssembler {
             let mut table_properties = BTreeMap::new();
             put_u32_int(&mut table_properties, "table_id", table.id());
             put_str(&mut table_properties, "name", table.name());
-            put_str(&mut table_properties, "sheet_id", table.sheet().as_str());
+            put_str(
+                &mut table_properties,
+                "sheet_id",
+                table.sheet().to_text().as_str(),
+            );
             put_str(&mut table_properties, "sheet_name", &sheet_meta.name);
             put_str(
                 &mut table_properties,
@@ -448,12 +417,12 @@ impl GraphAssembler {
                 put_str(&mut properties, "target_mode", mode.as_str());
             }
             properties.insert(
-                "sheet_names".to_owned(),
+                Text::from_static("sheet_names"),
                 GraphValue::array(
                     link.book()
                         .sheet_names()
                         .iter()
-                        .map(|name| GraphValue::String(name.clone())),
+                        .map(|name| GraphValue::String(name.as_str().into())),
                 ),
             );
             put_bool(&mut properties, "declared", true);
@@ -492,11 +461,11 @@ impl GraphAssembler {
             let bounds = RangeBounds::cells(start.addr(), end.addr());
             let spec = single_sheet_range_spec(
                 &sheet_meta.name,
-                Some(sheet_meta.id.clone()),
+                Some(sheet_meta.id_pair()),
                 bounds,
                 ResolutionStatus::Resolved,
             );
-            let (region_node, _, _) = self.intern_range(&spec);
+            let (region_node, _, _) = self.intern_range(spec);
             self.add_edge(
                 table_node_id,
                 region_node,
@@ -519,11 +488,11 @@ impl GraphAssembler {
                 let column_bounds = RangeBounds::cells(column_addr, bottom_addr);
                 let spec = single_sheet_range_spec(
                     &sheet_meta.name,
-                    Some(sheet_meta.id.clone()),
+                    Some(sheet_meta.id_pair()),
                     column_bounds,
                     ResolutionStatus::Resolved,
                 );
-                let (column_range_node, _, _) = self.intern_range(&spec);
+                let (column_range_node, _, _) = self.intern_range(spec);
                 let column_node_id =
                     ids::table_column_node_id(workbook.id(), table.name(), column.name());
                 self.add_edge(
@@ -582,18 +551,14 @@ impl GraphAssembler {
                     put_bool(&mut updates, "has_volatile_reference", has_volatile);
                     if !dynamic_functions.is_empty() {
                         updates.insert(
-                            "dynamic_functions".to_owned(),
-                            GraphValue::array(
-                                dynamic_functions.into_iter().map(GraphValue::String),
-                            ),
+                            Text::from_static("dynamic_functions"),
+                            GraphValue::array(dynamic_functions.into_iter().map(GraphValue::from)),
                         );
                     }
                     if !volatile_functions.is_empty() {
                         updates.insert(
-                            "volatile_functions".to_owned(),
-                            GraphValue::array(
-                                volatile_functions.into_iter().map(GraphValue::String),
-                            ),
+                            Text::from_static("volatile_functions"),
+                            GraphValue::array(volatile_functions.into_iter().map(GraphValue::from)),
                         );
                     }
                     self.update_node_properties(&node_id, updates);
@@ -660,14 +625,14 @@ impl GraphAssembler {
                 );
                 if !dynamic_functions.is_empty() {
                     updates.insert(
-                        "dynamic_functions".to_owned(),
-                        GraphValue::array(dynamic_functions.into_iter().map(GraphValue::String)),
+                        Text::from_static("dynamic_functions"),
+                        GraphValue::array(dynamic_functions.into_iter().map(GraphValue::from)),
                     );
                 }
                 if !volatile_functions.is_empty() {
                     updates.insert(
-                        "volatile_functions".to_owned(),
-                        GraphValue::array(volatile_functions.into_iter().map(GraphValue::String)),
+                        Text::from_static("volatile_functions"),
+                        GraphValue::array(volatile_functions.into_iter().map(GraphValue::from)),
                     );
                 }
             }
@@ -725,13 +690,16 @@ impl Cells {
         addresses: &mut Vec<(CellAddr, NodeId)>,
     ) {
         let sheet_id = ids::sheet_node_id(&index.workbook_id, sheet.id());
+        // One digest per scope. Every ID below is built from fields.
+        let cell_ids = ids::Structural::cells(&index.workbook_id, sheet.id());
+        let contains_ids = ids::Structural::contains(&sheet_id, &cell_ids.at(range.top_left()));
         for (addr, cell) in sheet.data().iter_range_compact(range) {
-            let address = addr.to_a1();
-            let id = ids::cell_id_at(&index.workbook_id, sheet.id(), &address);
+            let address = Text::from_display(addr);
+            let id = NodeId::from_digest(cell_ids.at(addr));
             let mut node = Node::new(
                 id.clone(),
                 NodeKind::Cell,
-                format!("{}!{address}", meta.name),
+                Text::from_display(format_args!("{}!{address}", meta.name)),
                 cell_node_properties(meta, address, &cell),
             );
             if let Some(formula) = cell.formula() {
@@ -739,7 +707,7 @@ impl Cells {
             }
             self.nodes.push(node);
             let kind = EdgeKind::Contains;
-            let edge_id = ids::edge_id(&sheet_id, &id, kind, 0);
+            let edge_id = teburu_core::ids::EdgeId::from_digest(contains_ids.edge(id.digest(), 0));
             self.edges.push(Edge::new(
                 edge_id,
                 sheet_id.clone(),

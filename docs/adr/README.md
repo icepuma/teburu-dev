@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Accepted architecture decisions for **teburu**. All records below were accepted on **2026-12-14** and are normative for 1.0 scope unless superseded by a later ADR.
+Architecture decisions for **teburu**. Accepted records are normative for 1.0 scope unless superseded by a later ADR. Each record states its own status and date. ADR-0027 is proposed and not yet normative.
 
 - **Architecture & delivery plan:** [docs/plan/README.md](../plan/README.md)
 - **Delivery checklist:** [docs/plan/CHECKLIST.md](../plan/CHECKLIST.md) (ADR task `M0-24`; index task `M1-21`)
@@ -36,6 +36,7 @@ Accepted architecture decisions for **teburu**. All records below were accepted 
 | [0024](0024-wasm-ts-facade-and-target-matrix.md) | WASM/TS facade, target matrix, packaging, and post-1.0 WIT/no_std scope | M11-01, M11-06, M11-24 |
 | [0025](0025-function-exclusions-and-capability-gating.md) | Worksheet-function exclusions, capability gating, and conformance policy | M6-20, M6-14 |
 | [0026](0026-optional-binary-encoding.md) | Optional compact binary encoding evaluation (deferred; JSON/NDJSON/ZIP normative v1) | M7-07 |
+| [0027](0027-structural-graph-ids-and-threadless-graph.md) | Proposed: structural graph IDs (graph schema v2) and a graph crate without threads | none yet |
 
 ## Process
 

@@ -13,7 +13,7 @@ pub(super) fn info_json(workbook: &WorkbookHandle) -> Result<JsonValue, WasmErro
             "contentType": info.workbook_content_type(),
         })),
         "revision": workbook.document.revision().get(),
-        "workbookId": workbook.document.workbook().id().as_str(),
+        "workbookId": workbook.document.workbook().id().to_text().as_str(),
         "f0Eligible": workbook.document.is_f0_eligible(),
         "readiness": workbook.document.emission_readiness().as_str(),
         "capabilities": capabilities_json(workbook)?,
@@ -33,7 +33,7 @@ pub(super) fn info_json(workbook: &WorkbookHandle) -> Result<JsonValue, WasmErro
                     .sheets()
                     .iter()
                     .map(|sheet| json!({
-                        "id": sheet.id().as_str(),
+                        "id": sheet.id().to_text().as_str(),
                         "name": sheet.name().as_str(),
                         "kind": sheet.kind().as_str(),
                         "visibility": sheet.visibility().as_str(),
@@ -132,7 +132,7 @@ pub(super) fn emission_report_json(emitted: &teburu::teburu_ooxml::EmittedWorkbo
 
 pub(crate) fn node_json(node: &Node) -> JsonValue {
     let mut record = serde_json::Map::new();
-    record.insert("id".into(), node.id.as_str().into());
+    record.insert("id".into(), node.id.to_text().as_str().into());
     record.insert("kind".into(), node.kind.as_str().into());
     record.insert("label".into(), node.label.as_str().into());
     record.insert("properties".into(), properties_json(&node.properties));
@@ -141,19 +141,19 @@ pub(crate) fn node_json(node: &Node) -> JsonValue {
 
 pub(crate) fn edge_json(edge: &Edge) -> JsonValue {
     let mut record = serde_json::Map::new();
-    record.insert("id".into(), edge.id.as_str().into());
-    record.insert("from".into(), edge.from.as_str().into());
-    record.insert("to".into(), edge.to.as_str().into());
+    record.insert("id".into(), edge.id.to_text().as_str().into());
+    record.insert("from".into(), edge.from.to_text().as_str().into());
+    record.insert("to".into(), edge.to.to_text().as_str().into());
     record.insert("kind".into(), edge.kind.as_str().into());
     record.insert("ordinal".into(), edge.ordinal.into());
     record.insert("properties".into(), properties_json(&edge.properties));
     JsonValue::Object(record)
 }
 
-pub(crate) fn properties_json(properties: &BTreeMap<String, GraphValue>) -> JsonValue {
+pub(crate) fn properties_json(properties: &teburu::teburu_graph::Properties) -> JsonValue {
     let mut map = serde_json::Map::new();
     for (key, value) in properties {
-        map.insert(key.clone(), graph_value_json(value));
+        map.insert(key.to_string(), graph_value_json(value));
     }
     JsonValue::Object(map)
 }
@@ -166,12 +166,12 @@ pub(crate) fn graph_value_json(value: &GraphValue) -> JsonValue {
         GraphValue::Number(number) => {
             serde_json::Number::from_f64(*number).map_or(JsonValue::Null, JsonValue::Number)
         }
-        GraphValue::String(text) => JsonValue::String(text.clone()),
+        GraphValue::String(text) => JsonValue::String(text.to_string()),
         GraphValue::Array(items) => JsonValue::Array(items.iter().map(graph_value_json).collect()),
         GraphValue::Map(entries) => {
             let mut map = serde_json::Map::new();
             for (key, value) in entries {
-                map.insert(key.clone(), graph_value_json(value));
+                map.insert(key.to_string(), graph_value_json(value));
             }
             JsonValue::Object(map)
         }

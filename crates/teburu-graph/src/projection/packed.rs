@@ -1,6 +1,6 @@
 //! Typed property records with shared sheet metadata and binary IDs.
 //! The record order and adjacency indexes are complete at construction.
-//! Converting a record to its owned v1 representation needs no formula
+//! Converting a record to its owned representation needs no formula
 //! parsing, ID derivation or access to the original workbook model.
 mod cells;
 mod rows;
@@ -13,6 +13,7 @@ use super::{
     WorkbookDocument, WorkbookGraph, cell_node_properties, put_bool, put_int, put_str,
     single_sheet_range_spec,
 };
+use crate::Text;
 use crate::graph::Adjacency;
 use std::borrow::Cow;
 use teburu_core::ids::EdgeId;
@@ -179,7 +180,7 @@ impl<'a> PackedGraph<'a> {
 
 impl Packed<'_> {
     fn position(&self, id: &NodeId) -> Option<usize> {
-        let digest = decode_id(id.as_str())?;
+        let digest = *id.digest();
         let i = self
             .nodes
             .binary_search_by_key(&digest, |&i| self.records.vertices[i].digest)
@@ -197,8 +198,8 @@ impl Packed<'_> {
                 cell,
                 references,
             } => {
-                let text = address.to_a1();
-                let label = format!("{}!{text}", self.sheet.name);
+                let text = Text::from_display(address);
+                let label = Text::from_display(format_args!("{}!{text}", self.sheet.name));
                 let mut properties = cell_node_properties(&self.sheet, text, cell);
                 if cell.formula().is_some() {
                     put_str(&mut properties, "formula_parse_status", "parsed");
@@ -216,7 +217,7 @@ impl Packed<'_> {
             Payload::Point(addr) => {
                 let spec = single_sheet_range_spec(
                     &self.sheet.name,
-                    Some(self.sheet.id.clone()),
+                    Some(self.sheet.id_pair()),
                     RangeBounds::cells(*addr, *addr),
                     ResolutionStatus::Resolved,
                 );
@@ -256,11 +257,3 @@ impl Packed<'_> {
 }
 
 // Both node and edge IDs have a canonical lowercase hexadecimal payload.
-fn decode_id(id: &str) -> Option<Digest> {
-    let (_, hex) = id.split_once('_')?;
-    let mut digest = [0; 32];
-    for (i, byte) in digest.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()?;
-    }
-    Some(digest)
-}

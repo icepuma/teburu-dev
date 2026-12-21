@@ -395,7 +395,7 @@ fn schema_document(config: &ServerConfig) -> Value {
             "manifest": "teburu.runtime.manifest.v1",
             "inputs": "teburu.runtime.inputs.v1",
             "protocol": "teburu.runtime.protocol.v1",
-            "bundle": "teburu.bundle.v1",
+            "bundle": "teburu.bundle.v2",
         },
         "endpoints": [
             {"method": "GET", "path": "/", "description": "AGPL source-offer page"},
@@ -413,7 +413,7 @@ fn schema_document(config: &ServerConfig) -> Value {
             {"method": "POST", "path": "/v1/sessions/{id}/responses/inputs", "request": "teburu.webservice.input-responses.v1", "response": "teburu.runtime.session-snapshot.v1"},
             {"method": "POST", "path": "/v1/sessions/{id}/responses/capabilities", "request": "teburu.webservice.capability-responses.v1", "response": "teburu.runtime.session-snapshot.v1"},
             {"method": "POST", "path": "/v1/sessions/{id}/reset", "response": "teburu.runtime.session-snapshot.v1"},
-            {"method": "GET", "path": "/v1/sessions/{id}/export?format=json|zip|graph-json", "response": "teburu.bundle.v1"},
+            {"method": "GET", "path": "/v1/sessions/{id}/export?format=json|zip|graph-json", "response": "teburu.bundle.v2"},
             {"method": "POST", "path": "/v1/sessions/{id}/emit", "response": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
         ],
     })

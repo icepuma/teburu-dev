@@ -24,7 +24,7 @@ fn assert_f0_roundtrip(bytes: &[u8]) {
     let document = imported.document();
 
     let json = export_bundle_json(document).expect("json bundle");
-    assert!(json.contains("teburu.bundle.v1"));
+    assert!(json.contains("teburu.bundle.v2"));
     let restored_json = import_bundle_json(&json).expect("restore json");
     assert!(!restored_json.is_read_only());
     restored_json.require_emittable().expect("full bundle");
@@ -423,7 +423,7 @@ fn invalid_bundle_json_and_newer_schema_rejected() {
     }
     let imported = quote_workbook();
     let json = export_bundle_json(imported.document()).expect("bundle json");
-    let newer = json.replacen("\"schema_version\":1", "\"schema_version\":2", 1);
+    let newer = json.replacen("\"schema_version\":2", "\"schema_version\":3", 1);
     let error = import_bundle_json(&newer).expect_err("newer schema");
     assert!(matches!(error, teburu::FacadeError::Bundle(_)));
     let unknown_field = json.replacen('{', "{\"extra\":1,", 1);

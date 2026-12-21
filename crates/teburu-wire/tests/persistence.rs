@@ -297,7 +297,7 @@ fn newer_bundle_schema_and_unknown_computation_fields_fail_closed() {
         WorkbookBundle::from_document_with_computation(&document, &enriched, &overlay, true)
             .expect("bundle");
     let json = bundle.to_canonical_json_string().expect("json");
-    let newer = json.replacen("\"schema_version\":1", "\"schema_version\":2", 1);
+    let newer = json.replacen("\"schema_version\":2", "\"schema_version\":3", 1);
     assert!(matches!(
         WorkbookBundle::from_json_str(&newer).expect_err("newer"),
         BundleError::UnsupportedSchemaVersion { .. }
@@ -362,7 +362,7 @@ fn tampered_computation_state_fails_validation_even_when_rehashed() {
         let cells = value["manifest"]["document"]["computation"]["cells"]
             .as_array_mut()
             .expect("cells");
-        let other = SheetId::derive(&[b"unknown"]).as_str().to_owned();
+        let other = SheetId::derive(&[b"unknown"]).to_string();
         for cell in cells {
             cell["sheet_id"] = JsonValue::String(other.clone());
         }

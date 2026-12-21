@@ -1,12 +1,13 @@
 use super::{
     BTreeMap, GraphValue, ModelIndex, RangeBounds, RangeForm, RangeKey, RangeSheetScope, RangeSpec,
     ReferenceQualifier, ResolutionStatus, ResolvedRange, SheetId, SheetMeta, SheetRange,
-    put_bounds_properties, put_str, sheet_range_text,
+    put_bounds_properties, put_str, put_text, sheet_range_text,
 };
+use crate::Text;
 
 pub(super) fn single_sheet_range_spec(
     sheet_key_name: &str,
-    sheet_id: Option<SheetId>,
+    sheet: Option<(SheetId, Text)>,
     bounds: RangeBounds,
     resolution: ResolutionStatus,
 ) -> RangeSpec {
@@ -17,12 +18,13 @@ pub(super) fn single_sheet_range_spec(
         Some(bounds),
         None,
     );
-    let display = format!("{sheet_key_name}!{}", bounds.to_a1());
+    let display = Text::from_display(format_args!("{sheet_key_name}!{bounds}"));
     let mut properties = BTreeMap::new();
     put_str(&mut properties, "sheet", sheet_key_name);
-    if let Some(sheet_id) = &sheet_id {
-        put_str(&mut properties, "sheet_id", sheet_id.as_str());
-    }
+    let sheet_id = sheet.map(|(id, text)| {
+        put_text(&mut properties, "sheet_id", text);
+        id
+    });
     put_bounds_properties(&mut properties, bounds);
     let resolved = if resolution == ResolutionStatus::Resolved {
         sheet_id.map(|id| ResolvedRange {
@@ -44,11 +46,11 @@ fn three_d_range_spec(
     let start_meta = index.sheet_meta_by_folded(first);
     let end_meta = index.sheet_meta_by_folded(last);
     let (start_key, start_display) = match start_meta {
-        Some(meta) => (meta.name.clone(), meta.name.clone()),
+        Some(meta) => (meta.name.to_string(), meta.name.to_string()),
         None => (first.to_lowercase(), first.to_lowercase()),
     };
     let (end_key, end_display) = match end_meta {
-        Some(meta) => (meta.name.clone(), meta.name.clone()),
+        Some(meta) => (meta.name.to_string(), meta.name.to_string()),
         None => (last.to_lowercase(), last.to_lowercase()),
     };
     let resolved_ids: Option<Vec<SheetId>> = match (start_meta, end_meta) {
@@ -80,16 +82,20 @@ fn three_d_range_spec(
     put_str(&mut properties, "end_sheet", &end_key);
     if let Some(ids) = &resolved_ids {
         if let Some(first_id) = ids.first() {
-            put_str(&mut properties, "start_sheet_id", first_id.as_str());
+            put_str(
+                &mut properties,
+                "start_sheet_id",
+                first_id.to_text().as_str(),
+            );
         }
         if let Some(last_id) = ids.last() {
-            put_str(&mut properties, "end_sheet_id", last_id.as_str());
+            put_str(&mut properties, "end_sheet_id", last_id.to_text().as_str());
         }
         properties.insert(
-            "sheet_ids".to_owned(),
+            Text::from_static("sheet_ids"),
             GraphValue::array(
                 ids.iter()
-                    .map(|id| GraphValue::String(id.as_str().to_owned())),
+                    .map(|id| GraphValue::String(id.to_string().into())),
             ),
         );
     }
@@ -155,7 +161,7 @@ pub(super) fn build_ref_range_spec(
                     if let Some(meta) = index.sheet_meta_by_folded(sheet_name) {
                         single_sheet_range_spec(
                             &meta.name,
-                            Some(meta.id.clone()),
+                            Some(meta.id_pair()),
                             bounds,
                             ResolutionStatus::Resolved,
                         )
@@ -173,7 +179,7 @@ pub(super) fn build_ref_range_spec(
         }
         None => single_sheet_range_spec(
             &current.name,
-            Some(current.id.clone()),
+            Some(current.id_pair()),
             bounds,
             ResolutionStatus::Resolved,
         ),
@@ -198,7 +204,7 @@ pub(super) fn unresolved_name_spec(
             SheetRange::Single(sheet_name) => {
                 let scope_name = index
                     .sheet_meta_by_folded(sheet_name)
-                    .map_or_else(|| sheet_name.to_lowercase(), |meta| meta.name.clone());
+                    .map_or_else(|| sheet_name.to_lowercase(), |meta| meta.name.to_string());
                 let key = RangeKey::new(
                     RangeForm::UnresolvedName,
                     RangeSheetScope::Single(scope_name.clone()),
@@ -214,10 +220,10 @@ pub(super) fn unresolved_name_spec(
             SheetRange::Range { first, last } => {
                 let start_name = index
                     .sheet_meta_by_folded(first)
-                    .map_or_else(|| first.to_lowercase(), |meta| meta.name.clone());
+                    .map_or_else(|| first.to_lowercase(), |meta| meta.name.to_string());
                 let end_name = index
                     .sheet_meta_by_folded(last)
-                    .map_or_else(|| last.to_lowercase(), |meta| meta.name.clone());
+                    .map_or_else(|| last.to_lowercase(), |meta| meta.name.to_string());
                 let key = RangeKey::new(
                     RangeForm::UnresolvedName,
                     RangeSheetScope::ThreeD {
@@ -238,7 +244,7 @@ pub(super) fn unresolved_name_spec(
         None => {
             let key = RangeKey::new(
                 RangeForm::UnresolvedName,
-                RangeSheetScope::Single(current.name.clone()),
+                RangeSheetScope::Single(current.name.to_string()),
                 None,
                 Some(folded.clone()),
             );

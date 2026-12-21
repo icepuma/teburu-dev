@@ -17,8 +17,12 @@
 //! [`GraphValue::number`] and [`GraphValue::is_valid`]; graph invariant
 //! validation rejects non-finite `Number` values constructed directly.
 
+use crate::text::Text;
 use std::collections::BTreeMap;
 use std::fmt;
+
+/// Properties of a node or an edge, or a nested map value, in key order.
+pub type Properties = BTreeMap<Text, GraphValue>;
 
 /// Error returned when constructing a [`GraphValue`] violates its invariants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -51,11 +55,11 @@ pub enum GraphValue {
     /// Finite IEEE-754 number value (see the type-level invariant).
     Number(f64),
     /// UTF-8 string value.
-    String(String),
+    String(Text),
     /// Ordered array of property values.
     Array(Vec<GraphValue>),
     /// String-keyed map of property values with deterministic key ordering.
-    Map(BTreeMap<String, GraphValue>),
+    Map(Properties),
 }
 
 impl GraphValue {
@@ -93,7 +97,7 @@ impl GraphValue {
 
     /// Creates a [`GraphValue::String`].
     #[must_use]
-    pub fn string(value: impl Into<String>) -> Self {
+    pub fn string(value: impl Into<Text>) -> Self {
         Self::String(value.into())
     }
 
@@ -105,15 +109,16 @@ impl GraphValue {
 
     /// Creates a [`GraphValue::Map`].
     #[must_use]
-    pub fn map<P, V>(entries: P) -> Self
+    pub fn map<P, K, V>(entries: P) -> Self
     where
-        P: IntoIterator<Item = (String, V)>,
+        P: IntoIterator<Item = (K, V)>,
+        K: Into<Text>,
         V: Into<GraphValue>,
     {
         Self::Map(
             entries
                 .into_iter()
-                .map(|(key, value)| (key, value.into()))
+                .map(|(key, value)| (key.into(), value.into()))
                 .collect(),
         )
     }
@@ -171,7 +176,7 @@ impl GraphValue {
 
     /// Returns the map payload, if this value is a map.
     #[must_use]
-    pub const fn as_map(&self) -> Option<&BTreeMap<String, GraphValue>> {
+    pub const fn as_map(&self) -> Option<&Properties> {
         match self {
             Self::Map(values) => Some(values),
             _ => None,
@@ -205,13 +210,13 @@ impl From<i64> for GraphValue {
 
 impl From<String> for GraphValue {
     fn from(value: String) -> Self {
-        Self::String(value)
+        Self::String(value.into())
     }
 }
 
 impl From<&str> for GraphValue {
     fn from(value: &str) -> Self {
-        Self::String(value.to_owned())
+        Self::String(value.into())
     }
 }
 
@@ -221,8 +226,8 @@ impl From<Vec<GraphValue>> for GraphValue {
     }
 }
 
-impl From<BTreeMap<String, GraphValue>> for GraphValue {
-    fn from(value: BTreeMap<String, GraphValue>) -> Self {
+impl From<Properties> for GraphValue {
+    fn from(value: Properties) -> Self {
         Self::Map(value)
     }
 }
@@ -248,16 +253,16 @@ mod tests {
         );
         assert!(map.is_valid());
         assert_eq!(GraphValue::from(true), GraphValue::Bool(true));
-        assert_eq!(GraphValue::from("s"), GraphValue::String("s".to_owned()));
+        assert_eq!(GraphValue::from("s"), GraphValue::String("s".into()));
         assert_eq!(
             GraphValue::from(vec![GraphValue::Null]),
             GraphValue::Array(vec![GraphValue::Null])
         );
         let mut entries = BTreeMap::new();
-        entries.insert("k".to_owned(), GraphValue::Bool(false));
+        entries.insert("k".into(), GraphValue::Bool(false));
         assert_eq!(
             GraphValue::from(entries),
-            GraphValue::Map(BTreeMap::from([("k".to_owned(), GraphValue::Bool(false))]))
+            GraphValue::Map(BTreeMap::from([("k".into(), GraphValue::Bool(false))]))
         );
     }
 

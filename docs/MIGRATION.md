@@ -2,11 +2,53 @@
 
 The workspace targets 0.2.0. The first sections describe changes since 0.1.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
 
+## Graph schema v2 and bundle schema v2
+
+The graph now uses schema `teburu.graph.v2`. The ID of every cell node, of
+every single-cell range node and of every `contains` and `references` edge
+has a new value. An ID keeps its form: `nd_` or `ed_` and 64 hexadecimal
+digits. Look IDs up again if your application stored them. Graph content,
+queries, traversals and export formats are unchanged. See
+[graph-v1.md §4.1](schema/graph-v1.md#41-id-derivation) and
+[ADR-0027](adr/0027-structural-graph-ids-and-threadless-graph.md).
+
+- A `references` edge ID no longer depends on the target of the edge.
+- Records are still stored in ascending ID order. For the cells of one
+  sheet, that is now row and column order.
+- New bundles carry `"schema": "teburu.bundle.v2"` and `"schema_version": 2`.
+  Version 1 bundles still decode. They keep their version, their records and
+  their bytes. Export the restored document again to get version 2 IDs.
+- `teburu-graph` no longer starts threads. Run several workbooks on several
+  threads in the host if you need parallel work.
+
+## Graph records use shared text
+
+`Node::label`, every property key and `GraphValue::String` now hold a
+`teburu_graph::Text` instead of a `String`. `Node::properties`,
+`Edge::properties` and `GraphValue::Map` have the type
+`teburu_graph::Properties`, which is `BTreeMap<Text, GraphValue>`.
+
+- Reading is unchanged. A `Text` dereferences to `str`, and
+  `properties.get("address")` still works.
+- Use `text.to_string()` where you need an owned `String`.
+- Use `"key".into()` or `Text::from_static("key")` where you build a key or
+  a string value. `GraphValue::string("x")` and `GraphValue::from("x")`
+  still work.
+
+## Identifiers store raw digests
+
+`WorkbookId`, `SheetId`, `NodeId` and `EdgeId` now hold the 32-byte digest
+instead of the hex text. The text form, the derived values and the sort
+order are unchanged. Replace `id.as_str()` and `id.as_ref()` with
+`id.to_text()`, which returns an inline `IdText` that dereferences to `str`.
+Bind it to a variable when the `&str` must outlive the statement. Use
+`id.digest()` for the raw bytes and `id.to_string()` for an owned `String`.
+
 ## Packed property graphs
 
 Use `ImportedWorkbook::packed_graph()` to read a complete graph while the
 workbook stays immutable. Iterate with `node_records()` and `edge_records()`
-for borrowed records. Use `nodes()` and `edges()` for owned v1 values.
+for borrowed records. Use `nodes()` and `edges()` for owned values.
 These methods return iterators. Collect them if you need arrays that
 outlive the workbook. Existing calls to `graph()` still work unchanged.
 See the [scale checks](benchmarks/REPORT.md#scale-checks) for the cost of each layout.
@@ -95,8 +137,8 @@ in `@*`. See the [function examples](functions/README.md).
 | Schema | Version | Evolution policy | Migration/refusal behavior |
 |---|---|---|---|
 | Cell/range/address/value core types | Rust API | Semver at 1.0; error variants may gain new values (exhaustive matching discouraged for non-exhaustive enums) | — |
-| Property graph (`docs/schema/graph-v1.md`) | `teburu.graph.v1` | Additive optional fields/properties where documented; structural changes require new version | Graph readers reject/flag newer unsupported structural versions; unknown additive properties preserved by bundle graph layer |
-| Lossless bundle (`docs/schema/bundle-v1.md`) | `teburu.bundle.v1` | Explicit manifest schema version; ordered migration registry; newer versions refused; downgrade unsupported | Fail-closed unknown fields/counts/blob hashes; graph-only read-only projection |
+| Property graph (`docs/schema/graph-v1.md`) | `teburu.graph.v2` | Additive optional fields/properties where documented; structural changes require new version | Graph readers reject/flag newer unsupported structural versions; unknown additive properties preserved by bundle graph layer |
+| Lossless bundle (`docs/schema/bundle-v1.md`) | `teburu.bundle.v2` (reads `teburu.bundle.v1`) | Explicit manifest schema version; ordered migration registry; newer versions refused; downgrade unsupported | Fail-closed unknown fields/counts/blob hashes; graph-only read-only projection |
 | Runtime/binding/request/report wire (`docs/schema/runtime-v1.md`) | `teburu.runtime.*.v1` | Manifest/protocol/session/report schema ids/versions; ordered manifest migrations; newer version refusal | Unknown fields rejected, canonical JSON, limits; runtime manifest structural validation + migration hook; Rust builders remain source of truth |
 | VBA wire schemas ([`docs/schema/vba-v1.md`](schema/vba-v1.md)) | `teburu.vba.*.v1` | Same fail-closed versioned policy | Unknown/newer versions rejected; session snapshots/requests round-trip |
 | Function/VBA coverage inventories | Checked-in JSON + dashboards | Schema validated by `xtask functions check` / `vba-inventory check`; regeneration required on changes | Invalid/missing source/status/reason/duplicate entries fail CI |

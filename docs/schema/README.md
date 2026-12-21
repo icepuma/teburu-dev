@@ -6,8 +6,8 @@ storage adapter in any schema family (ADR-0011).
 
 ## Normative Markdown specifications
 
-- [bundle-v1.md](./bundle-v1.md) — lossless workbook export/import bundle (`teburu.bundle.v1`).
-- [graph-v1.md](./graph-v1.md) — property graph records (`teburu.graph.v1`).
+- [bundle-v1.md](./bundle-v1.md) — lossless workbook export/import bundle (`teburu.bundle.v2`).
+- [graph-v1.md](./graph-v1.md) — property graph records (`teburu.graph.v2`).
 - [runtime-v1.md](./runtime-v1.md) — binding manifests, input/capability protocol, sessions, validation (`teburu.runtime.*.v1`).
 - [vba-v1.md](./vba-v1.md) — VBA protocol, snapshots, execution reports, inventory (`teburu.vba.*.v1`).
 - [webservice-v1.md](./webservice-v1.md) — example HTTP wrapper contract (`teburu.webservice.*.v1`).
@@ -16,7 +16,7 @@ storage adapter in any schema family (ADR-0011).
 
 - [binding-manifest.schema.json](./binding-manifest.schema.json) — `teburu.runtime.manifest.v1` binding manifest.
 - [input-request.schema.json](./input-request.schema.json) — `teburu.runtime.protocol.v1` input-request envelope.
-- [bundle-export-import.schema.json](./bundle-export-import.schema.json) — `teburu.bundle.v1` single-file JSON export/import.
+- [bundle-export-import.schema.json](./bundle-export-import.schema.json) — `teburu.bundle.v2` single-file JSON export/import.
 
 Examples are validated in CI by `scripts/schema_check.py` (also invoked by
 `cargo run --locked --package xtask -- schema check`), which additionally

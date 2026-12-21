@@ -706,7 +706,7 @@ fn resolve_defined_name_target(
             DefinedNameScope::Sheet(sheet_id) => workbook
                 .sheet(sheet_id)
                 .ok_or_else(|| TargetResolutionError::UnknownSheet {
-                    sheet: sheet_id.as_str().to_owned(),
+                    sheet: sheet_id.to_string().to_owned(),
                 })?
                 .name()
                 .as_str()
@@ -828,7 +828,7 @@ fn resolve_table_region(
         workbook
             .sheet(table.sheet())
             .ok_or_else(|| TargetResolutionError::UnknownSheet {
-                sheet: table.sheet().as_str().to_owned(),
+                sheet: table.sheet().to_string().to_owned(),
             })?;
     Ok(ResolvedTarget {
         sheet_id: sheet_obj.id().clone(),

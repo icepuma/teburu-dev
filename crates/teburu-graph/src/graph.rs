@@ -66,40 +66,6 @@ pub(crate) struct Records {
     pub(crate) range_membership: BTreeMap<NodeId, ResolvedRange>,
 }
 
-// A large projection owns millions of small property allocations. Release
-// independent blocks concurrently, joining all workers before returning.
-#[cfg(not(target_arch = "wasm32"))]
-impl Drop for Records {
-    fn drop(&mut self) {
-        let chunks = (self.nodes.len() / 16384).min(8);
-        if chunks < 2 {
-            return;
-        }
-        std::thread::scope(|scope| {
-            let width = self.nodes.len().div_ceil(chunks);
-            let clear = |nodes: &mut [Node]| {
-                for node in nodes {
-                    node.properties.clear();
-                    node.label = String::new();
-                }
-            };
-            let mut blocks = self.nodes.chunks_mut(width);
-            let Some(first) = blocks.next() else { return };
-            for block in blocks {
-                // A failed spawn leaves its block for the default destructor.
-                if std::thread::Builder::new()
-                    .spawn_scoped(scope, move || clear(block))
-                    .is_err()
-                {
-                    break;
-                }
-            }
-            clear(first);
-            self.edges.clear();
-        });
-    }
-}
-
 impl std::ops::Deref for Indexes {
     type Target = Records;
     fn deref(&self) -> &Records {
@@ -117,6 +83,8 @@ pub(crate) struct Indexes {
     pub(crate) range_node_keys: BTreeMap<NodeId, RangeKey>,
     pub(crate) outgoing: Adjacency,
     pub(crate) incoming: Adjacency,
+    // Dependency lists by node position. An entry is a cell, or a node that
+    // stands for the cells in its own list.
     pub(crate) cell_dependency_precedents: Vec<Vec<usize>>,
     pub(crate) cell_dependency_dependents: Vec<Vec<usize>>,
 }
@@ -201,36 +169,49 @@ impl Indexes {
         graph
     }
 
+    // Builds the dependency lists. The list of a cell holds the cells that
+    // its formula reads. A reference target that covers several cells is
+    // listed as its own node, and that node lists the cells once. A column
+    // that every row reads is then stored once, not once for each row.
     fn build_cell_dependencies(&mut self) {
         let count = self.nodes.len();
         let mut precedents = vec![Vec::new(); count];
-        let mut dependents = vec![Vec::new(); count];
+        // What each reference target adds to the list of a cell that reads it.
+        let mut links: BTreeMap<usize, Option<usize>> = BTreeMap::new();
 
         for index in 0..count {
             if self.nodes[index].kind != NodeKind::Cell {
                 continue;
             }
-            let mut cells = BTreeSet::new();
+            let mut entries = BTreeSet::new();
             for &edge_position in &self.outgoing[index] {
                 let edge = &self.edges[edge_position];
                 if edge.kind != EdgeKind::References {
                     continue;
                 }
-                if let Some(target_index) = self.position(&edge.to) {
-                    let mut visited = BTreeSet::new();
-                    for cell_index in self.resolve_node_cells_inner(target_index, &mut visited) {
-                        cells.insert(cell_index);
+                let Some(target) = self.position(&edge.to) else {
+                    continue;
+                };
+                let link = *links.entry(target).or_insert_with(|| {
+                    let cells = self.resolve_node_cells(target);
+                    match cells[..] {
+                        [] => None,
+                        [cell] => Some(cell),
+                        _ => {
+                            precedents[target] = cells;
+                            Some(target)
+                        }
                     }
-                }
+                });
+                entries.extend(link);
             }
-            precedents[index] = cells.into_iter().collect();
-            for &precedent in &precedents[index] {
+            precedents[index] = entries.into_iter().collect();
+        }
+        let mut dependents = vec![Vec::new(); count];
+        for (index, list) in precedents.iter().enumerate() {
+            for &precedent in list {
                 dependents[precedent].push(index);
             }
-        }
-        for list in &mut dependents {
-            list.sort_unstable();
-            list.dedup();
         }
         self.cell_dependency_precedents = precedents;
         self.cell_dependency_dependents = dependents;
@@ -608,10 +589,10 @@ impl WorkbookGraph {
         for node in &self.records().nodes {
             total = total
                 .saturating_add(size_of::<Node>())
-                .saturating_add(node.label.len());
+                .saturating_add(node.label.heap_len());
             for (key, value) in &node.properties {
                 total = total
-                    .saturating_add(key.len())
+                    .saturating_add(key.heap_len())
                     .saturating_add(estimate_value(value));
             }
         }
@@ -619,7 +600,7 @@ impl WorkbookGraph {
             total = total.saturating_add(size_of::<Edge>());
             for (key, value) in &edge.properties {
                 total = total
-                    .saturating_add(key.len())
+                    .saturating_add(key.heap_len())
                     .saturating_add(estimate_value(value));
             }
         }
@@ -645,11 +626,11 @@ impl WorkbookGraph {
 fn estimate_value(value: &GraphValue) -> usize {
     size_of::<GraphValue>()
         + match value {
-            GraphValue::String(text) => text.len(),
+            GraphValue::String(text) => text.heap_len(),
             GraphValue::Array(values) => values.iter().map(estimate_value).sum(),
             GraphValue::Map(entries) => entries
                 .iter()
-                .map(|(key, value)| key.len() + estimate_value(value))
+                .map(|(key, value)| key.heap_len() + estimate_value(value))
                 .sum(),
             GraphValue::Null | GraphValue::Bool(_) | GraphValue::Int(_) | GraphValue::Number(_) => {
                 0
