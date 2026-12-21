@@ -471,7 +471,7 @@ used anywhere). See `examples/wasm-worker/` for a complete host-rendered demo an
   The standalone `bun run test:repro` command builds twice.
   The size job downloads all four packs and the Linux `xtask` executable
   from the same run and runs `xtask wasm size --check`.
-- **npm package:** `packages/teburu-wasm/package.json` (`@teburu/wasm`, version 0.3.0,
+- **npm package:** `packages/teburu-wasm/package.json` (`@teburu/wasm`, version 0.4.0,
   AGPL-3.0-or-later, repository/homepage/bugs to `https://github.com/icepuma/teburu-dev`),
   exports `"."` and `"./worker"`, `types` → `index.d.ts`, `sideEffects: false`, explicit
   `files` allowlist. `bun pm pack` produces a ~3.18 MB tarball containing `index.js`,

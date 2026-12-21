@@ -2,7 +2,7 @@
 
 > From-scratch Rust library/runtime and browser TypeScript/WASM engine for lossless OOXML Excel workbooks, formula evaluation, typed workbook runtimes, sandboxed VBA, and portable workbook bundles. AGPL-3.0-or-later; source: https://github.com/icepuma/teburu-dev
 
-The first release is 0.1.0. The latest release is 0.2.0. The workspace targets 0.3.0. Check docs/MIGRATION.md for Rust API changes. Public APIs can change before 1.0. Real desktop Excel/VBA acceptance is unexecuted and tracked in `docs/UNVERIFIED-PARITY.md`. Release PRs build CLI archives for Windows, Linux and macOS. Merge publishes the tested files. All 13 crates are available on crates.io and require [trusted publishing](docs/RELEASE.md#trusted-publishing) for new versions. npm publication is optional.
+The first release is 0.1.0. The latest release is 0.4.0. Check docs/MIGRATION.md for Rust API changes. Public APIs can change before 1.0. Real desktop Excel/VBA acceptance is unexecuted and tracked in `docs/UNVERIFIED-PARITY.md`. Release PRs build CLI archives for Windows, Linux and macOS. Merge publishes the tested files. All 13 crates are available on crates.io and require [trusted publishing](docs/RELEASE.md#trusted-publishing) for new versions. npm publication is optional.
 
 ## Start here
 
