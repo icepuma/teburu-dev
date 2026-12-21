@@ -11,8 +11,13 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-21
+
 The workspace targets 0.2.0. The new Rust enum variants and shape fields require [source changes](docs/MIGRATION.md) for exhaustive matches and struct literals.
 
+- Changed the graph to schema `teburu.graph.v2` and bundles to `teburu.bundle.v2`. Cell, single-cell range, `contains` and `references` IDs have new values. Version 1 bundles are still read. See the [migration notes](docs/MIGRATION.md#graph-schema-v2-and-bundle-schema-v2) and [ADR-0027](docs/adr/0027-structural-graph-ids-and-threadless-graph.md).
+- Changed `WorkbookId`, `SheetId`, `NodeId` and `EdgeId` to hold the raw digest. Graph labels, property keys and string values use `teburu_graph::Text`. Both need [source changes](docs/MIGRATION.md#identifiers-store-raw-digests).
+- Removed all threads from `teburu-graph`. Graph builds are faster on native and several times faster on WASM. Whole-column references no longer grow the dependency index with the square of the row count.
 - Added [worksheet sort fields](docs/MIGRATION.md#worksheet-sort-objects) to the VBA memory host.
 - Fixed missing values in `SUBTOTAL` and `AGGREGATE` when a table column name looks like a function call.
 - Added namespace checks, prefix wildcards and text normalization to `FILTERXML`.
