@@ -295,10 +295,27 @@ impl<'a> Evaluator<'a> {
         self.invalidated = Some(dirty);
     }
 
+    /// Reads formula results from `values` instead of calculating them.
+    /// Formula cells without a value are calculated when a formula reads them.
+    /// Evaluation fails with [`EvalError::RecursionLimitExceeded`] when more
+    /// than 16 of them depend on each other. Calculate the workbook then.
+    #[must_use]
+    pub fn with_results(mut self, values: &'a BTreeMap<CellKey, Value>) -> Self {
+        self.previous = Some(values);
+        self
+    }
+
+    fn cell_depth_limit(&self) -> u32 {
+        // Only `with_results` sets values without invalidated cells.
+        let has_results = self.previous.is_some() && self.invalidated.is_none();
+        let limit = self.limits.max_formula_depth;
+        if has_results { limit.min(16) } else { limit }
+    }
+
     fn scheduled_value(&self, key: &CellKey) -> Option<&Value> {
         self.scheduled_values.get(key).or_else(|| {
             let previous = self.previous?;
-            if self.invalidated?.contains(key) {
+            if self.invalidated.is_some_and(|dirty| dirty.contains(key)) {
                 None
             } else {
                 previous.get(key)

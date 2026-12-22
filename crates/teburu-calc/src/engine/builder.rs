@@ -1,8 +1,8 @@
 //! Configure and construct workbook calculation sessions.
 
 use super::{
-    BTreeMap, BTreeSet, CalcEnvironment, EngineOptions, FunctionRegistry, Limits, MockEnvironment,
-    Workbook, WorkbookEvaluation, WorkbookSession, bind_state, fmt,
+    BTreeMap, BTreeSet, CalcEnvironment, CellKey, EngineOptions, FunctionRegistry, Limits,
+    MockEnvironment, Value, Workbook, WorkbookEvaluation, WorkbookSession, bind_state, fmt,
 };
 use crate::workbook_eval::{CalculationProfile, Profiler};
 
@@ -13,6 +13,7 @@ pub struct WorkbookSessionBuilder<'a> {
     environment: Option<Box<dyn CalcEnvironment + 'a>>,
     limits: Limits,
     options: EngineOptions,
+    overlays: BTreeMap<CellKey, Value>,
 }
 
 impl fmt::Debug for WorkbookSessionBuilder<'_> {
@@ -37,6 +38,7 @@ impl<'a> WorkbookSessionBuilder<'a> {
             environment: None,
             limits: Limits::default(),
             options: EngineOptions::default(),
+            overlays: BTreeMap::new(),
         }
     }
 
@@ -65,6 +67,13 @@ impl<'a> WorkbookSessionBuilder<'a> {
     #[must_use]
     pub fn with_options(mut self, options: EngineOptions) -> Self {
         self.options = options;
+        self
+    }
+
+    /// Installs runtime overlays.
+    #[must_use]
+    pub fn with_overlays(mut self, overlays: BTreeMap<CellKey, Value>) -> Self {
+        self.overlays = overlays;
         self
     }
 
@@ -103,7 +112,7 @@ impl<'a> WorkbookSessionBuilder<'a> {
             &self.registry,
             environment.as_mut(),
             &self.limits,
-            &BTreeMap::new(),
+            &self.overlays,
             &self.options,
             Some(&mut profile),
         )?;
@@ -133,7 +142,7 @@ impl<'a> WorkbookSessionBuilder<'a> {
             bound,
             prebound,
             graph,
-            overlays: BTreeMap::new(),
+            overlays: self.overlays,
             evaluation,
             revision: 0,
             epoch,

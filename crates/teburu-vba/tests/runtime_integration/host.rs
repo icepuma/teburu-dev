@@ -361,6 +361,15 @@ fn manual_calculation_shows_written_values_and_automatic_mode_catches_up() {
     write_cell(&mut host, "B1", "");
     assert_eq!(value(&host, "B1"), CellValue::Empty);
     write_cell(&mut host, "C1", "=A1+1");
+    assert_eq!(value(&host, "C1"), CellValue::Number(11.0));
+    // A new formula has a result at once. Existing formulas keep theirs.
+    write_cell(&mut host, "A1", "20");
+    assert_eq!(value(&host, "C1"), CellValue::Number(11.0));
+    write_cell(&mut host, "E1", "=A1+C1+B1");
+    assert_eq!(value(&host, "E1"), CellValue::Number(31.0));
+    write_cell(&mut host, "E1", "=ROW()+SUM(C1:C2)");
+    assert_eq!(value(&host, "E1"), CellValue::Number(12.0));
+    write_cell(&mut host, "A1", "10");
     let generation = host.recalc_generation();
     host.set_calculation_mode("automatic").expect("automatic");
     assert_eq!(value(&host, "C1"), CellValue::Number(11.0));
@@ -368,6 +377,46 @@ fn manual_calculation_shows_written_values_and_automatic_mode_catches_up() {
     // Nothing changed since the last calculation.
     host.set_calculation_mode("automatic").expect("automatic");
     assert_eq!(host.recalc_generation(), generation + 1);
+}
+
+#[test]
+fn entered_formulas_read_runtime_results_and_long_chains() {
+    let mut host = host();
+    let sheet = host.document().workbook().sheets()[0].id().clone();
+    // The runtime calculated B1 and a spilled value in D5.
+    host.replace_cached_values(
+        [("B1", 7.0), ("D5", 4.0)]
+            .map(|(cell, value)| ((sheet.clone(), addr(cell)), CellValue::Number(value)))
+            .into(),
+    );
+    host.set_calculation_mode("manual").expect("manual mode");
+    write_cell(&mut host, "C1", "=B1+SUM(D4:D6)");
+    let read =
+        |host: &RuntimeWorkbookHost, cell| host.cell("Sheet1", addr(cell)).unwrap().unwrap().value;
+    assert_eq!(read(&host, "C1"), CellValue::Number(11.0));
+    assert_eq!(read(&host, "B1"), CellValue::Number(7.0));
+    // Each formula reads the next row, which has no result yet.
+    let chain: Vec<Vec<String>> = (1..=3000)
+        .map(|row| {
+            vec![if row == 3000 {
+                "=1".to_string()
+            } else {
+                format!("=F{}+1", row + 1)
+            }]
+        })
+        .collect();
+    host.set_range_formulas("Sheet1", addr("F1"), &chain)
+        .expect("chain");
+    assert_eq!(read(&host, "F1"), CellValue::Number(3000.0));
+}
+
+#[test]
+fn leaving_manual_mode_recalculates_a_file_without_edits() {
+    let mut host = host();
+    host.set_calculation_mode("manual").expect("manual mode");
+    host.set_calculation_mode("automatic").expect("automatic");
+    let b1 = host.cell("Sheet1", addr("B1")).unwrap().unwrap();
+    assert_eq!(b1.value, CellValue::Number(20.0));
 }
 
 #[test]
@@ -388,7 +437,13 @@ fn incremental_results_match_a_new_host_after_every_write() {
         write_cell(&mut host, cell, text);
         let mut fresh = RuntimeWorkbookHost::new(host.document().clone());
         fresh.recalculate().expect("recalc");
+        let copy = host.clone();
         for cell in ["A1", "A2", "B1", "C1", "E1"] {
+            assert_eq!(
+                host.cell("Sheet1", addr(cell)).unwrap(),
+                copy.cell("Sheet1", addr(cell)).unwrap(),
+                "copy of {cell}"
+            );
             assert_eq!(
                 host.cell("Sheet1", addr(cell)).unwrap(),
                 fresh.cell("Sheet1", addr(cell)).unwrap(),

@@ -144,7 +144,7 @@ impl WorkbookHandle {
             if incremental && !session.pending_edits_is_empty() {
                 let outcome = session.recalculate_profiled(&now_ms);
                 if let Ok(profile) = &outcome
-                    && session.is_reusable(profile)
+                    && profile.is_reusable(session.evaluation())
                 {
                     let result = session_summary(&session, profile)?;
                     self.session = Some(session);
@@ -170,7 +170,7 @@ impl WorkbookHandle {
                 .map_err(map_eval)?;
             let result = session_summary(&session, &profile)?;
             self.previous = None;
-            if session.is_reusable(&profile) {
+            if profile.is_reusable(session.evaluation()) {
                 self.evaluation = None;
                 self.session = Some(Box::new(session));
             } else {

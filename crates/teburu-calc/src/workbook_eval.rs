@@ -79,6 +79,27 @@ pub struct CalculationProfile {
     pub functions: BTreeMap<String, (u64, f64)>,
 }
 
+impl CalculationProfile {
+    /// Returns whether the session behind this calculation can take the next
+    /// edit and still give the results of a new calculation.
+    ///
+    /// A new calculation resets the deterministic random stream. It also finds
+    /// spill obstructions and incomplete dynamic dependency sets from scratch.
+    #[must_use]
+    pub fn is_reusable(&self, evaluation: &WorkbookEvaluation) -> bool {
+        evaluation.spills.is_empty()
+            && !evaluation.diagnostics.iter().any(|diagnostic| {
+                matches!(
+                    diagnostic.code.as_str(),
+                    crate::DIAG_DYNAMIC_PASS_LIMIT | crate::DIAG_STABILIZATION_LIMIT
+                )
+            })
+            && !["RAND", "RANDARRAY", "RANDBETWEEN"]
+                .iter()
+                .any(|name| self.functions.contains_key(*name))
+    }
+}
+
 pub(crate) struct Profiler<'a> {
     pub(crate) now: &'a dyn Fn() -> f64,
     pub(crate) data: CalculationProfile,

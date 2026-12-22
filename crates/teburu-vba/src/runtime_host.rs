@@ -52,7 +52,7 @@ struct HostSnapshot {
 }
 
 /// Lossless document and calculation backed VBA workbook host.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct RuntimeWorkbookHost {
     document: WorkbookDocument,
     active_sheet: String,
@@ -69,6 +69,9 @@ pub struct RuntimeWorkbookHost {
     /// Holds the latest results, or else `evaluation` does.
     session: Option<Box<DetachedSession>>,
     evaluation: Option<WorkbookEvaluation>,
+    /// The last calculation cannot continue in a session, for example because
+    /// of a spill.
+    calculate_fully: bool,
     snapshots: RefCell<BTreeMap<u64, HostSnapshot>>,
 }
 
@@ -104,6 +107,7 @@ impl RuntimeWorkbookHost {
             uncalculated: BTreeSet::new(),
             session: None,
             evaluation: None,
+            calculate_fully: false,
             snapshots: RefCell::new(BTreeMap::new()),
         }
     }
@@ -306,7 +310,11 @@ impl RuntimeWorkbookHost {
                     applied.applied, applied.unchanged
                 ),
             );
-            self.maybe_auto_recalc()?;
+            if self.calculation_mode == "manual" {
+                self.calculate_entered(sheet_id, &addresses)?;
+            } else {
+                self.recalculate_internal()?;
+            }
         }
         let _ = sheet;
         Ok(())
@@ -662,9 +670,10 @@ impl WorkbookHost for RuntimeWorkbookHost {
                 "unsupported calculation mode '{mode}'"
             )));
         }
+        let was_manual = self.calculation_mode == "manual";
         self.calculation_mode = lower;
-        if !self.uncalculated.is_empty() {
-            self.maybe_auto_recalc()?;
+        if was_manual && self.calculation_mode != "manual" {
+            self.recalculate_internal()?;
         }
         Ok(())
     }

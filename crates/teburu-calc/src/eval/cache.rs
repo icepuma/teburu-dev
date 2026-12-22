@@ -462,10 +462,9 @@ impl Evaluator<'_> {
             self.push_diag(DIAG_CYCLE, Severity::Error, message);
             return Ok(Value::Error(ExcelError::Ref));
         }
-        if self.cell_stack.len() >= self.limits.max_formula_depth as usize {
-            return Err(EvalError::RecursionLimitExceeded {
-                limit: self.limits.max_formula_depth,
-            });
+        let limit = self.cell_depth_limit();
+        if self.cell_stack.len() >= limit as usize {
+            return Err(EvalError::RecursionLimitExceeded { limit });
         }
         self.fuel.consume(1)?;
         self.record_precedent_cell(sheet_id, addr);
