@@ -26,9 +26,7 @@ use conversion::formula_literal;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use teburu_calc::{
-    Evaluator, MockEnvironment, Value as CalcValue, WorkbookEvaluation, WorkbookEvaluator,
-};
+use teburu_calc::{DetachedSession, Value as CalcValue, WorkbookEvaluation};
 use teburu_core::document::{DocumentError, WorkbookDocument};
 use teburu_core::{
     CellAddr, CellEdit, CellValue, DocumentEdit, ExcelError, Formula, RangeRef, SheetId,
@@ -49,6 +47,7 @@ struct HostSnapshot {
     overlays: BTreeMap<(SheetId, CellAddr), CalcValue>,
     cached_values: BTreeMap<(SheetId, CellAddr), CellValue>,
     evaluation: Option<WorkbookEvaluation>,
+    uncalculated: BTreeSet<(SheetId, CellAddr)>,
     recalc_generation: u64,
 }
 
@@ -65,6 +64,10 @@ pub struct RuntimeWorkbookHost {
     overlays: BTreeMap<(SheetId, CellAddr), CalcValue>,
     cached_values: BTreeMap<(SheetId, CellAddr), CellValue>,
     edited_cells: BTreeSet<(SheetId, CellAddr)>,
+    /// Cells edited since the last recalculation.
+    uncalculated: BTreeSet<(SheetId, CellAddr)>,
+    /// Holds the latest results, or else `evaluation` does.
+    session: Option<Box<DetachedSession>>,
     evaluation: Option<WorkbookEvaluation>,
     snapshots: RefCell<BTreeMap<u64, HostSnapshot>>,
 }
@@ -98,6 +101,8 @@ impl RuntimeWorkbookHost {
             overlays: BTreeMap::new(),
             cached_values: BTreeMap::new(),
             edited_cells: BTreeSet::new(),
+            uncalculated: BTreeSet::new(),
+            session: None,
             evaluation: None,
             snapshots: RefCell::new(BTreeMap::new()),
         }
@@ -116,6 +121,8 @@ impl RuntimeWorkbookHost {
         self.overlays = overlays;
         self.edited_cells.clear();
         self.cached_values.clear();
+        self.uncalculated.clear();
+        self.session = None;
         self.evaluation = None;
     }
 
@@ -243,8 +250,7 @@ impl RuntimeWorkbookHost {
     }
 
     fn evaluated_value(&self, sheet_id: &SheetId, addr: CellAddr) -> Option<CellValue> {
-        self.evaluation
-            .as_ref()
+        self.latest_evaluation()
             .and_then(|evaluation| evaluation.cell_value(sheet_id, addr))
             .map(calc_value_to_cell_value)
             .or_else(|| self.cached_values.get(&(sheet_id.clone(), addr)).cloned())
@@ -258,6 +264,7 @@ impl RuntimeWorkbookHost {
         for addr in cells {
             let key = (sheet_id.clone(), *addr);
             self.edited_cells.insert(key.clone());
+            self.uncalculated.insert(key.clone());
             self.overlays.remove(&key);
             self.cached_values.remove(&key);
         }
@@ -289,6 +296,7 @@ impl RuntimeWorkbookHost {
         if applied.applied > 0 {
             let addresses: Vec<CellAddr> = edits.iter().map(|(addr, _)| *addr).collect();
             self.mark_cells_edited(sheet_id, addresses.iter());
+            self.mirror_edits(sheet_id, &addresses);
             self.revision = self.revision.saturating_add(1);
             self.record_effect(
                 effect_kind,
@@ -365,7 +373,10 @@ impl WorkbookHost for RuntimeWorkbookHost {
                 formula: Some(formula.raw_text().to_string()),
             }));
         }
-        if let Some(value) = self.evaluated_value(&sheet_id, addr) {
+        // The last results do not cover a value written since then.
+        if !self.uncalculated.contains(&(sheet_id.clone(), addr))
+            && let Some(value) = self.evaluated_value(&sheet_id, addr)
+        {
             return Ok(Some(CellSnapshot {
                 value,
                 formula: None,
@@ -652,6 +663,9 @@ impl WorkbookHost for RuntimeWorkbookHost {
             )));
         }
         self.calculation_mode = lower;
+        if !self.uncalculated.is_empty() {
+            self.maybe_auto_recalc()?;
+        }
         Ok(())
     }
 
@@ -852,7 +866,8 @@ impl WorkbookHost for RuntimeWorkbookHost {
             revision: self.revision,
             overlays: self.overlays.clone(),
             cached_values: self.cached_values.clone(),
-            evaluation: self.evaluation.clone(),
+            evaluation: self.latest_evaluation().cloned(),
+            uncalculated: self.uncalculated.clone(),
             recalc_generation: self.recalc_generation,
         };
         self.snapshots.borrow_mut().insert(self.revision, snapshot);
@@ -878,7 +893,9 @@ impl WorkbookHost for RuntimeWorkbookHost {
         self.revision = snapshot.revision;
         self.overlays = snapshot.overlays;
         self.cached_values = snapshot.cached_values;
+        self.session = None;
         self.evaluation = snapshot.evaluation;
+        self.uncalculated = snapshot.uncalculated;
         self.recalc_generation = snapshot.recalc_generation;
         self.edited_cells.clear();
         Ok(())
@@ -916,6 +933,8 @@ impl WorkbookHost for RuntimeWorkbookHost {
         self.overlays.clear();
         self.cached_values.clear();
         self.edited_cells.clear();
+        self.uncalculated.clear();
+        self.session = None;
         self.evaluation = None;
         self.snapshots.borrow_mut().clear();
         Ok(())

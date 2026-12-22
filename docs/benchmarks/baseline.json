@@ -517,6 +517,24 @@
           "notes": "dependency chain length=120; warm session; recalc per input"
         },
         {
+          "id": "runtime.large_model",
+          "category": "runtime",
+          "description": "Warm runtime set_input -> recalc -> read_output on a large formula sheet",
+          "unit": "flow",
+          "samples": 7,
+          "iterations_per_sample": 3,
+          "median_ms": 15.269444666666667,
+          "min_ms": 14.948319333333332,
+          "p95_ms": 15.744708333333334,
+          "mean_ms": 15.310839333333334,
+          "input_bytes": 618499,
+          "output_bytes": 8,
+          "memory_proxy_bytes": 4819200,
+          "throughput_mib_s": 38.629211729657044,
+          "sanity": "0000000000000001",
+          "notes": "formulas=50200; one input changes 200 lookups"
+        },
+        {
           "id": "runtime.reset_loop",
           "category": "runtime",
           "description": "Runtime set_input -> recalc -> read_output -> reset loop",
@@ -793,10 +811,10 @@
           "unit": "range-loop",
           "samples": 7,
           "iterations_per_sample": 1,
-          "median_ms": 65.228917,
-          "min_ms": 64.666416,
-          "p95_ms": 67.735167,
-          "mean_ms": 65.74088671428571,
+          "median_ms": 0.90375,
+          "min_ms": 0.882625,
+          "p95_ms": 1.078208,
+          "mean_ms": 0.9437797142857144,
           "input_bytes": 0,
           "output_bytes": 0,
           "memory_proxy_bytes": 10624,
@@ -952,6 +970,10 @@
           "max_median_ms": 50.934749599999996,
           "max_p95_ms": 51.0407996
         },
+        "runtime.large_model": {
+          "max_median_ms": 141.616668,
+          "max_p95_ms": 144.46825
+        },
         "runtime.many_sessions": {
           "max_median_ms": 200.2895,
           "max_p95_ms": 205.091498
@@ -981,8 +1003,8 @@
           "max_p95_ms": 50.322084
         },
         "vba.range_read_write": {
-          "max_median_ms": 441.373502,
-          "max_p95_ms": 456.41100200000005
+          "max_median_ms": 55.4225,
+          "max_p95_ms": 56.469248
         },
         "wild.demo_import_graph_emit": {
           "max_median_ms": 135.543746,
@@ -1513,6 +1535,24 @@
           "notes": "dependency chain length=24; warm session; recalc per input"
         },
         {
+          "id": "runtime.large_model",
+          "category": "runtime",
+          "description": "Warm runtime set_input -> recalc -> read_output on a large formula sheet",
+          "unit": "flow",
+          "samples": 5,
+          "iterations_per_sample": 5,
+          "median_ms": 2.7903916000000004,
+          "min_ms": 2.7703582,
+          "p95_ms": 2.8310334,
+          "mean_ms": 2.79513996,
+          "input_bytes": 125611,
+          "output_bytes": 8,
+          "memory_proxy_bytes": 963840,
+          "throughput_mib_s": 42.930169571219125,
+          "sanity": "0000000000000001",
+          "notes": "formulas=10040; one input changes 40 lookups"
+        },
+        {
           "id": "runtime.reset_loop",
           "category": "runtime",
           "description": "Runtime set_input -> recalc -> read_output -> reset loop",
@@ -1789,10 +1829,10 @@
           "unit": "range-loop",
           "samples": 5,
           "iterations_per_sample": 1,
-          "median_ms": 6.554417,
-          "min_ms": 6.426875,
-          "p95_ms": 6.660792,
-          "mean_ms": 6.55915,
+          "median_ms": 0.109792,
+          "min_ms": 0.108584,
+          "p95_ms": 0.134292,
+          "mean_ms": 0.1159338,
           "input_bytes": 0,
           "output_bytes": 0,
           "memory_proxy_bytes": 1984,
@@ -1948,6 +1988,10 @@
           "max_median_ms": 100.406626,
           "max_p95_ms": 100.424752
         },
+        "runtime.large_model": {
+          "max_median_ms": 141.855874,
+          "max_p95_ms": 142.465501
+        },
         "runtime.many_sessions": {
           "max_median_ms": 130.67437,
           "max_p95_ms": 134.787505
@@ -1977,8 +2021,8 @@
           "max_p95_ms": 100.356665
         },
         "vba.range_read_write": {
-          "max_median_ms": 198.316255,
-          "max_p95_ms": 199.91188
+          "max_median_ms": 101.64688,
+          "max_p95_ms": 102.01438
         },
         "wild.demo_import_graph_emit": {
           "max_median_ms": 227.41375,

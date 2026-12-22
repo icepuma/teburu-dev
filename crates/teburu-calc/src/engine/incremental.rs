@@ -105,7 +105,6 @@ impl WorkbookSession<'_> {
             }
             let reuse_clean = !self.pending_formula_change
                 && !settings.iterate()
-                && self.overlays.is_empty()
                 && self.evaluation.spills.is_empty();
             let known_owners = self.evaluation.spill_owners.clone();
             let schedule = self.graph.shared_schedule();

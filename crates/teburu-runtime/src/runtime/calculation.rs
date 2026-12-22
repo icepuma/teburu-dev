@@ -1,3 +1,8 @@
+use std::collections::BTreeMap;
+
+use teburu_calc::{CellKey, Value, scalar_from_calc_value};
+use teburu_graph::overlay::ComputationFlag;
+
 use super::{
     GraphComputationOverlay, Limits, RecalcSummary, Revision, RuntimeError, SessionState,
     WorkbookEvaluation, WorkbookGraph, WorkbookRuntime, analyze_errors,
@@ -197,11 +202,13 @@ impl WorkbookRuntime {
         limits: &Limits,
     ) -> Result<RecalcSummary, RuntimeError> {
         limits.validate()?;
-        let previous_values = self
-            .evaluation
-            .as_ref()
-            .map(|evaluation| evaluation.values.clone());
         self.ensure_calc_session()?;
+        // Resets and restores drop the session. After its first calculation,
+        // the computation overlay describes the workbook of this session.
+        let warm = self
+            .calc_session
+            .as_ref()
+            .is_some_and(|session| session.epoch() > 0);
         let overlays = self.overlays.clone();
         let result = {
             let session = self
@@ -214,22 +221,15 @@ impl WorkbookRuntime {
             session.recalculate_with_limits(limits)
         }
         .map_err(RuntimeError::Eval)?;
-        let evaluation = result.evaluation.clone();
         let stats = result.stats();
-        let changed = match &previous_values {
-            Some(previous) => {
-                let changed_keys = evaluation
-                    .values
-                    .iter()
-                    .filter(|(key, value)| previous.get(*key) != Some(*value))
-                    .count();
-                let removed = previous
-                    .keys()
-                    .filter(|key| !evaluation.values.contains_key(*key))
-                    .count();
-                changed_keys.saturating_add(removed)
-            }
-            None => evaluation.values.len(),
+        let evaluation = result.evaluation;
+        let first = self.evaluation.is_none();
+        let previous = self.evaluation.as_ref().map(|previous| &previous.values);
+        let changes = previous.and_then(|values| changed_values(values, &evaluation.values));
+        let changed = match (&changes, previous) {
+            (Some(changes), _) => changes.len(),
+            (None, Some(previous)) => count_changes(previous, &evaluation.values),
+            (None, None) => evaluation.values.len(),
         };
         let analysis = analyze_errors(
             self.base.workbook(),
@@ -244,20 +244,29 @@ impl WorkbookRuntime {
         let evaluated = evaluation.len();
         let error_cells = analysis.error_cells.len();
         let diagnostics = evaluation.diagnostics.clone();
-        self.evaluation = Some(evaluation.clone());
         self.analysis = Some(analysis);
         self.dirty = false;
         self.recalc_generation = self.recalc_generation.saturating_add(1);
-        let overlay = teburu_calc::computation_overlay_from_evaluation(
-            self.base.workbook(),
-            &self.bound,
-            &evaluation,
-            self.working_revision.get(),
-            self.recalc_generation,
-            false,
-            true,
-        );
+        let updated = self
+            .computation_overlay
+            .take()
+            .filter(|_| warm)
+            .and_then(|overlay| update_values(overlay, &evaluation, &changes?));
+        let mut overlay = updated.unwrap_or_else(|| {
+            teburu_calc::computation_overlay_from_evaluation(
+                self.base.workbook(),
+                &self.bound,
+                &evaluation,
+                self.working_revision.get(),
+                self.recalc_generation,
+                false,
+                true,
+            )
+        });
+        overlay.calculation_revision = self.working_revision.get();
+        overlay.calculation_epoch = self.recalc_generation;
         self.computation_overlay = Some(overlay);
+        self.evaluation = Some(evaluation);
         let summary = RecalcSummary {
             evaluated,
             evaluated_this_pass: stats.evaluated_cells,
@@ -268,7 +277,7 @@ impl WorkbookRuntime {
             diagnostics,
             generation: self.recalc_generation,
             epoch: stats.epoch.max(self.recalc_generation),
-            full: stats.full || previous_values.is_none(),
+            full: stats.full || first,
             fresh: true,
             working_revision: self.working_revision,
         };
@@ -289,4 +298,66 @@ impl WorkbookRuntime {
         let limits = self.options.limits.clone();
         self.recalculate_with_limits(&limits)
     }
+}
+
+/// Returns the changed values, or `None` when the computed cells differ.
+fn changed_values<'a>(
+    previous: &BTreeMap<CellKey, Value>,
+    current: &'a BTreeMap<CellKey, Value>,
+) -> Option<Vec<(&'a CellKey, &'a Value)>> {
+    if previous.len() != current.len() {
+        return None;
+    }
+    let mut changes = Vec::new();
+    for ((old_key, old), (key, value)) in previous.iter().zip(current) {
+        if old_key != key {
+            return None;
+        }
+        if old != value {
+            changes.push((key, value));
+        }
+    }
+    Some(changes)
+}
+
+/// Counts the cells whose value was added, changed or removed.
+fn count_changes(previous: &BTreeMap<CellKey, Value>, current: &BTreeMap<CellKey, Value>) -> usize {
+    let changed = current
+        .iter()
+        .filter(|(key, value)| previous.get(*key) != Some(*value))
+        .count();
+    let removed = previous
+        .keys()
+        .filter(|key| !current.contains_key(*key))
+        .count();
+    changed.saturating_add(removed)
+}
+
+/// Applies `changes` to the overlay of the previous recalculation.
+///
+/// Inputs change neither formulas nor their static dependencies. Returns
+/// `None` when spills or dynamic references need a complete overlay.
+fn update_values(
+    mut overlay: GraphComputationOverlay,
+    evaluation: &WorkbookEvaluation,
+    changes: &[(&CellKey, &Value)],
+) -> Option<GraphComputationOverlay> {
+    if !overlay.spills.is_empty()
+        || !overlay.dynamic_edges.is_empty()
+        || !evaluation.spills.is_empty()
+        || !evaluation.dynamic_edges.is_empty()
+    {
+        return None;
+    }
+    for &(key, value) in changes {
+        let state = overlay.cells.get_mut(key)?;
+        let scalar = scalar_from_calc_value(value);
+        if scalar.is_error() {
+            state.flags.insert(ComputationFlag::Error);
+        } else {
+            state.flags.remove(&ComputationFlag::Error);
+        }
+        state.computed_value = Some(scalar);
+    }
+    Some(overlay)
 }

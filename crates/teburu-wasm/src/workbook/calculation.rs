@@ -7,8 +7,8 @@ use crate::error::{WasmError, map_facade};
 use crate::util::{diagnostics_json, js_to_json, json_to_js, mock_environment_from_json};
 use serde_json::{Value as JsonValue, json};
 use teburu::teburu_calc::{
-    CalculationProfile, CellKey, DIAG_DYNAMIC_PASS_LIMIT, DIAG_STABILIZATION_LIMIT, EngineOptions,
-    EvalError, WorkbookEvaluation, WorkbookEvaluator, WorkbookSession, WorkbookSessionBuilder,
+    CalculationProfile, CellKey, EngineOptions, EvalError, WorkbookEvaluation, WorkbookEvaluator,
+    WorkbookSession, WorkbookSessionBuilder,
 };
 use teburu::teburu_core::address::{CellAddr, RangeRef};
 use wasm_bindgen::JsValue;
@@ -144,7 +144,7 @@ impl WorkbookHandle {
             if incremental && !session.pending_edits_is_empty() {
                 let outcome = session.recalculate_profiled(&now_ms);
                 if let Ok(profile) = &outcome
-                    && reusable(&session, profile)
+                    && session.is_reusable(profile)
                 {
                     let result = session_summary(&session, profile)?;
                     self.session = Some(session);
@@ -170,7 +170,7 @@ impl WorkbookHandle {
                 .map_err(map_eval)?;
             let result = session_summary(&session, &profile)?;
             self.previous = None;
-            if reusable(&session, &profile) {
+            if session.is_reusable(&profile) {
                 self.evaluation = None;
                 self.session = Some(Box::new(session));
             } else {
@@ -198,21 +198,6 @@ impl WorkbookHandle {
 
 fn map_eval(error: EvalError) -> WasmError {
     map_facade(teburu::FacadeError::Evaluation(error))
-}
-
-// A fresh calculation resets the deterministic random stream and discovers
-// spill obstructions and incomplete dynamic dependency sets from scratch.
-fn reusable(session: &WorkbookSession<'_>, profile: &CalculationProfile) -> bool {
-    session.evaluation().spills.is_empty()
-        && !session.evaluation().diagnostics.iter().any(|d| {
-            matches!(
-                d.code.as_str(),
-                DIAG_DYNAMIC_PASS_LIMIT | DIAG_STABILIZATION_LIMIT
-            )
-        })
-        && !["RAND", "RANDARRAY", "RANDBETWEEN"]
-            .iter()
-            .any(|name| profile.functions.contains_key(*name))
 }
 
 fn session_summary(

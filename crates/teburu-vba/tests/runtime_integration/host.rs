@@ -331,3 +331,69 @@ fn host_clone_is_independent_for_transactional_snapshots() {
     assert!(core_host.reload_document(sample_document()).is_err());
     let _ = host;
 }
+
+/// Writes a formula, a number, or clears the cell for an empty text.
+fn write_cell(host: &mut RuntimeWorkbookHost, cell: &str, text: &str) {
+    if text.is_empty() {
+        host.clear_range("Sheet1", range(cell), false)
+    } else if text.starts_with('=') {
+        host.set_range_formulas("Sheet1", addr(cell), &[vec![text.to_string()]])
+    } else {
+        let value = CellValue::Number(text.parse().expect("number"));
+        host.set_range_values("Sheet1", addr(cell), &[vec![value]])
+    }
+    .expect("write");
+}
+
+#[test]
+fn manual_calculation_shows_written_values_and_automatic_mode_catches_up() {
+    let mut host = host();
+    let value = |host: &RuntimeWorkbookHost, cell: &str| {
+        host.cell("Sheet1", addr(cell))
+            .unwrap()
+            .map_or(CellValue::Empty, |cell| cell.value)
+    };
+    host.recalculate().expect("initial results");
+    host.set_calculation_mode("manual").expect("manual mode");
+    // B1 held a formula with a result.
+    write_cell(&mut host, "B1", "3");
+    assert_eq!(value(&host, "B1"), CellValue::Number(3.0));
+    write_cell(&mut host, "B1", "");
+    assert_eq!(value(&host, "B1"), CellValue::Empty);
+    write_cell(&mut host, "C1", "=A1+1");
+    let generation = host.recalc_generation();
+    host.set_calculation_mode("automatic").expect("automatic");
+    assert_eq!(value(&host, "C1"), CellValue::Number(11.0));
+    assert_eq!(host.recalc_generation(), generation + 1);
+    // Nothing changed since the last calculation.
+    host.set_calculation_mode("automatic").expect("automatic");
+    assert_eq!(host.recalc_generation(), generation + 1);
+}
+
+#[test]
+fn incremental_results_match_a_new_host_after_every_write() {
+    let mut host = host();
+    // Random numbers prevent session reuse while E1 holds them.
+    for (cell, text) in [
+        ("A1", "4"),
+        ("C1", "=SUM(A1:B1)"),
+        ("B1", "9"),
+        ("A1", "5"),
+        ("E1", "=RAND()+A1"),
+        ("A1", "6"),
+        ("E1", ""),
+        ("A1", "7"),
+        ("A1", ""),
+    ] {
+        write_cell(&mut host, cell, text);
+        let mut fresh = RuntimeWorkbookHost::new(host.document().clone());
+        fresh.recalculate().expect("recalc");
+        for cell in ["A1", "A2", "B1", "C1", "E1"] {
+            assert_eq!(
+                host.cell("Sheet1", addr(cell)).unwrap(),
+                fresh.cell("Sheet1", addr(cell)).unwrap(),
+                "{cell} after {text:?}"
+            );
+        }
+    }
+}

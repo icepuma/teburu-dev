@@ -124,10 +124,19 @@ impl Evaluator<'_> {
         None
     }
 
+    fn has_overlay_in(&self, area: &Area) -> bool {
+        let (start, end) = (area.top_left(), area.bottom_right());
+        start <= end
+            && self
+                .overlays
+                .range((area.sheet_id.clone(), start)..=(area.sheet_id.clone(), end))
+                .any(|((_, addr), _)| area.bounds.contains(*addr))
+    }
+
     /// Returns whether ordinary cells and completed results give every value in
     /// `area`. Check this on each use of a retained copy. A spill can start later.
     pub(super) fn is_stable(&mut self, area: &Area) -> bool {
-        if !self.overlays.is_empty() || !self.cycle_overrides.is_empty() {
+        if !self.cycle_overrides.is_empty() || self.has_overlay_in(area) {
             return false;
         }
         if !self.spill_child_values.is_empty()

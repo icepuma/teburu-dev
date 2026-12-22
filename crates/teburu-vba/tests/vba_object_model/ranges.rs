@@ -117,6 +117,33 @@ fn application_enable_events_and_calculation_properties() {
 }
 
 #[test]
+fn calculation_constants_select_the_mode() {
+    let source = concat!(
+        "Function Main() As String\n",
+        "    Application.Calculation = xlCalculationManual\n",
+        "    Main = CStr(Application.Calculation)\n",
+        "    Application.Calculation = xlCalculationSemiautomatic\n",
+        "    Main = Main & \"|\" & CStr(Application.Calculation)\n",
+        "    Application.Calculation = xlCalculationAutomatic\n",
+        "    Main = Main & \"|\" & CStr(Application.Calculation)\n",
+        "End Function\n",
+    );
+    assert_eq!(
+        run_obj(source, "Main"),
+        Value::String("-4135|2|-4105".to_string())
+    );
+    // Macros that declare the constant themselves keep working.
+    let source = concat!(
+        "Const xlCalculationManual = -4135\n",
+        "Function Main() As Long\n",
+        "    Application.Calculation = xlCalculationManual\n",
+        "    Main = Application.Calculation\n",
+        "End Function\n",
+    );
+    assert_eq!(run_obj(source, "Main"), Value::Long(-4135));
+}
+
+#[test]
 fn range_single_cell_read_write_value_formula_and_errors() {
     let source = concat!(
         "Function Main() As String\n",

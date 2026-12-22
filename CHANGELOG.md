@@ -11,6 +11,22 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+Fixed:
+
+- VBA knows `xlCalculationManual`, `xlCalculationAutomatic` and `xlCalculationSemiautomatic`. Without `Option Explicit`, `Application.Calculation = xlCalculationManual` selected automatic calculation.
+- Leaving manual calculation in VBA recalculates pending edits. In manual mode, a value written over a formula reads back as written.
+
+Performance:
+
+- `WorkbookRuntime` recalculates large models in time proportional to their size. One input change with 50,000 formulas took about 2 s and now takes less than 10 ms.
+- A runtime input outside a range no longer disables lookup indexes and running sums for it.
+- VBA cell writes recalculate only the affected formulas. The cost of `WorkbookDocument::apply_edits` no longer grows with earlier edits.
+
+Added:
+
+- `WorkbookSession::detach`, `DetachedSession` and `WorkbookSession::is_reusable` keep a calculation session without its environment.
+- The `runtime.large_model` benchmark.
+
 ## [0.4.0] - 2026-12-21
 
 Some results and edit rules change. See the [migration notes](docs/MIGRATION.md#changes-since-030).

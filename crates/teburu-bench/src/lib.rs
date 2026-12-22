@@ -40,7 +40,8 @@ use macros::{
     prepare_vba_parse_project, prepare_vba_range_rw,
 };
 use runtime::{
-    prepare_runtime_input_loop, prepare_runtime_many_sessions, prepare_runtime_reset_loop,
+    prepare_runtime_input_loop, prepare_runtime_large_model, prepare_runtime_many_sessions,
+    prepare_runtime_reset_loop,
 };
 
 use workbooks::{
@@ -605,6 +606,17 @@ fn catalog() -> Vec<WorkloadSpec> {
             iterations_quick: 5,
             iterations_full: 5,
             prepare: prepare_runtime_input_loop,
+        },
+        WorkloadSpec {
+            id: "runtime.large_model",
+            category: "runtime",
+            description: "Warm runtime set_input -> recalc -> read_output on a large formula sheet",
+            unit: "flow",
+            samples_quick: 5,
+            samples_full: 7,
+            iterations_quick: 5,
+            iterations_full: 3,
+            prepare: prepare_runtime_large_model,
         },
         WorkloadSpec {
             id: "runtime.reset_loop",

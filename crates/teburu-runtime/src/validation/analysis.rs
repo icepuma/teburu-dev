@@ -165,14 +165,10 @@ pub fn analyze_errors(
 
     let (sheet_names, tab_indices) = sheet_meta_map(workbook);
     let mut error_map = BTreeMap::new();
-    let mut formula_texts = BTreeMap::new();
     for sheet in workbook.sheets() {
         for (addr, cell) in sheet.data().iter_compact() {
             if let Some(CellValue::Error(error)) = cell.cached_value() {
                 error_map.insert((sheet.id().clone(), addr), *error);
-            }
-            if let Some(formula) = cell.formula() {
-                formula_texts.insert((sheet.id().clone(), addr), formula.raw_text().to_owned());
             }
         }
     }
@@ -199,9 +195,13 @@ pub fn analyze_errors(
         )
     });
 
-    // Static dependencies per formula cell.
+    // Static dependencies per formula cell. Only error cells need them.
     let mut formula_deps: BTreeMap<CellLocation, Vec<Dependency>> = BTreeMap::new();
-    for entry in &bound.formulas {
+    for entry in bound
+        .formulas
+        .iter()
+        .filter(|_| !error_locations.is_empty())
+    {
         let Some(bound_formula) = entry.result.bound.as_ref() else {
             continue;
         };
@@ -424,7 +424,10 @@ pub fn analyze_errors(
             kind,
             is_root_cause,
             in_cycle,
-            formula: formula_texts.get(&key).cloned(),
+            formula: workbook
+                .sheet(&location.sheet_id)
+                .and_then(|sheet| sheet.data().get_compact(location.cell))
+                .and_then(|cell| cell.formula().map(|formula| formula.raw_text().to_owned())),
             propagated_from,
             root_causes,
             affected_outputs,

@@ -31,6 +31,7 @@
 //!   (unverified Excel parity).
 
 mod builder;
+mod detached;
 mod edits;
 mod full;
 mod incremental;
@@ -39,6 +40,7 @@ mod order;
 mod trace;
 
 pub use builder::{WorkbookSessionBuilder, workbook_session_builder};
+pub use detached::DetachedSession;
 
 pub(crate) use full::run_full_evaluation;
 use iteration::run_iterative_scc;

@@ -424,18 +424,23 @@ impl WorkbookGraph {
     ///
     /// A component is cyclic if it has more than one cell or contains a
     /// self-reference. Components and members are deterministically sorted by
-    /// [`NodeId`]. Complexity: O(V + E).
+    /// [`NodeId`]. Complexity: O(V + E) for the first call. The graph keeps the
+    /// result.
     #[must_use]
     pub fn cycles(&self) -> Vec<Vec<NodeId>> {
-        let precedents = &self.indexes().cell_dependency_precedents;
-        // A cycle has several nodes, or one cell that reads itself.
-        let cyclic = |component: &Vec<usize>| {
-            component.len() > 1
-                || precedents
-                    .get(component[0])
-                    .is_some_and(|list| list.contains(&component[0]))
+        let indexes = self.indexes();
+        let find = || {
+            let precedents = &indexes.cell_dependency_precedents;
+            // A cycle has several nodes, or one cell that reads itself.
+            let cyclic = |component: &Vec<usize>| {
+                component.len() > 1
+                    || precedents
+                        .get(component[0])
+                        .is_some_and(|list| list.contains(&component[0]))
+            };
+            self.cell_components(self.linked_components().into_iter().filter(cyclic))
         };
-        self.cell_components(self.linked_components().into_iter().filter(cyclic))
+        indexes.cycles.get_or_init(find).clone()
     }
 
     /// Returns whether the cell dependency graph contains any cycle.

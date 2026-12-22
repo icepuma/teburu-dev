@@ -102,14 +102,14 @@ This test limits the evaluation steps and array size. It does not depend on elap
 ## Measured baseline (2026-12-15)
 
 Reference machine: macOS arm64, 12 logical CPUs, rustc/cargo 1.100.1, bench
-profile (LTO thin, codegen-units 1). Full tables and all 45 workloads live in
+profile (LTO thin, codegen-units 1). Full tables and all 46 workloads live in
 [`docs/benchmarks/REPORT.md`](benchmarks/REPORT.md) and
 [`docs/benchmarks/baseline.json`](benchmarks/baseline.json); all numbers below
 are local measurements, not hardware-independent guarantees.
 
 | Area | Measured local baseline | Budget status |
 |---|---|---|
-| Interactive runtime loop (24/120-chain synthetic) | median 0.086 ms quick / 0.457 ms full, p95 0.475 ms | Met on tested flow; add larger typical-model benchmark |
+| Interactive runtime loop (24/120-chain synthetic) | median 0.086 ms quick / 0.457 ms full, p95 0.475 ms | Met on tested flow; `runtime.large_model` covers 50,200 formulas (15.27 ms, 2026-12-22) |
 | Single-edit incremental recalc (800/5,000 formulas, 1 evaluated cell) | 0.494 ms / 3.392 ms, >99.8% evaluated-cell reduction | Met on 5k; 100k unmeasured |
 | Dense .xlsx import | small 1,400-cell ~10 MiB/s; large 10,000-cell/34.8 KB 4.56 ms (~7.3 MiB/s); large sparse 2,049 cells over XFD1048576 1.25 ms (~19.5 MiB/s), 344 KB model proxy | Small met; large dense below 10 MB/s target; 1–5 MB scale follow-up |
 | Property graph build (1,400 cells) | 2.136 ms full (~2.5 MiB/s) | **Deviation:** ~4× below import/graph target; follow-up |
@@ -119,7 +119,7 @@ are local measurements, not hardware-independent guarantees.
 | Bound formula IR memory (dense formulas) | recursive structural estimate 1,596/1,597 B/formula avg (2,000-formula test enforces ≤2,048 B budget); repeated reference/function/operator keys dedupe ~3× in interning benchmark | Met structural IR budget; actual allocator/RSS and deeper interning follow-up |
 | Lookup/criteria 50,000 rows × 5 formulas | 18.23 ms median / 18.64 ms p95 (~0.36 µs/row) | **Met (≤25 ms):** reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF and compact boxed formula cells cut 71.90 ms → 18.23 ms |
 | Bundle JSON export/import (583 KB), NDJSON (574 KB), ZIP (126 KB) | JSON ~77 MB/s export / 70 MiB/s import; NDJSON ~78 MB/s / 64 MiB/s; ZIP ~14 MiB/s | JSON/NDJSON thresholds met on measured size; ZIP/10 MB scale follow-up |
-| VBA parse 8 KB / 12 modules; call; loop 12k iterations; resume | 0.054 ms parse (~145 MiB/s); 0.5 µs call; 2.87 ms loop (~24 ms projected/100k); 0.0054 ms resume | Parse/loop/resume targets met by projection; range write hot spot (0.22 ms/write) |
+| VBA parse 8 KB / 12 modules; call; loop 12k iterations; resume | 0.054 ms parse (~145 MiB/s); 0.5 µs call; 2.87 ms loop (~24 ms projected/100k); 0.0054 ms resume | Parse/loop/resume targets met by projection; range writes fell from 0.22 ms to 3.0 µs on 2026-12-22 |
 | WASM speed packs (`pkg`, wasm-opt `-O3`) | full raw 8.77 MB / gzip 3.16 MB / brotli 2.07 MB; core 3.84 MB / 1.39 MB / 896 KB; functions 4.89 MB / 1.75 MB / 1.12 MB; runtime 6.82 MB / 2.38 MB / 1.51 MB | **Deviations justified:** full ~9.7% raw / ~5.5% gzip over original 8 MB/3 MB targets; core above original 2 MB/800 KB target; hard budgets and 5%+32 KiB regression gate enforced in `xtask wasm size --check`; further trimming remains follow-up |
 | Browser timing/startup (headless Chrome, quote.xlsx) | cold init 37.7 ms main / 24.3 ms Worker; import 0.2 ms, graph 0.5 ms, recalc 0.6 ms, emit F0 0.1 ms; runtime loop/validate/resume 0.1–0.2 ms; VBA prompt/form 0.2 ms; Worker bundle round-trip 1.6 ms; Worker runtime 2.7 ms | Cold-startup budget (≤200 ms) met on small fixture; `--check` enforces M0 budgets (coldInit/workerInit median ≤200 ms, runtimeInputLoop p95 ≤50 ms) plus noise-aware regression thresholds in `browser-baseline.json` |
 
@@ -378,9 +378,9 @@ and reused results to see how much work remains.
 - Extend packed records to more formula types. The [scale checks](benchmarks/REPORT.md#scale-checks)
   cover imports and packed graphs at 1 MB and 5 MB and an 18 MB ZIP bundle.
   The original owned graph still exceeds the time limit at 1 MB.
-- **Runtime/VBA:** larger typical-model runtime benchmark; batched range I/O /
-  host dispatch for `Range` writes; (`WorkbookRuntime` already uses incremental
-  calc sessions); snapshot/journal memory bounds via external RSS profiling.
+- **Runtime/VBA:** a large model with spills or dynamic references builds its
+  computation overlay again for each recalculation; snapshot/journal memory
+  bounds via external RSS profiling.
 - **WASM/browser:** per-feature-pack trimmed builds (core/functions/runtime/full)
   and size gates (`xtask wasm size --check` / `docs/benchmarks/wasm-sizes.json`);
   browser/Worker timing and memory baseline (`browser-bench.ts` /

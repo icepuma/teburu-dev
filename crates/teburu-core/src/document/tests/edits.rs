@@ -404,6 +404,27 @@ fn revision_overflow_fails_closed() {
 }
 
 #[test]
+fn failed_batches_restore_earlier_change_entries() {
+    let mut doc = document();
+    let sheet = sheet_id("Sheet1");
+    let set = |cell: &str, value: &str| {
+        DocumentEdit::set_value(sheet.clone(), addr(cell), CellValue::text(value))
+    };
+    doc.apply_edit(set("A1", "first")).expect("edit");
+    let before = doc.clone();
+    // A1 returns to its baseline, then changes again. A2 is new.
+    let error = doc.apply_edits([
+        DocumentEdit::clear(sheet.clone(), addr("A1")),
+        set("A1", "second"),
+        set("A2", "third"),
+        DocumentEdit::clear(sheet.clone(), addr("A1")),
+        DocumentEdit::clear(sheet_id("Missing"), addr("A1")),
+    ]);
+    assert!(matches!(error, Err(DocumentError::UnknownSheet { .. })));
+    assert_eq!(doc, before);
+}
+
+#[test]
 fn batch_edits_apply_atomically_and_roll_back_on_error() {
     let mut doc = document();
     let sheet = sheet_id("Sheet1");

@@ -759,3 +759,60 @@ fn runtime_construction_from_workbook_revision_and_injected_environment() {
 }
 
 fn _assert_document_type(_: WorkbookDocument) {}
+
+#[test]
+fn warm_recalculations_match_a_new_runtime() {
+    type Inputs<'a> = &'a [(&'a str, f64)];
+    let workbook = || {
+        TestWorkbook::new("warm")
+            .add_sheet("Sheet1")
+            .number("Sheet1", "A1", 1.0)
+            .number("Sheet1", "A2", 2.0)
+            .number("Sheet1", "D1", 10.0)
+            .number("Sheet1", "D2", 20.0)
+            .formula("Sheet1", "B1", "=10/A1")
+            .formula("Sheet1", "B2", "=B1+A2")
+            .formula("Sheet1", "B3", "=SUM(B1:B2)")
+            .formula("Sheet1", "B4", "=MATCH(A2*10,D1:D2,0)")
+            .formula("Sheet1", "B5", "=ROW(A1)")
+            .formula("Sheet1", "B6", "=B7")
+            .formula("Sheet1", "B7", "=B6")
+            .build_document()
+    };
+    let recalculate = |rt: &mut WorkbookRuntime, inputs: Inputs<'_>| {
+        for (cell, value) in inputs {
+            rt.set_cell_input("Sheet1", addr(cell), InputValue::Number(*value))
+                .expect("input");
+        }
+        rt.recalculate().expect("recalc")
+    };
+    let overlay = |rt: &WorkbookRuntime| {
+        let mut overlay = rt.calculation_overlay().expect("overlay").clone();
+        overlay.calculation_revision = 0;
+        overlay.calculation_epoch = 0;
+        overlay
+    };
+    let mut warm = runtime(workbook(), BindingManifest::new());
+    recalculate(&mut warm, &[]);
+    // Errors appear and go away. D2 is inside the lookup range.
+    let steps: [Inputs<'_>; 5] = [
+        &[("A1", 5.0)],
+        &[("A1", 0.0)],
+        &[("A1", 2.0), ("A2", 1.0)],
+        &[("D2", 30.0)],
+        &[("A2", 3.0)],
+    ];
+    let mut inputs = Vec::new();
+    for step in steps {
+        inputs.extend_from_slice(step);
+        let summary = recalculate(&mut warm, step);
+        let mut fresh = runtime(workbook(), BindingManifest::new());
+        let expected = recalculate(&mut fresh, &inputs);
+        assert_eq!(warm.error_analysis(), fresh.error_analysis());
+        assert_eq!(summary.error_cells, expected.error_cells);
+        assert_eq!(overlay(&warm), overlay(&fresh));
+        let written = warm.calculation_overlay().expect("overlay");
+        assert_eq!(written.calculation_epoch, summary.generation);
+        assert_eq!(written.calculation_revision, warm.revision().get());
+    }
+}
