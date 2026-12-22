@@ -18,7 +18,7 @@ use teburu_graph::overlay::{
     ScalarComputationValue, SpillAnchorState, SpillChildState, SpillOverlay,
 };
 
-use crate::binder::BoundWorkbook;
+use crate::binder::{BoundCellFormula, BoundWorkbook};
 use crate::deps::{Dependency, extract_dependencies};
 use crate::engine::WorkbookSession;
 use crate::spill::SpillStatus;
@@ -56,16 +56,12 @@ pub fn scalar_from_calc_value(value: &Value) -> ScalarComputationValue {
 }
 
 fn dependencies_state(
-    bound: &BoundWorkbook,
+    formulas: &BTreeMap<(&SheetId, CellAddr), &BoundCellFormula>,
     sheet_id: &SheetId,
     address: CellAddr,
     state: &mut CellComputationState,
 ) {
-    let Some(entry) = bound
-        .formulas
-        .iter()
-        .find(|entry| &entry.sheet_id == sheet_id && entry.address == address)
-    else {
+    let Some(entry) = formulas.get(&(sheet_id, address)) else {
         return;
     };
     let mut unresolved = entry
@@ -129,6 +125,11 @@ pub fn computation_overlay_from_evaluation(
         .iter()
         .map(|sheet| (sheet.id().clone(), sheet.name().as_str().to_owned()))
         .collect();
+    let formulas: BTreeMap<_, _> = bound
+        .formulas
+        .iter()
+        .map(|entry| ((&entry.sheet_id, entry.address), entry))
+        .collect();
     let mut cells: BTreeMap<(SheetId, CellAddr), CellComputationState> = BTreeMap::new();
 
     // Authored stored cells + formula results/markers.
@@ -151,7 +152,7 @@ pub fn computation_overlay_from_evaluation(
                     spill_owner: None,
                     spill_anchor: None,
                 };
-                dependencies_state(bound, &sheet_id, addr, &mut state);
+                dependencies_state(&formulas, &sheet_id, addr, &mut state);
                 let computed_value = evaluation.values.get(&key);
                 if let Some(value) = computed_value {
                     state.computed = true;

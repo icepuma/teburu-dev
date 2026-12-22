@@ -392,12 +392,22 @@ fn computed_lookup_column_reuses_completed_formula_table() {
     // VLOOKUP and MATCH each build one index and use it for the other rows.
     assert_eq!(p.array_cells, 0);
     assert_eq!((p.lookup_builds, p.lookup_hits), (2, 38));
-    // An unrelated overlay forces ordinary reads of the same table.
+    // An unrelated overlay keeps the indexes.
+    let mut unrelated = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits);
+    unrelated.set_overlay(f.sheet_id("S"), CellAddr::new(1, 4).unwrap(), Value::Empty);
+    let (same, profile) = unrelated.evaluate_profiled(&|| 0.).unwrap();
+    assert_eq!((profile.lookup_builds, profile.lookup_hits), (2, 38));
+    assert_eq!(result, same);
+    // An overlay inside both tables forces ordinary reads. It repeats the result of B1.
     let mut uncached = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits);
-    uncached.set_overlay(f.sheet_id("S"), CellAddr::new(1, 4).unwrap(), Value::Empty);
+    uncached.set_overlay(
+        f.sheet_id("S"),
+        CellAddr::new(1, 2).unwrap(),
+        Value::Number(2.),
+    );
     let (reference, profile) = uncached.evaluate_profiled(&|| 0.).unwrap();
     assert_eq!(profile.array_cells, 800);
-    assert_eq!(result, reference);
+    assert_eq!(result.values, reference.values);
     let expected_before = result;
 
     // A changed producer must join the clean rows in the lookup index.
@@ -691,4 +701,56 @@ fn unchanged_offset_consumes_one_slot_in_the_dynamic_edge_budget() {
             cap == 1
         );
     }
+}
+
+#[test]
+fn detached_sessions_with_overlays_match_new_calculations() {
+    fn assert_send<T: Send>(value: T) -> T {
+        value
+    }
+    let mut f = Fixture::new(&["S"]);
+    for i in 1..=30 {
+        f.set_number("S", &format!("A{i}"), f64::from(i));
+        f.set_formula("S", &format!("B{i}"), &format!("=A{i}*2"));
+        f.set_formula("S", &format!("C{i}"), &format!("=SUM(B$1:B{i})"));
+        f.set_formula(
+            "S",
+            &format!("D{i}"),
+            &format!("=VLOOKUP(A{i},A$1:B$30,2,FALSE)"),
+        );
+    }
+    let registry = teburu_functions::builtin_registry();
+    let limits = Limits::default();
+    let sheet = f.sheet_id("S");
+    let at = |row, col| (sheet.clone(), CellAddr::new(row, col).unwrap());
+    let (session, profile) =
+        teburu_calc::WorkbookSessionBuilder::new(f.workbook.clone(), registry.clone())
+            .build_profiled(&|| 0.)
+            .unwrap();
+    assert!(session.is_reusable(&profile));
+    let mut detached = assert_send(session.detach());
+    let mut overlays = std::collections::BTreeMap::new();
+    // An input, a formula cell, an unrelated cell, then the input again.
+    for (key, value) in [
+        (at(3, 1), 7.),
+        (at(5, 2), 1.),
+        (at(1, 9), 4.),
+        (at(3, 1), 8.),
+    ] {
+        overlays.insert(key, Value::Number(value));
+        let mut session = detached.attach(Box::new(MockEnvironment::default()));
+        session.set_overlays(overlays.clone());
+        session.recalculate_profiled(&|| 0.).unwrap();
+        let mut env = MockEnvironment::default();
+        let mut fresh = WorkbookEvaluator::new(&f.workbook, &registry, &mut env, &limits);
+        fresh.set_overlays(overlays.clone());
+        let expected = fresh.evaluate_all().unwrap();
+        assert_eq!(session.evaluation().values, expected.values);
+        assert_eq!(session.evaluation().diagnostics, expected.diagnostics);
+        detached = session.detach();
+    }
+    assert_eq!(
+        detached.evaluation().cell_value(&sheet, at(5, 2).1),
+        Some(&Value::Number(1.))
+    );
 }

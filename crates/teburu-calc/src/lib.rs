@@ -272,9 +272,10 @@ pub use deps::{
 };
 pub use engine::{
     CellEdit, DEFAULT_MAX_DYNAMIC_EDGES, DEFAULT_MAX_DYNAMIC_PASSES, DEFAULT_MAX_SPILL_CELLS,
-    DEFAULT_MAX_STABILIZATION_PASSES, DEFAULT_MAX_TRACE_ENTRIES, EngineError, EngineOptions,
-    IncrementalWorkbookEngine, IterativeReport, RecalcResult, RecalcStats, WorkbookSession,
-    WorkbookSessionBuilder, evaluate_workbook_with_options, workbook_session_builder,
+    DEFAULT_MAX_STABILIZATION_PASSES, DEFAULT_MAX_TRACE_ENTRIES, DetachedSession, EngineError,
+    EngineOptions, IncrementalWorkbookEngine, IterativeReport, RecalcResult, RecalcStats,
+    WorkbookSession, WorkbookSessionBuilder, evaluate_workbook_with_options,
+    workbook_session_builder,
 };
 pub use env::{CalcEnvironment, Fuel, MockEnvironment};
 pub use error::{

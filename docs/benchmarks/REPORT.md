@@ -1,7 +1,8 @@
 # Teburu performance baseline report
 
 **Status:** measured baseline recorded 2026-12-15 and recorded again on
-2026-12-21 for graph schema v2, on the local reference machine;
+2026-12-21 for graph schema v2, on the local reference machine.
+`runtime.large_model` and `vba.range_read_write` were recorded on 2026-12-22;
 optimization follow-ups remain tracked by `M12-08` and `docs/ROADMAP.md` (performance remains
 release-gating per ADR-0012). This report and
 [`baseline.json`](./baseline.json) are generated from the checked-in harness;
@@ -151,7 +152,7 @@ and 32 MiB sparse targets. Allocator counters remain unavailable without
 
 ## Selected measured results (profile `release/bench`)
 
-All 45 workloads and full sample metadata are in
+All 46 workloads and full sample metadata are in
 [`baseline.json`](./baseline.json). Throughput uses the larger of input/output
 payload bytes where applicable. The table is copied from the baseline
 recorded on 2026-12-21.
@@ -186,6 +187,7 @@ recorded on 2026-12-21.
 | `calc.array_lambda` | 0.111 ms | 0.202 ms | 0.220 ms | lambda array length=1200 |
 | `calc.incremental_single_edit` | 0.028 ms | 0.066 ms | 0.068 ms | formulas=5000; edit A1 affects only A1/B1 (dirty subgraph) |
 | `runtime.input_loop` | 0.027 ms | 0.156 ms | 0.173 ms | 2,503 B in; 8 B out; dependency chain length=120; warm session; recalc per input |
+| `runtime.large_model` | 2.79 ms | 15.27 ms | 15.74 ms | 618,499 B in; 8 B out; formulas=50200; one input changes 200 lookups |
 | `runtime.reset_loop` | 0.259 ms | 0.436 ms | 0.452 ms | 2,503 B in; 8 B out; dependency chain length=120; reset each iteration |
 | `runtime.many_sessions` | 2.045 ms | 25.05 ms | 25.85 ms | 2,503 B in; 8 B out; sessions=24; each session created from .xlsx bytes |
 | `bundle.json_export` | 1.065 ms | 6.248 ms | 6.576 ms | 4,413 B in; 583,444 B out; includes graph projection + canonical JSON/base64 blobs |
@@ -201,7 +203,7 @@ recorded on 2026-12-21.
 | `vba.compile_program` | 0.029 ms | 0.087 ms | 0.101 ms | 8,192 B in; parse occurs in setup; timed step compiles modules into Program |
 | `vba.call` | 0.0005 ms | 0.0005 ms | 0.0006 ms | precompiled program; simple procedure call |
 | `vba.loop` | 0.311 ms | 3.052 ms | 3.084 ms | iterations=12000; deterministic fuel metering always enabled |
-| `vba.range_read_write` | 6.554 ms | 65.23 ms | 67.74 ms | iterations=300; Range("A1").Value writes via runtime host |
+| `vba.range_read_write` | 0.110 ms | 0.904 ms | 1.08 ms | iterations=300; Range("A1").Value writes via runtime host |
 | `vba.input_resume` | 0.006 ms | 0.006 ms | 0.007 ms | one InputBox suspension + resume; fresh session per iteration |
 
 ## Browser/WASM baseline
@@ -240,7 +242,7 @@ size checks enforce a 5% + 32 KiB regression allowance plus hard budgets.
 
 | Budget area | Target | Measured local baseline | Assessment / follow-up |
 |---|---|---|---|
-| Interactive runtime latency | median ≤10 ms, p95 ≤25 ms warm setInputs→recalc→readOutputs on typical ≤50k-cell model | 0.027 ms quick / 0.156 ms full median, p95 0.174 ms on 24/120-chain synthetic runtime | **Met on tested synthetic flow** (smaller than 50k-cell typical model; add larger realistic runtime workload). |
+| Interactive runtime latency | median ≤10 ms, p95 ≤25 ms warm setInputs→recalc→readOutputs on typical ≤50k-cell model | 0.027 ms quick / 0.156 ms full median, p95 0.174 ms on 24/120-chain synthetic runtime; 15.27 ms median, p95 15.74 ms with 50,200 formulas on 100,000 cells and 200 lookups per input | **Met on the synthetic chain.** The large model exceeds the median target. It has twice the cells of the typical model and builds a new lookup index for each input. |
 | Dirty-subgraph work | single edit ≤5 ms median, ≥90% fewer evaluated cells than full, 100k-formula sheet | 0.028 ms quick / 0.066 ms full; 1 evaluated cell of 800/5,000 (>99.8% reduction); 1.008 ms on the 100,000-formula sheet of the scale checks | **Met**, including the 100,000-formula sheet. |
 | Import/graph build | ≤100 ms per MB (≈10 MB/s) no whole-archive re-parse | small dense import ~51.8 MiB/s full; large dense (10k cells, 34.8 KB) import ~44.0 MiB/s full (0.754 ms); large sparse import ~36.2 MiB/s; graph build alone ~7.4 MiB/s on the 5.6 KB fixture; wild large import+emit ~9.9 MiB/s; scale checks at 1 MB and 5 MB: import ~40 MB/s, packed graph 32.3 and 29.3 MB/s, owned graph records 7.55 MB/s | **Imports and the packed graph meet the target at 1 MB and 5 MB.** The owned graph with all property records and the small-fixture graph build remain below 10 MB/s. |
 | F0 pristine emission | O(1) pass-through, ≤1 ms overhead | 0.0024 ms full (~2.2 GiB/s), byte-identical | **Met.** |
@@ -249,7 +251,7 @@ size checks enforce a 5% + 32 KiB regression allowance plus hard budgets.
 | Bundle codecs | canonical JSON/NDJSON ≥50 MB/s export, ≥30 MB/s import on 10 MB scale | JSON export ~93 MB/s output, import 72 MiB/s; NDJSON ~94 MB/s export, 68 MiB/s import; ZIP export ~6.6 MB/s and import ~5.7 MiB/s of compressed bytes; blob codec ~1.1 GiB/s; scale checks on an 11.7 MB ZIP: export 4.69 MB/s, import 3.78 MB/s | **JSON/NDJSON thresholds met on 0.1–0.6 MB artifacts**; JSON/NDJSON at 10 MB scale and ZIP container speed still to verify/optimize. |
 | Formula eval throughput | dense DAG 100k simple formulas ≤100 ms cold full recalc | 4,000 simple formulas 0.834 ms (~0.21 µs/formula); 100,000 formulas 20.386 ms in the scale checks | **Met** by direct measurement at 100,000 formulas. |
 | Function hot paths | lookup/criteria 50k rows ≤25 ms typical, no O(n²) scans | 50,000 rows 13.21 ms (~0.26 µs/row), p95 13.37 ms | **Met.** Reference-scanning XLOOKUP/MATCH/SUMIF/SUMIFS/COUNTIF and range fast paths. |
-| VBA parse/call/loop | parse ≤1 MB ≤20 ms; 100k loop statements ≤50 ms; metering ≤2× unmetered | parse 158 MiB/s (1 MB projected ~6 ms); call 0.5 µs; 12k loop 3.05 ms (100k projected ~25 ms); always-on fuel metering exists (no unmetered mode to ratio) | **Parse/loop targets met by projection on tested sizes**; range writes 0.22 ms/write are a hot spot; add unmetered comparison/optimization if metering ratio required. |
+| VBA parse/call/loop | parse ≤1 MB ≤20 ms; 100k loop statements ≤50 ms; metering ≤2× unmetered | parse 158 MiB/s (1 MB projected ~6 ms); call 0.5 µs; 12k loop 3.05 ms (100k projected ~25 ms); always-on fuel metering exists (no unmetered mode to ratio) | **Parse/loop targets met by projection on tested sizes**; range writes 3.0 µs/write after 2026-12-22; add unmetered comparison/optimization if metering ratio required. |
 | VBA suspension/resume | ≤5 ms overhead per small interaction, bounded state | 0.0055 ms per resume round-trip | **Met;** replay/journal memory bounds covered by tests/design. |
 | WASM size | calibrated feature-pack baseline in `wasm-sizes.json`; original M0 targets core raw ≤2 MB/gzip ≤800 KB; full+VBA raw ≤8 MB/gzip ≤3 MB | built speed packs (wasm-pack 0.15.0 + wasm-opt `-O3`): `pkg` full raw 8,772,927 B / gzip 3,164,885 B / brotli 2,069,381 B / JS 146,316 B / d.ts 32,601 B; `pkg-core` 3,838,872 / 1,391,626 / 895,824 B; `pkg-functions` 4,891,579 / 1,748,826 / 1,124,568 B; `pkg-runtime` 6,815,303 / 2,378,092 / 1,505,343 B; `bun pm pack` tgz 3,215,668 B (~3.22 MB) | **Deviations justified:** full pack ~9.7% over original 8 MB raw / ~5.5% over 3 MB gzip (hard budget 9.2 MB/3.32 MB); core pack above original 2 MB/800 KB target (hard budget 4.05 MB/1.48 MB). Feature splitting saves 4.93 MB raw vs full; `xtask wasm size --check` enforces 5% + 32 KiB regression + budgets in CI; further trimming remains follow-up. |
 | Browser load/startup & timings | ≤200 ms cold instantiate+import small workbook; browser timing harness | cold init 37.7 ms main / 24.3 ms Worker; import/graph/recalc/emit/runtime/VBA/Worker metrics recorded in `browser-baseline.json` (all ≤2.7 ms median except cold init) | **Met on the tested fixture.** `--check` enforces M0 budgets (cold init ≤200 ms median main/Worker; runtime input loop p95 ≤50 ms) plus noise-aware regression limits; real larger-model browser profiling remains a follow-up. |

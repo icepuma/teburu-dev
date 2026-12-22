@@ -217,7 +217,6 @@ impl WorkbookDocument {
         I: IntoIterator<Item = DocumentEdit>,
     {
         let saved_revision = self.revision;
-        let saved_changes = self.changes.clone();
         let mut applied_log: Vec<(SheetId, CellAddr, Option<Cell>)> = Vec::new();
         let mut applied = 0usize;
         let mut unchanged = 0usize;
@@ -231,8 +230,9 @@ impl WorkbookDocument {
                 Ok(EditOutcome::Unchanged) => unchanged += 1,
                 Err(error) => {
                     for (sheet_id, addr, old_cell) in applied_log.into_iter().rev() {
+                        let new_cell = self.cell(&sheet_id, addr).cloned();
                         if let Some(sheet) = self.workbook.sheet_mut(&sheet_id) {
-                            match old_cell {
+                            match old_cell.clone() {
                                 Some(cell) => {
                                     let _ = sheet.data_mut().insert(addr, cell);
                                 }
@@ -241,9 +241,10 @@ impl WorkbookDocument {
                                 }
                             }
                         }
+                        // Recording the reverse edit restores the change entry.
+                        self.changes.record(sheet_id, addr, new_cell, old_cell);
                     }
                     self.revision = saved_revision;
-                    self.changes = saved_changes;
                     return Err(error);
                 }
             }

@@ -141,6 +141,9 @@ pub(crate) fn intrinsic_constant(lower_name: &str) -> Option<Value> {
         "vbmsgboxrtlreading" => Value::Long(1_048_576),
         // Common Excel object-model enum constants (xl*/mso*) available in
         // VBA host projects without explicit Const declarations.
+        "xlcalculationautomatic" => Value::Long(-4105),
+        "xlcalculationmanual" => Value::Long(-4135),
+        "xlcalculationsemiautomatic" => Value::Long(2),
         "xldisabled" => Value::Long(0),
         "xlerrorhandler" => Value::Long(2),
         "xlinterrupt" | "xla1" | "xlwhole" | "xlbyrows" | "xlnext" | "xland" | "xlrows" => {

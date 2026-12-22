@@ -10770,6 +10770,23 @@ impl core::marker::Unpin for teburu_calc::engine::EngineError
 impl core::marker::UnsafeUnpin for teburu_calc::engine::EngineError
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::engine::EngineError
 impl core::panic::unwind_safe::UnwindSafe for teburu_calc::engine::EngineError
+pub struct teburu_calc::engine::DetachedSession
+impl teburu_calc::DetachedSession
+pub fn teburu_calc::DetachedSession::attach<'a>(self, alloc::boxed::Box<(dyn teburu_calc::env::CalcEnvironment + 'a)>) -> teburu_calc::engine::WorkbookSession<'a>
+pub fn teburu_calc::DetachedSession::evaluation(&self) -> &teburu_calc::workbook_eval::WorkbookEvaluation
+impl core::clone::Clone for teburu_calc::DetachedSession
+pub fn teburu_calc::DetachedSession::clone(&self) -> Self
+impl core::fmt::Debug for teburu_calc::DetachedSession
+pub fn teburu_calc::DetachedSession::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::panic::unwind_safe::UnwindSafe for teburu_calc::DetachedSession
+impl core::marker::Forget for teburu_calc::DetachedSession
+impl !core::marker::Freeze for teburu_calc::DetachedSession
+impl core::marker::Move for teburu_calc::DetachedSession
+impl core::marker::Send for teburu_calc::DetachedSession
+impl core::marker::Sync for teburu_calc::DetachedSession
+impl core::marker::Unpin for teburu_calc::DetachedSession
+impl core::marker::UnsafeUnpin for teburu_calc::DetachedSession
+impl !core::panic::unwind_safe::RefUnwindSafe for teburu_calc::DetachedSession
 pub struct teburu_calc::engine::EngineOptions
 impl teburu_calc::engine::EngineOptions
 pub const fn teburu_calc::engine::EngineOptions::max_dynamic_edges(&self) -> usize
@@ -10900,6 +10917,9 @@ pub fn teburu_calc::engine::WorkbookSession<'_>::set_cell_formula(&mut self, &te
 pub fn teburu_calc::engine::WorkbookSession<'_>::set_cell_value(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, teburu_core::value::CellValue) -> core::result::Result<(), teburu_calc::engine::EngineError>
 pub fn teburu_calc::engine::WorkbookSession<'_>::set_overlay(&mut self, teburu_core::ids::SheetId, teburu_core::address::CellAddr, teburu_calc::value::Value)
 pub fn teburu_calc::engine::WorkbookSession<'_>::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<teburu_calc::eval::CellKey, teburu_calc::value::Value>)
+impl teburu_calc::engine::WorkbookSession<'_>
+pub fn teburu_calc::engine::WorkbookSession<'_>::detach(self) -> teburu_calc::DetachedSession
+pub fn teburu_calc::engine::WorkbookSession<'_>::is_reusable(&self, &teburu_calc::workbook_eval::CalculationProfile) -> bool
 impl<'a> teburu_calc::engine::WorkbookSession<'a>
 pub fn teburu_calc::engine::WorkbookSession<'a>::bound_workbook(&self) -> &teburu_calc::binder::BoundWorkbook
 pub fn teburu_calc::engine::WorkbookSession<'a>::computation_overlay(&self, bool) -> teburu_graph::overlay::GraphComputationOverlay
@@ -14952,6 +14972,23 @@ impl core::marker::Unpin for teburu_calc::deps::DependencySet
 impl core::marker::UnsafeUnpin for teburu_calc::deps::DependencySet
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::deps::DependencySet
 impl core::panic::unwind_safe::UnwindSafe for teburu_calc::deps::DependencySet
+pub struct teburu_calc::DetachedSession
+impl teburu_calc::DetachedSession
+pub fn teburu_calc::DetachedSession::attach<'a>(self, alloc::boxed::Box<(dyn teburu_calc::env::CalcEnvironment + 'a)>) -> teburu_calc::engine::WorkbookSession<'a>
+pub fn teburu_calc::DetachedSession::evaluation(&self) -> &teburu_calc::workbook_eval::WorkbookEvaluation
+impl core::clone::Clone for teburu_calc::DetachedSession
+pub fn teburu_calc::DetachedSession::clone(&self) -> Self
+impl core::fmt::Debug for teburu_calc::DetachedSession
+pub fn teburu_calc::DetachedSession::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::panic::unwind_safe::UnwindSafe for teburu_calc::DetachedSession
+impl core::marker::Forget for teburu_calc::DetachedSession
+impl !core::marker::Freeze for teburu_calc::DetachedSession
+impl core::marker::Move for teburu_calc::DetachedSession
+impl core::marker::Send for teburu_calc::DetachedSession
+impl core::marker::Sync for teburu_calc::DetachedSession
+impl core::marker::Unpin for teburu_calc::DetachedSession
+impl core::marker::UnsafeUnpin for teburu_calc::DetachedSession
+impl !core::panic::unwind_safe::RefUnwindSafe for teburu_calc::DetachedSession
 pub struct teburu_calc::DynamicEdge
 pub teburu_calc::DynamicEdge::bounds: teburu_core::address::RangeRef
 pub teburu_calc::DynamicEdge::dependent: teburu_calc::eval::CellKey
@@ -15885,6 +15922,9 @@ pub fn teburu_calc::engine::WorkbookSession<'_>::set_cell_formula(&mut self, &te
 pub fn teburu_calc::engine::WorkbookSession<'_>::set_cell_value(&mut self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr, teburu_core::value::CellValue) -> core::result::Result<(), teburu_calc::engine::EngineError>
 pub fn teburu_calc::engine::WorkbookSession<'_>::set_overlay(&mut self, teburu_core::ids::SheetId, teburu_core::address::CellAddr, teburu_calc::value::Value)
 pub fn teburu_calc::engine::WorkbookSession<'_>::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<teburu_calc::eval::CellKey, teburu_calc::value::Value>)
+impl teburu_calc::engine::WorkbookSession<'_>
+pub fn teburu_calc::engine::WorkbookSession<'_>::detach(self) -> teburu_calc::DetachedSession
+pub fn teburu_calc::engine::WorkbookSession<'_>::is_reusable(&self, &teburu_calc::workbook_eval::CalculationProfile) -> bool
 impl<'a> teburu_calc::engine::WorkbookSession<'a>
 pub fn teburu_calc::engine::WorkbookSession<'a>::bound_workbook(&self) -> &teburu_calc::binder::BoundWorkbook
 pub fn teburu_calc::engine::WorkbookSession<'a>::computation_overlay(&self, bool) -> teburu_graph::overlay::GraphComputationOverlay

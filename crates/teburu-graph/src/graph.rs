@@ -87,6 +87,7 @@ pub(crate) struct Indexes {
     // stands for the cells in its own list.
     pub(crate) cell_dependency_precedents: Vec<Vec<usize>>,
     pub(crate) cell_dependency_dependents: Vec<Vec<usize>>,
+    pub(crate) cycles: OnceLock<Vec<Vec<NodeId>>>,
 }
 
 impl PartialEq for WorkbookGraph {
@@ -160,6 +161,7 @@ impl Indexes {
             incoming,
             cell_dependency_precedents: Vec::new(),
             cell_dependency_dependents: Vec::new(),
+            cycles: OnceLock::new(),
         };
         if let Some(compact) = compact {
             compact.index_links(&mut graph);

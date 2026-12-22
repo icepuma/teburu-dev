@@ -36,6 +36,77 @@ pub(super) fn prepare_runtime_input_loop(quick: bool) -> Result<Prepared, String
     })
 }
 
+/// Changes one input of a workbook whose formulas mostly do not depend on it.
+pub(super) fn prepare_runtime_large_model(quick: bool) -> Result<Prepared, String> {
+    let rows: u32 = if quick { 10_000 } else { 50_000 };
+    let lookups = rows / 250;
+    let text = |error: &dyn std::fmt::Display| error.to_string();
+    let mut builder = teburu_testkit::WorkbookFixtureBuilder::new(
+        teburu_testkit::OoxmlWorkbookKind::Xlsx,
+        teburu_testkit::NamespaceFlavor::Transitional,
+    );
+    let sheet = builder
+        .sheet_mut(0)
+        .ok_or_else(|| "fixture sheet missing".to_owned())?;
+    let mut set_number = |cell: String, value: u32| {
+        let value = CellValue::number(f64::from(value)).map_err(|error| text(&error))?;
+        sheet.set_value(&cell, value).map_err(|error| text(&error))
+    };
+    set_number("A1".to_owned(), 1)?;
+    for row in 1..=rows {
+        set_number(format!("B{row}"), row)?;
+    }
+    for row in 1..=rows {
+        sheet
+            .set_formula(&format!("C{row}"), format!("=B{row}*2+1"))
+            .map_err(|error| text(&error))?;
+    }
+    for row in 1..=lookups {
+        sheet
+            .set_formula(
+                &format!("D{row}"),
+                format!("=VLOOKUP($A$1+{row},$B$1:$C{rows},2,FALSE)"),
+            )
+            .map_err(|error| text(&error))?;
+    }
+    let bytes = builder.build().map_err(|error| text(&error))?;
+    let target = |cell| BindingTarget::cell("Sheet1", cell).map_err(|error| text(&error));
+    let manifest = BindingManifest::new()
+        .with_input(InputBinding::new("in", target("A1")?, BindingType::Number))
+        .with_output(OutputBinding::new(
+            "out",
+            target("D1")?,
+            BindingType::Number,
+        ));
+    let mut runtime = Runtime::from_xlsx(&bytes, manifest).map_err(|error| text(&error))?;
+    runtime.recalculate().map_err(|error| text(&error))?;
+    let mut tick = 0u32;
+    Ok(Prepared {
+        step: Box::new(move || {
+            tick = tick % 1000 + 1;
+            runtime
+                .set_input("in", InputValue::Number(f64::from(tick)))
+                .map_err(|error| error.to_string())?;
+            runtime.recalculate().map_err(|error| error.to_string())?;
+            let output = runtime
+                .read_output("out")
+                .map_err(|error| error.to_string())?;
+            let expected = f64::from((tick + 1) * 2 + 1);
+            if output != teburu::teburu_runtime::OutputValue::Number(expected) {
+                return Err(format!("unexpected output {output:?} for input {tick}"));
+            }
+            Ok(1)
+        }),
+        input_bytes: bytes.len() as u64,
+        output_bytes: 8,
+        memory_proxy_bytes: u64::from(rows + lookups) * 96,
+        notes: format!(
+            "formulas={}; one input changes {lookups} lookups",
+            rows + lookups
+        ),
+    })
+}
+
 pub(super) fn prepare_runtime_reset_loop(quick: bool) -> Result<Prepared, String> {
     let (bytes, manifest, _) = runtime_fixture(quick)?;
     let mut runtime = Runtime::from_xlsx(&bytes, manifest).map_err(|error| error.to_string())?;
