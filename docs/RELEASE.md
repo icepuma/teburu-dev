@@ -17,7 +17,8 @@ You can also prepare the same files and open the PR yourself. Use a branch
 named `release/vX.Y.Z` in this repository and target `main`.
 
 **Merging the PR authorizes publication.** Require the [Teburu CI check](BRANCH-PROTECTION.md)
-and verified commits on main. Keep the release PR current with main and merge
+and use a rebase merge. GitHub does not sign rebased commits, so publication
+does not check signatures. Keep the release PR current with main and merge
 it alone in the queue. If the base changes, update the PR and wait for CI again.
 A different merged tree stops publication.
 
@@ -137,7 +138,7 @@ trusted publisher configuration before it can join this workflow.
 The first release is `0.1.0`. Use `0.x.y` during development. Document breaking changes before each release. Start the stable semantic versioning policy at `1.0.0`.
 
 - Workspace crates share `[workspace.package] version`; npm `@teburu/wasm` version stays aligned with crate version; changelog and schema versions (`graph-v1`, `bundle-v1`, `runtime-v1`, `vba-v1`) are updated together.
-- Release tags use `vX.Y.Z` on a signed/verified commit on `main`; pre-1.0 releases use `v0.x.y` with migration notes in [CHANGELOG.md](../CHANGELOG.md).
+- Release tags use `vX.Y.Z` on the merged release commit on `main`; pre-1.0 releases use `v0.x.y` with migration notes in [CHANGELOG.md](../CHANGELOG.md).
 - `Cargo.toml` package metadata includes repository, license (`AGPL-3.0-or-later`), description, keywords/categories, and docs.rs metadata (`all-features`, `docsrs` cfg where applicable). npm package metadata includes license, repository, exports map, types, files allowlist, `sideEffects: false`, and source/source-offer links.
 
 ## Required verification before any publish

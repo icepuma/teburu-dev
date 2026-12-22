@@ -73,6 +73,14 @@ existing workflow `concurrency` groups. The repository-level workflow
 permissions default to read-only (`permissions: contents: read` in each
 CI job); write/OIDC permissions are granted only in the release jobs.
 
+The repository allows only rebase merges. The [release script](../scripts/release.py)
+accepts the unsigned commits that they create.
+
+```bash
+gh api --method PATCH repos/icepuma/teburu-dev \
+  -F allow_rebase_merge=true -F allow_merge_commit=false -F allow_squash_merge=false
+```
+
 ## Equivalent local gate
 
 Run the local CI-equivalent sequence before pushing:
