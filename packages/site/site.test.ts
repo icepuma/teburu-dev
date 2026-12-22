@@ -8,6 +8,12 @@ test('viewer allows five million cells and shares the expanded size limit across
     expect(importLimits.maxEntryBytes).toBe(importLimits.maxUncompressedBytes)
 })
 
+test('browsers cache hashed assets', async () => {
+    expect(await Bun.file('dist/_headers').text()).toMatch(
+        /\n\/_astro\/\*\n {2}Cache-Control: public, max-age=31536000, immutable\n/,
+    )
+})
+
 test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async () => {
     const policy = (await Bun.file('dist/_headers').text()).match(
         /Content-Security-Policy: (.+)/,
@@ -44,6 +50,8 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
     try {
         await page.goto(server.url.href)
         await page.waitForSelector('astro-island:not([ssr])')
+        // The engine worker starts before the first workbook is opened.
+        if (!page.workers().length) await page.waitForEvent('worker')
         await page.evaluate(() => document.fonts.ready)
         if (process.env.SITE_SCREENSHOTS) {
             await page.screenshot({ path: '/tmp/teburu-open.png' })
