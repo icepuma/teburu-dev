@@ -87,7 +87,6 @@ class ReleaseTests(unittest.TestCase):
         for mismatch in ({"expired": True}, {"name": name + "wrong-tree"}, {"workflow_run": {"id": 14}}, {}):
             output.side_effect = [tree, self.pr["merge_commit_sha"], data]
             api.side_effect = [
-                {"commit": {"verification": {"verified": True}, "tree": {"sha": tree}}},
                 {"workflow_runs": [self.run_info]},
                 {"total_count": 1, "artifacts": [artifact | mismatch]},
             ]
@@ -104,21 +103,20 @@ class ReleaseTests(unittest.TestCase):
 
     @patch("release.api")
     @patch("release.subprocess.check_output")
-    def test_unmerged_and_unverified(self, output, api):
-        api.return_value = {"commit": {"verification": {"verified": False}}}
-        for merged in (False, True):
+    def test_unmerged_and_wrong_commit(self, output, api):
+        for merged, commit in ((False, self.pr["merge_commit_sha"]), (True, "c" * 40)):
             self.pr["merged"] = merged
             self.event.write_text(json.dumps({"action": "closed", "pull_request": self.pr}))
-            output.side_effect = ["tree", self.pr["merge_commit_sha"]]
+            output.side_effect = ["tree", commit]
             with self.assertRaises(SystemExit):
                 release.main("restore")
-        api.assert_called_once()
+        api.assert_not_called()
 
     @patch("release.restore")
     @patch("release.api")
     def test_crates_require_tag_and_published_bytes(self, api, restore):
         tag = f"v{VERSION}"
-        merged = {"commit": {"tree": {"sha": "original"}, "verification": {"verified": True}}}
+        merged = {"commit": {"tree": {"sha": "original"}}}
         assets = []
         for crate in CRATES:
             path = self.root / f"{crate}-{VERSION}.crate"
