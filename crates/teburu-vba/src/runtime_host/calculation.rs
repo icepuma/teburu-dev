@@ -6,8 +6,8 @@ use teburu_calc::{
 };
 
 use super::{
-    CellAddr, CellValue, HostError, RuntimeWorkbookHost, SheetId, calc_value_to_cell_value,
-    formula_literal,
+    CellAddr, CellValue, HostError, RuntimeWorkbookHost, SheetId, WorkbookDocument,
+    calc_value_to_cell_value, formula_literal,
 };
 
 /// Building the registry costs more than most single-cell calculations.
@@ -16,14 +16,31 @@ fn registry() -> &'static FunctionRegistry {
     REGISTRY.get_or_init(teburu_functions::builtin_registry)
 }
 
-impl RuntimeWorkbookHost {
-    pub(super) fn maybe_auto_recalc(&mut self) -> Result<(), HostError> {
-        if self.calculation_mode != "manual" {
-            let _ = self.recalculate_internal()?;
+// Copies are snapshots or take few edits. They keep the results and build a
+// session again when they need one.
+impl Clone for RuntimeWorkbookHost {
+    fn clone(&self) -> Self {
+        Self {
+            document: self.document.clone(),
+            active_sheet: self.active_sheet.clone(),
+            enable_events: self.enable_events,
+            calculation_mode: self.calculation_mode.clone(),
+            revision: self.revision,
+            recalc_generation: self.recalc_generation,
+            effects: self.effects.clone(),
+            overlays: self.overlays.clone(),
+            cached_values: self.cached_values.clone(),
+            edited_cells: self.edited_cells.clone(),
+            uncalculated: self.uncalculated.clone(),
+            session: None,
+            evaluation: self.latest_evaluation().cloned(),
+            calculate_fully: self.calculate_fully,
+            snapshots: self.snapshots.clone(),
         }
-        Ok(())
     }
+}
 
+impl RuntimeWorkbookHost {
     pub(super) fn latest_evaluation(&self) -> Option<&WorkbookEvaluation> {
         self.session
             .as_ref()
@@ -54,6 +71,89 @@ impl RuntimeWorkbookHost {
         }
     }
 
+    /// Calculates the formulas entered in `cells`, as Excel does in manual
+    /// mode. They read the results that other formulas show now.
+    pub(super) fn calculate_entered(
+        &mut self,
+        sheet_id: &SheetId,
+        cells: &[CellAddr],
+    ) -> Result<(), HostError> {
+        let is_formula = |document: &WorkbookDocument, sheet: &SheetId, addr| {
+            document
+                .cell(sheet, addr)
+                .is_some_and(|cell| cell.formula().is_some())
+        };
+        let key = |addr| (sheet_id.clone(), addr);
+        let entered: Vec<CellAddr> = cells
+            .iter()
+            .copied()
+            .filter(|&addr| is_formula(&self.document, sheet_id, addr))
+            .collect();
+        // The session has to bind again after a formula change. Keep its results.
+        if let Some(session) = self.session.take_if(|session| {
+            let values = &session.evaluation().values;
+            !entered.is_empty() || cells.iter().any(|&addr| values.contains_key(&key(addr)))
+        }) {
+            let session = session.attach(Box::new(MockEnvironment::default()));
+            self.evaluation = Some(session.into_evaluation());
+        }
+        if let Some(evaluation) = &mut self.evaluation {
+            for &addr in cells {
+                evaluation.values.remove(&key(addr));
+            }
+        }
+        if entered.is_empty() {
+            return Ok(());
+        }
+        let evaluation = self.evaluation.get_or_insert_with(|| {
+            let mut evaluation = WorkbookEvaluation::default();
+            for (key, value) in &self.cached_values {
+                // Only a spill gives a result to a cell without a formula.
+                if !is_formula(&self.document, &key.0, key.1) {
+                    evaluation.spill_owners.insert(key.clone(), key.clone());
+                }
+                evaluation.values.insert(key.clone(), value.clone().into());
+            }
+            evaluation
+        });
+        // Range functions find spilled values only in overlays.
+        let mut overlays = self.overlays.clone();
+        for child in evaluation.spill_owners.keys() {
+            if let Some(value) = evaluation.values.get(child) {
+                overlays
+                    .entry(child.clone())
+                    .or_insert_with(|| value.clone());
+            }
+        }
+        for addr in entered {
+            let Some(formula) = self
+                .document
+                .cell(sheet_id, addr)
+                .and_then(|cell| cell.formula())
+            else {
+                continue;
+            };
+            let mut environment = MockEnvironment::default();
+            let mut evaluator = Evaluator::new(
+                self.document.workbook(),
+                registry(),
+                &mut environment,
+                self.document.limits(),
+            )
+            .with_results(&evaluation.values);
+            evaluator.set_overlays(overlays.clone());
+            let Ok(result) =
+                evaluator.evaluate_formula_at(sheet_id, Some(addr), formula.raw_text())
+            else {
+                // A long chain of new formulas needs the calculation order.
+                return self.recalculate_internal().map(|_| ());
+            };
+            let value = calc_value_to_cell_value(&result.value);
+            evaluation.values.insert(key(addr), value.into());
+        }
+        Ok(())
+    }
+
     pub(super) fn recalculate_internal(&mut self) -> Result<u64, HostError> {
         if !self.recalculate_session() {
             self.calculate_all()?;
@@ -75,49 +175,50 @@ impl RuntimeWorkbookHost {
         session.set_overlays(self.overlays.clone());
         if session
             .recalculate_profiled(&|| 0.0)
-            .is_ok_and(|profile| session.is_reusable(&profile))
+            .is_ok_and(|profile| profile.is_reusable(session.evaluation()))
         {
             self.evaluation = None;
             self.session = Some(Box::new(session.detach()));
             return true;
         }
         self.evaluation = Some(session.into_evaluation());
+        self.calculate_fully = true;
         false
     }
 
     fn calculate_all(&mut self) -> Result<(), HostError> {
         let workbook = self.document.workbook();
         let limits = self.document.limits();
-        if workbook.calc_settings().iterate() {
-            let mut environment = MockEnvironment::default();
-            let mut evaluator =
-                WorkbookEvaluator::new(workbook, registry(), &mut environment, limits);
-            evaluator.set_overlays(self.overlays.clone());
-            self.evaluation = Some(evaluator.evaluate_all().map_err(Self::calc_error)?);
-            return Ok(());
-        }
         // The environment has a fixed clock. Macros cannot read traces.
         let options = EngineOptions::default()
             .with_fixed_clock(true)
             .with_max_trace_entries(0);
-        let builder = WorkbookSessionBuilder::new(workbook.clone(), registry().clone())
-            .with_options(options)
-            .with_limits(limits);
-        let (session, profile) = if self.overlays.is_empty() {
-            builder.build_profiled(&|| 0.0).map_err(Self::calc_error)?
-        } else {
-            let mut session = builder.build();
-            session.set_overlays(self.overlays.clone());
-            let profile = session
-                .recalculate_profiled(&|| 0.0)
+        let iterate = workbook.calc_settings().iterate();
+        if iterate || self.calculate_fully {
+            let mut environment = MockEnvironment::default();
+            let mut evaluator =
+                WorkbookEvaluator::new(workbook, registry(), &mut environment, limits)
+                    .with_options(options);
+            evaluator.set_overlays(self.overlays.clone());
+            let (evaluation, profile) = evaluator
+                .evaluate_profiled(&|| 0.0)
                 .map_err(Self::calc_error)?;
-            (session, profile)
-        };
-        if session.is_reusable(&profile) {
+            self.calculate_fully = !profile.is_reusable(&evaluation);
+            self.evaluation = Some(evaluation);
+            return Ok(());
+        }
+        let (session, profile) = WorkbookSessionBuilder::new(workbook.clone(), registry().clone())
+            .with_options(options)
+            .with_limits(limits)
+            .with_overlays(self.overlays.clone())
+            .build_profiled(&|| 0.0)
+            .map_err(Self::calc_error)?;
+        if profile.is_reusable(session.evaluation()) {
             self.evaluation = None;
             self.session = Some(Box::new(session.detach()));
         } else {
             self.evaluation = Some(session.into_evaluation());
+            self.calculate_fully = true;
         }
         Ok(())
     }

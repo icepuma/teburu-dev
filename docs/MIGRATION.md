@@ -1,6 +1,20 @@
 # Migration and compatibility guide
 
-The first section describes changes from 0.3.0 to 0.4.0. The next one describes changes from 0.2.0 to 0.3.0. The sections after it describe changes from 0.1.0 to 0.2.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+The first section describes changes since 0.4.0. The next one describes changes from 0.3.0 to 0.4.0. The one after it describes changes from 0.2.0 to 0.3.0. The sections after it describe changes from 0.1.0 to 0.2.0. The public Rust and TypeScript APIs can change before 1.0. The wire schemas keep their own versions. This guide covers schema compatibility, changes from pre-1.0 snapshots, and the 1.0 stability commitments.
+
+## Changes since 0.4.0
+
+The Rust and TypeScript signatures stay compatible. VBA macros can give other
+results:
+
+- `xlCalculationManual` now selects manual calculation. Without
+  `Option Explicit`, it was an undefined name and selected automatic
+  calculation. Formulas that depend on later edits keep their old results until
+  the macro calls `Calculate` or selects automatic calculation.
+- A formula written in manual mode gets a result at once, as in Excel. It reads
+  the results that other formulas show at that time. A new dynamic array shows
+  its first value until the next recalculation.
+- Changing from manual to another calculation mode recalculates the workbook.
 
 ## Changes since 0.3.0
 

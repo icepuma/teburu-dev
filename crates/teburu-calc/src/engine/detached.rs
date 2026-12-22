@@ -1,9 +1,9 @@
 //! Keep a calculation session between edits without its environment.
 
 use super::{
-    BTreeMap, BTreeSet, BoundWorkbook, CalcEnvironment, CalcGraph, CalculationProfile, CellKey,
-    DIAG_DYNAMIC_PASS_LIMIT, DIAG_STABILIZATION_LIMIT, EngineOptions, FunctionRegistry, Limits,
-    PreboundCell, RecalcStats, Value, Workbook, WorkbookEvaluation, WorkbookSession,
+    BTreeMap, BTreeSet, BoundWorkbook, CalcEnvironment, CalcGraph, CellKey, EngineOptions,
+    FunctionRegistry, Limits, PreboundCell, RecalcStats, Value, Workbook, WorkbookEvaluation,
+    WorkbookSession,
 };
 
 /// A [`WorkbookSession`] without its calculation environment.
@@ -85,24 +85,5 @@ impl WorkbookSession<'_> {
             has_calculated: self.has_calculated,
             last_stats: self.last_stats,
         }
-    }
-
-    /// Returns whether the next edit can reuse this session and still give the
-    /// results of a new calculation. `profile` belongs to the last recalculation.
-    ///
-    /// A new calculation resets the deterministic random stream. It also finds
-    /// spill obstructions and incomplete dynamic dependency sets from scratch.
-    #[must_use]
-    pub fn is_reusable(&self, profile: &CalculationProfile) -> bool {
-        self.evaluation.spills.is_empty()
-            && !self.evaluation.diagnostics.iter().any(|diagnostic| {
-                matches!(
-                    diagnostic.code.as_str(),
-                    DIAG_DYNAMIC_PASS_LIMIT | DIAG_STABILIZATION_LIMIT
-                )
-            })
-            && !["RAND", "RANDARRAY", "RANDBETWEEN"]
-                .iter()
-                .any(|name| profile.functions.contains_key(*name))
     }
 }

@@ -727,7 +727,7 @@ fn detached_sessions_with_overlays_match_new_calculations() {
         teburu_calc::WorkbookSessionBuilder::new(f.workbook.clone(), registry.clone())
             .build_profiled(&|| 0.)
             .unwrap();
-    assert!(session.is_reusable(&profile));
+    assert!(profile.is_reusable(session.evaluation()));
     let mut detached = assert_send(session.detach());
     let mut overlays = std::collections::BTreeMap::new();
     // An input, a formula cell, an unrelated cell, then the input again.
