@@ -2,3 +2,7 @@
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'
+
+# File names in this directory contain a hash of the content.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable

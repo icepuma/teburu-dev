@@ -36,6 +36,7 @@ const dragging = ref(false)
 let worker: Worker | undefined
 const opening = ref('')
 let pending: Worker | undefined
+let spare: Worker | undefined
 let sampleRequest: AbortController | undefined
 let timer: number
 const edited = ref(false)
@@ -126,6 +127,24 @@ function acceptSearch(data: SearchResult) {
     if (data.searchMs != null && timings.value) timings.value.searchMs = data.searchMs
     if (navigateOnResult && data.address) grid.value?.go(data.address, false)
 }
+function startWorker() {
+    return new Worker(new URL('./engine.ts', import.meta.url), { type: 'module' })
+}
+// Load the engine script before it is needed. Each workbook uses a new worker.
+function prepareWorker() {
+    if (spare) return
+    try {
+        const next = startWorker()
+        spare = next
+        // After a failed download, open() starts a worker itself.
+        next.onerror = () => {
+            next.terminate()
+            if (spare === next) spare = undefined
+        }
+    } catch {
+        // open() tries again and reports the error.
+    }
+}
 function cancelOpen() {
     clearTimeout(timer)
     sampleRequest?.abort()
@@ -133,6 +152,7 @@ function cancelOpen() {
     if (pending) {
         pending.onmessage = pending.onerror = null
         pending.terminate()
+        prepareWorker()
     }
     pending = undefined
     opening.value = ''
@@ -204,7 +224,8 @@ function open(file: File, sample = false) {
     // Keep the current worker and edits until the replacement passes inspection.
     let candidate: Worker
     try {
-        candidate = new Worker(new URL('./engine.ts', import.meta.url), { type: 'module' })
+        candidate = spare ?? startWorker()
+        spare = undefined
     } catch {
         fail('Could not start the workbook engine. Reload the page and try again.')
         return
@@ -250,6 +271,7 @@ function open(file: File, sample = false) {
                 timings.value.paintMs = painted - start
                 timings.value.renderMs = painted - received
                 candidate.postMessage({ action: 'background' })
+                prepareWorker()
             }),
         )
         worker.onerror = () => {
@@ -397,6 +419,7 @@ onMounted(() => {
             return module
         })
         .catch(() => undefined)
+    prepareWorker()
     systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
     syncTheme()
     systemTheme.addEventListener('change', syncTheme)
@@ -405,6 +428,7 @@ onMounted(() => {
     window.addEventListener('drop', drop)
 })
 onUnmounted(() => {
+    spare?.terminate()
     systemTheme.removeEventListener('change', syncTheme)
     window.removeEventListener('dragover', drag)
     window.removeEventListener('dragleave', leave)
