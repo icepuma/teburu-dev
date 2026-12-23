@@ -16,6 +16,7 @@ use selection::{
 use stack::{fn_hstack, fn_transpose, fn_vstack};
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 use teburu_core::value::ExcelError;
 
@@ -434,19 +435,63 @@ fn compare_keys(keys: &[SortKey], left: usize, right: usize) -> Ordering {
     Ordering::Equal
 }
 
-fn values_equal(left: &Value, right: &Value) -> bool {
-    match (left, right) {
-        (Value::Number(a), Value::Number(b)) => a == b,
-        (Value::Text(a), Value::Text(b)) => compare_text(a, b) == Ordering::Equal,
-        (Value::Bool(a), Value::Bool(b)) => a == b,
-        (Value::Error(a), Value::Error(b)) => a == b,
-        (Value::Empty | Value::Missing, Value::Empty | Value::Missing) => true,
-        _ => false,
+/// Two values are equal in `UNIQUE` if their keys are equal.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum UniqueKey {
+    Number(u64),
+    Text(String),
+    Bool(bool),
+    Error(ExcelError),
+    Blank,
+}
+
+impl UniqueKey {
+    /// Returns `None` for values that equal nothing, such as lambdas.
+    fn new(value: &Value) -> Option<Self> {
+        match value {
+            // Both zeros are equal.
+            Value::Number(number) => (!number.is_nan())
+                .then(|| Self::Number(if *number == 0. { 0 } else { number.to_bits() })),
+            // Matches `compare_text`.
+            Value::Text(text) => Some(Self::Text(text.to_lowercase())),
+            Value::Bool(flag) => Some(Self::Bool(*flag)),
+            Value::Error(error) => Some(Self::Error(*error)),
+            Value::Empty | Value::Missing => Some(Self::Blank),
+            Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => None,
+        }
     }
 }
 
-fn slices_equal(left: &[Value], right: &[Value]) -> bool {
-    left.len() == right.len() && left.iter().zip(right).all(|(a, b)| values_equal(a, b))
+/// Returns the first index of each distinct row or column, in order. Leaves
+/// out repeated ones if `exactly_once` is set.
+fn unique_indices(array: &Array, by_col: bool, exactly_once: bool) -> Vec<usize> {
+    let (lines, len) = if by_col {
+        (array.cols(), array.rows())
+    } else {
+        (array.rows(), array.cols())
+    };
+    // A tree needs no random seed, and no input can force it to be slow.
+    let mut seen: BTreeMap<Vec<UniqueKey>, (usize, bool)> = BTreeMap::new();
+    for line in 0..lines {
+        let key: Option<Vec<UniqueKey>> = (0..len)
+            .map(|at| {
+                let (row, col) = if by_col { (at, line) } else { (line, at) };
+                array.get(row, col).and_then(UniqueKey::new)
+            })
+            .collect();
+        if let Some(key) = key {
+            seen.entry(key)
+                .and_modify(|(_, repeated)| *repeated = true)
+                .or_insert((line, false));
+        }
+    }
+    let mut kept: Vec<usize> = seen
+        .into_values()
+        .filter(|(_, repeated)| !(exactly_once && *repeated))
+        .map(|(line, _)| line)
+        .collect();
+    kept.sort_unstable();
+    kept
 }
 
 fn fn_unique(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -455,51 +500,14 @@ fn fn_unique(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     let exactly_once = arg_bool_or(ctx, args, 2, false)?;
     let rows = array.rows();
     let cols = array.cols();
+    let kept = unique_indices(&array, by_col, exactly_once);
+    if kept.is_empty() {
+        return Err(ExcelError::Calc.into());
+    }
     if by_col {
-        let mut columns: Vec<Vec<Value>> = Vec::with_capacity(cols);
-        for col in 0..cols {
-            let mut column = Vec::with_capacity(rows);
-            for row in 0..rows {
-                let Some(cell) = array.get(row, col) else {
-                    return Err(ExcelError::Value.into());
-                };
-                column.push(cell.clone());
-            }
-            columns.push(column);
-        }
-        let mut counts = vec![0usize; columns.len()];
-        for column in &columns {
-            for (other_index, other) in columns.iter().enumerate() {
-                if slices_equal(column, other) {
-                    counts[other_index] += 1;
-                }
-            }
-        }
-        let mut kept_indices = Vec::new();
-        for index in 0..columns.len() {
-            let occurs = counts[index];
-            let keep = if exactly_once {
-                occurs == 1
-            } else {
-                occurs >= 1
-            };
-            let first_occurrence = if exactly_once {
-                true
-            } else {
-                !columns[..index]
-                    .iter()
-                    .any(|earlier| slices_equal(earlier, &columns[index]))
-            };
-            if keep && first_occurrence {
-                kept_indices.push(index);
-            }
-        }
-        if kept_indices.is_empty() {
-            return Err(ExcelError::Calc.into());
-        }
-        let mut values = Vec::with_capacity(rows.saturating_mul(kept_indices.len()));
+        let mut values = Vec::with_capacity(rows.saturating_mul(kept.len()));
         for row in 0..rows {
-            for col in &kept_indices {
+            for col in &kept {
                 ctx.consume_fuel(1)?;
                 let Some(cell) = array.get(row, *col) else {
                     return Err(ExcelError::Value.into());
@@ -507,61 +515,16 @@ fn fn_unique(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
                 values.push(cell.clone());
             }
         }
-        Ok(Value::Array(ctx.make_array(
-            rows,
-            kept_indices.len(),
-            values,
-        )?))
+        Ok(Value::Array(ctx.make_array(rows, kept.len(), values)?))
     } else {
-        let mut row_values: Vec<Vec<Value>> = Vec::with_capacity(rows);
-        for row in 0..rows {
-            let Some(slice) = array.row(row) else {
-                return Err(ExcelError::Value.into());
-            };
-            row_values.push(slice.to_vec());
-        }
-        let mut counts = vec![0usize; row_values.len()];
-        for row in &row_values {
-            for (other_index, other) in row_values.iter().enumerate() {
-                if slices_equal(row, other) {
-                    counts[other_index] += 1;
-                }
-            }
-        }
-        let mut kept_indices = Vec::new();
-        for index in 0..row_values.len() {
-            let occurs = counts[index];
-            let keep = if exactly_once {
-                occurs == 1
-            } else {
-                occurs >= 1
-            };
-            let first_occurrence = if exactly_once {
-                true
-            } else {
-                !row_values[..index]
-                    .iter()
-                    .any(|earlier| slices_equal(earlier, &row_values[index]))
-            };
-            if keep && first_occurrence {
-                kept_indices.push(index);
-            }
-        }
-        if kept_indices.is_empty() {
-            return Err(ExcelError::Calc.into());
-        }
-        let mut values = Vec::with_capacity(kept_indices.len().saturating_mul(cols));
-        for row in &kept_indices {
+        let mut values = Vec::with_capacity(kept.len().saturating_mul(cols));
+        for row in &kept {
             ctx.consume_fuel(1)?;
             let Some(slice) = array.row(*row) else {
                 return Err(ExcelError::Value.into());
             };
             values.extend(slice.iter().cloned());
         }
-        Ok(Value::Array(ctx.make_array(
-            kept_indices.len(),
-            cols,
-            values,
-        )?))
+        Ok(Value::Array(ctx.make_array(kept.len(), cols, values)?))
     }
 }

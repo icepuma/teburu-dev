@@ -2,6 +2,77 @@
 use super::*;
 
 #[test]
+fn unique_compares_types_text_case_and_blanks() {
+    let mut f = Fixture::new(&["S"]);
+    // A5 is blank. The formulas give an empty text, both zeros and an error.
+    for (addr, formula) in [
+        ("A1", "=1"),
+        ("A2", "=\"1\""),
+        ("A3", "=TRUE"),
+        ("A4", "=\"\""),
+        ("A6", "=0"),
+        ("A7", "=-0"),
+        ("A8", "=\"É\""),
+        ("A9", "=\"é\""),
+        ("A10", "=NA()"),
+        ("A11", "=NA()"),
+        ("A12", "=1"),
+    ] {
+        f.set_formula("S", addr, formula);
+    }
+    let rows = |formula: &str| {
+        let Value::Array(result) = f.eval("S", formula).value else {
+            panic!("expected array for {formula}")
+        };
+        result.values().to_vec()
+    };
+    let text = |text: &str| Value::Text(text.into());
+    assert_eq!(
+        rows("=UNIQUE(A1:A12)"),
+        [
+            Value::Number(1.),
+            text("1"),
+            Value::Bool(true),
+            text(""),
+            Value::Empty,
+            Value::Number(0.),
+            text("É"),
+            Value::Error(ExcelError::Na),
+        ]
+    );
+    assert_eq!(
+        rows("=UNIQUE(A1:A12,FALSE,TRUE)"),
+        [text("1"), Value::Bool(true), text(""), Value::Empty]
+    );
+    // All cells of a row count, also when they swap places.
+    array(
+        &f,
+        "=UNIQUE({1,2;2,1;1,2;1,3})",
+        (3, 2),
+        &[1., 2., 2., 1., 1., 3.],
+    );
+    array(
+        &f,
+        "=UNIQUE({1,2,1,1;2,1,2,3},TRUE,TRUE)",
+        (2, 2),
+        &[2., 1., 1., 3.],
+    );
+}
+
+#[test]
+fn unique_keeps_the_order_of_many_rows() {
+    let f = Fixture::new(&["S"]);
+    // Descending numbers, then the same ones again.
+    let expected: Vec<f64> = (1..=20_000).rev().map(f64::from).collect();
+    array(
+        &f,
+        "=UNIQUE(20000-MOD(SEQUENCE(40000,1,0),20000))",
+        (20_000, 1),
+        &expected,
+    );
+}
+
+#[test]
 fn index_returns_whole_axes_and_checks_area() {
     let f = Fixture::new(&["S"]);
     array(&f, "=INDEX({1,2;3,4},0,0,1)", (2, 2), &[1., 2., 3., 4.]);
