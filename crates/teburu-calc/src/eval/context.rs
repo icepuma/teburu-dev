@@ -299,6 +299,7 @@ impl FunctionContext for Evaluator<'_> {
 
     fn populated_cells_in_reference(&self, reference: &Reference) -> Vec<(SheetId, CellAddr)> {
         if self.spill_child_values.is_empty()
+            && self.known_spill_owner.is_empty()
             && self.overlays.is_empty()
             && self.cycle_overrides.is_empty()
             && let Some(area) = reference.single_area()
@@ -336,6 +337,13 @@ impl FunctionContext for Evaluator<'_> {
                         .map(|(key, _)| key.clone()),
                 );
             }
+            // A spill of the previous pass can still be pending in this one.
+            targets.extend(
+                self.known_spill_owner
+                    .range(rows)
+                    .filter(|(key, _)| area.bounds.contains(key.1))
+                    .map(|(key, _)| key.clone()),
+            );
         }
         targets.into_iter().collect()
     }

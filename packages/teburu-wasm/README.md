@@ -133,8 +133,9 @@ affected formulas (`invalidationMs`), prepare the cache and order
 
 The session uses extra memory for a workbook copy and the graph. Use
 `recalculate()` for an explicit full calculation. Changing or clearing a
-formula, custom environments, iterative calculation, spills, random functions
-and incomplete dynamic reference tracking require a full calculation.
+formula, custom environments, iterative calculation, blocked spills and
+incomplete dynamic reference tracking require a full calculation. So do random
+functions together with spills or dynamic references.
 
 ## Profile a full calculation
 

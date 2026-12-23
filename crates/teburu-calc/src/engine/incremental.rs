@@ -103,9 +103,7 @@ impl WorkbookSession<'_> {
                         .insert(child.clone(), owner.clone());
                 }
             }
-            let reuse_clean = !self.pending_formula_change
-                && !settings.iterate()
-                && self.evaluation.spills.is_empty();
+            let reuse_clean = !self.pending_formula_change && !settings.iterate();
             let known_owners = self.evaluation.spill_owners.clone();
             let schedule = self.graph.shared_schedule();
             let graph_snapshot = &self.graph;
@@ -154,7 +152,7 @@ impl WorkbookSession<'_> {
                         .saturating_sub(graph_snapshot.clean_edge_count(&dirty)),
                 );
                 if reuse_clean {
-                    evaluator.reuse_clean(&self.evaluation.values, &dirty_keys);
+                    evaluator.reuse_clean(&self.evaluation.values, &dirty_clear_keys);
                 } else {
                     let mut seed_cache = BTreeMap::new();
                     for (key, value) in &self.evaluation.values {

@@ -11,6 +11,15 @@ Excel/VBA acceptance items.
 
 ## [Unreleased]
 
+Fixed:
+
+- In a calculation session, a whole-column reference read through `INDIRECT` or `OFFSET` could miss spilled cells after an edit.
+
+Performance:
+
+- The viewer and VBA recalculate only the affected formulas in workbooks with spills or random functions. With 20,000 formulas and a small spill, an edit took about 60 ms natively and now takes less than 0.1 ms. Blocked spills, and random functions together with spills or dynamic references, still need a full calculation.
+- `CalculationProfile::is_reusable` accepts these sessions. Attach a new environment for each edit if the workbook uses random functions.
+
 ## [0.5.0] - 2026-12-23
 
 Fixed:
