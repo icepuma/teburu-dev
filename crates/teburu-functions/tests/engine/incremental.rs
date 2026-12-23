@@ -754,3 +754,97 @@ fn detached_sessions_with_overlays_match_new_calculations() {
         Some(&Value::Number(1.))
     );
 }
+
+/// Applies each edit with a new environment and compares the session with a
+/// new calculation. Returns whether the session was reusable after each edit.
+fn reuse_after_edits(f: Fixture, edits: &[(&str, f64)]) -> Vec<bool> {
+    let registry = teburu_functions::builtin_registry();
+    let id = f.sheet_id("S");
+    let build = |workbook| {
+        teburu_calc::WorkbookSessionBuilder::new(workbook, registry.clone())
+            .with_options(teburu_calc::EngineOptions::default().with_fixed_clock(true))
+            .build_profiled(&|| 0.)
+            .unwrap()
+    };
+    let (mut session, _) = build(f.workbook);
+    let mut reusable = Vec::new();
+    for &(addr, value) in edits {
+        session = session
+            .detach()
+            .attach(Box::new(MockEnvironment::default()));
+        session
+            .set_cell_value(
+                &id,
+                CellAddr::parse_a1(addr).unwrap(),
+                CellValue::Number(value),
+            )
+            .unwrap();
+        let profile = session.recalculate_profiled(&|| 0.).unwrap();
+        let (full, _) = build(session.workbook().clone());
+        let (actual, expected) = (session.evaluation(), full.evaluation());
+        reusable.push(profile.is_reusable(actual));
+        if reusable.last() == Some(&true) {
+            assert_eq!(actual.values, expected.values, "{addr}={value}");
+            assert_eq!(actual.spills, expected.spills, "{addr}={value}");
+            assert_eq!(actual.diagnostics, expected.diagnostics, "{addr}={value}");
+        }
+    }
+    reusable
+}
+
+#[test]
+fn sessions_with_spills_or_random_numbers_match_new_calculations() {
+    let inputs = |formulas: &[(&str, &str)]| {
+        let mut f = Fixture::new(&["S"]);
+        for i in 1..=6 {
+            f.set_number("S", &format!("A{i}"), f64::from(i));
+        }
+        for (addr, formula) in formulas {
+            f.set_formula("S", addr, formula);
+        }
+        f
+    };
+    let spills = [
+        ("C1", "=SEQUENCE(A1+1)"),
+        ("D1", "=SUM(C1#)"),
+        ("E1", "=SORT(A1:A6,1,-1)"),
+        ("F1", "=SUM(E:E)"),
+        ("G1", "=A6*2"),
+    ];
+    // The last edit blocks the first spill.
+    let edits = [("A6", 9.), ("A1", 0.), ("A1", 4.), ("A2", 7.), ("C2", 1.)];
+    let mut expected = vec![true; 4];
+    expected.push(false);
+    assert_eq!(reuse_after_edits(inputs(&spills), &edits), expected);
+
+    let random = [
+        ("C1", "=RAND()"),
+        ("C2", "=IF(A1>1,RAND(),0)"),
+        ("C3", "=RANDBETWEEN(1,100)+A2"),
+        ("C4", "=C1+C3"),
+    ];
+    let edits = [("A6", 9.), ("A1", 4.), ("A2", 5.), ("A1", 0.)];
+    assert_eq!(reuse_after_edits(inputs(&random), &edits), [true; 4]);
+
+    let both = [("C1", "=RAND()"), ("D1", "=SEQUENCE(3)")];
+    assert_eq!(reuse_after_edits(inputs(&both), &[("A1", 4.)]), [false]);
+}
+
+#[test]
+fn whole_columns_read_pending_spills_through_dynamic_references() {
+    let mut f = Fixture::new(&["S"]);
+    for (row, value) in [0., 3., 1., 3., 3., 3.].into_iter().enumerate() {
+        f.set_number("S", &format!("A{}", row + 1), value);
+    }
+    f.set_number("S", "B6", 0.);
+    for (addr, formula) in [
+        ("F1", "=SUM(INDIRECT(\"F\"&(A4+1)))"),
+        ("H1", "=COUNTIF(F:F,\">1\")"),
+        ("J1", "=SUM(INDIRECT(\"H\"&(A5+1)))"),
+        ("F8", "=OFFSET(A1,B6,0,2,1)"),
+    ] {
+        f.set_formula("S", addr, formula);
+    }
+    // J1 moves to H1, which counts F9 before F8 has spilled into it again.
+    assert_eq!(reuse_after_edits(f, &[("A5", 0.)]), [true]);
+}

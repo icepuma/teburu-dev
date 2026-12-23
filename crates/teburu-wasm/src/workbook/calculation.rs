@@ -140,8 +140,11 @@ impl WorkbookHandle {
 
         // Take ownership before evaluating. After a failure, only cell reads can
         // use the results of this session.
-        if let Some(mut session) = self.session.take() {
+        if let Some(session) = self.session.take() {
             if incremental && !session.pending_edits_is_empty() {
+                // A new environment restarts the random numbers, as in a full calculation.
+                let restarted = mock_environment_from_json(None)?;
+                let mut session = Box::new(session.detach().attach(Box::new(restarted)));
                 let outcome = session.recalculate_profiled(&now_ms);
                 if let Ok(profile) = &outcome
                     && profile.is_reusable(session.evaluation())

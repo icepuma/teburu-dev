@@ -293,8 +293,10 @@ can give zero for short stages. Function times overlap evaluation time.
 
 A call without pending edits runs a full calculation. Replacing a formula,
 clearing a formula or using a custom environment also requires a full calculation.
-The viewer uses full calculation for iterative workbooks and when it detects
-spills, random functions or incomplete dynamic reference tracking. The
+The viewer uses full calculation for iterative workbooks, blocked spills and
+incomplete dynamic reference tracking. It also does so for random functions
+together with spills or resolved dynamic references. Each calculation restarts
+the random numbers, so both paths give the same results. The
 ordinary `recalculate()` and `recalculateProfiled()` calls discard the session.
 Close the handle with `free()` to release its state.
 

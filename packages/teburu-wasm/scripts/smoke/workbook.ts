@@ -330,12 +330,25 @@ test('profiled scalar edits preserve full results and reset after structural cha
     assert.equal(book.recalculateProfiled({ incremental: true, environment: { year: 2020 } }).profile.incremental, false);
     for (const b of [book, reference]) b.setValue('Sheet1', 'A1', 8);
     compare(false);
-    for (const formula of ['=RAND()', '=SEQUENCE(2,1)']) {
+    for (const formula of ['=RAND()', '=SEQUENCE(A1,1)']) {
       for (const b of [book, reference]) b.setFormula('Sheet1', 'D1', formula);
       compare(false);
-      for (const b of [book, reference]) b.setValue('Sheet1', 'A1', formula.length);
-      compare(false);
+      for (const n of [3, 4, 2]) {
+        for (const b of [book, reference]) b.setValue('Sheet1', 'A1', n);
+        compare(true);
+      }
     }
+    // A blocked spill needs a full calculation, also for the edit that releases it.
+    for (const b of [book, reference]) b.setValue('Sheet1', 'D2', 1);
+    compare(false);
+    for (const b of [book, reference]) b.clearCell('Sheet1', 'D2');
+    compare(false);
+    for (const b of [book, reference]) b.setValue('Sheet1', 'A1', 3);
+    compare(true);
+    for (const b of [book, reference]) b.setFormula('Sheet1', 'D1', '=RANDARRAY(2,1)');
+    compare(false);
+    for (const b of [book, reference]) b.setValue('Sheet1', 'A1', 4);
+    compare(false);
   } finally {
     reference.free();
     book.free();
