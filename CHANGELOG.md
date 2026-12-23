@@ -20,6 +20,7 @@ Performance:
 
 - `WorkbookRuntime` recalculates large models in time proportional to their size. With 50,000 formulas and one that depends on the input, a change took about 2 s and now takes about 6 ms. The `runtime.large_model` benchmark, where 200 lookups depend on the input, takes about 15 ms.
 - A runtime input outside a range no longer disables lookup indexes and running sums for it.
+- `UNIQUE` no longer compares every row with every other row. For 20,000 distinct text values it took about 21 s and now takes about 5 ms.
 - VBA cell writes recalculate only the affected formulas. The cost of `WorkbookDocument::apply_edits` no longer grows with earlier edits.
 
 Added:
