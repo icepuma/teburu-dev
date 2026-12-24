@@ -70,7 +70,7 @@ pub struct RuntimeWorkbookHost {
     session: Option<Box<DetachedSession>>,
     evaluation: Option<WorkbookEvaluation>,
     /// The last calculation cannot continue in a session, for example because
-    /// of a spill.
+    /// of a blocked spill.
     calculate_fully: bool,
     snapshots: RefCell<BTreeMap<u64, HostSnapshot>>,
 }

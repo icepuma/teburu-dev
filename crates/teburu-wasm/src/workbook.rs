@@ -804,7 +804,13 @@ fn cell_output(
     addr: CellAddr,
     cached: Option<&teburu::teburu_core::value::CellValue>,
 ) -> Result<JsonValue, WasmError> {
+    // A value typed into a spilled cell replaces the last result there.
+    let typed = cached.is_some_and(|value| !value.is_empty());
     if let Some(evaluation) = workbook.shown_evaluation()
+        && !(typed
+            && evaluation
+                .spill_owners
+                .contains_key(&(sheet_id.clone(), addr)))
         && let Some(value) = evaluation.cell_value(sheet_id, addr)
     {
         let output = raw_output_from_calc(value)
