@@ -176,6 +176,33 @@ fn an_edit_with_a_kept_session_shows_the_last_results() {
 }
 
 #[test]
+fn a_value_typed_into_a_spill_shows_before_and_after_a_failed_calculation() {
+    let mut book = open(&[], &["=SEQUENCE(3)"]);
+    let sheet = super::find_sheet(&book, SHEET).expect("sheet").id().clone();
+    let typed = CellValue::Number(99.0);
+    book.document
+        .apply_a1_edit(&sheet, "K2", CellEdit::SetValue(typed.clone()))
+        .expect("value");
+    book.mirror_edit(&sheet, "K2", |session, addr| {
+        session.set_cell_value(&sheet, addr, typed).is_ok()
+    });
+    assert!(book.session.is_some());
+    let values = |book: &WorkbookHandle| {
+        let rows = read(book, "K1:K3", None);
+        rows.iter()
+            .map(|r| r[1]["value"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(values(&book), [1.0, 99.0, 3.0]);
+    let shown = super::effective_cell_value_json(&book, SHEET, "K2").expect("value");
+    assert_eq!(shown["value"], 99.0);
+
+    // A failed calculation keeps the results of the session.
+    book.previous = book.session.take().map(|session| session.into_evaluation());
+    assert_eq!(values(&book), [1.0, 99.0, 3.0]);
+}
+
+#[test]
 fn read_cells_merges_spilled_values_in_row_order() {
     let mut book = open(
         &[("M2", CellValue::Number(7.0))],

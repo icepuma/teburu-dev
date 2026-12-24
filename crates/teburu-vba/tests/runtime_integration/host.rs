@@ -422,7 +422,8 @@ fn leaving_manual_mode_recalculates_a_file_without_edits() {
 #[test]
 fn incremental_results_match_a_new_host_after_every_write() {
     let mut host = host();
-    // Random numbers prevent session reuse while E1 holds them.
+    // G1 spills, changes its size and is blocked by G2. Random numbers together
+    // with a spill need a full calculation.
     for (cell, text) in [
         ("A1", "4"),
         ("C1", "=SUM(A1:B1)"),
@@ -433,12 +434,22 @@ fn incremental_results_match_a_new_host_after_every_write() {
         ("E1", ""),
         ("A1", "7"),
         ("A1", ""),
+        ("A1", "2"),
+        ("G1", "=SEQUENCE(A1)"),
+        ("A1", "4"),
+        ("A1", "3"),
+        ("G2", "50"),
+        ("A1", "2"),
+        ("G2", ""),
+        ("A1", "4"),
+        ("E1", "=RAND()+A1"),
+        ("A1", "3"),
     ] {
         write_cell(&mut host, cell, text);
         let mut fresh = RuntimeWorkbookHost::new(host.document().clone());
         fresh.recalculate().expect("recalc");
         let copy = host.clone();
-        for cell in ["A1", "A2", "B1", "C1", "E1"] {
+        for cell in ["A1", "A2", "B1", "C1", "E1", "G1", "G2", "G3", "G4"] {
             assert_eq!(
                 host.cell("Sheet1", addr(cell)).unwrap(),
                 copy.cell("Sheet1", addr(cell)).unwrap(),
