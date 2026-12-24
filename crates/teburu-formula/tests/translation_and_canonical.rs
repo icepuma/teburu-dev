@@ -407,6 +407,9 @@ fn long_operator_chains_fit_a_small_stack() {
             );
         }
     };
-    let thread = std::thread::Builder::new().stack_size(1 << 20);
+    // Nightly sets ASAN_OPTIONS. AddressSanitizer makes stack frames larger.
+    let asan = std::env::var_os("ASAN_OPTIONS").is_some();
+    let stack_size = if asan { 4 << 20 } else { 1 << 20 };
+    let thread = std::thread::Builder::new().stack_size(stack_size);
     thread.spawn(test).expect("thread").join().expect("passes");
 }
