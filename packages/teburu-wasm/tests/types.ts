@@ -72,6 +72,17 @@ async function main(): Promise<void> {
     const capability: CapabilityResultDto = { kind: 'environment_lookup', value: 'prod' };
     runtime.provideCapabilityResults({ cap: capability });
     const bytesOut: Uint8Array = workbook.emitWorkbook();
+    workbook.setValue('Sheet1', 'A1', 42);
+    workbook.setValue('Sheet1', 'A1', { year: 2026, month: 1, day: 1 });
+    workbook.setValue('Sheet1', 'A1', { kind: 'text', value: 'ok' });
+    // @ts-expect-error Workbook.setValue rejects matrices at runtime
+    workbook.setValue('Sheet1', 'A1', [[1, 2]]);
+    // @ts-expect-error Workbook.setValue rejects matrix envelopes at runtime
+    workbook.setValue('Sheet1', 'A1', { kind: 'matrix', rows: 1, cols: 1, values: [] });
+    // @ts-expect-error Workbook.setValue rejects form envelopes at runtime
+    workbook.setValue('Sheet1', 'A1', { kind: 'form', fields: {} });
+    // @ts-expect-error Workbook.setValue rejects blob envelopes at runtime
+    workbook.setValue('Sheet1', 'A1', { kind: 'blob', name: 'a', media_type: null, data_base64: '' });
     const bundle: string = workbook.exportBundleJson();
     const restored: Workbook = Workbook.fromBundleJson(bundle);
     using _scopedWorkbook = restored;

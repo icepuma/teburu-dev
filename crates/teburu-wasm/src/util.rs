@@ -5,23 +5,25 @@
 //! versioned `teburu-wire` DTOs, and domain values are returned through the
 //! same DTOs. No business logic lives here.
 
-#![cfg_attr(not(feature = "runtime"), allow(dead_code))]
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as JsonValue, json};
 use teburu::teburu_core::limits::Limits;
+#[cfg(feature = "runtime")]
 use teburu::teburu_runtime::{
-    BindingManifest, CapabilityResult, InputRequest, InputValue, OutputValue, RecalcMode,
-    RuntimeOptions, ValidationMode, ValidationOptions, ValidationPolicy,
+    BindingManifest, CapabilityResult, InputRequest, RecalcMode, RuntimeOptions, ValidationMode,
+    ValidationOptions, ValidationPolicy,
 };
-use teburu::teburu_wire::runtime::{
-    BindingManifestDto, CapabilityResultDto, InputValueDto, OutputValueDto,
-};
+use teburu::teburu_runtime::{InputValue, OutputValue};
+#[cfg(feature = "runtime")]
+use teburu::teburu_wire::runtime::{BindingManifestDto, CapabilityResultDto};
+use teburu::teburu_wire::runtime::{InputValueDto, OutputValueDto};
 use wasm_bindgen::JsValue;
 
-use crate::error::{WasmError, map_facade};
+use crate::error::WasmError;
+#[cfg(feature = "runtime")]
+use crate::error::map_facade;
 
 /// Converts a JS value into a JSON-compatible value. Rejects non-finite
 /// numbers and values nested deeper than 128 levels, including cycles.
@@ -56,6 +58,7 @@ pub(crate) fn output_value_json(value: &OutputValue) -> Result<JsonValue, WasmEr
 }
 
 /// Converts a domain input value to its versioned wire JSON object.
+#[cfg(feature = "runtime")]
 pub(crate) fn input_value_json(value: &InputValue) -> Result<JsonValue, WasmError> {
     let dto = InputValueDto::from_input_value(value)
         .map_err(|error| WasmError::invalid_argument(format!("encode input value: {error}")))?;
@@ -144,6 +147,7 @@ fn date_object_to_input(object: &Map<String, JsonValue>) -> Result<Option<InputV
 }
 
 /// Converts a JSON-compatible host value into an [`OutputValue`].
+#[cfg(feature = "runtime")]
 pub(crate) fn output_value_from_json(value: &JsonValue) -> Result<OutputValue, WasmError> {
     match value {
         JsonValue::Null => Ok(OutputValue::Empty),
@@ -215,12 +219,14 @@ pub(crate) fn input_value_from_js(value: JsValue) -> Result<InputValue, WasmErro
 }
 
 /// Parses a capability result from JS (canonical `CapabilityResultDto`).
+#[cfg(feature = "runtime")]
 pub(crate) fn capability_result_from_js(value: JsValue) -> Result<CapabilityResult, WasmError> {
     let json = js_to_json(value)?;
     capability_result_from_json(&json)
 }
 
 /// Parses a capability result from JSON.
+#[cfg(feature = "runtime")]
 pub(crate) fn capability_result_from_json(
     value: &JsonValue,
 ) -> Result<CapabilityResult, WasmError> {
@@ -236,6 +242,7 @@ pub(crate) fn capability_result_from_json(
 /// JS object manifests may omit top-level schema headers and binding defaults
 /// (shape, constraints, default, overwrite, description); canonical JSON
 /// strings are always decoded strictly through `teburu-wire`.
+#[cfg(feature = "runtime")]
 pub(crate) fn manifest_from_js(value: JsValue) -> Result<BindingManifest, WasmError> {
     if let Some(text) = value.as_string() {
         let dto = BindingManifestDto::from_json_str(&text).map_err(map_manifest_wire_error)?;
@@ -283,6 +290,7 @@ pub(crate) fn manifest_from_js(value: JsValue) -> Result<BindingManifest, WasmEr
     dto.to_manifest().map_err(map_manifest_wire_error)
 }
 
+#[cfg(feature = "runtime")]
 fn map_manifest_wire_error(error: teburu::teburu_wire::runtime::RuntimeWireError) -> WasmError {
     use teburu::teburu_wire::runtime::RuntimeWireError as E;
     match &error {
@@ -300,6 +308,7 @@ fn map_manifest_wire_error(error: teburu::teburu_wire::runtime::RuntimeWireError
     }
 }
 
+#[cfg(feature = "runtime")]
 fn normalize_binding(binding: &mut JsonValue, input: bool) {
     let Some(object) = binding.as_object_mut() else {
         return;
@@ -374,6 +383,7 @@ fn normalize_binding(binding: &mut JsonValue, input: bool) {
 
 /// Parses a message event from canonical `MessageEventDto` JSON or the
 /// concise `{text, title?, severity?}` shape.
+#[cfg(feature = "runtime")]
 pub(crate) fn message_event_from_json(
     value: &JsonValue,
 ) -> Result<teburu::teburu_runtime::MessageEvent, WasmError> {
@@ -403,6 +413,7 @@ pub(crate) fn message_event_from_json(
 }
 
 /// Converts a domain manifest to its canonical DTO JSON.
+#[cfg(feature = "runtime")]
 pub(crate) fn manifest_dto_json(manifest: &BindingManifest) -> Result<JsonValue, WasmError> {
     let dto = BindingManifestDto::from_manifest(manifest)
         .map_err(|error| WasmError::serialization(format!("encode manifest: {error}")))?;
@@ -506,6 +517,7 @@ pub(crate) struct ImportOptions {
 }
 
 /// Runtime constructor options.
+#[cfg(feature = "runtime")]
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct RuntimeOptionsInput {
@@ -591,6 +603,7 @@ pub(crate) fn mock_environment_from_json(
 
 /// Strips one property from a JS object options bag before JSON conversion
 /// (used to separate sync callback functions from serializable options).
+#[cfg(feature = "runtime")]
 pub(crate) fn strip_property(
     value: Option<JsValue>,
     key: &str,
@@ -661,6 +674,7 @@ pub(crate) fn parse_import_limits(options: Option<JsValue>) -> Result<Limits, Wa
 
 /// Builds runtime options plus a deterministic mock environment from an
 /// optional JS object (`options.environment`).
+#[cfg(feature = "runtime")]
 pub(crate) fn parse_runtime_options_and_environment(
     options: Option<JsValue>,
 ) -> Result<(RuntimeOptions, teburu::teburu_calc::MockEnvironment), WasmError> {
@@ -746,6 +760,7 @@ pub(crate) fn parse_runtime_options_and_environment(
 }
 
 /// Parses validation options from an optional JS object.
+#[cfg(feature = "runtime")]
 pub(crate) fn parse_validation_options(
     options: Option<JsValue>,
 ) -> Result<ValidationOptions, WasmError> {
@@ -795,6 +810,7 @@ pub(crate) fn parse_validation_options(
 }
 
 /// Converts an input request to JS JSON.
+#[cfg(feature = "runtime")]
 pub(crate) fn input_request_json(request: &InputRequest) -> Result<JsonValue, WasmError> {
     let dto = teburu::teburu_wire::runtime::InputRequestDto::from_request(request)
         .map_err(|error| WasmError::serialization(format!("encode input request: {error}")))?;
@@ -803,6 +819,7 @@ pub(crate) fn input_request_json(request: &InputRequest) -> Result<JsonValue, Wa
 }
 
 /// Converts a message event to JS JSON.
+#[cfg(feature = "runtime")]
 pub(crate) fn message_event_json(
     event: &teburu::teburu_runtime::MessageEvent,
 ) -> Result<JsonValue, WasmError> {
@@ -812,6 +829,7 @@ pub(crate) fn message_event_json(
 }
 
 /// Converts a capability request to JS JSON.
+#[cfg(feature = "runtime")]
 pub(crate) fn capability_request_json(
     request: &teburu::teburu_runtime::CapabilityRequest,
 ) -> Result<JsonValue, WasmError> {
@@ -837,6 +855,7 @@ pub(crate) fn diagnostics_json(
 }
 
 /// Parses a capability result pair (`{id, result}` or `[id, result]`).
+#[cfg(feature = "runtime")]
 pub(crate) fn parse_capability_result_pair(
     value: &JsonValue,
 ) -> Result<(String, CapabilityResult), WasmError> {

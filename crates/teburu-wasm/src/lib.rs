@@ -52,7 +52,9 @@ pub use runtime::WorkbookRuntimeHandle;
 pub use vba::{VbaProjectHandle, VbaSessionHandle};
 pub use workbook::WorkbookHandle;
 
+#[cfg(feature = "runtime")]
 use error::WasmError;
+#[cfg(feature = "runtime")]
 use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::*;
 
@@ -76,6 +78,8 @@ pub fn init_panic_hook() {
 
 /// Parses a versioned binding manifest JSON document or JS object into a
 /// canonical `BindingManifestDto` JS object.
+#[cfg(feature = "runtime")]
+#[cfg_attr(docsrs, doc(cfg(feature = "runtime")))]
 #[wasm_bindgen(js_name = "parseManifest")]
 pub fn parse_manifest(manifest: JsValue) -> Result<JsValue, JsValue> {
     let result = (|| -> Result<JsValue, WasmError> {
@@ -88,6 +92,8 @@ pub fn parse_manifest(manifest: JsValue) -> Result<JsValue, JsValue> {
 
 /// Encodes a JS manifest object/string as canonical `teburu.runtime.manifest.v1`
 /// JSON.
+#[cfg(feature = "runtime")]
+#[cfg_attr(docsrs, doc(cfg(feature = "runtime")))]
 #[wasm_bindgen(js_name = "encodeManifestJson")]
 pub fn encode_manifest_json(manifest: JsValue) -> Result<String, JsValue> {
     let result = (|| -> Result<String, WasmError> {

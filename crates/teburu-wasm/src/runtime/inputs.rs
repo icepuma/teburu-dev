@@ -235,7 +235,7 @@ impl WorkbookRuntimeHandle {
                 .runtime
                 .inner_mut()
                 .run_workflow(name)
-                .map_err(map_runtime)?;
+                .map_err(|error| self.map_host_runtime_err(error))?;
             self.check_host_error()?;
             outcome_to_json(&outcome)
         })();
@@ -252,7 +252,7 @@ impl WorkbookRuntimeHandle {
                 .runtime
                 .inner_mut()
                 .provide_inputs(parsed)
-                .map_err(map_runtime)?;
+                .map_err(|error| self.map_host_runtime_err(error))?;
             self.check_host_error()?;
             outcome_to_json(&outcome)
         })();
@@ -268,7 +268,7 @@ impl WorkbookRuntimeHandle {
                 .runtime
                 .inner_mut()
                 .provide_input(InputResponse::new(id, parsed))
-                .map_err(map_runtime)?;
+                .map_err(|error| self.map_host_runtime_err(error))?;
             self.check_host_error()?;
             outcome_to_json(&outcome)
         })();
@@ -289,7 +289,7 @@ impl WorkbookRuntimeHandle {
                         .into_iter()
                         .map(|(id, result)| (RequestId::new(id), result)),
                 )
-                .map_err(map_runtime)?;
+                .map_err(|error| self.map_host_runtime_err(error))?;
             self.check_host_error()?;
             outcome_to_json(&outcome)
         })();
@@ -309,7 +309,7 @@ impl WorkbookRuntimeHandle {
                 .runtime
                 .inner_mut()
                 .provide_capability_result(RequestId::new(id), parsed)
-                .map_err(map_runtime)?;
+                .map_err(|error| self.map_host_runtime_err(error))?;
             self.check_host_error()?;
             outcome_to_json(&outcome)
         })();
@@ -324,7 +324,7 @@ impl WorkbookRuntimeHandle {
                 .runtime
                 .inner_mut()
                 .decline_input(RequestId::new(id))
-                .map_err(map_runtime)?;
+                .map_err(|error| self.map_host_runtime_err(error))?;
             self.check_host_error()?;
             outcome_to_json(&outcome)
         })();
@@ -339,7 +339,7 @@ impl WorkbookRuntimeHandle {
                 .runtime
                 .inner_mut()
                 .decline_capability(RequestId::new(id))
-                .map_err(map_runtime)?;
+                .map_err(|error| self.map_host_runtime_err(error))?;
             self.check_host_error()?;
             outcome_to_json(&outcome)
         })();
@@ -349,11 +349,21 @@ impl WorkbookRuntimeHandle {
     /// Cancels an active workflow run.
     #[wasm_bindgen(js_name = "cancel")]
     pub fn cancel(&mut self) -> Result<JsValue, JsValue> {
-        let result = (|| -> Result<JsonValue, WasmError> {
-            let outcome = self.runtime.inner_mut().cancel_run().map_err(map_runtime)?;
-            self.check_host_error()?;
-            outcome_to_json(&outcome)
-        })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+        self.cancel_json()
+            .and_then(json_to_js)
+            .map_err(|error| error.to_js())
+    }
+}
+
+impl WorkbookRuntimeHandle {
+    pub(super) fn cancel_json(&mut self) -> Result<JsonValue, WasmError> {
+        self.clear_host_error();
+        let outcome = self
+            .runtime
+            .inner_mut()
+            .cancel_run()
+            .map_err(|error| self.map_host_runtime_err(error))?;
+        self.clear_host_error();
+        outcome_to_json(&outcome)
     }
 }

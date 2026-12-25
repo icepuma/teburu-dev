@@ -118,7 +118,7 @@ impl VbaSessionHandle {
             let outcome = self
                 .session
                 .resume(reply)
-                .map_err(|error| map_session_error(&error))?;
+                .map_err(|error| self.map_callback_session_err(&error))?;
             self.check_callback_error()?;
             outcome_json(&outcome)
         })();
@@ -132,7 +132,7 @@ impl VbaSessionHandle {
             let outcome = self
                 .session
                 .provide_input(request_id, value)
-                .map_err(|error| map_session_error(&error))?;
+                .map_err(|error| self.map_callback_session_err(&error))?;
             self.check_callback_error()?;
             outcome_json(&outcome)
         })();
@@ -146,7 +146,7 @@ impl VbaSessionHandle {
             let outcome = self
                 .session
                 .provide_message(request_id, button)
-                .map_err(|error| map_session_error(&error))?;
+                .map_err(|error| self.map_callback_session_err(&error))?;
             self.check_callback_error()?;
             outcome_json(&outcome)
         })();
@@ -166,7 +166,7 @@ impl VbaSessionHandle {
             let outcome = self
                 .session
                 .provide_capability(request_id, capability)
-                .map_err(|error| map_session_error(&error))?;
+                .map_err(|error| self.map_callback_session_err(&error))?;
             self.check_callback_error()?;
             outcome_json(&outcome)
         })();
@@ -179,7 +179,7 @@ impl VbaSessionHandle {
             let outcome = self
                 .session
                 .decline()
-                .map_err(|error| map_session_error(&error))?;
+                .map_err(|error| self.map_callback_session_err(&error))?;
             self.check_callback_error()?;
             outcome_json(&outcome)
         })();
@@ -193,7 +193,7 @@ impl VbaSessionHandle {
             let outcome = self
                 .session
                 .cancel_pending()
-                .map_err(|error| map_session_error(&error))?;
+                .map_err(|error| self.map_callback_session_err(&error))?;
             self.check_callback_error()?;
             outcome_json(&outcome)
         })();
@@ -206,7 +206,7 @@ impl VbaSessionHandle {
             let outcome = self
                 .session
                 .timeout()
-                .map_err(|error| map_session_error(&error))?;
+                .map_err(|error| self.map_callback_session_err(&error))?;
             self.check_callback_error()?;
             outcome_json(&outcome)
         })();
@@ -215,11 +215,13 @@ impl VbaSessionHandle {
 
     /// Cancels the active execution and discards pending state.
     pub fn cancel(&mut self) {
+        self.clear_callback_error();
         self.session.cancel();
     }
 
     /// Resets the session to the interpreter baseline.
     pub fn reset(&mut self) {
+        self.clear_callback_error();
         self.session.reset();
     }
 
@@ -439,13 +441,7 @@ impl VbaSessionHandle {
         event: &WorkbookEvent,
         args: &[Value],
     ) -> Result<JsonValue, WasmError> {
-        let outcome = if args.is_empty() {
-            self.session.trigger_event(event.clone())
-        } else {
-            // VbaSession has no extra-args event entry point; dispatch with
-            // interpreter fallback while preserving session state when empty.
-            self.session.trigger_event(event.clone())
-        };
+        let outcome = self.session.trigger_event_with_args(event.clone(), args);
         self.check_callback_error()?;
         let mut json = outcome_json(&outcome)?;
         if let Some(report) = self.session.interpreter().last_event_report()
@@ -464,11 +460,104 @@ impl VbaSessionHandle {
         Ok(json)
     }
 
+    fn clear_callback_error(&self) {
+        self.callbacks.borrow_mut().error = None;
+    }
+
+    fn map_callback_session_err(&self, error: &super::SessionError) -> WasmError {
+        self.callbacks
+            .borrow_mut()
+            .error
+            .take()
+            .unwrap_or_else(|| map_session_error(error))
+    }
+
     fn check_callback_error(&self) -> Result<(), WasmError> {
         let error = self.callbacks.borrow_mut().error.take();
         match error {
             Some(error) => Err(error),
             None => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use teburu::teburu_vba::ParserLimits;
+
+    fn make_session(source: &str) -> VbaSessionHandle {
+        let module = teburu::teburu_vba::parser::parse_module_named_structured(
+            source,
+            Some("ThisWorkbook"),
+            &ParserLimits::default(),
+        )
+        .expect("parse test module");
+        let program = Program::from_parsed(vec![teburu::teburu_vba::ParsedModule {
+            name: "ThisWorkbook".to_owned(),
+            kind: teburu::teburu_vba::ModuleKind::Document,
+            module,
+        }]);
+        let interpreter = Interpreter::new(program);
+        VbaSessionHandle {
+            session: VbaSession::new(interpreter),
+            callbacks: Rc::new(RefCell::new(super::super::VbaCallbackState::default())),
+        }
+    }
+
+    #[test]
+    fn trigger_event_with_args_forwards_arguments_to_handler() {
+        let mut handle = make_session(
+            "Public Received As String\n\
+             Sub OnPing(a As Long, b As String)\n\
+                 Received = CStr(a) & \":\" & b\n\
+             End Sub\n\
+             Function GetReceived() As String\n\
+                 GetReceived = Received\n\
+             End Function\n",
+        );
+        let event = WorkbookEvent::Custom {
+            name: "OnPing".to_owned(),
+        };
+        let event_json = handle
+            .start_event_with_args(&event, &[Value::Long(7), Value::String("ok".to_owned())])
+            .expect("trigger event with args");
+        assert_eq!(event_json["state"], "completed");
+        assert_eq!(
+            event_json["eventReport"]["handlers"][0],
+            "ThisWorkbook.OnPing"
+        );
+
+        let value = handle
+            .start_with_args("GetReceived", &[])
+            .expect("read received value");
+        assert_eq!(value["result"]["value"], "7:ok");
+    }
+
+    #[test]
+    fn callback_error_latch_clears_on_err_reset_and_cancel() {
+        let mut handle = make_session("Sub Noop()\nEnd Sub\n");
+        let latched = WasmError::new("teburu.host_callback_failed", "boom");
+        let not_waiting = super::super::SessionError::NotWaiting {
+            state: super::super::SessionState::Ready,
+        };
+
+        handle.callbacks.borrow_mut().error = Some(latched.clone());
+        let err = handle.map_callback_session_err(&not_waiting);
+        assert_eq!(err.code, "teburu.host_callback_failed");
+        assert!(handle.callbacks.borrow().error.is_none());
+
+        let fallback = handle.map_callback_session_err(&not_waiting);
+        assert_eq!(fallback.code, "vba.session.not_waiting");
+
+        handle.callbacks.borrow_mut().error = Some(latched.clone());
+        handle.cancel();
+        assert!(handle.callbacks.borrow().error.is_none());
+        assert!(handle.check_callback_error().is_ok());
+
+        handle.callbacks.borrow_mut().error = Some(latched);
+        handle.reset();
+        assert!(handle.callbacks.borrow().error.is_none());
+        assert!(handle.check_callback_error().is_ok());
     }
 }

@@ -35,3 +35,36 @@ test('resolve theme colors, tints, and built-in formats without accepting CSS fr
         alignContent: 'end',
     })
 })
+
+test('mask high RGB bits and clamp out-of-range tints and channels', () => {
+    const table: CellStyles = {
+        theme: [],
+        numbers: {},
+        fonts: [{
+            name: null,
+            size: null,
+            bold: false,
+            italic: false,
+            strike: false,
+            underline: false,
+            color: { rgb: 0xff123456, theme: null, indexed: null, tint: null },
+        }],
+        fills: [
+            { rgb: 0xff123456, theme: null, indexed: null, tint: 2.5 },
+            { rgb: 0x80ff0080, theme: null, indexed: null, tint: -2.5 },
+            { rgb: 0xaa336699, theme: null, indexed: null, tint: Number.NaN },
+            { rgb: 0xff336699, theme: null, indexed: null, tint: 0 },
+        ],
+        borders: [[]],
+        formats: [0, 1, 2, 3].map((fill) => ({
+            number: 0, font: 0, border: 0, fill, wrap: false,
+            horizontal: null, vertical: null,
+        })),
+    }
+    const styles = gridStyles(table)
+    expect(styles[0]?.css.color).toBe('#123456')
+    expect(styles[0]?.css.backgroundColor).toBe('#ffffff')
+    expect(styles[1]?.css.backgroundColor).toBe('#000000')
+    expect(styles[2]?.css.backgroundColor).toBe('#336699')
+    expect(styles[3]?.css.backgroundColor).toBe('#336699')
+})

@@ -194,11 +194,19 @@ pub(super) fn vba_capability_result_from_json(
                         .collect()
                 })
                 .unwrap_or_default();
+            let status = match object.get("status") {
+                None | Some(JsonValue::Null) => 200_u16,
+                Some(value) => value
+                    .as_u64()
+                    .and_then(|raw| u16::try_from(raw).ok())
+                    .ok_or_else(|| {
+                        WasmError::invalid_argument(
+                            "HTTP capability result `status` must be an integer in 0..=65535",
+                        )
+                    })?,
+            };
             Ok(CapabilityResult::Http(teburu::teburu_vba::HttpResponse {
-                status: object
-                    .get("status")
-                    .and_then(JsonValue::as_u64)
-                    .unwrap_or(200) as u16,
+                status,
                 headers,
                 body,
                 final_url: object
@@ -327,5 +335,42 @@ pub(super) fn vba_capability_result_from_json(
         other => Err(WasmError::invalid_argument(format!(
             "unknown VBA capability result kind {other:?}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn http_capability_status_validates_u16_range() {
+        let omitted = vba_capability_result_from_json(&json!({ "kind": "http" }))
+            .expect("omitted status defaults to 200");
+        assert!(matches!(
+            omitted,
+            CapabilityResult::Http(teburu::teburu_vba::HttpResponse { status: 200, .. })
+        ));
+
+        let ok = vba_capability_result_from_json(&json!({ "kind": "http", "status": 204 }))
+            .expect("valid status accepted");
+        assert!(matches!(
+            ok,
+            CapabilityResult::Http(teburu::teburu_vba::HttpResponse { status: 204, .. })
+        ));
+
+        for invalid in [
+            json!(65736),
+            json!(-1),
+            json!(200.5),
+            json!("200"),
+            json!(true),
+        ] {
+            let err = vba_capability_result_from_json(&json!({
+                "kind": "http",
+                "status": invalid,
+            }))
+            .expect_err("out-of-range or non-integer status must fail");
+            assert_eq!(err.code, "teburu.invalid_argument");
+        }
     }
 }

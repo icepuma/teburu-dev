@@ -104,7 +104,7 @@ canonical DTO objects keep the documented snake_case field names from `docs/sche
 | `info()`, `capabilities()`, `fidelity()`, `warnings()`, `diagnostics()`, `isF0Eligible()`, `revision()`, `sheetNames()`, `snapshot()` | Inspection/lifecycle introspection (`info` includes format, sheets, capabilities, fidelity, revision). |
 | `cell(sheet, cell)`, `getValue(sheet, cell)`, `getFormula(sheet, cell)`, `computedValue(sheet, cell)` | Typed value/formula getters; `getValue` uses last recalculation when present else cell/cached value. After an edit or a failed calculation, unedited cells keep their last results and `snapshot().evaluated` is false. |
 | `readCells(sheet, range, after?)` | Read up to 1,024 stored cells and spilled values in an inclusive A1 rectangle in row-major order. Each tuple contains the address, effective value, raw formula or null, and style index or null. Formula and style are null for a cell that holds only a spilled value. Pass the last address as the exclusive cursor for the next batch. A cursor outside the rectangle gives an error. This read does not build the graph or start calculation. |
-| `setValue(sheet, cell, value)`, `setFormula(sheet, cell, formula)`, `clearCell(sheet, cell)` | Committed lossless edits (advance revision; fail closed on blocked/complex cells). Values accept primitives, 2D arrays, or canonical typed envelopes (`{kind:"number",value:1}`, dates `{kind:"date",...}`, blobs base64, etc.). |
+| `setValue(sheet, cell, value)`, `setFormula(sheet, cell, formula)`, `clearCell(sheet, cell)` | Committed lossless edits (advance revision; fail closed on blocked/complex cells). `setValue` accepts scalar primitives, `{year,month,day,...}` date objects, or scalar canonical typed envelopes (`empty`, `number`, `integer`, `bool`, `text`, `error`, `date`, `date_time`); matrices, forms, and blobs are rejected with `teburu.invalid_argument`. |
 | `recalculate(options?)` | Evaluates with deterministic environment (`{environment:{year,month,day,hour,minute,second,seed,locale,capabilities}}`); returns `{evaluatedCells, spills, diagnostics}`. |
 | `graph()`, `nodes()`, `edges()`, `nodeById(id)`, `cellNode(sheet, cell)`, `directPrecedents(id)`, `directDependents(id)`, `transitivePrecedents(id)`, `transitiveDependents(id)`, `impactSet(ids)`, `cycles()`, `topologicalOrder()` | Property graph queries/traversals; node/edge objects have `{id, kind, label/ordinal, properties}`. |
 | `exportBundleJson()`, `exportBundleJsonBytes()`, `exportBundleZip()`, `exportBundleBytes(format?)`, `exportBundleNdjson()`, `exportGraphOnlyJson()` | Lossless bundle exports (`graphOnly` is read-only for emission). |
@@ -143,7 +143,8 @@ To test large read-only cell access, run `TEBURU_RETAIL_XLSX=/path/to/online_ret
 bindings have `name`, `target` (`cell`/`range`/`defined_name`/`table_region`), `value_type`
 (`number`/`integer`/`bool`/`text`/`date`/`any`/`matrix`), `shape`, `constraints`,
 `default`, `overwrite`, `description`. Standalone helpers `parseManifest(manifest)` and
-`encodeManifestJson(manifest)` are also exported.
+`encodeManifestJson(manifest)` are also exported when the `runtime` feature is enabled
+(on by default).
 
 Typed boundary values:
 
