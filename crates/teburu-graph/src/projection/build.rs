@@ -2,9 +2,9 @@
 use super::{
     BTreeMap, CellAddr, DeclaredExternal, DefinedNameScope, Diagnostic, DiagnosticCategory,
     DiagnosticLocation, EdgeKind, GraphAssembler, GraphBuildResult, GraphValue, ModelIndex, Node,
-    NodeKind, RangeBounds, RangeRef, RefWalker, ResolutionStatus, Revision, Workbook,
-    WorkbookGraph, assemble_refs, basename_folded, cell_node_properties, ids, parse_formula,
-    put_bool, put_int, put_str, put_u32_int, single_sheet_range_spec,
+    NodeKind, RangeBounds, RangeRef, RefWalker, ReferenceKind, ReferenceMarker, ResolutionStatus,
+    Revision, Workbook, WorkbookGraph, assemble_refs, basename_folded, cell_node_properties, ids,
+    parse_formula, put_bool, put_int, put_str, put_text, put_u32_int, single_sheet_range_spec,
 };
 use super::{Edge, NodeId, SheetMeta};
 use crate::Text;
@@ -17,7 +17,7 @@ pub(super) fn build_projection_parts(workbook: &Workbook, revision: Revision) ->
             diagnostics: Vec::new(),
         };
     }
-    let (records, diagnostics) = expand(workbook, revision);
+    let (records, diagnostics) = expand_with_refs(workbook, revision, None);
     GraphBuildResult {
         graph: WorkbookGraph::expanded(records),
         diagnostics,
@@ -62,9 +62,10 @@ pub(super) fn header(
     assembler
 }
 
-pub(crate) fn expand(
+pub(crate) fn expand_with_refs(
     workbook: &Workbook,
     revision: Revision,
+    raw_refs: Option<&[(CellAddr, CellAddr)]>,
 ) -> (crate::graph::Records, Vec<Diagnostic>) {
     let index = ModelIndex::new(workbook);
     let mut assembler = header(workbook, revision, &index);
@@ -75,7 +76,15 @@ pub(crate) fn expand(
         };
         let mut cells = Vec::with_capacity(sheet.cell_count());
         if let Some(range) = sheet.data().used_range() {
-            batch.project(&mut assembler, sheet, meta, &index, range, &mut cells);
+            batch.project(
+                &mut assembler,
+                sheet,
+                meta,
+                &index,
+                range,
+                raw_refs,
+                &mut cells,
+            );
         }
         assembler
             .cells_by_sheet_addr
@@ -589,6 +598,57 @@ impl GraphAssembler {
         }
     }
 
+    fn add_precomputed_references(
+        &mut self,
+        sheet_meta: &SheetMeta,
+        refs: &[(CellAddr, CellAddr)],
+        node: &mut Node,
+    ) {
+        for (index, &(_, to)) in refs.iter().enumerate() {
+            let ordinal = u32::try_from(index).unwrap_or(u32::MAX);
+            let spec = single_sheet_range_spec(
+                &sheet_meta.name,
+                Some(sheet_meta.id_pair()),
+                RangeBounds::cells(to, to),
+                ResolutionStatus::Resolved,
+            );
+            let (target, _, _) = self.intern_range(spec);
+            let mut properties = BTreeMap::new();
+            put_text(
+                &mut properties,
+                "reference_kind",
+                Text::from_static(ReferenceKind::Cell.as_str()),
+            );
+            put_text(
+                &mut properties,
+                "marker",
+                Text::from_static(ReferenceMarker::Static.as_str()),
+            );
+            put_text(
+                &mut properties,
+                "resolution",
+                Text::from_static(ResolutionStatus::Resolved.as_str()),
+            );
+            self.add_edge(
+                node.id.clone(),
+                target,
+                EdgeKind::References,
+                ordinal,
+                properties,
+            );
+        }
+        let updates = &mut node.properties;
+        put_text(updates, "formula_parse_status", Text::from_static("parsed"));
+        put_bool(updates, "formula_opaque", false);
+        put_bool(updates, "formula_dynamic", false);
+        put_bool(updates, "formula_volatile", false);
+        put_int(
+            updates,
+            "formula_reference_count",
+            i64::try_from(refs.len()).unwrap_or(i64::MAX),
+        );
+    }
+
     fn add_formula_references(
         &mut self,
         index: &ModelIndex,
@@ -680,6 +740,10 @@ impl Cells {
         }
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "internal cell batch projection helper taking borrowed context slices"
+    )]
     fn project(
         &mut self,
         assembler: &mut GraphAssembler,
@@ -687,12 +751,16 @@ impl Cells {
         meta: &SheetMeta,
         index: &ModelIndex,
         range: RangeRef,
+        raw_refs: Option<&[(CellAddr, CellAddr)]>,
         addresses: &mut Vec<(CellAddr, NodeId)>,
     ) {
         let sheet_id = ids::sheet_node_id(&index.workbook_id, sheet.id());
         // One digest per scope. Every ID below is built from fields.
         let cell_ids = ids::Structural::cells(&index.workbook_id, sheet.id());
         let contains_ids = ids::Structural::contains(&sheet_id, &cell_ids.at(range.top_left()));
+        let mut ref_cursor = raw_refs.map_or(0, |refs| {
+            refs.partition_point(|&(from, _)| from < range.top_left())
+        });
         for (addr, cell) in sheet.data().iter_range_compact(range) {
             let address = Text::from_display(addr);
             let id = NodeId::from_digest(cell_ids.at(addr));
@@ -703,7 +771,18 @@ impl Cells {
                 cell_node_properties(meta, address, &cell),
             );
             if let Some(formula) = cell.formula() {
-                assembler.add_formula_references(index, meta, addr, formula, &mut node);
+                if let Some(refs) = raw_refs {
+                    while ref_cursor < refs.len() && refs[ref_cursor].0 < addr {
+                        ref_cursor += 1;
+                    }
+                    let start = ref_cursor;
+                    while ref_cursor < refs.len() && refs[ref_cursor].0 == addr {
+                        ref_cursor += 1;
+                    }
+                    assembler.add_precomputed_references(meta, &refs[start..ref_cursor], &mut node);
+                } else {
+                    assembler.add_formula_references(index, meta, addr, formula, &mut node);
+                }
             }
             self.nodes.push(node);
             let kind = EdgeKind::Contains;

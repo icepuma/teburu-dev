@@ -410,10 +410,16 @@ pub fn inspect_formula_cells(
     package: &OoxmlPackage,
     limits: &Limits,
 ) -> OoxmlResult<FormulaInspection> {
+    struct SharedMasterInfo {
+        addr: CellAddr,
+        range: Option<RangeRef>,
+    }
     limits.validate().map_err(|error| match error {
         teburu_core::LimitError::Zero { field } => OoxmlError::InvalidLimits { field },
     })?;
     let mut formulas = Vec::new();
+    let mut referenced_cm = BTreeSet::new();
+    let mut referenced_vm = BTreeSet::new();
     for part in package.package().parts() {
         let role = part.role();
         let lower_name = part.name().as_str().to_ascii_lowercase();
@@ -421,7 +427,14 @@ pub fn inspect_formula_cells(
             || (role.is_none() && lower_name.starts_with("xl/worksheets/"))
             || (role.is_none() && lower_name.ends_with(".xml") && lower_name.contains("worksheet"));
         if is_worksheet {
-            scan_worksheet_formulas(part.name(), part.payload(), limits, &mut formulas)?;
+            scan_worksheet_formulas(
+                part.name(),
+                part.payload(),
+                limits,
+                &mut formulas,
+                &mut referenced_cm,
+                &mut referenced_vm,
+            )?;
         }
     }
     formulas.sort_by(|left, right| {
@@ -429,51 +442,68 @@ pub fn inspect_formula_cells(
             .cmp(&right.part)
             .then_with(|| left.addr.cmp(&right.addr))
     });
-    // Classify shared members based on package-wide formula cells/attrs.
-    let mut shared_groups: BTreeMap<(PartName, u32), Vec<usize>> = BTreeMap::new();
-    for (index, form) in formulas.iter().enumerate() {
-        if let Some(si) = form.si
-            && matches!(
-                form.form,
-                FormulaFormKind::SharedMaster | FormulaFormKind::SharedMember
-            )
+    // Classify shared members based on unique master definitions and range
+    // containment, matching `expand_shared_formula_member`.
+    let mut shared_masters: BTreeMap<(PartName, u32), Vec<SharedMasterInfo>> = BTreeMap::new();
+    for form in &formulas {
+        if form.form == FormulaFormKind::SharedMaster
+            && let Some(si) = form.si
         {
-            shared_groups
+            let range = form
+                .reference
+                .as_deref()
+                .and_then(|text| RangeRef::parse_a1(text.trim()).ok());
+            shared_masters
                 .entry((form.part.clone(), si))
                 .or_default()
-                .push(index);
+                .push(SharedMasterInfo {
+                    addr: form.addr,
+                    range,
+                });
         }
     }
-    let master_indices: std::collections::BTreeSet<usize> = formulas
-        .iter()
-        .enumerate()
-        .filter(|(_, form)| form.form == FormulaFormKind::SharedMaster)
-        .map(|(index, _)| index)
-        .collect();
-    for (index, form) in formulas.iter_mut().enumerate() {
+    for form in &mut formulas {
         match &form.form {
             FormulaFormKind::Normal => {
                 form.edit_class = FormulaEditClass::EditableNormal;
                 form.reason = None;
             }
             FormulaFormKind::SharedMember => {
-                let si = form.si;
-                let group_ok = si.is_some_and(|si| {
-                    shared_groups
-                        .get(&(form.part.clone(), si))
-                        .is_some_and(|members| {
-                            members.iter().any(|member_index| {
-                                *member_index != index && master_indices.contains(member_index)
-                            })
-                        })
-                });
-                if group_ok {
-                    form.edit_class = FormulaEditClass::ConvertibleSharedMember;
-                    form.reason = Some("convert member to expanded normal formula");
-                } else {
-                    form.edit_class = FormulaEditClass::ReadOnly;
-                    form.reason = Some("shared member lacks a resolvable master formula");
-                }
+                let (class, reason) = match form
+                    .si
+                    .and_then(|si| shared_masters.get(&(form.part.clone(), si)))
+                    .map(Vec::as_slice)
+                {
+                    None => (
+                        FormulaEditClass::ReadOnly,
+                        Some("shared member lacks a resolvable master formula"),
+                    ),
+                    Some(masters) if masters.len() > 1 => (
+                        FormulaEditClass::ReadOnly,
+                        Some("shared formula group has duplicate master definitions"),
+                    ),
+                    Some(
+                        [
+                            SharedMasterInfo {
+                                addr: master_addr,
+                                range: Some(range),
+                            },
+                        ],
+                    ) if form.addr != *master_addr && range.contains(form.addr) => (
+                        FormulaEditClass::ConvertibleSharedMember,
+                        Some("convert member to expanded normal formula"),
+                    ),
+                    Some([SharedMasterInfo { range: Some(_), .. }]) => (
+                        FormulaEditClass::ReadOnly,
+                        Some("shared member lies outside the master shared-formula range"),
+                    ),
+                    Some(_) => (
+                        FormulaEditClass::ReadOnly,
+                        Some("shared formula master has no valid declared range"),
+                    ),
+                };
+                form.edit_class = class;
+                form.reason = reason;
             }
             FormulaFormKind::DynamicArray => {
                 if form.cm.is_some() || form.vm.is_some() {
@@ -530,7 +560,7 @@ pub fn inspect_formula_cells(
         }
     }
 
-    let metadata = inspect_metadata_info(package, limits, &mut formulas)?;
+    let metadata = inspect_metadata_info(package, limits, &referenced_cm, &referenced_vm)?;
     Ok(FormulaInspection { formulas, metadata })
 }
 
@@ -545,14 +575,23 @@ pub fn validate_formula_metadata(
     limits: &Limits,
 ) -> OoxmlResult<FormulaMetadataInfo> {
     let mut formulas = Vec::new();
+    let mut referenced_cm = BTreeSet::new();
+    let mut referenced_vm = BTreeSet::new();
     for part in package.package().parts() {
         let role = part.role();
         let lower_name = part.name().as_str().to_ascii_lowercase();
         let is_worksheet = matches!(role, Some(PartRole::Worksheet))
             || (role.is_none() && lower_name.starts_with("xl/worksheets/"));
         if is_worksheet {
-            scan_worksheet_formulas(part.name(), part.payload(), limits, &mut formulas)?;
+            scan_worksheet_formulas(
+                part.name(),
+                part.payload(),
+                limits,
+                &mut formulas,
+                &mut referenced_cm,
+                &mut referenced_vm,
+            )?;
         }
     }
-    inspect_metadata_info(package, limits, &mut formulas)
+    inspect_metadata_info(package, limits, &referenced_cm, &referenced_vm)
 }

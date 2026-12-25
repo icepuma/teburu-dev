@@ -475,7 +475,7 @@ pub fn emit_document_borrowed<'a>(
         }
     }
 
-    let workbook_part = find_workbook_part(baseline)?;
+    let workbook_part = find_workbook_part(baseline, limits)?;
     let sheet_parts = resolve_worksheet_parts(
         baseline,
         &workbook_part,
@@ -675,7 +675,7 @@ fn push_unique(target: &mut Vec<String>, value: String) {
     }
 }
 
-pub(crate) fn find_workbook_part(package: &Package) -> OoxmlResult<PartName> {
+pub(crate) fn find_workbook_part(package: &Package, limits: &Limits) -> OoxmlResult<PartName> {
     let role_parts: Vec<PartName> = package
         .parts()
         .iter()
@@ -697,12 +697,8 @@ pub(crate) fn find_workbook_part(package: &Package) -> OoxmlResult<PartName> {
     if let Some(root_rels) = package.root_relationships_part() {
         let source = source_for_relationships_part(root_rels.name())
             .ok_or(OoxmlError::MissingWorkbookPart)?;
-        let relationships = parse_relationships(
-            root_rels.name(),
-            source,
-            root_rels.payload(),
-            &Limits::default(),
-        )?;
+        let relationships =
+            parse_relationships(root_rels.name(), source, root_rels.payload(), limits)?;
         let targets: Vec<PartName> = relationships
             .items()
             .iter()

@@ -128,3 +128,52 @@ fn packed_records_and_indexes_match_owned_graph() {
         assert_eq!(packed.cell_id(&sid, addr("C1")), None);
     }
 }
+
+#[test]
+fn compact_missing_lookup_does_not_expand_and_shared_range_deps_match() {
+    let id = workbook_id("compact-miss");
+    let mut sheet = make_sheet(&id, "Data");
+    let sid = sheet.id().clone();
+    let other_sid = teburu_core::SheetId::derive_for_workbook(&id, "Missing");
+    for row in 1..=130 {
+        set_number(&mut sheet, &format!("A{row}"), f64::from(row));
+        set_formula(&mut sheet, &format!("B{row}"), &format!("=A{row}*2"));
+    }
+    let mut wb = Workbook::new(id);
+    wb.add_sheet(sheet).unwrap();
+    let graph = WorkbookGraph::from_workbook(&wb).graph;
+    let initial_bytes = graph.memory_estimate_bytes();
+    assert!(graph.cell_node_id(&sid, addr("Z99")).is_none());
+    assert!(graph.cell_node_id(&other_sid, addr("A1")).is_none());
+    assert_eq!(
+        graph.memory_estimate_bytes(),
+        initial_bytes,
+        "missing lookups must not expand compact storage"
+    );
+
+    // Non-compact graph with repeated references to a shared range and defined name.
+    let id2 = workbook_id("memo-deps");
+    let mut s2 = make_sheet(&id2, "Data");
+    let sid2 = s2.id().clone();
+    for row in 1..=10 {
+        set_number(&mut s2, &format!("A{row}"), f64::from(row));
+        set_formula(&mut s2, &format!("B{row}"), "=SUM(A1:A10)+SUM(SharedCol)");
+    }
+    let mut wb2 = Workbook::new(id2);
+    wb2.add_sheet(s2).unwrap();
+    add_defined_name(
+        &mut wb2,
+        "SharedCol",
+        DefinedNameScope::Workbook,
+        "=Data!$A$1:$A$10",
+    );
+    let g2 = WorkbookGraph::from_workbook(&wb2).graph;
+    let a1 = g2.cell_node_id(&sid2, addr("A1")).expect("A1").clone();
+    assert_eq!(g2.direct_dependents(&a1).len(), 10);
+    for row in 1..=10 {
+        let cell = g2
+            .cell_node_id(&sid2, addr(&format!("B{row}")))
+            .expect("B row");
+        assert_eq!(g2.direct_precedents(cell).len(), 10);
+    }
+}

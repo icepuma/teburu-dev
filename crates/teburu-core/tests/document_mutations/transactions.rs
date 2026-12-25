@@ -406,3 +406,87 @@ fn spill_anchor_edit_clears_stale_children_and_tracks_deletions() {
         .collect();
     assert_eq!(deleted, vec![addr("D2"), addr("D3")]);
 }
+
+#[test]
+fn undo_journal_restores_phonetics_existing_changes_overlays_and_spill_edits() {
+    use std::sync::Arc;
+    let id = WorkbookId::derive(&[b"undo-journal"]);
+    let sid = SheetId::derive_for_workbook(&id, "Sheet1");
+    let mut workbook = Workbook::new(id);
+    workbook
+        .add_sheet(Sheet::new(
+            sid.clone(),
+            SheetName::new("Sheet1").expect("name"),
+            SheetKind::Worksheet,
+        ))
+        .expect("sheet");
+    {
+        let data = workbook.sheet_mut(&sid).expect("sheet").data_mut();
+        data.set_value(addr("A1"), CellValue::text("kanji"));
+        assert!(data.set_phonetic(addr("A1"), Arc::from("reading")));
+        data.set_value(addr("B1"), val(10.0));
+        let anchor = Formula::new(
+            "SEQUENCE(2)",
+            FormulaKind::dynamic_array(Some(RangeRef::parse_a1("D1:D2").expect("range"))),
+        );
+        data.insert(addr("D1"), Cell::from_formula(anchor));
+        data.set_value(addr("D2"), val(2.0));
+    }
+    let mut doc = document_with_workbook(workbook, Limits::default());
+    // Seed a pre-existing change and overlay so rollback must preserve them.
+    doc.apply_edit(DocumentEdit::set_value(sid.clone(), addr("B1"), val(20.0)))
+        .expect("seed edit");
+    doc.set_overlay(&sid, addr("C1"), val(5.0), OverlayKind::RuntimeInput)
+        .expect("seed overlay");
+    let before = doc.clone();
+    let missing = SheetId::derive(&[b"missing-undo"]);
+
+    let mut tx = doc.begin_transaction();
+    tx.set_value(&sid, addr("A1"), CellValue::text("updated"))
+        .set_value(&sid, addr("A1"), val(99.0))
+        .set_value(&sid, addr("B1"), val(30.0))
+        .clear_overlay(&sid, addr("C1"))
+        .set_computed_result(&sid, addr("C1"), val(7.0))
+        .edit_spill_anchor(&sid, addr("D1"), CellEdit::SetValue(val(42.0)))
+        .set_value(&missing, addr("A1"), val(1.0));
+    assert!(matches!(
+        tx.commit(),
+        Err(DocumentError::UnknownSheet { .. })
+    ));
+    assert_eq!(doc, before);
+    assert_eq!(
+        doc.spill_owner(&sid, addr("D2")).map(|(a, _)| a),
+        Some(addr("D1"))
+    );
+    assert_eq!(
+        doc.sheet(&sid).and_then(|s| s.data().phonetic(addr("A1"))),
+        Some("reading")
+    );
+    assert_eq!(doc.revision(), Revision::new(1));
+
+    // Mid-way spill anchor edit failure (RevisionOverflow on anchor write)
+    // must restore cleared child D2, anchor D1, change set, and revision.
+    let max_rev = Revision::new(u64::MAX);
+    let mut spill_doc = doc.clone().with_revision_preserving_baseline(max_rev);
+    let spill_before = spill_doc.clone();
+    let err = spill_doc
+        .apply_spill_anchor_edit(&sid, addr("D1"), CellEdit::SetValue(val(1.0)))
+        .expect_err("revision overflow");
+    assert!(matches!(err, DocumentError::RevisionOverflow));
+    assert_eq!(spill_doc, spill_before);
+
+    // apply_edits failure also restores pre-existing change entries and phonetics.
+    let err = doc
+        .apply_edits([
+            DocumentEdit::set_value(sid.clone(), addr("A1"), val(1.0)),
+            DocumentEdit::set_value(sid.clone(), addr("B1"), val(40.0)),
+            DocumentEdit::set_value(missing, addr("A1"), val(2.0)),
+        ])
+        .expect_err("batch must fail");
+    assert!(matches!(err, DocumentError::UnknownSheet { .. }));
+    assert_eq!(doc, before);
+    assert_eq!(
+        doc.sheet(&sid).and_then(|s| s.data().phonetic(addr("A1"))),
+        Some("reading")
+    );
+}

@@ -185,3 +185,33 @@ fn lazy_store_rejects_invalid_archives_and_limits() {
         })
     ));
 }
+
+#[test]
+fn cached_archive_preserves_traits_and_supports_repeated_deflated_reads() {
+    fn assert_sync_send<T: Send + Sync>() {}
+    assert_sync_send::<PartStore>();
+
+    let payload_a = b"alpha ".repeat(64);
+    let payload_b = b"beta ".repeat(64);
+    let bytes = ZipPackageBuilder::new()
+        .add_entry("xl/a.xml", payload_a.clone())
+        .add_entry("xl/b.xml", payload_b.clone())
+        .build()
+        .expect("archive");
+
+    let store = PartStore::from_bytes(&bytes, &Limits::default()).expect("store");
+    let cloned = store.clone();
+    assert_eq!(store, cloned);
+    assert!(format!("{store:?}").contains("CachedArchive"));
+
+    assert_eq!(store.read_part(&part("xl/a.xml")).expect("a"), payload_a);
+    assert_eq!(cloned.read_part(&part("xl/b.xml")).expect("b"), payload_b);
+    let mut streamed = Vec::new();
+    assert_eq!(
+        store
+            .write_part_streaming(&part("xl/a.xml"), &mut streamed)
+            .expect("stream a"),
+        payload_a.len() as u64
+    );
+    assert_eq!(streamed, payload_a);
+}

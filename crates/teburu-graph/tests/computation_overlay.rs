@@ -525,3 +525,52 @@ fn overlay_spill_edge_validation_requires_metadata_properties() {
         }
     )));
 }
+
+#[test]
+fn overlay_dynamic_edges_preserve_distinct_base_reference_counts() {
+    let workbook = sample_workbook();
+    let sheet_id = workbook.sheets()[0].id().clone();
+    let sheet_name = workbook.sheets()[0].name().as_str().to_owned();
+    let base = WorkbookGraph::from_workbook(&workbook).graph;
+    let mut overlay = GraphComputationOverlay::default();
+    let target = teburu_core::RangeRef::parse_a1("A1:A2").expect("range");
+    for (source_a1, func) in [("B1", "INDIRECT"), ("B2", "OFFSET")] {
+        overlay.dynamic_edges.push(DynamicDependencyOverlay {
+            dependent_sheet_id: sheet_id.clone(),
+            dependent_address: addr(source_a1),
+            function: func.to_owned(),
+            target_sheet_id: sheet_id.clone(),
+            target_sheet_name: sheet_name.clone(),
+            bounds: target,
+        });
+    }
+    let graph = base.apply_computation_overlay(&workbook, &overlay);
+    graph.validate().expect("valid");
+    for source_a1 in ["B1", "B2"] {
+        let node = graph
+            .cell_node(&sheet_id, addr(source_a1))
+            .expect("source cell");
+        let base_refs = base
+            .outgoing_edges(&node.id)
+            .filter(|edge| edge.kind == EdgeKind::References)
+            .count();
+        let dyn_edges: Vec<_> = graph
+            .outgoing_edges(&node.id)
+            .filter(|edge| {
+                edge.kind == EdgeKind::References
+                    && edge.properties.get("resolved_by_evaluation")
+                        == Some(&GraphValue::Bool(true))
+            })
+            .collect();
+        assert_eq!(dyn_edges.len(), 1);
+        assert_eq!(dyn_edges[0].ordinal as usize, base_refs);
+        assert_eq!(
+            node.properties.get("formula_reference_count"),
+            Some(&GraphValue::Int((base_refs + 1) as i64))
+        );
+        assert_eq!(
+            node.properties.get("calc_dynamic_reference_count"),
+            Some(&GraphValue::Int(1))
+        );
+    }
+}

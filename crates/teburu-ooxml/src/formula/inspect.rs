@@ -47,11 +47,14 @@ pub(super) fn scan_worksheet_formulas(
     xml: &[u8],
     limits: &Limits,
     out: &mut Vec<FormulaCellForm>,
+    referenced_cm: &mut BTreeSet<u32>,
+    referenced_vm: &mut BTreeSet<u32>,
 ) -> OoxmlResult<()> {
     let mut scope = NamespaceScope::new();
     let mut root_ns: Option<String> = None;
     let mut in_sheet_data_depth: Option<u32> = None;
     let mut current_row: Option<u32> = None;
+    let mut previous_col: u32 = 0;
     let mut current_cell: Option<(CellAddr, Option<u32>, Option<u32>)> = None;
     let part_str = part.as_str();
     visit_xml_events(part_str, xml, limits, |event, depth, span| match event {
@@ -82,36 +85,87 @@ pub(super) fn scan_worksheet_formulas(
                 && root_ns.as_deref() == namespace.as_deref()
                 && local == "row"
             {
-                let row =
-                    match attribute_local_value(part_str, element, "r", span.raw_start as u64)? {
-                        Some(text) => text.trim().parse::<u32>().map_err(|_| {
-                            OoxmlError::InvalidWorksheet {
-                                part: part_str.to_owned(),
-                                detail: format!("invalid row number {text:?}"),
-                            }
-                        })?,
-                        None => current_row.unwrap_or(0).saturating_add(1),
-                    };
+                let row = if let Some(text) =
+                    attribute_local_value(part_str, element, "r", span.raw_start as u64)?
+                {
+                    text.trim()
+                        .parse::<u32>()
+                        .map_err(|_| OoxmlError::InvalidWorksheet {
+                            part: part_str.to_owned(),
+                            detail: format!("invalid row number {text:?}"),
+                        })?
+                } else {
+                    let next = current_row.unwrap_or(0).checked_add(1).ok_or_else(|| {
+                        OoxmlError::InvalidWorksheet {
+                            part: part_str.to_owned(),
+                            detail: "row number overflow".to_owned(),
+                        }
+                    })?;
+                    if next > teburu_core::MAX_ROWS {
+                        return Err(OoxmlError::InvalidWorksheet {
+                            part: part_str.to_owned(),
+                            detail: format!(
+                                "inferred row number {next} is out of bounds (1..={})",
+                                teburu_core::MAX_ROWS
+                            ),
+                        });
+                    }
+                    next
+                };
                 current_row = Some(row);
+                previous_col = 0;
             } else if in_sheet_data_depth.is_some()
                 && root_ns.as_deref() == namespace.as_deref()
                 && local == "c"
             {
                 let raw = attribute_local_value(part_str, element, "r", span.raw_start as u64)?;
-                let addr = match raw {
-                    Some(text) => CellAddr::parse_a1(text.trim()).map_err(|error| {
+                let addr = if let Some(text) = raw {
+                    let addr = CellAddr::parse_a1(text.trim()).map_err(|error| {
                         OoxmlError::InvalidWorksheet {
                             part: part_str.to_owned(),
                             detail: format!("invalid cell ref {text:?}: {error}"),
                         }
-                    })?,
-                    None => CellAddr::parse_a1("A1").map_err(|_| OoxmlError::InvalidWorksheet {
+                    })?;
+                    previous_col = addr.col();
+                    addr
+                } else {
+                    let row = current_row.ok_or_else(|| OoxmlError::InvalidWorksheet {
                         part: part_str.to_owned(),
-                        detail: "invalid cell address".to_owned(),
-                    })?,
+                        detail: "cell element without r attribute outside <row>".to_owned(),
+                    })?;
+                    let col = previous_col.checked_add(1).ok_or_else(|| {
+                        OoxmlError::InvalidWorksheet {
+                            part: part_str.to_owned(),
+                            detail: "cell column overflow".to_owned(),
+                        }
+                    })?;
+                    if col > teburu_core::MAX_COLS {
+                        return Err(OoxmlError::InvalidWorksheet {
+                            part: part_str.to_owned(),
+                            detail: format!(
+                                "inferred column {col} is out of bounds (1..={})",
+                                teburu_core::MAX_COLS
+                            ),
+                        });
+                    }
+                    let addr =
+                        CellAddr::new(row, col).map_err(|error| OoxmlError::InvalidWorksheet {
+                            part: part_str.to_owned(),
+                            detail: format!(
+                                "invalid inferred cell address ({row}, {col}): {error}"
+                            ),
+                        })?;
+                    previous_col = col;
+                    addr
                 };
                 let cm = parse_optional_u32_attr(part_str, element, "cm", span.raw_start as u64)?;
                 let vm = parse_optional_u32_attr(part_str, element, "vm", span.raw_start as u64)?;
+                if let Some(cm) = cm {
+                    referenced_cm.insert(cm);
+                }
+                if let Some(vm) = vm {
+                    referenced_vm.insert(vm);
+                }
                 if is_empty {
                     current_cell = None;
                 } else {
@@ -193,6 +247,7 @@ pub(super) fn scan_worksheet_formulas(
             }
             if depth == 3 {
                 current_row = None;
+                previous_col = 0;
             }
             if depth == 4 {
                 current_cell = None;
@@ -208,36 +263,14 @@ pub(super) fn scan_worksheet_formulas(
 pub(super) fn inspect_metadata_info(
     package: &OoxmlPackage,
     limits: &Limits,
-    formulas: &mut [FormulaCellForm],
+    referenced_cm: &BTreeSet<u32>,
+    referenced_vm: &BTreeSet<u32>,
 ) -> OoxmlResult<FormulaMetadataInfo> {
-    let mut info = FormulaMetadataInfo::default();
-    let mut referenced_cm = BTreeSet::new();
-    let mut referenced_vm = BTreeSet::new();
-    for form in formulas.iter() {
-        if let Some(cm) = form.cm {
-            referenced_cm.insert(cm);
-        }
-        if let Some(vm) = form.vm {
-            referenced_vm.insert(vm);
-        }
-    }
-    for part in package.package().parts() {
-        let role = part.role();
-        let lower_name = part.name().as_str().to_ascii_lowercase();
-        let is_worksheet = matches!(role, Some(PartRole::Worksheet))
-            || (role.is_none() && lower_name.starts_with("xl/worksheets/"));
-        if is_worksheet {
-            scan_worksheet_metadata_refs(
-                part.name(),
-                part.payload(),
-                limits,
-                &mut referenced_cm,
-                &mut referenced_vm,
-            )?;
-        }
-    }
-    info.referenced_cm = referenced_cm.iter().copied().collect();
-    info.referenced_vm = referenced_vm.iter().copied().collect();
+    let mut info = FormulaMetadataInfo {
+        referenced_cm: referenced_cm.iter().copied().collect(),
+        referenced_vm: referenced_vm.iter().copied().collect(),
+        ..FormulaMetadataInfo::default()
+    };
 
     for part in package.package().parts() {
         let lower = part.name().as_str().to_ascii_lowercase();
@@ -310,35 +343,6 @@ pub(super) fn inspect_metadata_info(
     Ok(info)
 }
 
-fn scan_worksheet_metadata_refs(
-    part: &PartName,
-    xml: &[u8],
-    limits: &Limits,
-    referenced_cm: &mut BTreeSet<u32>,
-    referenced_vm: &mut BTreeSet<u32>,
-) -> OoxmlResult<()> {
-    let part_str = part.as_str();
-    visit_xml_events(part_str, xml, limits, |event, _depth, span| {
-        if let Event::Start(element) | Event::Empty(element) = event {
-            let local = element.local_name().into_inner();
-            if local == "c" {
-                if let Some(cm) =
-                    parse_optional_u32_attr(part_str, element, "cm", span.raw_start as u64)?
-                {
-                    referenced_cm.insert(cm);
-                }
-                if let Some(vm) =
-                    parse_optional_u32_attr(part_str, element, "vm", span.raw_start as u64)?
-                {
-                    referenced_vm.insert(vm);
-                }
-            }
-        }
-        Ok(())
-    })?;
-    Ok(())
-}
-
 fn parse_metadata_counts(
     part: &str,
     xml: &[u8],
@@ -346,6 +350,8 @@ fn parse_metadata_counts(
     info: &mut FormulaMetadataInfo,
 ) -> OoxmlResult<()> {
     let mut saw_root = false;
+    let mut part_cell_count: Option<u32> = None;
+    let mut part_value_count: Option<u32> = None;
     visit_xml_events(part, xml, limits, |event, depth, span| match event {
         Event::Start(element) | Event::Empty(element) => {
             let local = element.local_name().into_inner();
@@ -369,7 +375,7 @@ fn parse_metadata_counts(
                     })
                     .transpose()?
                     .unwrap_or(0);
-                info.cell_metadata_count = Some(count);
+                part_cell_count = Some(part_cell_count.unwrap_or(0).saturating_add(count));
             } else if depth == 2 && local == "valueMetadata" {
                 let count = attribute_local_value(part, element, "count", span.raw_start as u64)?
                     .map(|value| {
@@ -381,7 +387,7 @@ fn parse_metadata_counts(
                     })
                     .transpose()?
                     .unwrap_or(0);
-                info.value_metadata_count = Some(count);
+                part_value_count = Some(part_value_count.unwrap_or(0).saturating_add(count));
             }
             Ok(())
         }
@@ -396,6 +402,28 @@ fn parse_metadata_counts(
             offset: 0,
             detail: "missing <metadata> root element".to_owned(),
         });
+    }
+    if let Some(count) = part_cell_count {
+        match info.cell_metadata_count {
+            None => info.cell_metadata_count = Some(count),
+            Some(existing) => {
+                info.cell_metadata_count = Some(existing.saturating_add(count));
+                info.issues.push(format!(
+                    "multiple metadata parts declare cellMetadata counts; merged count from {part}"
+                ));
+            }
+        }
+    }
+    if let Some(count) = part_value_count {
+        match info.value_metadata_count {
+            None => info.value_metadata_count = Some(count),
+            Some(existing) => {
+                info.value_metadata_count = Some(existing.saturating_add(count));
+                info.issues.push(format!(
+                    "multiple metadata parts declare valueMetadata counts; merged count from {part}"
+                ));
+            }
+        }
     }
     Ok(())
 }

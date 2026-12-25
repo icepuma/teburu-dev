@@ -514,3 +514,39 @@ fn replayed_payload_is_lazy_and_edits_do_not_mutate_a_clone() {
     assert!(entry.is_dirty());
     assert!(!original.is_dirty());
 }
+
+#[test]
+fn folded_index_tracks_case_conflicts_and_removals() {
+    let mut pkg = Package::from_parts(vec![part("xl/Alpha.xml", b"1")], None).expect("package");
+    assert_eq!(
+        pkg.insert_part(part("xl/alpha.xml", b"2")),
+        Err(PackageError::CaseConflict {
+            existing: name("xl/Alpha.xml"),
+            incoming: name("xl/alpha.xml"),
+        })
+    );
+    assert_eq!(
+        pkg.insert_part(part("xl/Alpha.xml", b"2")),
+        Err(PackageError::DuplicatePart {
+            name: name("xl/Alpha.xml"),
+        })
+    );
+    pkg.insert_part(part("xl/Beta.xml", b"3")).expect("beta");
+    assert!(pkg.remove_part(&name("xl/Alpha.xml")).is_some());
+    // After removal, lowercase Alpha is allowed and Beta remains indexed.
+    assert_eq!(
+        pkg.insert_part(part("xl/beta.xml", b"4")),
+        Err(PackageError::CaseConflict {
+            existing: name("xl/Beta.xml"),
+            incoming: name("xl/beta.xml"),
+        })
+    );
+    pkg.insert_part(part("xl/alpha.xml", b"5"))
+        .expect("reinsert folded");
+    assert_eq!(
+        pkg.replace_part(part("xl/alpha.xml", b"6"))
+            .expect("replace")
+            .map(|p| p.payload().to_vec()),
+        Some(b"5".to_vec())
+    );
+}

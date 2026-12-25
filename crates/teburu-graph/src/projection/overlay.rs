@@ -408,6 +408,19 @@ pub(super) fn apply_computation_overlay_to_assembler(
             .or_default()
             .push(edge);
     }
+    let base_reference_counts = if by_source.is_empty() {
+        BTreeMap::new()
+    } else {
+        let mut counts: BTreeMap<NodeId, usize> = BTreeMap::new();
+        for edge in assembler.edges.values() {
+            if edge.kind == EdgeKind::References
+                && !property_is_true(&edge.properties, CALC_OVERLAY_PROPERTY)
+            {
+                *counts.entry(edge.from.clone()).or_insert(0) += 1;
+            }
+        }
+        counts
+    };
     for (source_key, mut edges) in by_source {
         let source_id = ids::cell_node_id(workbook.id(), &source_key.0, source_key.1);
         if !assembler.nodes.contains_key(&source_id) {
@@ -432,15 +445,7 @@ pub(super) fn apply_computation_overlay_to_assembler(
                 && left.target_sheet_id == right.target_sheet_id
                 && left.bounds == right.bounds
         });
-        let base_count = assembler
-            .edges
-            .values()
-            .filter(|edge| {
-                edge.from == source_id
-                    && edge.kind == EdgeKind::References
-                    && !property_is_true(&edge.properties, CALC_OVERLAY_PROPERTY)
-            })
-            .count();
+        let base_count = base_reference_counts.get(&source_id).copied().unwrap_or(0);
         for (index, dependency) in edges.iter().enumerate() {
             let bounds = RangeBounds::from_range_ref(dependency.bounds);
             let spec = single_sheet_range_spec(

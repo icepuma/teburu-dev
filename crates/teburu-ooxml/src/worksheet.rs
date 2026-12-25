@@ -144,6 +144,7 @@ pub fn patch_worksheet_part(
 pub struct WorksheetPatcher<'a> {
     xml: &'a [u8],
     layout: WorksheetLayout,
+    limits: Limits,
     patches: BTreeMap<CellAddr, CellPatch>,
 }
 
@@ -159,6 +160,7 @@ impl<'a> WorksheetPatcher<'a> {
         Ok(Self {
             xml,
             layout,
+            limits: limits.clone(),
             patches: BTreeMap::new(),
         })
     }
@@ -173,12 +175,12 @@ impl<'a> WorksheetPatcher<'a> {
         if value.is_empty() {
             self.patches.insert(addr, CellPatch::Clear { addr });
         } else {
-            // Validate encoding eagerly; actual planning happens in `finish`.
+            // Validate encoding eagerly against the patcher's limits.
             let _ = crate::lossless::plan_cell_write(
                 Some(&Cell::from_value(value.clone())),
                 None,
                 crate::options::CachedValueMode::PreserveCached,
-                &Limits::default(),
+                &self.limits,
             )?;
             self.patches
                 .insert(addr, CellPatch::SetValue { addr, value });
@@ -196,7 +198,7 @@ impl<'a> WorksheetPatcher<'a> {
             Some(&Cell::from_formula(formula.clone())),
             None,
             crate::options::CachedValueMode::PreserveCached,
-            &Limits::default(),
+            &self.limits,
         )?;
         self.patches
             .insert(addr, CellPatch::SetFormula { addr, formula });

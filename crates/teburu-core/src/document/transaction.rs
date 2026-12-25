@@ -1,6 +1,7 @@
 use super::{
-    CellAddr, CellEdit, CellValue, DocumentEdit, DocumentError, EditOutcome, Formula, OverlayKind,
-    SheetId, TransactionOutcome, WorkbookDocument, validate_formula_text,
+    CellAddr, CellEdit, CellValue, DocumentEdit, DocumentError, EditAllowance, EditOutcome,
+    Formula, OverlayKind, SheetId, TransactionOutcome, WorkbookDocument, edits::UndoEntry,
+    validate_formula_text,
 };
 
 /// Staged operation inside a [`DocumentTransaction`].
@@ -40,7 +41,6 @@ enum TransactionOperation {
 #[derive(Debug)]
 pub struct DocumentTransaction<'a> {
     document: &'a mut WorkbookDocument,
-    snapshot: WorkbookDocument,
     operations: Vec<TransactionOperation>,
 }
 
@@ -192,36 +192,38 @@ impl DocumentTransaction<'_> {
     }
 
     /// Discards all staged operations. The document was never mutated during
-    /// staging, and is restored to the begin snapshot defensively.
+    /// staging, so it remains completely unchanged.
     pub fn rollback(self) {
-        let DocumentTransaction {
-            document, snapshot, ..
-        } = self;
-        *document = snapshot;
+        drop(self);
     }
 
     /// Applies all staged operations atomically.
     ///
-    /// On any error the exact pre-transaction document state is restored and
-    /// no partial mutation remains.
+    /// On any error the exact pre-transaction document state is restored via
+    /// the per-operation undo journal and no partial mutation remains.
     ///
     /// # Errors
     ///
     /// Returns the first [`DocumentError`] encountered after restoring the
-    /// snapshot.
+    /// pre-transaction state.
     pub fn commit(self) -> Result<TransactionOutcome, DocumentError> {
         let DocumentTransaction {
             document,
-            snapshot,
             operations,
         } = self;
+        let saved_revision = document.revision();
+        let mut undo_log: Vec<UndoEntry> = Vec::new();
         let mut applied = 0usize;
         let mut unchanged = 0usize;
         let mut overlays_changed = 0usize;
         let result = (|| -> Result<(), DocumentError> {
             for operation in operations {
                 match operation {
-                    TransactionOperation::Edit(edit) => match document.apply_edit(edit)? {
+                    TransactionOperation::Edit(edit) => match document.apply_edit_inner(
+                        &edit,
+                        EditAllowance::None,
+                        Some(&mut undo_log),
+                    )? {
                         EditOutcome::Applied => applied += 1,
                         EditOutcome::Unchanged => unchanged += 1,
                     },
@@ -231,17 +233,34 @@ impl DocumentTransaction<'_> {
                         value,
                         kind,
                     } => {
+                        let old_overlay = document.overlay(&sheet, addr).cloned();
                         if document.set_overlay(&sheet, addr, value, kind)? {
+                            undo_log.push(UndoEntry::Overlay {
+                                sheet,
+                                addr,
+                                old_overlay,
+                            });
                             overlays_changed += 1;
                         }
                     }
                     TransactionOperation::ClearOverlay { sheet, addr } => {
+                        let old_overlay = document.overlay(&sheet, addr).cloned();
                         if document.clear_overlay(&sheet, addr) {
+                            undo_log.push(UndoEntry::Overlay {
+                                sheet,
+                                addr,
+                                old_overlay,
+                            });
                             overlays_changed += 1;
                         }
                     }
                     TransactionOperation::SpillAnchorEdit { sheet, addr, edit } => {
-                        let outcome = document.apply_spill_anchor_edit(&sheet, addr, edit)?;
+                        let outcome = document.apply_spill_anchor_edit_with_undo(
+                            &sheet,
+                            addr,
+                            edit,
+                            &mut undo_log,
+                        )?;
                         let changed =
                             !outcome.cleared_children.is_empty() || outcome.anchor.is_applied();
                         if outcome.anchor.is_unchanged() && outcome.cleared_children.is_empty() {
@@ -254,7 +273,12 @@ impl DocumentTransaction<'_> {
                         sheet,
                         addr,
                         cached,
-                    } => match document.set_formula_cached_value(&sheet, addr, cached)? {
+                    } => match document.set_formula_cached_value_inner(
+                        &sheet,
+                        addr,
+                        cached,
+                        Some(&mut undo_log),
+                    )? {
                         EditOutcome::Applied => applied += 1,
                         EditOutcome::Unchanged => unchanged += 1,
                     },
@@ -270,7 +294,7 @@ impl DocumentTransaction<'_> {
                 revision: document.revision(),
             }),
             Err(error) => {
-                *document = snapshot;
+                document.restore_undo_entries(saved_revision, undo_log);
                 Err(error)
             }
         }
@@ -283,10 +307,8 @@ impl WorkbookDocument {
     /// mutating this document; call [`DocumentTransaction::commit`] to apply
     /// atomically or [`DocumentTransaction::rollback`] to discard.
     pub fn begin_transaction(&mut self) -> DocumentTransaction<'_> {
-        let snapshot = self.clone();
         DocumentTransaction {
             document: self,
-            snapshot,
             operations: Vec::new(),
         }
     }

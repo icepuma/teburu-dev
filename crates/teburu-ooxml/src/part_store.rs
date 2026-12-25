@@ -13,8 +13,10 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::fmt;
 use std::io::{Cursor, Read, Write};
 use std::mem::size_of;
+use std::sync::Arc;
 
 use crc32fast::Hasher;
 use teburu_core::{CompressionMethod, Limits, PartName, ZipEntryMetadata};
@@ -22,6 +24,7 @@ use zip::ZipArchive;
 
 use crate::detect::{FormatDetection, detect_format};
 use crate::error::{OoxmlError, OoxmlResult};
+use crate::reader::ArchiveBytes;
 
 const STREAM_BUFFER_BYTES: usize = 64 * 1024;
 
@@ -99,11 +102,36 @@ impl PartEntry {
     }
 }
 
+/// Shared archive bytes paired with a parsed, cloneable ZIP central directory
+/// so repeated deflated reads avoid re-parsing the central directory.
+#[derive(Clone)]
+struct CachedArchive {
+    bytes: Arc<Vec<u8>>,
+    zip: ZipArchive<Cursor<ArchiveBytes>>,
+}
+
+impl fmt::Debug for CachedArchive {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CachedArchive")
+            .field("bytes", &self.bytes)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for CachedArchive {
+    fn eq(&self, other: &Self) -> bool {
+        self.bytes == other.bytes
+    }
+}
+
+impl Eq for CachedArchive {}
+
 /// Lazy validated OPC archive: original bytes + entry metadata, with on-demand
 /// decompression and bounded streaming access.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartStore {
-    archive: Vec<u8>,
+    archive: CachedArchive,
     entries: Vec<PartEntry>,
     index: BTreeMap<PartName, usize>,
     archive_comment: Option<Vec<u8>>,
@@ -152,7 +180,8 @@ impl PartStore {
             FormatDetection::NotZip => return Err(OoxmlError::NotZip),
         }
 
-        let mut archive = ZipArchive::new(Cursor::new(bytes.as_slice()))
+        let bytes = Arc::new(bytes);
+        let mut archive = ZipArchive::new(Cursor::new(ArchiveBytes(Arc::clone(&bytes))))
             .map_err(|error| map_zip_error("opening ZIP central directory", error))?;
         if archive.has_duplicate_names() {
             return Err(OoxmlError::DuplicateZipEntry);
@@ -343,7 +372,10 @@ impl PartStore {
             return Err(OoxmlError::EmptyArchive);
         }
         Ok(Self {
-            archive: bytes,
+            archive: CachedArchive {
+                bytes,
+                zip: archive,
+            },
             entries,
             index,
             archive_comment,
@@ -355,7 +387,7 @@ impl PartStore {
     /// Returns the original archive bytes.
     #[must_use]
     pub fn original_archive(&self) -> &[u8] {
-        &self.archive
+        &self.archive.bytes
     }
 
     /// Returns the archive-level ZIP comment, if non-empty.
@@ -425,7 +457,7 @@ impl PartStore {
     #[must_use]
     pub fn memory_estimate_bytes(&self) -> usize {
         size_of::<Self>()
-            + self.archive.len()
+            + self.archive.bytes.len()
             + self.entries.capacity() * size_of::<PartEntry>()
             + self
                 .entries
@@ -444,7 +476,7 @@ impl PartStore {
     #[must_use]
     pub fn metadata_memory_estimate_bytes(&self) -> usize {
         self.memory_estimate_bytes()
-            .saturating_sub(self.archive.len())
+            .saturating_sub(self.archive.bytes.len())
     }
 
     fn lookup(&self, name: &PartName) -> OoxmlResult<&PartEntry> {
@@ -467,6 +499,7 @@ impl PartStore {
                 detail: format!("stored entry '{}' range overflows usize", entry.name),
             })?;
         self.archive
+            .bytes
             .get(start..end)
             .ok_or_else(|| OoxmlError::InvalidArchive {
                 detail: format!("stored entry '{}' extends past archive end", entry.name),
@@ -491,13 +524,12 @@ impl PartStore {
         Ok(())
     }
 
-    fn open_archive(&self) -> OoxmlResult<ZipArchive<Cursor<&[u8]>>> {
-        ZipArchive::new(Cursor::new(self.archive.as_slice()))
-            .map_err(|error| map_zip_error("opening ZIP central directory", error))
+    fn open_archive(&self) -> ZipArchive<Cursor<ArchiveBytes>> {
+        self.archive.zip.clone()
     }
 
     fn read_deflated(&self, entry: &PartEntry) -> OoxmlResult<Vec<u8>> {
-        let mut archive = self.open_archive()?;
+        let mut archive = self.open_archive();
         let mut file = archive
             .by_index(entry.zip_index)
             .map_err(|error| map_zip_error(entry.name.as_str(), error))?;
@@ -606,7 +638,7 @@ impl PartStore {
                 })?;
             return Ok(bytes.len() as u64);
         }
-        let mut archive = self.open_archive()?;
+        let mut archive = self.open_archive();
         let mut file = archive
             .by_index(entry.zip_index)
             .map_err(|error| map_zip_error(entry.name.as_str(), error))?;

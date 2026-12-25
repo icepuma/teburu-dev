@@ -221,27 +221,22 @@ pub(super) fn patch_worksheet_with_layout(
         let row_prefix = layout
             .sheet_data
             .as_ref()
-            .and_then(|sheet_data| sheet_data.prefix.clone())
-            .or_else(|| layout.root.prefix.clone());
-        let mut new_rows = String::new();
-        for (row_number, cells) in &missing_row_cells {
-            let mut cells = cells.clone();
-            cells.sort_by_key(|(addr, _, _)| addr.col());
-            let qname = qualified_name(row_prefix.as_deref(), "row");
-            new_rows.push_str(&format!("<{qname} r=\"{row_number}\">"));
-            for (addr, cell, encoded) in &cells {
-                new_rows.push_str(&build_new_cell_xml(
-                    row_prefix.as_deref(),
-                    *addr,
-                    cell,
-                    encoded,
-                )?);
-            }
-            new_rows.push_str(&format!("</{qname}>"));
-        }
+            .and_then(|sheet_data| sheet_data.prefix.as_deref())
+            .or(layout.root.prefix.as_deref());
+        let qname = qualified_name(row_prefix, "row");
 
         if let Some(sheet_data) = &layout.sheet_data {
             if sheet_data.self_closing {
+                let mut new_rows = String::new();
+                for (row_number, mut cells) in missing_row_cells {
+                    append_missing_row_xml(
+                        &mut new_rows,
+                        row_prefix,
+                        &qname,
+                        row_number,
+                        &mut cells,
+                    )?;
+                }
                 let tag_text = decode_start_tag_for_edit(
                     part,
                     layout.encoding,
@@ -253,8 +248,8 @@ pub(super) fn patch_worksheet_with_layout(
                 let replacement = format!("{opened}{new_rows}</{}>", sheet_data.qname);
                 edits.replace_utf8(sheet_data.start, sheet_data.end, &replacement);
             } else {
-                for row_number in missing_row_cells.keys() {
-                    let anchor = layout.rows.range((*row_number + 1)..).next().map_or_else(
+                for (row_number, mut cells) in missing_row_cells {
+                    let anchor = layout.rows.range((row_number + 1)..).next().map_or_else(
                         || {
                             sheet_data
                                 .other_child_start
@@ -262,29 +257,24 @@ pub(super) fn patch_worksheet_with_layout(
                         },
                         |(_, row)| row.start,
                     );
-                    // Find the newly generated row XML for this row in order.
-                    let row_prefix_local = sheet_data
-                        .prefix
-                        .as_deref()
-                        .or(layout.root.prefix.as_deref());
-                    let qname = qualified_name(row_prefix_local, "row");
-                    let cells = &missing_row_cells[row_number];
-                    let mut row_xml = format!("<{qname} r=\"{row_number}\">");
-                    for (addr, cell, encoded) in cells {
-                        row_xml.push_str(&build_new_cell_xml(
-                            row_prefix_local,
-                            *addr,
-                            cell,
-                            encoded,
-                        )?);
-                    }
-                    row_xml.push_str(&format!("</{qname}>"));
+                    let mut row_xml = String::new();
+                    append_missing_row_xml(
+                        &mut row_xml,
+                        row_prefix,
+                        &qname,
+                        row_number,
+                        &mut cells,
+                    )?;
                     edits.insert_utf8(anchor, &row_xml);
                 }
             }
         } else {
-            let qname = qualified_name(layout.root.prefix.as_deref(), "sheetData");
-            let sheet_data_xml = format!("<{qname}>{new_rows}</{qname}>");
+            let mut new_rows = String::new();
+            for (row_number, mut cells) in missing_row_cells {
+                append_missing_row_xml(&mut new_rows, row_prefix, &qname, row_number, &mut cells)?;
+            }
+            let sd_qname = qualified_name(layout.root.prefix.as_deref(), "sheetData");
+            let sheet_data_xml = format!("<{sd_qname}>{new_rows}</{sd_qname}>");
             if layout.root.self_closing {
                 let tag_text = decode_start_tag_for_edit(
                     part,
@@ -437,6 +427,22 @@ fn find_cell(row: &RowLayout, col: u32) -> Option<&CellLayout> {
         .binary_search_by_key(&col, |cell| cell.addr.col())
         .ok()?;
     row.cells.get(position)
+}
+
+fn append_missing_row_xml(
+    out: &mut String,
+    row_prefix: Option<&str>,
+    qname: &str,
+    row_number: u32,
+    cells: &mut [(CellAddr, &Cell, EncodedCellContent)],
+) -> OoxmlResult<()> {
+    cells.sort_by_key(|(addr, _, _)| addr.col());
+    out.push_str(&format!("<{qname} r=\"{row_number}\">"));
+    for (addr, cell, encoded) in cells.iter() {
+        out.push_str(&build_new_cell_xml(row_prefix, *addr, cell, encoded)?);
+    }
+    out.push_str(&format!("</{qname}>"));
+    Ok(())
 }
 
 fn qualified_name(prefix: Option<&str>, local: &str) -> String {

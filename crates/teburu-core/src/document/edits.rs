@@ -1,10 +1,91 @@
+use std::borrow::Cow;
+use std::sync::Arc;
+
 use super::{
-    BatchOutcome, Cell, CellAddr, CellEdit, CellValue, DocumentEdit, DocumentError, EditAllowance,
-    EditOutcome, Formula, OverlayKind, RangeRef, SheetId, StructuralChange, WorkbookDocument,
-    spill_range, validate_formula_text, with_previous_metadata,
+    BatchOutcome, Cell, CellAddr, CellChange, CellEdit, CellOverlay, CellValue, DocumentEdit,
+    DocumentError, EditAllowance, EditOutcome, Formula, OverlayKind, RangeRef, Revision, SheetId,
+    StructuralChange, WorkbookDocument, spill_range, validate_formula_text, with_previous_metadata,
 };
 
+pub(super) enum UndoEntry {
+    Cell {
+        sheet: SheetId,
+        addr: CellAddr,
+        old_cell: Option<Cell>,
+        old_phonetic: Option<Arc<str>>,
+        old_change: Option<CellChange>,
+    },
+    Overlay {
+        sheet: SheetId,
+        addr: CellAddr,
+        old_overlay: Option<CellOverlay>,
+    },
+    SpillAnchorRemoved {
+        sheet_index: usize,
+        index: usize,
+        addr: CellAddr,
+    },
+}
+
 impl WorkbookDocument {
+    pub(super) fn restore_undo_entries(
+        &mut self,
+        saved_revision: Revision,
+        entries: Vec<UndoEntry>,
+    ) {
+        for entry in entries.into_iter().rev() {
+            match entry {
+                UndoEntry::Cell {
+                    sheet,
+                    addr,
+                    old_cell,
+                    old_phonetic,
+                    old_change,
+                } => {
+                    if let Some(target_sheet) = self.workbook.sheet_mut(&sheet) {
+                        match old_cell {
+                            Some(cell) => {
+                                let _ = target_sheet.data_mut().insert(addr, cell);
+                                if let Some(guide) = old_phonetic {
+                                    let _ = target_sheet.data_mut().set_phonetic(addr, guide);
+                                }
+                            }
+                            None => {
+                                let _ = target_sheet.data_mut().remove(addr);
+                            }
+                        }
+                    }
+                    self.changes.restore_entry(sheet, addr, old_change);
+                }
+                UndoEntry::Overlay {
+                    sheet,
+                    addr,
+                    old_overlay,
+                } => {
+                    let key = (sheet, addr);
+                    match old_overlay {
+                        Some(overlay) => {
+                            self.overlays.insert(key, overlay);
+                        }
+                        None => {
+                            self.overlays.remove(&key);
+                        }
+                    }
+                }
+                UndoEntry::SpillAnchorRemoved {
+                    sheet_index,
+                    index,
+                    addr,
+                } => {
+                    let anchors = self.spill_anchors.entry(sheet_index).or_default();
+                    let pos = index.min(anchors.len());
+                    anchors.insert(pos, addr);
+                }
+            }
+        }
+        self.revision = saved_revision;
+    }
+
     /// Applies a single committed edit.
     ///
     /// On an actual change the sparse model is updated, the change set is
@@ -23,15 +104,16 @@ impl WorkbookDocument {
         reason = "public API accepts owned edit values for ergonomic callers"
     )]
     pub fn apply_edit(&mut self, edit: DocumentEdit) -> Result<EditOutcome, DocumentError> {
-        self.apply_edit_inner(&edit, EditAllowance::None)
+        self.apply_edit_inner(&edit, EditAllowance::None, None)
     }
 
     pub(super) fn apply_edit_inner(
         &mut self,
         edit: &DocumentEdit,
         allowance: EditAllowance,
+        undo: Option<&mut Vec<UndoEntry>>,
     ) -> Result<EditOutcome, DocumentError> {
-        self.apply_cell_edit(edit, allowance, true)
+        self.apply_cell_edit(edit, allowance, true, undo)
     }
 
     /// Removes a cell with its style and metadata.
@@ -50,7 +132,7 @@ impl WorkbookDocument {
         addr: CellAddr,
     ) -> Result<EditOutcome, DocumentError> {
         let edit = DocumentEdit::clear(sheet.clone(), addr);
-        self.apply_cell_edit(&edit, EditAllowance::None, false)
+        self.apply_cell_edit(&edit, EditAllowance::None, false, None)
     }
 
     fn apply_cell_edit(
@@ -58,6 +140,7 @@ impl WorkbookDocument {
         edit: &DocumentEdit,
         allowance: EditAllowance,
         keep_style: bool,
+        undo: Option<&mut Vec<UndoEntry>>,
     ) -> Result<EditOutcome, DocumentError> {
         if let Some(blocker) = self.fidelity.edit_blockers().first() {
             return Err(DocumentError::UnsupportedEdit {
@@ -85,7 +168,10 @@ impl WorkbookDocument {
                 range,
             });
         }
-        let current = self.workbook.sheets()[sheet_index].cell(edit.addr).cloned();
+        let current = self.workbook.sheets()[sheet_index]
+            .data()
+            .get_compact(edit.addr)
+            .map(Cow::into_owned);
         let cleared = || {
             let style = current.as_ref().and_then(Cell::style_index);
             style
@@ -161,6 +247,19 @@ impl WorkbookDocument {
             .revision
             .checked_next()
             .ok_or(DocumentError::RevisionOverflow)?;
+        if let Some(undo_log) = undo {
+            let old_phonetic = self.workbook.sheets()[sheet_index]
+                .data()
+                .phonetic_arc(edit.addr);
+            let old_change = self.changes.entry_cloned(&edit.sheet, edit.addr);
+            undo_log.push(UndoEntry::Cell {
+                sheet: edit.sheet.clone(),
+                addr: edit.addr,
+                old_cell: current.clone(),
+                old_phonetic,
+                old_change,
+            });
+        }
         let Some(sheet) = self.workbook.sheet_at_mut(sheet_index) else {
             return Err(DocumentError::UnknownSheet {
                 sheet: edit.sheet.clone(),
@@ -217,34 +316,15 @@ impl WorkbookDocument {
         I: IntoIterator<Item = DocumentEdit>,
     {
         let saved_revision = self.revision;
-        let mut applied_log: Vec<(SheetId, CellAddr, Option<Cell>)> = Vec::new();
+        let mut undo_log = Vec::new();
         let mut applied = 0usize;
         let mut unchanged = 0usize;
         for edit in edits {
-            let before = self.cell(&edit.sheet, edit.addr).cloned();
-            match self.apply_edit(edit.clone()) {
-                Ok(EditOutcome::Applied) => {
-                    applied += 1;
-                    applied_log.push((edit.sheet, edit.addr, before));
-                }
+            match self.apply_edit_inner(&edit, EditAllowance::None, Some(&mut undo_log)) {
+                Ok(EditOutcome::Applied) => applied += 1,
                 Ok(EditOutcome::Unchanged) => unchanged += 1,
                 Err(error) => {
-                    for (sheet_id, addr, old_cell) in applied_log.into_iter().rev() {
-                        let new_cell = self.cell(&sheet_id, addr).cloned();
-                        if let Some(sheet) = self.workbook.sheet_mut(&sheet_id) {
-                            match old_cell.clone() {
-                                Some(cell) => {
-                                    let _ = sheet.data_mut().insert(addr, cell);
-                                }
-                                None => {
-                                    let _ = sheet.data_mut().remove(addr);
-                                }
-                            }
-                        }
-                        // Recording the reverse edit restores the change entry.
-                        self.changes.record(sheet_id, addr, new_cell, old_cell);
-                    }
-                    self.revision = saved_revision;
+                    self.restore_undo_entries(saved_revision, undo_log);
                     return Err(error);
                 }
             }
@@ -274,6 +354,16 @@ impl WorkbookDocument {
         addr: CellAddr,
         cached: Option<CellValue>,
     ) -> Result<EditOutcome, DocumentError> {
+        self.set_formula_cached_value_inner(sheet, addr, cached, None)
+    }
+
+    pub(super) fn set_formula_cached_value_inner(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        cached: Option<CellValue>,
+        undo: Option<&mut Vec<UndoEntry>>,
+    ) -> Result<EditOutcome, DocumentError> {
         if let Some(blocker) = self.fidelity.edit_blockers().first() {
             return Err(DocumentError::UnsupportedEdit {
                 reason: format!("edits blocked by fidelity report: {blocker}"),
@@ -299,8 +389,9 @@ impl WorkbookDocument {
             });
         }
         let current = self.workbook.sheets()[sheet_index]
-            .cell(addr)
-            .cloned()
+            .data()
+            .get_compact(addr)
+            .map(Cow::into_owned)
             .ok_or_else(|| DocumentError::UnsupportedEdit {
                 reason: format!("cell {addr} on sheet {sheet} is not a formula cell"),
             })?;
@@ -324,6 +415,19 @@ impl WorkbookDocument {
             .revision
             .checked_next()
             .ok_or(DocumentError::RevisionOverflow)?;
+        if let Some(undo_log) = undo {
+            let old_phonetic = self.workbook.sheets()[sheet_index]
+                .data()
+                .phonetic_arc(addr);
+            let old_change = self.changes.entry_cloned(sheet, addr);
+            undo_log.push(UndoEntry::Cell {
+                sheet: sheet.clone(),
+                addr,
+                old_cell: Some(current.clone()),
+                old_phonetic,
+                old_change,
+            });
+        }
         let mut new_cell = current.clone();
         if let Some(new_formula) = new_cell.formula_mut() {
             new_formula.set_cached_value(cached);

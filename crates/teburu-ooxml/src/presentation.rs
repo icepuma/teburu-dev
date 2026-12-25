@@ -81,7 +81,7 @@ impl Presentation {
         }
         let base = crate::emit_document_with_default_options(doc, limits)?.into_bytes();
         let mut package = crate::read_package_owned(base, limits)?.into_package();
-        let book = find_workbook_part(&package)?;
+        let book = find_workbook_part(&package, limits)?;
         let parts = resolve_worksheet_parts(&package, &book, doc.workbook().sheets(), limits)?;
         if let Some((structure, windows)) = self.protection {
             let tag = format!(

@@ -542,6 +542,10 @@ impl SheetData {
         self.phonetics.get(&addr).map(AsRef::as_ref)
     }
 
+    pub(crate) fn phonetic_arc(&self, addr: CellAddr) -> Option<Arc<str>> {
+        self.phonetics.get(&addr).cloned()
+    }
+
     /// Returns the number of stored (non-blank) cells.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -644,15 +648,21 @@ impl SheetData {
 
     /// Iterates stored cells in deterministic row-major order.
     pub fn iter(&self) -> impl Iterator<Item = (CellAddr, &Cell)> + '_ {
-        Self::merge(self.cells.iter(), self.columns.entries(1, crate::MAX_ROWS))
-            .map(|(a, c)| (a, c.reference()))
+        Self::merge(
+            self.cells.iter(),
+            self.columns.entries(1, crate::MAX_ROWS, 1, crate::MAX_COLS),
+        )
+        .map(|(a, c)| (a, c.reference()))
     }
 
     /// Scans in row-major order without populating numeric reference caches.
     /// Numbers are temporary values. Other cells borrow their existing storage.
     pub fn iter_compact(&self) -> impl Iterator<Item = (CellAddr, Cow<'_, Cell>)> {
-        Self::merge(self.cells.iter(), self.columns.entries(1, crate::MAX_ROWS))
-            .map(|(a, c)| (a, c.view()))
+        Self::merge(
+            self.cells.iter(),
+            self.columns.entries(1, crate::MAX_ROWS, 1, crate::MAX_COLS),
+        )
+        .map(|(a, c)| (a, c.view()))
     }
 
     fn merge<'a>(
@@ -677,7 +687,11 @@ impl SheetData {
 
     /// Iterates stored addresses in deterministic row-major order.
     pub fn keys(&self) -> impl Iterator<Item = CellAddr> + '_ {
-        Self::merge(self.cells.iter(), self.columns.entries(1, crate::MAX_ROWS)).map(|(a, _)| a)
+        Self::merge(
+            self.cells.iter(),
+            self.columns.entries(1, crate::MAX_ROWS, 1, crate::MAX_COLS),
+        )
+        .map(|(a, _)| a)
     }
 
     /// Iterates stored cells in deterministic row-major order.
@@ -719,10 +733,11 @@ impl SheetData {
             used.col_count() / 16 > bottom_right.col().saturating_sub(top_left.col())
         });
         let (first, last) = (top_left.row(), bottom_right.row());
+        let (left, right) = (top_left.col(), bottom_right.col());
         let seek = wide.then(|| self.packed_cells(range, first, last));
         let scan = (!wide).then(|| {
             self.columns
-                .entries(first, last)
+                .entries(first, last, left, right)
                 .filter(move |(addr, _)| range.contains(*addr))
         });
         let packed = seek.into_iter().flatten().chain(scan.into_iter().flatten());
@@ -742,7 +757,12 @@ impl SheetData {
             if from > last {
                 return None;
             }
-            let row = self.columns.entries(from, last).next()?.0.row();
+            let row = self
+                .columns
+                .entries(from, last, left, right)
+                .next()?
+                .0
+                .row();
             from = row + 1;
             Some(row)
         })
