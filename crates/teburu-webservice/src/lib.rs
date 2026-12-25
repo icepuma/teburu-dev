@@ -462,6 +462,12 @@ struct CreateSessionRequest {
 }
 
 fn create_session(request: &Request, state: &mut State) -> Result<Response, AppError> {
+    if state.sessions.len() >= state.config.max_sessions {
+        return Err(AppError::session_limit(format!(
+            "session limit {} reached; delete an existing session first",
+            state.config.max_sessions
+        )));
+    }
     let payload: CreateSessionRequest = parse_json(&request.body, "create session request")?;
     if payload.workbook_base64.is_some() == payload.bundle_base64.is_some() {
         return Err(AppError::bad_request(
@@ -512,12 +518,6 @@ fn create_session(request: &Request, state: &mut State) -> Result<Response, AppE
     let f0_eligible = runtime.base_document().is_f0_eligible();
     let session_state = runtime.session_state().as_str();
 
-    if state.sessions.len() >= state.config.max_sessions {
-        return Err(AppError::session_limit(format!(
-            "session limit {} reached; delete an existing session first",
-            state.config.max_sessions
-        )));
-    }
     let session_id = format!("s{}", state.next_id);
     state.next_id = state.next_id.saturating_add(1);
     state.sessions.insert(session_id.clone(), runtime);
@@ -591,9 +591,9 @@ fn provide_input_responses(
     if !responses.is_empty() {
         runtime.provide_inputs(responses)?;
     } else {
-        for decline in &payload.declines {
-            runtime.decline_input(RequestId::from(decline.clone()))?;
-        }
+        runtime
+            .inner_mut()
+            .decline_inputs(payload.declines.iter().cloned().map(RequestId::from))?;
     }
     Ok(Response::json_text(200, runtime.snapshot_json()?))
 }
@@ -641,9 +641,9 @@ fn provide_capability_responses(
     if !results.is_empty() {
         runtime.provide_capability_results(results)?;
     } else {
-        for decline in &payload.declines {
-            runtime.decline_capability(RequestId::from(decline.clone()))?;
-        }
+        runtime
+            .inner_mut()
+            .decline_capabilities(payload.declines.iter().cloned().map(RequestId::from))?;
     }
     Ok(Response::json_text(200, runtime.snapshot_json()?))
 }

@@ -48,7 +48,7 @@ use teburu_core::workbook::Workbook;
 use teburu_graph::WorkbookGraph;
 use teburu_graph::overlay::GraphComputationOverlay;
 use teburu_ooxml::{EmitOptions, EmittedWorkbook, emit_document};
-use teburu_wire::bundle::{BundleBlob, GraphBundleMetadata, encode_bundle};
+use teburu_wire::bundle::{BundleBlob, BundleLimits, GraphBundleMetadata, encode_bundle};
 pub use teburu_wire::bundle::{BundleError, BundleFormat, RestoredBundle, WorkbookBundle};
 
 use crate::error::FacadeError;
@@ -278,7 +278,11 @@ pub fn export_graph_only_zip_bytes(graph: &WorkbookGraph) -> Result<Vec<u8>, Fac
 ///
 /// Returns [`FacadeError::Bundle`] on any decode/validation/restore failure.
 pub fn import_bundle_json(input: &str) -> Result<RestoredBundle, FacadeError> {
-    Ok(WorkbookBundle::from_json_str(input)?.restore()?)
+    Ok(WorkbookBundle::restore_from_bytes(
+        input.as_bytes(),
+        BundleFormat::Json,
+        &BundleLimits::default(),
+    )?)
 }
 
 /// Decodes and restores a canonical single-file JSON bundle from bytes.
@@ -287,7 +291,11 @@ pub fn import_bundle_json(input: &str) -> Result<RestoredBundle, FacadeError> {
 ///
 /// See [`import_bundle_json`].
 pub fn import_bundle_json_bytes(input: &[u8]) -> Result<RestoredBundle, FacadeError> {
-    Ok(WorkbookBundle::from_json_bytes(input)?.restore()?)
+    Ok(WorkbookBundle::restore_from_bytes(
+        input,
+        BundleFormat::Json,
+        &BundleLimits::default(),
+    )?)
 }
 
 /// Decodes and restores an NDJSON directory map bundle.
@@ -299,7 +307,10 @@ pub fn import_bundle_json_bytes(input: &[u8]) -> Result<RestoredBundle, FacadeEr
 pub fn import_bundle_ndjson(
     entries: &BTreeMap<String, Vec<u8>>,
 ) -> Result<RestoredBundle, FacadeError> {
-    Ok(WorkbookBundle::from_directory_map(entries)?.restore()?)
+    Ok(WorkbookBundle::restore_from_directory_map(
+        entries,
+        &BundleLimits::default(),
+    )?)
 }
 
 /// Decodes and restores a deterministic ZIP container bundle.
@@ -309,7 +320,11 @@ pub fn import_bundle_ndjson(
 /// Returns [`FacadeError::Bundle`] on malformed/unsafe ZIP, missing/corrupt
 /// blobs, schema/hash/graph errors, or restore failure.
 pub fn import_bundle_zip_bytes(input: &[u8]) -> Result<RestoredBundle, FacadeError> {
-    Ok(WorkbookBundle::from_zip_bytes(input)?.restore()?)
+    Ok(WorkbookBundle::restore_from_bytes(
+        input,
+        BundleFormat::ZipContainer,
+        &BundleLimits::default(),
+    )?)
 }
 
 /// Decodes and restores a bundle in the requested single-file format.
@@ -321,8 +336,11 @@ pub fn import_bundle_bytes(
     input: &[u8],
     format: BundleFormat,
 ) -> Result<RestoredBundle, FacadeError> {
-    let bundle = teburu_wire::bundle::decode_bundle(input, format)?;
-    Ok(bundle.restore()?)
+    Ok(WorkbookBundle::restore_from_bytes(
+        input,
+        format,
+        &BundleLimits::default(),
+    )?)
 }
 
 /// Verifies that every blob referenced by a restored full bundle is present
@@ -340,15 +358,29 @@ pub fn import_bundle_bytes(
 /// [`BundleError::BlobSizeMismatch`], or
 /// [`BundleError::BlobMetadataMismatch`].
 pub fn verify_restored_bundle_blobs(restored: &RestoredBundle) -> Result<(), FacadeError> {
+    let blobs_sorted = restored
+        .blobs
+        .windows(2)
+        .all(|pair| pair[0].sha256 < pair[1].sha256);
+    let descriptors_sorted = restored
+        .manifest
+        .blob_descriptors
+        .windows(2)
+        .all(|pair| pair[0].sha256 < pair[1].sha256);
     let lookup = |sha256: &str, referenced_by: &str| -> Result<&BundleBlob, BundleError> {
-        restored
-            .blobs
-            .iter()
-            .find(|blob| blob.sha256 == sha256)
-            .ok_or_else(|| BundleError::MissingBlob {
-                sha256: sha256.to_owned(),
-                referenced_by: referenced_by.to_owned(),
-            })
+        let found = if blobs_sorted {
+            restored
+                .blobs
+                .binary_search_by(|blob| blob.sha256.as_str().cmp(sha256))
+                .ok()
+                .map(|index| &restored.blobs[index])
+        } else {
+            restored.blobs.iter().find(|blob| blob.sha256 == sha256)
+        };
+        found.ok_or_else(|| BundleError::MissingBlob {
+            sha256: sha256.to_owned(),
+            referenced_by: referenced_by.to_owned(),
+        })
     };
 
     for (index, descriptor) in restored.manifest.blob_descriptors.iter().enumerate() {
@@ -415,12 +447,20 @@ pub fn verify_restored_bundle_blobs(restored: &RestoredBundle) -> Result<(), Fac
                 actual,
             }));
         }
-        if !restored
-            .manifest
-            .blob_descriptors
-            .iter()
-            .any(|descriptor| descriptor.sha256 == blob.sha256)
-        {
+        let listed = if descriptors_sorted {
+            restored
+                .manifest
+                .blob_descriptors
+                .binary_search_by(|descriptor| descriptor.sha256.as_str().cmp(&blob.sha256))
+                .is_ok()
+        } else {
+            restored
+                .manifest
+                .blob_descriptors
+                .iter()
+                .any(|descriptor| descriptor.sha256 == blob.sha256)
+        };
+        if !listed {
             return Err(FacadeError::Bundle(BundleError::BlobMetadataMismatch {
                 sha256: blob.sha256.clone(),
                 reason: format!("blob at index {index} is not listed in manifest.blob_descriptors"),

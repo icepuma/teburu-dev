@@ -537,6 +537,29 @@ fn binding_validation_rejects_bad_workbook_targets_and_spill_inputs() {
 }
 
 #[test]
+fn validate_manifest_structure_rejects_non_blob_file_input_default() {
+    let manifest = BindingManifest::new().with_input(
+        InputBinding::new(
+            "upload",
+            BindingTarget::FileInput {
+                name: "upload".to_owned(),
+                media_types: Vec::new(),
+                max_bytes: None,
+            },
+            BindingType::Any,
+        )
+        .with_default(InputValue::text("not-a-blob")),
+    );
+    let structure = validate_manifest_structure(&manifest);
+    assert!(
+        structure
+            .iter()
+            .any(|diag| diag.code == codes::BIND_INVALID_DEFAULT),
+        "expected BIND_INVALID_DEFAULT for non-blob FileInput default, got {structure:?}"
+    );
+}
+
+#[test]
 fn host_provider_descriptor_mockhost_file_picker_and_async_suspension() {
     let host = MockHost::new()
         .with_vfs_file("/workspace/a.txt", b"hello".to_vec())

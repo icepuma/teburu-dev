@@ -16,8 +16,7 @@ pub(crate) use diagnostics::{
 pub(crate) use graph::{edge_from_dto, edge_to_dto, node_from_dto, node_to_dto};
 pub(crate) use package::{
     capabilities_from_dto, capabilities_to_dto, fidelity_from_dto, fidelity_to_dto,
-    package_part_from_dto, part_role_from_wire, part_role_to_wire, zip_metadata_from_dto,
-    zip_metadata_to_dto,
+    part_role_from_wire, part_role_to_wire, zip_metadata_from_dto, zip_metadata_to_dto,
 };
 use workbook::parse_sheet_id;
 pub(crate) use workbook::{
@@ -34,7 +33,7 @@ use teburu_core::document::{
 };
 use teburu_core::ids::{EdgeId, NodeId, SheetId, WorkbookId};
 use teburu_core::limits::Limits;
-use teburu_core::package::{CompressionMethod, PackagePart, PartName, PartRole, ZipEntryMetadata};
+use teburu_core::package::{CompressionMethod, PartRole, ZipEntryMetadata};
 use teburu_core::sheet::{
     Cell, CellContent, Formula, FormulaKind, Sheet, SheetData, SheetKind, SheetVisibility,
 };

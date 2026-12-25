@@ -1,5 +1,13 @@
+use teburu_core::document::{FidelityReport, WorkbookCapabilities};
+use teburu_core::limits::Limits;
+use teburu_core::package::ZipEntryMetadata;
+use teburu_core::workbook::Workbook;
+use teburu_graph::overlay::GraphComputationOverlay;
+
+use crate::base64::Base64Limits;
+
 use super::{
-    BTreeMap, BTreeSet, BundleError, BundleKindDto, GraphValue, Node, NodeKind, PartName,
+    BTreeMap, BTreeSet, BundleError, BundleKindDto, Edge, GraphValue, Node, NodeKind, PartName,
     SCHEMA_VERSION, SheetId, WorkbookBundle, WorkbookId, change_from_dto, compare_hash,
     computation_from_dto, compute_hashes, decode_graph_records, diagnostic_from_dto,
     fidelity_from_dto, limits_from_dto, overlay_from_dto, part_role_from_wire, schema_id_for,
@@ -7,8 +15,52 @@ use super::{
     validate_sha256_hex, workbook_from_dto, zip_metadata_from_dto,
 };
 
+pub(super) type ParsedChange = (
+    SheetId,
+    teburu_core::address::CellAddr,
+    Option<teburu_core::sheet::Cell>,
+    Option<teburu_core::sheet::Cell>,
+);
+
+pub(super) type ParsedOverlay = (
+    SheetId,
+    teburu_core::address::CellAddr,
+    teburu_core::value::CellValue,
+    teburu_core::document::OverlayKind,
+);
+
+pub(super) struct ValidatedBundle {
+    pub(super) nodes: Vec<Node>,
+    pub(super) edges: Vec<Edge>,
+    pub(super) capabilities: WorkbookCapabilities,
+    pub(super) fidelity: FidelityReport,
+    pub(super) diagnostics: Vec<teburu_core::diagnostic::Diagnostic>,
+    pub(super) full: Option<ValidatedFullBundle>,
+}
+
+pub(super) struct ValidatedFullBundle {
+    pub(super) workbook: Workbook,
+    pub(super) stored_limits: Limits,
+    pub(super) parsed_changes: Vec<ParsedChange>,
+    pub(super) parsed_overlays: Vec<ParsedOverlay>,
+    pub(super) part_metadata: Vec<ZipEntryMetadata>,
+    pub(super) computation: Option<GraphComputationOverlay>,
+}
+
 impl WorkbookBundle {
-    pub(crate) fn validate_structure(&self) -> Result<(), BundleError> {
+    pub(crate) fn validate_structure(
+        &self,
+        base64_limits: &Base64Limits,
+    ) -> Result<(), BundleError> {
+        let _ = self.validate_structure_and_decode(base64_limits, true)?;
+        Ok(())
+    }
+
+    pub(super) fn validate_structure_and_decode(
+        &self,
+        base64_limits: &Base64Limits,
+        verify_blobs: bool,
+    ) -> Result<ValidatedBundle, BundleError> {
         let Some(expected) = schema_id_for(self.manifest.schema_version) else {
             return Err(BundleError::UnsupportedSchemaVersion {
                 found: u64::from(self.manifest.schema_version),
@@ -37,7 +89,7 @@ impl WorkbookBundle {
         validate_counts("edges", self.manifest.counts.edges, self.edges.len())?;
         validate_counts("blobs", self.manifest.counts.blobs, self.blobs.len())?;
 
-        validate_blobs(&self.blobs, &self.manifest.blob_descriptors)?;
+        validate_blobs(&self.blobs, &self.manifest.blob_descriptors, verify_blobs)?;
         let expected_hashes = compute_hashes(
             self.manifest.document.as_ref(),
             &self.package_entries,
@@ -72,10 +124,14 @@ impl WorkbookBundle {
             }
         }
 
-        fidelity_from_dto(&self.manifest.fidelity)?;
-        for diagnostic in &self.manifest.diagnostics {
-            let _ = diagnostic_from_dto(diagnostic)?;
-        }
+        let capabilities = super::capabilities_from_dto(&self.manifest.capabilities);
+        let fidelity = fidelity_from_dto(&self.manifest.fidelity)?;
+        let diagnostics = self
+            .manifest
+            .diagnostics
+            .iter()
+            .map(diagnostic_from_dto)
+            .collect::<Result<Vec<_>, BundleError>>()?;
 
         match self.manifest.kind {
             BundleKindDto::GraphOnly => {
@@ -143,6 +199,14 @@ impl WorkbookBundle {
                             .to_owned(),
                     });
                 }
+                Ok(ValidatedBundle {
+                    nodes,
+                    edges,
+                    capabilities,
+                    fidelity,
+                    diagnostics,
+                    full: None,
+                })
             }
             BundleKindDto::Full => {
                 let Some(document) = &self.manifest.document else {
@@ -161,7 +225,11 @@ impl WorkbookBundle {
                         "source_format cannot be empty",
                     ));
                 }
-                match (&document.computation, self.manifest.persist_computed_values) {
+                let workbook = workbook_from_dto(&document.workbook)?;
+                let computation = match (
+                    &document.computation,
+                    self.manifest.persist_computed_values,
+                ) {
                     (Some(computation), Some(persist)) => {
                         let overlay = computation_from_dto(computation)?;
                         if overlay.computed_values_persisted != persist {
@@ -171,9 +239,8 @@ impl WorkbookBundle {
                                 "computed_values_persisted must match manifest.persist_computed_values",
                             ));
                         }
-                        let check_workbook = workbook_from_dto(&document.workbook)?;
                         for (sheet_id, _) in overlay.cells.keys() {
-                            if check_workbook.sheet(sheet_id).is_none() {
+                            if workbook.sheet(sheet_id).is_none() {
                                 return Err(BundleError::InvalidDocument {
                                     reason: format!(
                                         "computation cell references unknown sheet {sheet_id}"
@@ -182,8 +249,8 @@ impl WorkbookBundle {
                             }
                         }
                         for edge in &overlay.dynamic_edges {
-                            if check_workbook.sheet(&edge.dependent_sheet_id).is_none()
-                                || check_workbook.sheet(&edge.target_sheet_id).is_none()
+                            if workbook.sheet(&edge.dependent_sheet_id).is_none()
+                                || workbook.sheet(&edge.target_sheet_id).is_none()
                             {
                                 return Err(BundleError::InvalidDocument {
                                     reason: "computation dynamic edge references unknown sheet"
@@ -192,14 +259,15 @@ impl WorkbookBundle {
                             }
                         }
                         for spill in &overlay.spills {
-                            if check_workbook.sheet(&spill.sheet_id).is_none() {
+                            if workbook.sheet(&spill.sheet_id).is_none() {
                                 return Err(BundleError::InvalidDocument {
                                     reason: "computation spill references unknown sheet".to_owned(),
                                 });
                             }
                         }
+                        Some(overlay)
                     }
-                    (None, None) => {}
+                    (None, None) => None,
                     (Some(_), None) => {
                         return Err(BundleError::invalid_field(
                             "manifest",
@@ -214,7 +282,7 @@ impl WorkbookBundle {
                             "document.computation is required when persist_computed_values is present",
                         ));
                     }
-                }
+                };
                 match (
                     &self.manifest.original_archive_blob,
                     &self.manifest.source_sha256,
@@ -239,7 +307,6 @@ impl WorkbookBundle {
                         ));
                     }
                 }
-                let workbook = workbook_from_dto(&document.workbook)?;
                 if workbook.id() != &workbook_id {
                     return Err(BundleError::InvalidDocument {
                         reason: format!(
@@ -250,7 +317,6 @@ impl WorkbookBundle {
                     });
                 }
                 let stored_limits = limits_from_dto(&document.limits)?;
-                let _ = stored_limits;
                 if document.baseline_revision > self.manifest.revision {
                     return Err(BundleError::InvalidDocument {
                         reason: "baseline_revision exceeds manifest revision".to_owned(),
@@ -270,14 +336,15 @@ impl WorkbookBundle {
                     });
                 }
                 let mut previous_change: Option<(SheetId, teburu_core::address::CellAddr)> = None;
+                let mut parsed_changes = Vec::with_capacity(document.changes.len());
                 for change in &document.changes {
-                    let (sheet, addr, _baseline, _current) = change_from_dto(change)?;
-                    if workbook.sheet(&sheet).is_none() {
+                    let parsed = change_from_dto(change)?;
+                    if workbook.sheet(&parsed.0).is_none() {
                         return Err(BundleError::InvalidDocument {
-                            reason: format!("change references unknown sheet {sheet}"),
+                            reason: format!("change references unknown sheet {}", parsed.0),
                         });
                     }
-                    let key = (sheet, addr);
+                    let key = (parsed.0.clone(), parsed.1);
                     if let Some(previous) = &previous_change
                         && previous >= &key
                     {
@@ -288,16 +355,18 @@ impl WorkbookBundle {
                         });
                     }
                     previous_change = Some(key);
+                    parsed_changes.push(parsed);
                 }
                 let mut previous_overlay: Option<(SheetId, teburu_core::address::CellAddr)> = None;
+                let mut parsed_overlays = Vec::with_capacity(document.overlays.len());
                 for overlay in &document.overlays {
-                    let (sheet, addr, _value, _kind) = overlay_from_dto(overlay)?;
-                    if workbook.sheet(&sheet).is_none() {
+                    let parsed = overlay_from_dto(overlay)?;
+                    if workbook.sheet(&parsed.0).is_none() {
                         return Err(BundleError::InvalidDocument {
-                            reason: format!("overlay references unknown sheet {sheet}"),
+                            reason: format!("overlay references unknown sheet {}", parsed.0),
                         });
                     }
-                    let key = (sheet, addr);
+                    let key = (parsed.0.clone(), parsed.1);
                     if let Some(previous) = &previous_overlay
                         && previous >= &key
                     {
@@ -308,6 +377,7 @@ impl WorkbookBundle {
                         });
                     }
                     previous_overlay = Some(key);
+                    parsed_overlays.push(parsed);
                 }
 
                 let (nodes, edges) = decode_graph_records(&self.nodes, &self.edges)?;
@@ -323,8 +393,9 @@ impl WorkbookBundle {
                     });
                 }
 
-                let mut referenced_blobs: BTreeSet<String> = BTreeSet::new();
+                let mut referenced_blobs: BTreeSet<&str> = BTreeSet::new();
                 let mut seen_names: BTreeMap<String, ()> = BTreeMap::new();
+                let mut part_metadata = Vec::with_capacity(self.package_entries.len());
                 for (index, entry) in self.package_entries.iter().enumerate() {
                     if entry.order != index as u64 {
                         return Err(BundleError::PackageEntryOrderMismatch {
@@ -354,13 +425,11 @@ impl WorkbookBundle {
                     if let Some(role) = &entry.role {
                         let _ = part_role_from_wire(role)?;
                     }
-                    let _ = zip_metadata_from_dto(
-                        &entry.metadata,
-                        &crate::base64::Base64Limits::DEFAULT,
-                        &entry.name,
-                    )?;
+                    let metadata =
+                        zip_metadata_from_dto(&entry.metadata, base64_limits, &entry.name)?;
+                    part_metadata.push(metadata);
                     validate_sha256_hex("package_entry.blob", &entry.blob)?;
-                    referenced_blobs.insert(entry.blob.clone());
+                    referenced_blobs.insert(entry.blob.as_str());
                     if self.blob(&entry.blob).is_none() {
                         return Err(BundleError::MissingBlob {
                             sha256: entry.blob.clone(),
@@ -369,7 +438,7 @@ impl WorkbookBundle {
                     }
                 }
                 if let Some(archive) = &self.manifest.original_archive_blob {
-                    referenced_blobs.insert(archive.clone());
+                    referenced_blobs.insert(archive.as_str());
                     if self.blob(archive).is_none() {
                         return Err(BundleError::MissingBlob {
                             sha256: archive.clone(),
@@ -378,14 +447,28 @@ impl WorkbookBundle {
                     }
                 }
                 for blob in &self.blobs {
-                    if !referenced_blobs.contains(&blob.sha256) {
+                    if !referenced_blobs.contains(blob.sha256.as_str()) {
                         return Err(BundleError::UnreferencedBlob {
                             sha256: blob.sha256.clone(),
                         });
                     }
                 }
+                Ok(ValidatedBundle {
+                    nodes,
+                    edges,
+                    capabilities,
+                    fidelity,
+                    diagnostics,
+                    full: Some(ValidatedFullBundle {
+                        workbook,
+                        stored_limits,
+                        parsed_changes,
+                        parsed_overlays,
+                        part_metadata,
+                        computation,
+                    }),
+                })
             }
         }
-        Ok(())
     }
 }

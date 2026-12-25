@@ -1,7 +1,7 @@
 use super::{
-    Base64Limits, BundleError, CompressionMethod, FidelityReport, FidelityReportDto, PackagePart,
-    PartName, PartRole, WorkbookCapabilities, WorkbookCapabilitiesDto, ZipEntryMetadata,
-    ZipEntryMetadataDto, decode_with_limits, encode,
+    Base64Limits, BundleError, CompressionMethod, FidelityReport, FidelityReportDto, PartRole,
+    WorkbookCapabilities, WorkbookCapabilitiesDto, ZipEntryMetadata, ZipEntryMetadataDto,
+    decode_with_limits, encode,
 };
 
 /// Parses a wire role string into a [`PartRole`].
@@ -84,37 +84,6 @@ pub(crate) fn zip_metadata_from_dto(
         comment,
         extra,
     })
-}
-
-/// Converts a package entry DTO and payload into a [`PackagePart`].
-pub(crate) fn package_part_from_dto(
-    entry: &super::super::dto::PackageEntryDto,
-    payload: Vec<u8>,
-    limits: &Base64Limits,
-) -> Result<PackagePart, BundleError> {
-    let name = PartName::new(&entry.name).map_err(|error| BundleError::InvalidPartName {
-        name: entry.name.clone(),
-        reason: error.to_string(),
-    })?;
-    if name.as_str() != entry.name {
-        return Err(BundleError::InvalidPartName {
-            name: entry.name.clone(),
-            reason: "part name must be stored in canonical package-relative form".to_owned(),
-        });
-    }
-    let role = entry.role.as_deref().map(part_role_from_wire).transpose()?;
-    let metadata = zip_metadata_from_dto(&entry.metadata, limits, &entry.name)?;
-    let mut part = PackagePart::new(name, payload).with_metadata(metadata);
-    if let Some(content_type) = &entry.content_type {
-        part = part.with_content_type(content_type.clone());
-    }
-    if let Some(role) = role {
-        part = part.with_role(role);
-    }
-    if entry.dirty {
-        part.mark_dirty();
-    }
-    Ok(part)
 }
 
 /// Converts core capability flags into their DTO.

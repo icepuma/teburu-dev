@@ -18,8 +18,11 @@
 //! under a fail-closed forward-compatibility policy; additive graph property
 //! keys inside `nodes[].properties`/`edges[].properties` are preserved verbatim.
 
-use crate::json::JsonValue;
+use serde::Deserialize;
 
+use crate::json::{JsonError, JsonLimits, JsonValue, check_depth_bytes, parse_bytes};
+
+use super::dto::{BundleJsonDto, BundleManifestDto};
 use super::error::BundleError;
 
 /// Current bundle schema version.
@@ -182,4 +185,122 @@ pub fn migrate_manifest_to_current(mut manifest: JsonValue) -> Result<JsonValue,
 #[must_use]
 pub const fn schema_id() -> &'static str {
     SCHEMA_ID
+}
+
+#[derive(Deserialize)]
+struct ManifestHeader {
+    #[serde(default)]
+    schema: Option<JsonValue>,
+    #[serde(default)]
+    schema_version: Option<JsonValue>,
+}
+
+#[derive(Deserialize)]
+struct BundleJsonHeader {
+    #[serde(default)]
+    manifest: Option<ManifestHeader>,
+}
+
+fn header_is_direct_schema(header: &ManifestHeader) -> bool {
+    if !MIGRATIONS.is_empty() {
+        return false;
+    }
+    let Some(version) = header
+        .schema_version
+        .as_ref()
+        .and_then(JsonValue::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+    else {
+        return false;
+    };
+    let Some(expected) = schema_id_for(version) else {
+        return false;
+    };
+    header.schema.as_ref().and_then(JsonValue::as_str) == Some(expected)
+}
+
+pub(crate) fn deserialize_manifest_bytes(
+    input: &[u8],
+    limits: &JsonLimits,
+) -> Result<BundleManifestDto, BundleError> {
+    if input.len() > limits.max_input_bytes {
+        return Err(BundleError::Json {
+            context: "parse manifest.json",
+            source: JsonError::InputTooLarge {
+                limit: limits.max_input_bytes,
+                actual: input.len(),
+            },
+        });
+    }
+    check_depth_bytes(input, limits.max_depth).map_err(|source| BundleError::Json {
+        context: "parse manifest.json",
+        source,
+    })?;
+    if let Ok(header) = serde_json::from_slice::<ManifestHeader>(input)
+        && header_is_direct_schema(&header)
+    {
+        return serde_json::from_slice(input).map_err(|error| BundleError::Json {
+            context: "deserialize manifest.json",
+            source: JsonError::Serde(error),
+        });
+    }
+    let manifest_value = parse_bytes(input, limits).map_err(|source| BundleError::Json {
+        context: "parse manifest.json",
+        source,
+    })?;
+    let manifest_value = migrate_manifest_to_current(manifest_value)?;
+    serde_json::from_value(manifest_value).map_err(|error| BundleError::Json {
+        context: "deserialize manifest.json",
+        source: JsonError::Serde(error),
+    })
+}
+
+pub(crate) fn deserialize_bundle_json_bytes(
+    input: &[u8],
+    limits: &JsonLimits,
+) -> Result<BundleJsonDto, BundleError> {
+    if input.len() > limits.max_input_bytes {
+        return Err(BundleError::Json {
+            context: "parse bundle json",
+            source: JsonError::InputTooLarge {
+                limit: limits.max_input_bytes,
+                actual: input.len(),
+            },
+        });
+    }
+    check_depth_bytes(input, limits.max_depth).map_err(|source| BundleError::Json {
+        context: "parse bundle json",
+        source,
+    })?;
+    if let Ok(header) = serde_json::from_slice::<BundleJsonHeader>(input)
+        && let Some(manifest) = header.manifest.as_ref()
+        && header_is_direct_schema(manifest)
+    {
+        return serde_json::from_slice(input).map_err(|error| BundleError::Json {
+            context: "deserialize bundle json",
+            source: JsonError::Serde(error),
+        });
+    }
+    let mut value = parse_bytes(input, limits).map_err(|source| BundleError::Json {
+        context: "parse bundle json",
+        source,
+    })?;
+    let Some(object) = value.as_object_mut() else {
+        return Err(BundleError::invalid_field(
+            "bundle_json",
+            "root",
+            "bundle JSON root must be an object",
+        ));
+    };
+    let Some(manifest_value) = object.remove("manifest") else {
+        return Err(BundleError::MalformedManifest {
+            reason: "bundle JSON is missing manifest".to_owned(),
+        });
+    };
+    let manifest_value = migrate_manifest_to_current(manifest_value)?;
+    object.insert("manifest".to_owned(), manifest_value);
+    serde_json::from_value(value).map_err(|error| BundleError::Json {
+        context: "deserialize bundle json",
+        source: JsonError::Serde(error),
+    })
 }

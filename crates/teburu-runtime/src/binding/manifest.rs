@@ -170,17 +170,7 @@ pub fn validate_manifest_structure(manifest: &BindingManifest) -> Vec<Diagnostic
                     ),
                     DiagnosticLocation::input(input.name.clone()),
                 ));
-            } else if let Err(error) = validate_non_workbook_default(input, DateSystem::Date1900)
-                .or_else(|_| {
-                    crate::value::validate_input_value(
-                        default,
-                        &input.value_type,
-                        &input.shape,
-                        &input.constraints,
-                        DateSystem::Date1900,
-                    )
-                })
-            {
+            } else if let Err(error) = validate_non_workbook_default(input, DateSystem::Date1900) {
                 diagnostics.push(
                     Diagnostic::error(
                         codes::BIND_INVALID_DEFAULT,

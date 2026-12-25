@@ -59,27 +59,34 @@ pub(super) fn encode_package(package: &Package) -> Result<EncodedPackage, Bundle
     let mut blobs: BTreeMap<String, BundleBlob> = BTreeMap::new();
     let mut original_archive_blob = None;
     if let Some(archive) = package.original_archive() {
-        let blob = BundleBlob::from_bytes(archive.to_vec(), "application/zip");
-        original_archive_blob = Some(blob.sha256.clone());
-        blobs.entry(blob.sha256.clone()).or_insert(blob);
-    }
-    for part in package.parts() {
-        let media_type = part
-            .content_type()
-            .unwrap_or("application/octet-stream")
-            .to_owned();
-        let blob = BundleBlob::from_bytes(part.payload().to_vec(), media_type);
-        blobs.entry(blob.sha256.clone()).or_insert(blob);
+        let sha256 = sha256_hex(archive);
+        blobs.entry(sha256.clone()).or_insert_with(|| BundleBlob {
+            sha256: sha256.clone(),
+            media_type: "application/zip".to_owned(),
+            size: archive.len() as u64,
+            bytes: archive.to_vec(),
+        });
+        original_archive_blob = Some(sha256);
     }
     let mut entries = Vec::with_capacity(package.parts().len());
     for (index, part) in package.parts().iter().enumerate() {
-        let blob = sha256_hex(part.payload());
+        let payload = part.payload();
+        let sha256 = sha256_hex(payload);
+        blobs.entry(sha256.clone()).or_insert_with(|| BundleBlob {
+            sha256: sha256.clone(),
+            media_type: part
+                .content_type()
+                .unwrap_or("application/octet-stream")
+                .to_owned(),
+            size: payload.len() as u64,
+            bytes: payload.to_vec(),
+        });
         entries.push(PackageEntryDto {
             order: index as u64,
             name: part.name().as_str().to_owned(),
             role: part.role().map(part_role_to_wire),
             content_type: part.content_type().map(str::to_owned),
-            blob,
+            blob: sha256,
             dirty: part.is_dirty(),
             metadata: zip_metadata_to_dto(part.metadata()),
         });
@@ -199,6 +206,7 @@ pub(crate) fn validate_sha256_hex(context: &'static str, value: &str) -> Result<
 pub(super) fn validate_blobs(
     blobs: &[BundleBlob],
     descriptors: &[BlobDescriptorDto],
+    verify_digests: bool,
 ) -> Result<(), BundleError> {
     let mut previous_sha: Option<&str> = None;
     let mut computed_total: u64 = 0;
@@ -225,12 +233,14 @@ pub(super) fn validate_blobs(
                 actual: blob.bytes.len() as u64,
             });
         }
-        let actual = sha256_hex(&blob.bytes);
-        if actual != blob.sha256 {
-            return Err(BundleError::BlobHashMismatch {
-                expected: blob.sha256.clone(),
-                actual,
-            });
+        if verify_digests {
+            let actual = sha256_hex(&blob.bytes);
+            if actual != blob.sha256 {
+                return Err(BundleError::BlobHashMismatch {
+                    expected: blob.sha256.clone(),
+                    actual,
+                });
+            }
         }
         computed_total = computed_total.saturating_add(blob.size);
         let Some(descriptor) = descriptors.get(index) else {

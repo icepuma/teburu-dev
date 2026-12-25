@@ -179,8 +179,9 @@ impl WorkbookBundle {
     /// Returns a [`BundleError`] if the bundle is inconsistent or cannot be
     /// restored losslessly.
     pub fn restore(&self) -> Result<RestoredBundle, BundleError> {
-        self.validate_structure()?;
-        self.restore_unchecked(None)
+        let validated =
+            self.validate_structure_and_decode(&crate::base64::Base64Limits::DEFAULT, true)?;
+        self.restore_validated(validated, None)
     }
 
     /// Restores the bundle using explicit core document limits instead of the
@@ -195,16 +196,57 @@ impl WorkbookBundle {
             .map_err(|teburu_core::limits::LimitError::Zero { field }| {
                 BundleError::InvalidLimit { field }
             })?;
-        self.validate_structure()?;
-        self.restore_unchecked(Some(limits))
+        let validated =
+            self.validate_structure_and_decode(&crate::base64::Base64Limits::DEFAULT, true)?;
+        self.restore_validated(validated, Some(limits))
+    }
+
+    /// Decodes, validates, and restores a single-file bundle in one pass.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BundleError`] on decode, limit, integrity, or restore
+    /// failure.
+    pub fn restore_from_bytes(
+        input: &[u8],
+        format: super::BundleFormat,
+        limits: &BundleLimits,
+    ) -> Result<RestoredBundle, BundleError> {
+        let bundle = match format {
+            super::BundleFormat::Json => codec::decode_json_bytes_raw(input, limits)?,
+            super::BundleFormat::ZipContainer => codec::decode_zip_bytes_raw(input, limits)?,
+        };
+        bundle.into_restored(limits)
+    }
+
+    /// Decodes, validates, and restores an NDJSON directory map bundle in one
+    /// pass.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BundleError`] on entry, limit, integrity, or restore
+    /// failure.
+    pub fn restore_from_directory_map(
+        entries: &BTreeMap<String, Vec<u8>>,
+        limits: &BundleLimits,
+    ) -> Result<RestoredBundle, BundleError> {
+        let bundle = codec::decode_directory_map_raw(entries, limits)?;
+        bundle.into_restored(limits)
     }
 
     pub(crate) fn finish_decode(self, limits: &BundleLimits) -> Result<Self, BundleError> {
         limits.validate()?;
         self.check_bundle_limits(limits)?;
-        self.validate_structure()?;
-        let _ = self.restore_unchecked(None)?;
+        let validated = self.validate_structure_and_decode(&limits.base64, false)?;
+        let _ = self.restore_validated(validated, None)?;
         Ok(self)
+    }
+
+    fn into_restored(self, limits: &BundleLimits) -> Result<RestoredBundle, BundleError> {
+        limits.validate()?;
+        self.check_bundle_limits(limits)?;
+        let validated = self.validate_structure_and_decode(&limits.base64, false)?;
+        self.restore_validated(validated, None)
     }
 
     pub(crate) fn check_bundle_limits(&self, limits: &BundleLimits) -> Result<(), BundleError> {

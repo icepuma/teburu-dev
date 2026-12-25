@@ -721,3 +721,56 @@ fn error_scan_applies_overlays_to_stored_and_missing_cells() {
         ExcelError::Value
     );
 }
+
+#[test]
+fn plus_shaped_overlapping_ranges_do_not_warn_bind_unused() {
+    let doc = TestWorkbook::new("plus-overlap")
+        .number("Sheet1", "B1", 1.0)
+        .number("Sheet1", "B2", 2.0)
+        .number("Sheet1", "B3", 3.0)
+        .formula("Sheet1", "D1", "=SUM(A2:C2)")
+        .build_document();
+    let manifest = BindingManifest::new()
+        .with_input(InputBinding::new(
+            "col_input",
+            BindingTarget::range("Sheet1", "B1:B3").expect("range"),
+            BindingType::matrix(BindingType::Number),
+        ))
+        .with_output(OutputBinding::new(
+            "sum_out",
+            BindingTarget::cell("Sheet1", "D1").expect("out"),
+            BindingType::Number,
+        ));
+    let mut rt = runtime(doc, manifest);
+    let report = rt.validate_with(static_lints()).expect("static");
+    assert!(
+        !report.has_code(codes::BIND_UNUSED),
+        "plus-shaped overlap at B2 must mark col_input used: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn error_analysis_attributes_dynamic_edge_propagation() {
+    let doc = TestWorkbook::new("dynamic-err")
+        .formula("Sheet1", "A1", "=1/0")
+        .formula("Sheet1", "B1", r#"=INDIRECT("A1")"#)
+        .build_document();
+    let mut rt = runtime(doc, BindingManifest::new());
+    rt.recalculate().expect("recalc");
+    let analysis = rt.error_analysis().expect("analysis");
+    let root = analysis.error_at("Sheet1", addr("A1")).expect("A1 error");
+    assert!(root.is_root_cause);
+    let propagated = analysis.error_at("Sheet1", addr("B1")).expect("B1 error");
+    assert!(!propagated.is_root_cause);
+    assert_eq!(
+        propagated.propagated_from.as_ref().map(|loc| loc.cell),
+        Some(addr("A1"))
+    );
+    assert!(
+        analysis
+            .diagnostics
+            .iter()
+            .any(|diag| diag.code == codes::ERR_PROPAGATED)
+    );
+}
