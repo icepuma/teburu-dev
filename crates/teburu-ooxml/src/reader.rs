@@ -44,7 +44,7 @@ struct RawEntry {
 
 // Cursor needs AsRef<[u8]>. Share the caller's Vec without copying its buffer.
 #[derive(Clone)]
-struct ArchiveBytes(Arc<Vec<u8>>);
+pub(crate) struct ArchiveBytes(pub(crate) Arc<Vec<u8>>);
 
 impl AsRef<[u8]> for ArchiveBytes {
     fn as_ref(&self) -> &[u8] {

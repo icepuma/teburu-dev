@@ -16,7 +16,7 @@ mod walker;
 
 use crate::Text;
 use build::build_projection_parts;
-pub(crate) use build::{expand, name_counts};
+pub(crate) use build::{expand_with_refs, name_counts};
 use overlay::apply_computation_overlay_to_assembler;
 use ranges::{
     build_ref_range_spec, dynamic_spec, external_range_spec, single_sheet_range_spec,

@@ -1,7 +1,9 @@
+use std::borrow::Cow;
+
 use super::{
     CellAddr, CellEdit, DocumentEdit, DocumentError, EditAllowance, EditOutcome, Formula,
-    FormulaKind, SheetId, SpillAnchorOutcome, SpillRangeInfo, WorkbookDocument, spill_range,
-    validate_formula_text,
+    FormulaKind, SheetId, SpillAnchorOutcome, SpillRangeInfo, WorkbookDocument, edits::UndoEntry,
+    spill_range, validate_formula_text,
 };
 
 impl WorkbookDocument {
@@ -44,15 +46,29 @@ impl WorkbookDocument {
     /// targets, unsupported new formula forms, anchors carrying `cm`/`vm`
     /// metadata (metadata rewrites are fail-closed), or limit/validation
     /// failures.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "public API accepts owned edit values for ergonomic callers"
-    )]
     pub fn apply_spill_anchor_edit(
         &mut self,
         sheet: &SheetId,
         addr: CellAddr,
         edit: CellEdit,
+    ) -> Result<SpillAnchorOutcome, DocumentError> {
+        let saved_revision = self.revision;
+        let mut undo_log = Vec::new();
+        match self.apply_spill_anchor_edit_with_undo(sheet, addr, edit, &mut undo_log) {
+            Ok(outcome) => Ok(outcome),
+            Err(error) => {
+                self.restore_undo_entries(saved_revision, undo_log);
+                Err(error)
+            }
+        }
+    }
+
+    pub(super) fn apply_spill_anchor_edit_with_undo(
+        &mut self,
+        sheet: &SheetId,
+        addr: CellAddr,
+        edit: CellEdit,
+        undo_log: &mut Vec<UndoEntry>,
     ) -> Result<SpillAnchorOutcome, DocumentError> {
         if let Some(blocker) = self.fidelity.edit_blockers().first() {
             return Err(DocumentError::UnsupportedEdit {
@@ -71,8 +87,9 @@ impl WorkbookDocument {
                     sheet: sheet.clone(),
                 })?;
         let current = self.workbook.sheets()[sheet_index]
-            .cell(addr)
-            .cloned()
+            .data()
+            .get_compact(addr)
+            .map(Cow::into_owned)
             .ok_or_else(|| DocumentError::SharedFormulaConflict {
                 sheet: sheet.clone(),
                 addr,
@@ -132,36 +149,38 @@ impl WorkbookDocument {
                 });
             }
         }
-        let snapshot = self.clone();
         let mut cleared_children = Vec::new();
         for child in &children {
             let clear_edit = DocumentEdit::clear(sheet.clone(), *child);
-            match self.apply_edit_inner(&clear_edit, EditAllowance::SpillOwnedChild) {
+            match self.apply_edit_inner(&clear_edit, EditAllowance::SpillOwnedChild, Some(undo_log))
+            {
                 Ok(EditOutcome::Applied) => cleared_children.push(*child),
                 Ok(EditOutcome::Unchanged) => {}
-                Err(error) => {
-                    *self = snapshot;
-                    return Err(error);
-                }
+                Err(error) => return Err(error),
             }
         }
         let anchor_edit = DocumentEdit {
             sheet: sheet.clone(),
             addr,
-            edit: edit.clone(),
+            edit,
         };
-        let anchor = match self.apply_edit_inner(&anchor_edit, EditAllowance::DynamicArrayAnchor) {
-            Ok(outcome) => outcome,
-            Err(error) => {
-                *self = snapshot;
-                return Err(error);
-            }
-        };
+        let anchor = self.apply_edit_inner(
+            &anchor_edit,
+            EditAllowance::DynamicArrayAnchor,
+            Some(undo_log),
+        )?;
         // The new content is a value, a normal formula or a blank.
         if anchor.is_applied()
             && let Some(anchors) = self.spill_anchors.get_mut(&sheet_index)
         {
-            anchors.retain(|anchor| *anchor != addr);
+            if let Some(index) = anchors.iter().position(|anchor| *anchor == addr) {
+                anchors.remove(index);
+                undo_log.push(UndoEntry::SpillAnchorRemoved {
+                    sheet_index,
+                    index,
+                    addr,
+                });
+            }
             if anchors.is_empty() {
                 self.spill_anchors.remove(&sheet_index);
             }
@@ -293,6 +312,6 @@ impl WorkbookDocument {
             });
         }
         let edit = DocumentEdit::set_formula(sheet.clone(), addr, expanded_formula);
-        self.apply_edit_inner(&edit, EditAllowance::SharedMemberConversion)
+        self.apply_edit_inner(&edit, EditAllowance::SharedMemberConversion, None)
     }
 }

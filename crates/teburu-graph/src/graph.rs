@@ -22,8 +22,8 @@ mod adjacency;
 mod compact;
 mod positions;
 pub(crate) use adjacency::Adjacency;
-use compact::Compact;
 pub(crate) use compact::collect as collect_arithmetic;
+use compact::{Compact, CompactCellLookup};
 use positions::Positions;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
@@ -303,14 +303,13 @@ impl Indexes {
         &self,
         sheet_cells: &'a BTreeMap<CellAddr, NodeId>,
         bounds: RangeBounds,
-    ) -> Vec<&'a NodeId> {
+    ) -> impl Iterator<Item = &'a NodeId> {
         let top_left = bounds.top_left();
         let bottom_right = bounds.bottom_right();
         sheet_cells
             .range(top_left..=bottom_right)
-            .filter(|(addr, _)| bounds.contains(**addr))
+            .filter(move |(addr, _)| bounds.contains(**addr))
             .map(|(_, node_id)| node_id)
-            .collect()
     }
 }
 
@@ -463,10 +462,14 @@ impl WorkbookGraph {
     /// Looks up a present cell node ID by sheet ID and address.
     #[must_use]
     pub fn cell_node_id(&self, sheet_id: &SheetId, addr: CellAddr) -> Option<&NodeId> {
-        if let Storage::Compact(view, _) = self.storage.as_ref()
-            && let Some(id) = view.cell_id(sheet_id, addr)
+        if let Storage::Compact(view, cache) = self.storage.as_ref()
+            && cache.get().is_none()
         {
-            return Some(id);
+            match view.cell_id(sheet_id, addr) {
+                CompactCellLookup::Found(id) => return Some(id),
+                CompactCellLookup::Absent => return None,
+                CompactCellLookup::Unlinked => {}
+            }
         }
         self.records()
             .cells_by_sheet_addr

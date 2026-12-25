@@ -597,3 +597,92 @@ fn vba_project_view_exposes_metadata_and_rejects_mutation() {
     let error = dirty.emit().expect_err("dirty vba emit refused");
     assert!(matches!(error, OoxmlError::VbaProjectReadOnly { .. }));
 }
+
+#[test]
+fn inspect_formulas_infers_omitted_r_checks_shared_ranges_and_merges_metadata() {
+    let sheet_body = concat!(
+        r#"<row r="1">"#,
+        r#"<c><f>1+1</f></c>"#,
+        r#"<c/>"#,
+        r#"<c><f>2+2</f></c>"#,
+        r#"<c r="E1" cm="1"><v>9</v></c>"#,
+        r#"<c vm="1"><f>3+3</f></c>"#,
+        r#"</row>"#,
+        r#"<row r="2">"#,
+        r#"<c r="A2"><f t="shared" ref="A2:B2" si="0">1+1</f></c>"#,
+        r#"<c r="B2"><f t="shared" si="0"/></c>"#,
+        r#"<c r="C2"><f t="shared" si="0"/></c>"#,
+        r#"<c r="D2"><f t="shared" ref="D2:E2" si="1">1</f></c>"#,
+        r#"<c r="E2"><f t="shared" ref="D2:E2" si="1">2</f></c>"#,
+        r#"<c r="F2"><f t="shared" si="1"/></c>"#,
+        r#"</row>"#,
+    );
+    let mut builder =
+        WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional);
+    builder
+        .sheet_mut(0)
+        .expect("sheet")
+        .set_value("Z99", val(0.0))
+        .expect("anchor");
+    builder.override_part(
+        "xl/worksheets/sheet1.xml",
+        sheet_xml(sheet_body).into_bytes(),
+    );
+    builder.add_opaque_part(
+        "xl/metadata.xml",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml",
+        format!(
+            r#"<?xml version="1.0"?><metadata xmlns="{MAIN_NS}"><cellMetadata count="1"/></metadata>"#
+        )
+        .into_bytes(),
+    );
+    builder.add_opaque_part(
+        "xl/sheetMetadata.xml",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml",
+        format!(
+            r#"<?xml version="1.0"?><metadata xmlns="{MAIN_NS}"><cellMetadata count="1"/><valueMetadata count="1"/></metadata>"#
+        )
+        .into_bytes(),
+    );
+    let bytes = builder.build().expect("build");
+    let package = read_package(&bytes, &Limits::default()).expect("package");
+    let inspection = inspect_formula_cells(&package, &Limits::default()).expect("inspect");
+
+    let by_addr = |a1: &str| {
+        inspection
+            .formulas
+            .iter()
+            .find(|f| f.addr == addr(a1))
+            .expect(a1)
+    };
+    assert_eq!(by_addr("A1").edit_class, FormulaEditClass::EditableNormal);
+    assert_eq!(by_addr("C1").edit_class, FormulaEditClass::EditableNormal);
+    assert_eq!(by_addr("F1").edit_class, FormulaEditClass::EditableNormal);
+    assert_eq!(
+        by_addr("B2").edit_class,
+        FormulaEditClass::ConvertibleSharedMember
+    );
+    assert_eq!(
+        by_addr("C2").edit_class,
+        FormulaEditClass::ReadOnly,
+        "member outside master ref must not be convertible"
+    );
+    assert_eq!(
+        by_addr("F2").edit_class,
+        FormulaEditClass::ReadOnly,
+        "duplicate masters must not mark member convertible"
+    );
+    assert_eq!(inspection.metadata.referenced_cm, vec![1]);
+    assert_eq!(inspection.metadata.referenced_vm, vec![1]);
+    assert_eq!(inspection.metadata.cell_metadata_count, Some(2));
+    assert_eq!(inspection.metadata.value_metadata_count, Some(1));
+    assert!(
+        inspection
+            .metadata
+            .issues
+            .iter()
+            .any(|issue| issue.contains("multiple metadata parts")),
+        "{:?}",
+        inspection.metadata.issues
+    );
+}

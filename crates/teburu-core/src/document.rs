@@ -442,6 +442,27 @@ impl ChangeSet {
             );
         }
     }
+
+    pub(super) fn entry_cloned(&self, sheet: &SheetId, addr: CellAddr) -> Option<CellChange> {
+        self.entries.get(&(sheet.clone(), addr)).cloned()
+    }
+
+    pub(super) fn restore_entry(
+        &mut self,
+        sheet: SheetId,
+        addr: CellAddr,
+        previous: Option<CellChange>,
+    ) {
+        let key = (sheet, addr);
+        match previous {
+            Some(change) => {
+                self.entries.insert(key, change);
+            }
+            None => {
+                self.entries.remove(&key);
+            }
+        }
+    }
 }
 
 /// Provenance kind of an in-memory overlay value.

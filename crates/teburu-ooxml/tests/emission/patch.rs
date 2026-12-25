@@ -463,3 +463,125 @@ fn patch_worksheet_patcher_builder_matches_functional_api() {
     );
     assert_eq!(built, direct);
 }
+
+#[test]
+fn patch_inserts_into_wide_row_and_multiple_missing_rows_in_single_pass() {
+    let mut existing = String::from(r#"<row r="1">"#);
+    for col in [1u32, 3, 5, 7, 9, 11, 13, 15] {
+        let addr = CellAddr::new(1, col).expect("addr");
+        existing.push_str(&format!(r#"<c r="{}"><v>{col}</v></c>"#, addr.to_a1()));
+    }
+    existing.push_str("</row>");
+    let xml = worksheet_xml(&existing);
+    let out = patch_default(
+        &xml,
+        &[
+            CellPatch::SetValue {
+                addr: a1("B1"),
+                value: CellValue::number(2.0).expect("finite"),
+            },
+            CellPatch::SetValue {
+                addr: a1("H1"),
+                value: CellValue::number(8.0).expect("finite"),
+            },
+            CellPatch::SetValue {
+                addr: a1("P1"),
+                value: CellValue::number(16.0).expect("finite"),
+            },
+            CellPatch::SetValue {
+                addr: a1("A3"),
+                value: CellValue::number(30.0).expect("finite"),
+            },
+            CellPatch::SetValue {
+                addr: a1("B5"),
+                value: CellValue::number(50.0).expect("finite"),
+            },
+            CellPatch::SetValue {
+                addr: a1("A5"),
+                value: CellValue::number(49.0).expect("finite"),
+            },
+        ],
+    );
+    let text = std::str::from_utf8(&out).expect("utf8");
+    assert!(text.contains(r#"<c r="B1"><v>2</v></c><c r="C1"><v>3</v></c>"#));
+    assert!(text.contains(r#"<c r="H1"><v>8</v></c><c r="I1"><v>9</v></c>"#));
+    assert!(text.contains(r#"<c r="P1"><v>16</v></c></row>"#));
+    assert!(text.contains(
+        r#"<row r="3"><c r="A3"><v>30</v></c></row><row r="5"><c r="A5"><v>49</v></c><c r="B5"><v>50</v></c></row>"#
+    ));
+}
+
+#[test]
+fn worksheet_patcher_and_find_workbook_part_honor_caller_limits() {
+    let xml = worksheet_xml(r#"<row r="1"><c r="A1"><v>1</v></c></row>"#);
+    let strict = Limits {
+        max_formula_depth: 1,
+        ..Limits::default()
+    };
+    let mut patcher = WorksheetPatcher::new(xml.as_bytes(), &strict).expect("scan");
+    let err = patcher
+        .set_formula(a1("B1"), Formula::normal("((1+2)+3)"))
+        .expect_err("strict depth must reject eagerly");
+    assert!(matches!(err, OoxmlError::InvalidFormula { .. }), "{err:?}");
+
+    let raised = Limits {
+        max_formula_depth: 300,
+        ..Limits::default()
+    };
+    let deep_formula = format!("{}1{}", "(".repeat(260), ")".repeat(260));
+    let xml_for_thread = xml.clone();
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            let mut patcher = WorksheetPatcher::new(xml_for_thread.as_bytes(), &raised)
+                .expect("scan with raised depth");
+            patcher
+                .set_formula(a1("B1"), Formula::normal(deep_formula))
+                .expect("raised depth must accept eagerly");
+            let out = patcher
+                .finish(&default_options(), &raised)
+                .expect("finish with raised depth");
+            assert!(std::str::from_utf8(&out).expect("utf8").contains("B1"));
+        })
+        .expect("spawn")
+        .join()
+        .expect("thread");
+
+    // Build a document whose workbook part has no role and non-default path, so
+    // `find_workbook_part` must parse `_rels/.rels` using the caller's limits.
+    let mut pkg = teburu_core::Package::new();
+    let ct_xml = br#"<Types/>"#;
+    pkg.insert_part(teburu_core::PackagePart::new(
+        teburu_core::PartName::new("[Content_Types].xml").expect("ct"),
+        ct_xml.to_vec(),
+    ))
+    .expect("insert ct");
+    let rels_xml = br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/book.xml"/></Relationships>"#;
+    pkg.insert_part(teburu_core::PackagePart::new(
+        teburu_core::PartName::new("_rels/.rels").expect("rels"),
+        rels_xml.to_vec(),
+    ))
+    .expect("insert rels");
+    pkg.insert_part(teburu_core::PackagePart::new(
+        teburu_core::PartName::new("xl/book.xml").expect("book"),
+        br#"<workbook/>"#.to_vec(),
+    ))
+    .expect("insert book");
+    let mut wb = teburu_core::Workbook::new(teburu_core::WorkbookId::derive(&[b"limits-wb"]));
+    wb.add_sheet(teburu_core::Sheet::new(
+        teburu_core::SheetId::derive_for_workbook(wb.id(), "Sheet1"),
+        teburu_core::SheetName::new("Sheet1").expect("name"),
+        teburu_core::SheetKind::Worksheet,
+    ))
+    .expect("sheet");
+    let doc = teburu_core::WorkbookDocument::new(pkg, wb, Limits::default()).expect("doc");
+    let tiny = Limits {
+        max_entry_bytes: 32,
+        ..Limits::default()
+    };
+    let err = emit_document(&doc, default_options(), &tiny).expect_err("tiny limit must fail");
+    assert!(
+        matches!(err, OoxmlError::PartTooLarge { ref part, .. } if part == "_rels/.rels"),
+        "{err:?}"
+    );
+}

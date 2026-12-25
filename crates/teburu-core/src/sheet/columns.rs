@@ -206,18 +206,29 @@ impl Columns {
         Some(cell)
     }
 
-    // Only scan rows in occupied bands. Keep references lazy for address-only scans.
+    // Only scan rows and columns in occupied bands. Keep references lazy for address-only scans.
     pub(super) fn entries(
         &self,
-        first: u32,
-        last: u32,
+        first_row: u32,
+        last_row: u32,
+        first_col: u32,
+        last_col: u32,
     ) -> impl Iterator<Item = (CellAddr, Entry<'_>)> {
-        self.bands
-            .range((first - 1) / ROWS..=(last - 1) / ROWS)
+        let empty = first_row > last_row || first_col > last_col;
+        let band_start = (first_row.saturating_sub(1)) / ROWS;
+        let band_end = (last_row.saturating_sub(1)) / ROWS;
+        (!empty)
+            .then_some(band_start..=band_end)
+            .into_iter()
+            .flat_map(|range| self.bands.range(range))
             .flat_map(move |(&band, columns)| {
                 let start = band * ROWS + 1;
-                (first.max(start)..=last.min(start + ROWS - 1)).flat_map(move |row| {
-                    columns.iter().filter_map(move |column| {
+                let col_start = columns.partition_point(|c| c.col < first_col);
+                let col_end =
+                    col_start + columns[col_start..].partition_point(|c| c.col <= last_col);
+                let sliced = &columns[col_start..col_end];
+                (first_row.max(start)..=last_row.min(start + ROWS - 1)).flat_map(move |row| {
+                    sliced.iter().filter_map(move |column| {
                         let entry = column.entry(row - start, self.text.as_ref())?;
                         let addr = CellAddr::new(row, column.col).ok()?;
                         Some((addr, entry))
@@ -609,5 +620,40 @@ mod tests {
         assert!(!builder.push_number(addr(1, 1), 44., None));
         assert_eq!(builder.len(), 1);
         assert_eq!(builder.finish().get(a), Some(&number(42., None)));
+    }
+
+    #[test]
+    fn narrow_column_and_inverted_ranges_match_sparse_storage() {
+        let mut builder = SheetDataBuilder::new(SharedText::default());
+        let mut sparse = SheetData::new();
+        for row in 1..=520 {
+            for col in [1u32, 3, 6, 9, 12] {
+                let a = addr(row, col);
+                let value = f64::from(row * 100 + col);
+                assert!(builder.push_number(a, value, None));
+                sparse.set_value(a, CellValue::Number(value));
+            }
+        }
+        let data = builder.finish();
+        for spec in ["A1:A520", "F10:F500", "C250:F260", "L1:L520", "G1:H520"] {
+            let range = RangeRef::parse_a1(spec).expect("range");
+            let packed_rows: Vec<_> = data
+                .iter_range_compact(range)
+                .map(|(a, c)| (a, c.into_owned()))
+                .collect();
+            let sparse_rows: Vec<_> = sparse
+                .iter_range(range)
+                .map(|(a, c)| (a, c.clone()))
+                .collect();
+            assert_eq!(packed_rows, sparse_rows, "mismatch for {spec}");
+            assert!(data.keys_range(range).eq(sparse.keys_range(range)));
+        }
+        // Inverted column bounds with ordered rows must be empty without panicking.
+        let inverted_cols = RangeRef::Cells {
+            start: crate::CellRef::new(addr(10, 9)),
+            end: crate::CellRef::new(addr(20, 3)),
+        };
+        assert_eq!(data.iter_range_compact(inverted_cols).count(), 0);
+        assert_eq!(data.columns.entries(10, 20, 9, 3).count(), 0);
     }
 }

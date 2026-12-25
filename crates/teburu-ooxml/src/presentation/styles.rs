@@ -562,7 +562,7 @@ pub fn display_properties(doc: &WorkbookDocument) -> OoxmlResult<DisplayProperti
             Ok(())
         })?;
     }
-    let parts = resolve_worksheet_parts(p, &find_workbook_part(p)?, doc.workbook().sheets(), l)?;
+    let parts = resolve_worksheet_parts(p, &find_workbook_part(p, l)?, doc.workbook().sheets(), l)?;
     for sheet in doc.workbook().sheets() {
         let Some(k) = parts.get(sheet.id()) else {
             continue;

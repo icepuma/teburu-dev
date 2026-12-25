@@ -528,6 +528,7 @@ fn has_cfb_header(bytes: &[u8]) -> bool {
 pub struct Package {
     parts: Vec<PackagePart>,
     index: BTreeMap<PartName, usize>,
+    folded_index: BTreeMap<String, usize>,
     original_archive: Option<Arc<Vec<u8>>>,
     removed_parts: Vec<PartName>,
     dirty: bool,
@@ -555,17 +556,15 @@ impl Package {
         let mut package = Self {
             parts: Vec::new(),
             index: BTreeMap::new(),
+            folded_index: BTreeMap::new(),
             original_archive: original_archive.map(Arc::new),
             removed_parts: Vec::new(),
             dirty: false,
         };
         for part in parts {
-            if let Some(existing) = package.parts.iter().find(|existing| {
-                existing
-                    .name
-                    .as_str()
-                    .eq_ignore_ascii_case(part.name.as_str())
-            }) {
+            let folded = part.name.as_str().to_ascii_lowercase();
+            if let Some(&existing_idx) = package.folded_index.get(&folded) {
+                let existing = &package.parts[existing_idx];
                 if existing.name == part.name {
                     return Err(PackageError::DuplicatePart {
                         name: part.name.clone(),
@@ -578,6 +577,7 @@ impl Package {
             }
             let idx = package.parts.len();
             package.index.insert(part.name.clone(), idx);
+            package.folded_index.insert(folded, idx);
             package.parts.push(part);
         }
         Ok(package)
@@ -674,20 +674,17 @@ impl Package {
                 name: part.name.clone(),
             });
         }
-        if let Some(existing) = self.parts.iter().find(|existing| {
-            existing
-                .name
-                .as_str()
-                .eq_ignore_ascii_case(part.name.as_str())
-        }) {
+        let folded = part.name.as_str().to_ascii_lowercase();
+        if let Some(&existing_idx) = self.folded_index.get(&folded) {
             return Err(PackageError::CaseConflict {
-                existing: existing.name.clone(),
+                existing: self.parts[existing_idx].name.clone(),
                 incoming: part.name.clone(),
             });
         }
         part.mark_dirty();
         let idx = self.parts.len();
         self.index.insert(part.name.clone(), idx);
+        self.folded_index.insert(folded, idx);
         self.parts.push(part);
         self.dirty = true;
         Ok(())
@@ -714,25 +711,12 @@ impl Package {
                 name: part.name.clone(),
             });
         };
-        if let Some(other) = self
-            .parts
-            .iter()
-            .enumerate()
-            .find_map(|(other_idx, existing)| {
-                if other_idx != idx
-                    && existing
-                        .name
-                        .as_str()
-                        .eq_ignore_ascii_case(part.name.as_str())
-                {
-                    Some(existing)
-                } else {
-                    None
-                }
-            })
+        let folded = part.name.as_str().to_ascii_lowercase();
+        if let Some(&other_idx) = self.folded_index.get(&folded)
+            && other_idx != idx
         {
             return Err(PackageError::CaseConflict {
-                existing: other.name.clone(),
+                existing: self.parts[other_idx].name.clone(),
                 incoming: part.name.clone(),
             });
         }
@@ -907,8 +891,11 @@ impl Package {
 
     fn rebuild_index(&mut self) {
         self.index.clear();
+        self.folded_index.clear();
         for (idx, part) in self.parts.iter().enumerate() {
             self.index.insert(part.name.clone(), idx);
+            self.folded_index
+                .insert(part.name.as_str().to_ascii_lowercase(), idx);
         }
     }
 }
