@@ -1,7 +1,7 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, Value, arg_number_or, bisect_bracket,
-    collect_series, excel_from, finite_number, function_error_to_excel, is_missing_slot,
-    number_value, required_number,
+    collect_series, excel_from, finite_number, function_error_to_excel, function_result_value,
+    is_missing_slot, number_value, required_number,
 };
 
 pub(super) fn fn_npv(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -109,27 +109,34 @@ fn npv_polynomial(rate: f64, values: &[f64]) -> f64 {
 }
 
 fn solve_irr_like(
+    ctx: &mut dyn FunctionContext,
     values: &[f64],
     guess: f64,
     eval: impl Fn(f64) -> f64 + Copy,
     lower_domain: f64,
     upper_domain: f64,
-) -> Result<f64, ExcelError> {
+) -> FunctionResult<f64> {
+    let eval_cost = values.len() as u64;
+    let mut charged_eval = |ctx: &mut dyn FunctionContext, rate: f64| -> FunctionResult<f64> {
+        ctx.consume_fuel(eval_cost)?;
+        Ok(eval(rate))
+    };
     let scale: f64 = values.iter().map(|value| value.abs()).sum::<f64>().max(1.0);
     if !guess.is_finite() || guess <= lower_domain {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
     let mut rate = guess;
     for _ in 0..100 {
-        let value = eval(rate);
+        let value = charged_eval(ctx, rate)?;
         if !value.is_finite() {
             break;
         }
         if value.abs() <= 1e-10 * scale {
-            return finite_number(rate);
+            return Ok(finite_number(rate)?);
         }
         let step = (rate.abs() * 1e-6).max(1e-8);
-        let deriv = (eval(rate + step) - eval(rate - step)) / (2.0 * step);
+        let deriv =
+            (charged_eval(ctx, rate + step)? - charged_eval(ctx, rate - step)?) / (2.0 * step);
         if !deriv.is_finite() || deriv == 0.0 {
             break;
         }
@@ -138,9 +145,9 @@ fn solve_irr_like(
             break;
         }
         if (next - rate).abs() <= 1e-13 * (1.0 + next.abs()) {
-            let check = eval(next);
+            let check = charged_eval(ctx, next)?;
             if check.is_finite() && check.abs() <= 1e-7 * scale {
-                return finite_number(next);
+                return Ok(finite_number(next)?);
             }
             break;
         }
@@ -161,8 +168,8 @@ fn solve_irr_like(
         if low <= lower_domain || high >= upper_domain {
             continue;
         }
-        let f_low = eval(low);
-        let f_high = eval(high);
+        let f_low = charged_eval(ctx, low)?;
+        let f_high = charged_eval(ctx, high)?;
         if f_low.is_finite()
             && f_high.is_finite()
             && (f_low == 0.0 || f_high == 0.0 || f_low.signum() != f_high.signum())
@@ -176,29 +183,30 @@ fn solve_irr_like(
         da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
     });
     for (low, high) in brackets {
-        if let Some(solution) = bisect_bracket(eval, low, high, 1e-12) {
-            let check = eval(solution);
+        if let Some(solution) = bisect_bracket(ctx, &mut charged_eval, low, high, 1e-12)? {
+            let check = charged_eval(ctx, solution)?;
             if check.is_finite() && check.abs() <= 1e-6 * scale {
-                return finite_number(solution);
+                return Ok(finite_number(solution)?);
             }
         }
     }
-    Err(ExcelError::Num)
+    Err(ExcelError::Num.into())
 }
 
 pub(super) fn fn_irr(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
+    let result = (|| -> FunctionResult<f64> {
         let values = collect_series(ctx, args, 0)?;
         if values.len() < 2 {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         let has_positive = values.iter().any(|value| *value > 0.0);
         let has_negative = values.iter().any(|value| *value < 0.0);
         if !has_positive || !has_negative {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         let guess = arg_number_or(ctx, args, 1, 0.1).map_err(function_error_to_excel)?;
         solve_irr_like(
+            ctx,
             &values,
             guess,
             |rate| npv_polynomial(rate, &values),
@@ -206,26 +214,27 @@ pub(super) fn fn_irr(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Fun
             f64::INFINITY,
         )
     })();
-    Ok(excel_from(result, number_value))
+    function_result_value(result)
 }
 
 pub(super) fn fn_xirr(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
+    let result = (|| -> FunctionResult<f64> {
         let values = collect_series(ctx, args, 0)?;
         let dates = date_series(ctx, args, 1)?;
         if values.len() != dates.len() || values.len() < 2 {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         let has_positive = values.iter().any(|value| *value > 0.0);
         let has_negative = values.iter().any(|value| *value < 0.0);
         if !has_positive || !has_negative {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         let guess = arg_number_or(ctx, args, 2, 0.1).map_err(function_error_to_excel)?;
         solve_irr_like(
+            ctx,
             &values,
             guess,
             |rate| xnpv_value(rate, &values, &dates).unwrap_or(f64::NAN),
@@ -233,7 +242,7 @@ pub(super) fn fn_xirr(
             f64::INFINITY,
         )
     })();
-    Ok(excel_from(result, number_value))
+    function_result_value(result)
 }
 
 pub(super) fn fn_mirr(

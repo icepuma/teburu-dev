@@ -360,8 +360,13 @@ fn render_scientific(
     let (mantissa, mut exponent) = if magnitude == 0.0 {
         (0.0, 0i32)
     } else {
-        let mut exponent = magnitude.abs().log10().floor() as i32;
-        let mut mantissa = round_for_display(magnitude / 10f64.powi(exponent), decimals);
+        let scientific = format!("{magnitude:.14e}");
+        let (mantissa_str, exp_str) = scientific.split_once('e').ok_or(FormatError::NonFinite)?;
+        let mut exponent = exp_str.parse::<i32>().map_err(|_| FormatError::NonFinite)?;
+        let raw_mantissa = mantissa_str
+            .parse::<f64>()
+            .map_err(|_| FormatError::NonFinite)?;
+        let mut mantissa = round_for_display(raw_mantissa, decimals);
         if mantissa >= 10.0 {
             exponent += 1;
             mantissa /= 10.0;
@@ -551,22 +556,57 @@ fn pad_digits(value: i64, placeholders: &[DigitKind], right_align: bool) -> Stri
     text
 }
 
-fn best_fraction(fraction: f64, max_digits: usize, fixed: Option<i64>) -> (i64, i64) {
+pub(super) fn best_fraction(fraction: f64, max_digits: usize, fixed: Option<i64>) -> (i64, i64) {
     if let Some(denominator) = fixed {
         let numerator = (fraction * denominator as f64).round() as i64;
         return (numerator, denominator);
     }
-    let limit = 10i64.pow(u32::try_from(max_digits.clamp(1, 6)).unwrap_or(6)) - 1;
-    let limit = limit.max(1);
+    let limit = (10i64.pow(u32::try_from(max_digits.clamp(1, 6)).unwrap_or(6)) - 1).max(1);
+    if fraction <= 0.0 {
+        return (0, 1);
+    }
+    if fraction >= 1.0 {
+        return (1, 1);
+    }
+    // Continued-fraction convergents and final semiconvergent find the best
+    // rational approximation with denominator <= `limit` in O(log limit) steps.
+    let (mut p0, mut q0) = (0i64, 1i64);
+    let (mut p1, mut q1) = (1i64, 0i64);
+    let mut x = fraction;
     let mut best = (0i64, 1i64);
-    let mut best_error = f64::INFINITY;
-    for denominator in 1..=limit {
-        let numerator = (fraction * denominator as f64).round() as i64;
-        let error = (fraction - numerator as f64 / denominator as f64).abs();
-        if error < best_error - 1e-15 {
-            best_error = error;
-            best = (numerator, denominator);
+    let mut found = false;
+    for _ in 0..64 {
+        let a_f64 = x.floor();
+        if !a_f64.is_finite() || a_f64 < 0.0 {
+            break;
         }
+        let max_k = if q1 == 0 { i64::MAX } else { (limit - q0) / q1 };
+        if a_f64 > max_k as f64 {
+            let k = max_k.max(0);
+            let cand1 = (p1, q1);
+            let cand2 = (k * p1 + p0, k * q1 + q0);
+            best = closer_fraction(fraction, cand1, cand2);
+            found = true;
+            break;
+        }
+        let a = a_f64 as i64;
+        let p2 = a * p1 + p0;
+        let q2 = a * q1 + q0;
+        p0 = p1;
+        q0 = q1;
+        p1 = p2;
+        q1 = q2;
+        let rem = x - a_f64;
+        if rem <= 1e-15 {
+            break;
+        }
+        x = 1.0 / rem;
+    }
+    if !found {
+        best = (p1, q1);
+    }
+    if best.1 == 0 {
+        return (0, 1);
     }
     let divisor = gcd_i64(best.0.abs(), best.1);
     if divisor > 1 {
@@ -574,6 +614,18 @@ fn best_fraction(fraction: f64, max_digits: usize, fixed: Option<i64>) -> (i64, 
     } else {
         best
     }
+}
+
+fn closer_fraction(target: f64, first: (i64, i64), second: (i64, i64)) -> (i64, i64) {
+    if first.1 == 0 {
+        return second;
+    }
+    if second.1 == 0 {
+        return first;
+    }
+    let err1 = (target - first.0 as f64 / first.1 as f64).abs();
+    let err2 = (target - second.0 as f64 / second.1 as f64).abs();
+    if err2 < err1 - 1e-15 { second } else { first }
 }
 
 fn gcd_i64(left: i64, right: i64) -> i64 {

@@ -334,6 +334,14 @@ fn excel_from<T>(result: Result<T, ExcelError>, f: impl FnOnce(T) -> Value) -> V
     }
 }
 
+fn function_result_value(result: FunctionResult<f64>) -> FunctionResult<Value> {
+    match result {
+        Ok(value) => Ok(number_value(value)),
+        Err(teburu_calc::error::FunctionError::Excel(error)) => Ok(Value::Error(error)),
+        Err(other) => Err(other),
+    }
+}
+
 fn finite_number(value: f64) -> Result<f64, ExcelError> {
     if value.is_finite() {
         Ok(value)

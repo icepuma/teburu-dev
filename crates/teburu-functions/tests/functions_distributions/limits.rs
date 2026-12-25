@@ -173,3 +173,22 @@ fn supplemental_quantiles_densities_and_small_scales() {
         assert_close(actual, (-750. + 326. * std::f64::consts::LN_10).exp());
     }
 }
+
+#[test]
+fn hypgeom_dist_cumulative_charges_fuel() {
+    let f = Fixture::new(&["Sheet1"]);
+    let registry = teburu_functions::builtin_registry();
+    let limits = teburu_calc::Limits::default().with_max_eval_steps(50);
+    let mut env = teburu_calc::MockEnvironment::default();
+    let result = f.eval_with(
+        "Sheet1",
+        "=HYPGEOM.DIST(500,1000,1000,2000,TRUE)",
+        &mut env,
+        &limits,
+        &registry,
+    );
+    assert!(
+        matches!(result, Err(teburu_calc::EvalError::FuelExhausted { .. })),
+        "{result:?}"
+    );
+}

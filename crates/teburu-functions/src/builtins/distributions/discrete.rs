@@ -170,23 +170,26 @@ fn hypergeometric_pmf(
 }
 
 fn hypergeometric_cdf(
+    ctx: &mut dyn FunctionContext,
     successes: i64,
     sample: i64,
     population_successes: i64,
     population: i64,
-) -> Option<f64> {
+) -> FunctionResult<Option<f64>> {
     let (lower, upper) = hypergeometric_support(sample, population, population_successes);
     if successes < lower || successes > upper {
-        return None;
+        return Ok(None);
     }
     if upper - lower > 1_000_000 {
-        return None;
+        return Ok(None);
     }
+    let terms = (successes - lower + 1) as u64;
+    ctx.consume_fuel(terms)?;
     let mut total = 0.0;
     for value in lower..=successes {
         total += hypergeometric_pmf(value, sample, population_successes, population);
     }
-    Some(total.clamp(0.0, 1.0))
+    Ok(Some(total.clamp(0.0, 1.0)))
 }
 
 pub(super) fn fn_hypgeom_dist(
@@ -214,8 +217,14 @@ pub(super) fn fn_hypgeom_dist(
         return Err(ExcelError::Num.into());
     }
     let value = if cumulative {
-        hypergeometric_cdf(sample_successes, sample, population_successes, population)
-            .ok_or(ExcelError::Num)?
+        hypergeometric_cdf(
+            ctx,
+            sample_successes,
+            sample,
+            population_successes,
+            population,
+        )?
+        .ok_or(ExcelError::Num)?
     } else {
         hypergeometric_pmf(sample_successes, sample, population_successes, population)
     };

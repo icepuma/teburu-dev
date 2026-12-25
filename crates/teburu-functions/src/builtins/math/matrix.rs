@@ -3,7 +3,7 @@ use super::{
     arg_number, arg_raw, trunc_i64, value_to_array,
 };
 
-const MAX_MATRIX_DIM: usize = 128;
+pub(crate) const MAX_MATRIX_DIM: usize = 128;
 
 fn matrix_dimension_exceeded() -> FunctionError {
     FunctionError::Eval(EvalError::ResourceLimitExceeded {

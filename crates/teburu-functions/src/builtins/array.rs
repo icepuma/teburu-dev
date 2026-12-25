@@ -301,10 +301,11 @@ fn fn_sort(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResul
     let rows = array.rows();
     let cols = array.cols();
     if by_col {
-        if sort_index < 1 || sort_index as usize > rows {
-            return Err(ExcelError::Value.into());
-        }
-        let key_row = sort_index as usize - 1;
+        let key_row = usize::try_from(sort_index)
+            .ok()
+            .filter(|&i| i >= 1 && i <= rows)
+            .map(|i| i - 1)
+            .ok_or(ExcelError::Value)?;
         let mut order: Vec<usize> = (0..cols).collect();
         order.sort_by(|left, right| {
             let l = array.get(key_row, *left).unwrap_or(&Value::Empty);
@@ -323,10 +324,11 @@ fn fn_sort(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResul
         }
         Ok(Value::Array(ctx.make_array(rows, cols, values)?))
     } else {
-        if sort_index < 1 || sort_index as usize > cols {
-            return Err(ExcelError::Value.into());
-        }
-        let key_col = sort_index as usize - 1;
+        let key_col = usize::try_from(sort_index)
+            .ok()
+            .filter(|&i| i >= 1 && i <= cols)
+            .map(|i| i - 1)
+            .ok_or(ExcelError::Value)?;
         let mut order: Vec<usize> = (0..rows).collect();
         order.sort_by(|left, right| {
             let l = array.get(*left, key_col).unwrap_or(&Value::Empty);
@@ -464,7 +466,12 @@ impl UniqueKey {
 
 /// Returns the first index of each distinct row or column, in order. Leaves
 /// out repeated ones if `exactly_once` is set.
-fn unique_indices(array: &Array, by_col: bool, exactly_once: bool) -> Vec<usize> {
+fn unique_indices(
+    ctx: &mut dyn FunctionContext,
+    array: &Array,
+    by_col: bool,
+    exactly_once: bool,
+) -> FunctionResult<Vec<usize>> {
     let (lines, len) = if by_col {
         (array.cols(), array.rows())
     } else {
@@ -473,13 +480,17 @@ fn unique_indices(array: &Array, by_col: bool, exactly_once: bool) -> Vec<usize>
     // A tree needs no random seed, and no input can force it to be slow.
     let mut seen: BTreeMap<Vec<UniqueKey>, (usize, bool)> = BTreeMap::new();
     for line in 0..lines {
-        let key: Option<Vec<UniqueKey>> = (0..len)
-            .map(|at| {
-                let (row, col) = if by_col { (at, line) } else { (line, at) };
-                array.get(row, col).and_then(UniqueKey::new)
-            })
-            .collect();
-        if let Some(key) = key {
+        let mut key = Vec::with_capacity(len);
+        let mut comparable = true;
+        for at in 0..len {
+            ctx.consume_fuel(1)?;
+            let (row, col) = if by_col { (at, line) } else { (line, at) };
+            match array.get(row, col).and_then(UniqueKey::new) {
+                Some(part) if comparable => key.push(part),
+                _ => comparable = false,
+            }
+        }
+        if comparable {
             seen.entry(key)
                 .and_modify(|(_, repeated)| *repeated = true)
                 .or_insert((line, false));
@@ -491,7 +502,7 @@ fn unique_indices(array: &Array, by_col: bool, exactly_once: bool) -> Vec<usize>
         .map(|(line, _)| line)
         .collect();
     kept.sort_unstable();
-    kept
+    Ok(kept)
 }
 
 fn fn_unique(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
@@ -500,7 +511,7 @@ fn fn_unique(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     let exactly_once = arg_bool_or(ctx, args, 2, false)?;
     let rows = array.rows();
     let cols = array.cols();
-    let kept = unique_indices(&array, by_col, exactly_once);
+    let kept = unique_indices(ctx, &array, by_col, exactly_once)?;
     if kept.is_empty() {
         return Err(ExcelError::Calc.into());
     }
@@ -519,7 +530,7 @@ fn fn_unique(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     } else {
         let mut values = Vec::with_capacity(kept.len().saturating_mul(cols));
         for row in &kept {
-            ctx.consume_fuel(1)?;
+            ctx.consume_fuel(u64::try_from(cols).unwrap_or(u64::MAX))?;
             let Some(slice) = array.row(*row) else {
                 return Err(ExcelError::Value.into());
             };

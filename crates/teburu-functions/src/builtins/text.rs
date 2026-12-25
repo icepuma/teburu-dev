@@ -41,10 +41,12 @@ use delimiters::{
 use locale::{fn_asc, fn_bahttext, fn_dbcs, fn_phonetic};
 use numbers::{fn_dollar, fn_fixed, fn_numbervalue, fn_text};
 use patterns::{fn_regexextract, fn_regexreplace, fn_regextest};
+#[cfg(test)]
+use strings::wildcard_prefix_matches;
 use strings::{
     fn_char, fn_clean, fn_code, fn_concat, fn_exact, fn_find, fn_left, fn_len, fn_lower, fn_mid,
     fn_proper, fn_replace, fn_rept, fn_right, fn_search, fn_substitute, fn_t, fn_textjoin, fn_trim,
-    fn_unichar, fn_unicode, fn_upper, fn_value, wildcard_prefix_matches,
+    fn_unichar, fn_unicode, fn_upper, fn_value, pattern_tokens, wildcard_find_index,
 };
 
 use teburu_core::value::ExcelError;

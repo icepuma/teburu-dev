@@ -9,13 +9,14 @@
 
 use teburu_core::value::ExcelError;
 
-use teburu_calc::error::FunctionResult;
+use teburu_calc::error::{EvalError, FunctionResult};
 use teburu_calc::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
     RegistryError,
 };
 use teburu_calc::value::{Array, Value};
 
+use super::math::MAX_MATRIX_DIM;
 use super::stat_helpers::{array_arg, finite_or_num};
 use super::{meta, register_native};
 use teburu_calc::helpers::{arg_bool_or, arg_value, is_missing_slot, value_to_array};
@@ -120,9 +121,18 @@ fn extract_fit_data(
             if x_array.len() != y_cells {
                 return Err(ExcelError::Na.into());
             }
+            ctx.consume_fuel(y_cells as u64)?;
             predictor_values = vec![x_array.values().to_vec()];
         } else if x_array.rows() == y_cells {
             p = x_array.cols();
+            if p > MAX_MATRIX_DIM {
+                return Err(EvalError::ResourceLimitExceeded {
+                    resource: "matrix_dimension",
+                    limit: MAX_MATRIX_DIM as u64,
+                }
+                .into());
+            }
+            ctx.consume_fuel((y_cells as u64).saturating_mul(p as u64))?;
             predictor_values = Vec::with_capacity(p);
             for col in 0..p {
                 let mut column = Vec::with_capacity(y_cells);
@@ -136,6 +146,14 @@ fn extract_fit_data(
             }
         } else if x_array.cols() == y_cells {
             p = x_array.rows();
+            if p > MAX_MATRIX_DIM {
+                return Err(EvalError::ResourceLimitExceeded {
+                    resource: "matrix_dimension",
+                    limit: MAX_MATRIX_DIM as u64,
+                }
+                .into());
+            }
+            ctx.consume_fuel((y_cells as u64).saturating_mul(p as u64))?;
             predictor_values = Vec::with_capacity(p);
             for row in 0..p {
                 let mut row_values = Vec::with_capacity(y_cells);
@@ -281,13 +299,31 @@ fn invert_matrix(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     Some(inverse)
 }
 
-fn fit_regression(data: &FitData, include_intercept: bool) -> Result<RegressionFit, ExcelError> {
+fn fit_regression(
+    ctx: &mut dyn FunctionContext,
+    data: &FitData,
+    include_intercept: bool,
+) -> FunctionResult<RegressionFit> {
     let p = data.p;
     let n = data.n;
     let k = p + usize::from(include_intercept);
-    if n == 0 || n < k {
-        return Err(ExcelError::Div0);
+    if k > MAX_MATRIX_DIM {
+        return Err(EvalError::ResourceLimitExceeded {
+            resource: "matrix_dimension",
+            limit: MAX_MATRIX_DIM as u64,
+        }
+        .into());
     }
+    if n == 0 || n < k {
+        return Err(ExcelError::Div0.into());
+    }
+    let n_u64 = n as u64;
+    let k_u64 = k as u64;
+    let k2 = k_u64.saturating_mul(k_u64);
+    let fuel = n_u64
+        .saturating_mul(k2)
+        .saturating_add(k2.saturating_mul(k_u64));
+    ctx.consume_fuel(fuel)?;
     let mut xtx = vec![vec![0.0_f64; k]; k];
     let mut xty = vec![0.0_f64; k];
     for observation in 0..n {
@@ -313,7 +349,7 @@ fn fit_regression(data: &FitData, include_intercept: bool) -> Result<RegressionF
             total += inverse[row][col] * xty[col];
         }
         if !total.is_finite() {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         coefficients[row] = total;
     }
@@ -418,7 +454,7 @@ fn linear_fit_simple_at(
         return Err(ExcelError::Div0.into());
     }
     ensure_x_variation(&data)?;
-    let fit = fit_regression(&data, true)?;
+    let fit = fit_regression(ctx, &data, true)?;
     Ok((data, fit))
 }
 
@@ -440,7 +476,7 @@ fn fn_rsq(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult
         return Err(ExcelError::Div0.into());
     }
     ensure_x_variation(&data)?;
-    let fit = fit_regression(&data, true)?;
+    let fit = fit_regression(ctx, &data, true)?;
     finite_or_num(fit.r_squared)
 }
 
@@ -450,7 +486,7 @@ fn fn_steyx(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         return Err(ExcelError::Div0.into());
     }
     ensure_x_variation(&data)?;
-    let fit = fit_regression(&data, true)?;
+    let fit = fit_regression(ctx, &data, true)?;
     let Some(se) = fit.se_y else {
         return Err(ExcelError::Div0.into());
     };
@@ -616,7 +652,7 @@ fn trend_or_growth(
             y_row_oriented: data.y_row_oriented,
         }
     };
-    let fit = fit_regression(&fit_data, include_intercept)?;
+    let fit = fit_regression(ctx, &fit_data, include_intercept)?;
     let new_x_index = 2;
     let result = predict_values(ctx, args, &data, &fit, new_x_index, growth)?;
     Ok(Value::Array(result))
@@ -677,7 +713,7 @@ fn linest_or_logest(
             y_row_oriented: data.y_row_oriented,
         }
     };
-    let fit = fit_regression(&fit_data, include_intercept)?;
+    let fit = fit_regression(ctx, &fit_data, include_intercept)?;
     let k = fit.p + 1;
     let transform = |value: f64| -> f64 {
         if growth {
@@ -758,9 +794,16 @@ fn linest_or_logest(
         se_row.push(standard_error(index));
     }
     se_row.push(standard_error(fit.p));
+    let finite_value_or_num = |value: f64| {
+        if value.is_finite() {
+            Value::Number(value)
+        } else {
+            Value::Error(ExcelError::Num)
+        }
+    };
     let mut row3 = vec![Value::Error(ExcelError::Na); k];
     if k > 0 {
-        row3[0] = Value::Number(fit.r_squared);
+        row3[0] = finite_value_or_num(fit.r_squared);
     }
     if k > 1 {
         row3[1] = fit.se_y.map_or(Value::Error(ExcelError::Na), Value::Number);
@@ -769,7 +812,7 @@ fn linest_or_logest(
         let numerator = fit.ssr / fit.p as f64;
         let denominator = fit.sse / df as f64;
         if denominator > 0.0 {
-            Value::Number(numerator / denominator)
+            finite_value_or_num(numerator / denominator)
         } else {
             Value::Error(ExcelError::Num)
         }
@@ -785,10 +828,10 @@ fn linest_or_logest(
     }
     let mut row5 = vec![Value::Error(ExcelError::Na); k];
     if k > 0 {
-        row5[0] = Value::Number(fit.ssr);
+        row5[0] = finite_value_or_num(fit.ssr);
     }
     if k > 1 {
-        row5[1] = Value::Number(fit.sse);
+        row5[1] = finite_value_or_num(fit.sse);
     }
     let mut values = Vec::with_capacity(5 * k);
     values.extend(coefficient_row);

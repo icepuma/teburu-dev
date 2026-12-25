@@ -1,8 +1,8 @@
 use super::{
     CallArg, CouponTerms, DateSystem, ExcelError, FunctionContext, FunctionResult, Value,
     arg_bool_or, bisect_bracket, coupon_daybs, coupon_days_in_period, coupon_daysnc, coupon_period,
-    excel_from, finite_number, function_error_to_excel, number_value, parse_basis, parse_frequency,
-    required_number, serial_floor, yearfrac_basis,
+    excel_from, finite_number, function_error_to_excel, function_result_value, number_value,
+    parse_basis, parse_frequency, required_number, serial_floor, yearfrac_basis,
 };
 
 pub(super) fn fn_accrintm(
@@ -275,6 +275,7 @@ fn coupon_terms(
     reason = "signature mirrors the underlying API/protocol shape"
 )]
 fn bond_price(
+    ctx: &mut dyn FunctionContext,
     system: DateSystem,
     settlement: f64,
     maturity: f64,
@@ -283,24 +284,25 @@ fn bond_price(
     redemption: f64,
     frequency: i64,
     basis: i64,
-) -> Result<f64, ExcelError> {
+) -> FunctionResult<f64> {
     if rate < 0.0 || yld < 0.0 || redemption <= 0.0 {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
     let terms = coupon_terms(system, settlement, maturity, frequency, basis)?;
     if terms.days <= 0.0 || terms.count <= 0 || terms.count > 1_000_000 {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
+    ctx.consume_fuel(terms.count as u64)?;
     let per_yield = yld / frequency as f64;
     let factor = 1.0 + per_yield;
     if factor <= 0.0 {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
     let coupon = 100.0 * rate / frequency as f64;
     let offset = terms.daysnc / terms.days;
     let first_discount = factor.powf(-offset);
     if !first_discount.is_finite() {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
     let mut coupon_pv = 0.0;
     let mut discount = first_discount;
@@ -308,19 +310,19 @@ fn bond_price(
         coupon_pv += coupon * discount;
         discount /= factor;
         if !coupon_pv.is_finite() || !discount.is_finite() {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
     }
     let redemption_pv = redemption * first_discount * factor.powi(-(terms.count as i32 - 1));
     let accrued = coupon * terms.daybs / terms.days;
-    finite_number(redemption_pv + coupon_pv - accrued)
+    Ok(finite_number(redemption_pv + coupon_pv - accrued)?)
 }
 
 pub(super) fn fn_price(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
+    let result = (|| -> FunctionResult<f64> {
         let system = ctx.date_system();
         let settlement = required_number(ctx, args, 0)?;
         let maturity = required_number(ctx, args, 1)?;
@@ -330,17 +332,17 @@ pub(super) fn fn_price(
         let frequency = parse_frequency(ctx, args, 5)?;
         let basis = parse_basis(ctx, args, 6)?;
         bond_price(
-            system, settlement, maturity, rate, yld, redemption, frequency, basis,
+            ctx, system, settlement, maturity, rate, yld, redemption, frequency, basis,
         )
     })();
-    Ok(excel_from(result, number_value))
+    function_result_value(result)
 }
 
 pub(super) fn fn_yield(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
+    let result = (|| -> FunctionResult<f64> {
         let system = ctx.date_system();
         let settlement = required_number(ctx, args, 0)?;
         let maturity = required_number(ctx, args, 1)?;
@@ -350,49 +352,57 @@ pub(super) fn fn_yield(
         let frequency = parse_frequency(ctx, args, 5)?;
         let basis = parse_basis(ctx, args, 6)?;
         if price <= 0.0 || rate < 0.0 || redemption <= 0.0 {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         let _ = coupon_period(system, settlement, maturity, frequency)?;
-        let eval = |yld: f64| -> f64 {
-            bond_price(
-                system, settlement, maturity, rate, yld, redemption, frequency, basis,
-            )
-            .unwrap_or(f64::NAN)
-                - price
+        let eval = |ctx: &mut dyn FunctionContext, yld: f64| -> FunctionResult<f64> {
+            match bond_price(
+                ctx, system, settlement, maturity, rate, yld, redemption, frequency, basis,
+            ) {
+                Ok(value) => Ok(value - price),
+                Err(teburu_calc::error::FunctionError::Excel(_)) => Ok(f64::NAN),
+                Err(other) => Err(other),
+            }
         };
         let low = 0.0;
         let high = 100.0;
-        if let Some(solution) = bisect_bracket(&mut { eval }, low, high, 1e-12) {
-            let check = eval(solution);
+        if let Some(solution) = bisect_bracket(ctx, eval, low, high, 1e-12)? {
+            let check = eval(ctx, solution)?;
             if check.is_finite() && check.abs() <= 1e-6 {
-                return finite_number(solution);
+                return Ok(finite_number(solution)?);
             }
         }
         // Expand upper bound deterministically for very high yields.
         let mut lower = 0.0;
         let mut upper = 100.0;
         while upper < 1e7 {
-            let f_low = eval(lower);
-            let f_high = eval(upper);
+            ctx.consume_fuel(1)?;
+            let f_low = eval(ctx, lower)?;
+            let f_high = eval(ctx, upper)?;
             if f_low.is_finite()
                 && f_high.is_finite()
                 && f_low.signum() != f_high.signum()
-                && let Some(solution) = bisect_bracket(eval, lower, upper, 1e-12)
+                && let Some(solution) = bisect_bracket(ctx, eval, lower, upper, 1e-12)?
             {
-                let check = eval(solution);
+                let check = eval(ctx, solution)?;
                 if check.is_finite() && check.abs() <= 1e-6 {
-                    return finite_number(solution);
+                    return Ok(finite_number(solution)?);
                 }
             }
             lower = upper;
             upper *= 4.0;
         }
-        Err(ExcelError::Num)
+        Err(ExcelError::Num.into())
     })();
-    Ok(excel_from(result, number_value))
+    function_result_value(result)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "signature mirrors the underlying API/protocol shape"
+)]
 fn bond_duration(
+    ctx: &mut dyn FunctionContext,
     system: DateSystem,
     settlement: f64,
     maturity: f64,
@@ -400,18 +410,19 @@ fn bond_duration(
     yld: f64,
     frequency: i64,
     basis: i64,
-) -> Result<f64, ExcelError> {
+) -> FunctionResult<f64> {
     if coupon_rate < 0.0 || yld < 0.0 {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
     let terms = coupon_terms(system, settlement, maturity, frequency, basis)?;
     if terms.days <= 0.0 || terms.count <= 0 || terms.count > 1_000_000 {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
+    ctx.consume_fuel(terms.count as u64)?;
     let per_yield = yld / frequency as f64;
     let factor = 1.0 + per_yield;
     if factor <= 0.0 {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
     let coupon = 100.0 * coupon_rate / frequency as f64;
     let offset = terms.daysnc / terms.days;
@@ -421,7 +432,7 @@ fn bond_duration(
         let time_periods = k as f64 + offset;
         let discount = factor.powf(-time_periods);
         if !discount.is_finite() {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         let mut cashflow = coupon;
         if k == terms.count - 1 {
@@ -432,16 +443,16 @@ fn bond_duration(
         weighted += pv * time_periods / frequency as f64;
     }
     if pv_total == 0.0 || !pv_total.is_finite() {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
-    finite_number(weighted / pv_total)
+    Ok(finite_number(weighted / pv_total)?)
 }
 
 pub(super) fn fn_duration(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
+    let result = (|| -> FunctionResult<f64> {
         let system = ctx.date_system();
         let settlement = required_number(ctx, args, 0)?;
         let maturity = required_number(ctx, args, 1)?;
@@ -449,16 +460,18 @@ pub(super) fn fn_duration(
         let yld = required_number(ctx, args, 3)?;
         let frequency = parse_frequency(ctx, args, 4)?;
         let basis = parse_basis(ctx, args, 5)?;
-        bond_duration(system, settlement, maturity, coupon, yld, frequency, basis)
+        bond_duration(
+            ctx, system, settlement, maturity, coupon, yld, frequency, basis,
+        )
     })();
-    Ok(excel_from(result, number_value))
+    function_result_value(result)
 }
 
 pub(super) fn fn_mduration(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
+    let result = (|| -> FunctionResult<f64> {
         let system = ctx.date_system();
         let settlement = required_number(ctx, args, 0)?;
         let maturity = required_number(ctx, args, 1)?;
@@ -466,14 +479,16 @@ pub(super) fn fn_mduration(
         let yld = required_number(ctx, args, 3)?;
         let frequency = parse_frequency(ctx, args, 4)?;
         let basis = parse_basis(ctx, args, 5)?;
-        let duration = bond_duration(system, settlement, maturity, coupon, yld, frequency, basis)?;
+        let duration = bond_duration(
+            ctx, system, settlement, maturity, coupon, yld, frequency, basis,
+        )?;
         let factor = 1.0 + yld / frequency as f64;
         if factor == 0.0 {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
-        finite_number(duration / factor)
+        Ok(finite_number(duration / factor)?)
     })();
-    Ok(excel_from(result, number_value))
+    function_result_value(result)
 }
 
 fn tbill_days(system: DateSystem, settlement: f64, maturity: f64) -> Result<f64, ExcelError> {

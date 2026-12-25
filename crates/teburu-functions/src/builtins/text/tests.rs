@@ -18,6 +18,12 @@ fn wildcard_matching_prefix() {
     assert!(wildcard_prefix_matches("a?c", &['a', 'b', 'c']));
     assert!(!wildcard_prefix_matches("a?c", &['a', 'b']));
     assert!(wildcard_prefix_matches("~*", &['*']));
+    assert!(wildcard_prefix_matches(
+        "a*bc*d",
+        &['a', 'b', 'x', 'b', 'c', 'y', 'd']
+    ));
+    assert!(!wildcard_prefix_matches("a*bc*d", &['a', 'b', 'c', 'e']));
+    assert!(wildcard_prefix_matches("a**b", &['a', 'x', 'y', 'b']));
 }
 
 #[test]

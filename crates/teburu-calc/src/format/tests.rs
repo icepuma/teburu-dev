@@ -226,3 +226,45 @@ fn value_formatting_handles_text_and_bools() {
         "3.0"
     );
 }
+
+#[test]
+fn scientific_notation_handles_subnormal_values() {
+    assert_eq!(number(1e-320, "0.00E+00"), "1.00E-320");
+    assert_eq!(number(f64::from_bits(1), "0.00E+00"), "4.94E-324");
+    assert_eq!(number(9.999e-320, "0.00E+00"), "1.00E-319");
+}
+
+#[test]
+fn continued_fraction_matches_brute_force_and_handles_six_digits() {
+    fn brute_force(fraction: f64, limit: i64) -> (i64, i64) {
+        let mut best = (0i64, 1i64);
+        let mut best_error = f64::INFINITY;
+        for denominator in 1..=limit {
+            let numerator = (fraction * denominator as f64).round() as i64;
+            let error = (fraction - numerator as f64 / denominator as f64).abs();
+            if error < best_error - 1e-15 {
+                best_error = error;
+                best = (numerator, denominator);
+            }
+        }
+        best
+    }
+    for max_digits in 1..=3 {
+        let limit = 10i64.pow(max_digits as u32) - 1;
+        for step in 0..=100 {
+            let fraction = f64::from(step) / 100.0;
+            let got = numeric::best_fraction(fraction, max_digits, None);
+            let expected = brute_force(fraction, limit);
+            let got_err = (fraction - got.0 as f64 / got.1 as f64).abs();
+            let exp_err = (fraction - expected.0 as f64 / expected.1 as f64).abs();
+            assert!(
+                got.1 <= limit && (got_err - exp_err).abs() <= 1e-14,
+                "fraction={fraction}, max_digits={max_digits}, got={got:?}, expected={expected:?}"
+            );
+        }
+    }
+    let pi_approx = numeric::best_fraction(std::f64::consts::PI - 3.0, 6, None);
+    let pi_err = ((std::f64::consts::PI - 3.0) - pi_approx.0 as f64 / pi_approx.1 as f64).abs();
+    assert!(pi_approx.1 <= 999_999);
+    assert!(pi_err < 1e-11, "got {pi_approx:?} with err {pi_err}");
+}

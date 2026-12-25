@@ -316,55 +316,103 @@ fn lex_one(
     }
 }
 
-/// Checks for function calls without allocating tokens or validating the full formula.
-/// Skips quoted text, sheet names and bracket groups. Ignores worksheet compatibility
-/// prefixes but preserves lambda parameter names.
+/// Checks for unqualified function calls without allocating tokens or validating
+/// the full formula AST. Skips quoted text, sheet names, and bracket groups,
+/// ignores `_xlfn.`/`_xlws.` prefixes, and excludes `_xlpm.` lambda parameters,
+/// sheet-qualified names, and unbalanced parentheses.
 #[must_use]
 pub fn formula_mentions_function(source: &str, names: &[&str]) -> bool {
-    use crate::metadata::{XLFN_PREFIX, XLWS_PREFIX};
+    use crate::metadata::{XLFN_PREFIX, XLPM_PREFIX, XLWS_PREFIX};
 
+    if names.is_empty() || !source.contains('(') {
+        return false;
+    }
     let mut pos = 0;
+    let mut paren_depth = 0usize;
+    let mut matched = false;
+    let mut prev_non_ws: Option<char> = None;
     while let Some(ch) = next_char(source, pos) {
         match ch {
             '"' | '\'' => {
+                let mut closed = false;
                 pos += 1;
                 while let Some(next) = next_char(source, pos) {
                     pos += next.len_utf8();
                     if next == ch {
                         if next_char(source, pos) != Some(ch) {
+                            closed = true;
                             break;
                         }
                         pos += 1;
                     }
                 }
+                if !closed {
+                    return false;
+                }
+                prev_non_ws = Some(ch);
             }
             '[' => {
                 let Some(end) = scan_bracket_end(source, pos) else {
                     return false;
                 };
                 pos = end;
+                prev_non_ws = Some(']');
+            }
+            '(' => {
+                paren_depth += 1;
+                pos += 1;
+                prev_non_ws = Some('(');
+            }
+            ')' => {
+                let Some(next_depth) = paren_depth.checked_sub(1) else {
+                    return false;
+                };
+                paren_depth = next_depth;
+                pos += 1;
+                prev_non_ws = Some(')');
+            }
+            c if c.is_whitespace() => {
+                pos += c.len_utf8();
             }
             c if is_word_start(c) => {
                 let start = pos;
                 pos = scan_word_end(source, start);
-                if !source[pos..].trim_start().starts_with('(') {
-                    continue;
-                }
-                let mut word = &source[start..pos];
-                while let Some((prefix, rest)) = word.split_at_checked(XLFN_PREFIX.len())
-                    && (prefix.eq_ignore_ascii_case(XLFN_PREFIX)
-                        || prefix.eq_ignore_ascii_case(XLWS_PREFIX))
+                if prev_non_ws != Some('!')
+                    && source[pos..].trim_start().starts_with('(')
+                    && !matched
                 {
-                    word = rest;
+                    let mut word = &source[start..pos];
+                    let mut has_xlpm = false;
+                    loop {
+                        if let Some(rest) = strip_prefix_ignore_ascii_case(word, XLPM_PREFIX) {
+                            has_xlpm = true;
+                            word = rest;
+                        } else if let Some(rest) = strip_prefix_ignore_ascii_case(word, XLFN_PREFIX)
+                            .or_else(|| strip_prefix_ignore_ascii_case(word, XLWS_PREFIX))
+                        {
+                            word = rest;
+                        } else {
+                            break;
+                        }
+                    }
+                    if !has_xlpm && names.iter().any(|name| word.eq_ignore_ascii_case(name)) {
+                        matched = true;
+                    }
                 }
-                if names.iter().any(|name| word.eq_ignore_ascii_case(name)) {
-                    return true;
-                }
+                prev_non_ws = source[start..pos].chars().next_back();
             }
-            _ => pos += ch.len_utf8(),
+            _ => {
+                prev_non_ws = Some(ch);
+                pos += ch.len_utf8();
+            }
         }
     }
-    false
+    matched && paren_depth == 0
+}
+
+fn strip_prefix_ignore_ascii_case<'a>(word: &'a str, prefix: &str) -> Option<&'a str> {
+    let (head, tail) = word.split_at_checked(prefix.len())?;
+    head.eq_ignore_ascii_case(prefix).then_some(tail)
 }
 
 fn is_word_start(ch: char) -> bool {

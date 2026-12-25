@@ -280,3 +280,37 @@ fn coupon_settlement_on_coupon_date() {
     close(num(&fixture, "=COUPNUM(A1,A2,2,0)"), 1.0, 1e-12);
     assert_eq!(err(&fixture, "=COUPDAYS(A1,A2,2,5)"), ExcelError::Num);
 }
+
+#[test]
+fn financial_solvers_and_schedules_charge_fuel() {
+    let fixture = Fixture::new(&["Sheet1"]);
+    let registry = teburu_functions::builtin_registry();
+    let limits = Limits::default().with_max_eval_steps(64);
+    let mut env = MockEnvironment::default();
+    for formula in [
+        "=CUMIPMT(0.05/12,1000,100000,1,500,0)",
+        "=CUMPRINC(0.05/12,1000,100000,1,500,0)",
+        "=PRICE(44000,80000,0.05,0.04,100,4,0)",
+        "=YIELD(44000,80000,0.05,101,100,4,0)",
+        "=DURATION(44000,80000,0.05,0.04,4,0)",
+        "=IRR({-100,10,10,10,10,10,10,10,10,10,10,10,10},0.9)",
+    ] {
+        let result = fixture.eval_with("Sheet1", formula, &mut env, &limits, &registry);
+        assert!(
+            matches!(result, Err(teburu_calc::EvalError::FuelExhausted { .. })),
+            "{formula}: {result:?}"
+        );
+    }
+    let tight = Limits::default().with_max_eval_steps(15);
+    let rate = fixture.eval_with(
+        "Sheet1",
+        "=RATE(24,-100,2000,500,1,0.5)",
+        &mut env,
+        &tight,
+        &registry,
+    );
+    assert!(
+        matches!(rate, Err(teburu_calc::EvalError::FuelExhausted { .. })),
+        "RATE: {rate:?}"
+    );
+}

@@ -149,10 +149,12 @@ fn resolve_field(
             let Some(index) = trunc_i64(number) else {
                 return Err(ExcelError::Value);
             };
-            if index < 1 || index as usize > database.cols() {
-                return Err(ExcelError::Value);
-            }
-            Ok(Some(index as usize - 1))
+            let col = usize::try_from(index)
+                .ok()
+                .filter(|&i| i >= 1 && i <= database.cols())
+                .map(|i| i - 1)
+                .ok_or(ExcelError::Value)?;
+            Ok(Some(col))
         }
         Value::Text(text) => {
             if text.is_empty() {

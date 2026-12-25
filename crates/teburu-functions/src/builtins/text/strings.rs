@@ -3,6 +3,7 @@ use super::{
     arg_number, arg_number_or, arg_raw, arg_text, arg_value, coerce_to_number, coerce_to_text,
     is_missing_slot, lift_unary, number_value, parse_number_text, trunc_i64, value_to_array,
 };
+use teburu_calc::operators::MAX_TEXT_CHARS;
 
 pub(super) fn fn_len(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
@@ -86,13 +87,14 @@ pub(super) fn fn_mid(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Fun
 }
 
 fn find_scalar(
+    ctx: &mut dyn FunctionContext,
     find_text: &str,
     within_text: &str,
     start_num: f64,
     case_insensitive: bool,
-) -> Result<Value, ExcelError> {
+) -> FunctionResult<Value> {
     if !start_num.is_finite() || start_num < 1.0 {
-        return Err(ExcelError::Value);
+        return Err(ExcelError::Value.into());
     }
     let within_chars: Vec<char> = within_text.chars().collect();
     let start_index = if start_num >= usize::MAX as f64 {
@@ -101,7 +103,7 @@ fn find_scalar(
         (start_num.trunc() as usize).saturating_sub(1)
     };
     if start_index > within_chars.len() {
-        return Err(ExcelError::Value);
+        return Err(ExcelError::Value.into());
     }
     if find_text.is_empty() {
         return Ok(Value::Number((start_index + 1) as f64));
@@ -115,19 +117,18 @@ fn find_scalar(
             .iter()
             .flat_map(|ch| ch.to_lowercase())
             .count();
-        for position in search_start..=text.len() {
-            if wildcard_prefix_matches(find_text, &text[position..]) {
-                return Ok(Value::Number((position + 1) as f64));
-            }
-        }
-        return Err(ExcelError::Value);
+        let tokens = pattern_tokens(find_text);
+        return match wildcard_find_index(ctx, &tokens, &text, search_start)? {
+            Some(position) => Ok(Value::Number((position + 1) as f64)),
+            None => Err(ExcelError::Value.into()),
+        };
     }
     let suffix: String = within_chars.iter().skip(start_index).collect();
     if let Some(byte_offset) = suffix.find(find_text) {
         let char_offset = suffix[..byte_offset].chars().count();
         Ok(Value::Number((start_index + char_offset + 1) as f64))
     } else {
-        Err(ExcelError::Value)
+        Err(ExcelError::Value.into())
     }
 }
 
@@ -138,7 +139,7 @@ pub(super) fn fn_find(
     let find_text = arg_text(ctx, args, 0)?;
     let within_text = arg_text(ctx, args, 1)?;
     let start_num = arg_number_or(ctx, args, 2, 1.0)?;
-    Ok(find_scalar(&find_text, &within_text, start_num, false)?)
+    find_scalar(ctx, &find_text, &within_text, start_num, false)
 }
 
 pub(super) fn fn_search(
@@ -148,10 +149,10 @@ pub(super) fn fn_search(
     let find_text = arg_text(ctx, args, 0)?;
     let within_text = arg_text(ctx, args, 1)?;
     let start_num = arg_number_or(ctx, args, 2, 1.0)?;
-    Ok(find_scalar(&find_text, &within_text, start_num, true)?)
+    find_scalar(ctx, &find_text, &within_text, start_num, true)
 }
 
-fn pattern_tokens(pattern: &str) -> Vec<PatternToken> {
+pub(super) fn pattern_tokens(pattern: &str) -> Vec<PatternToken> {
     let chars: Vec<char> = pattern.to_lowercase().chars().collect();
     let mut tokens = Vec::with_capacity(chars.len());
     let mut index = 0usize;
@@ -167,7 +168,9 @@ fn pattern_tokens(pattern: &str) -> Vec<PatternToken> {
                 }
             }
             '*' => {
-                tokens.push(PatternToken::AnySequence);
+                if !matches!(tokens.last(), Some(PatternToken::AnySequence)) {
+                    tokens.push(PatternToken::AnySequence);
+                }
                 index += 1;
             }
             '?' => {
@@ -183,42 +186,123 @@ fn pattern_tokens(pattern: &str) -> Vec<PatternToken> {
     tokens
 }
 
-pub(super) fn wildcard_prefix_matches(pattern: &str, text: &[char]) -> bool {
-    let tokens = pattern_tokens(pattern);
-    let mut states = vec![false; text.len() + 1];
-    states[0] = true;
+pub(super) fn wildcard_find_index(
+    ctx: &mut dyn FunctionContext,
+    tokens: &[PatternToken],
+    text: &[char],
+    search_start: usize,
+) -> FunctionResult<Option<usize>> {
+    if search_start > text.len() {
+        return Ok(None);
+    }
+    if tokens.is_empty() {
+        return Ok(Some(search_start));
+    }
+    let width = text.len() + 1;
+    let mut states = vec![usize::MAX; width];
+    let mut next = vec![usize::MAX; width];
+    for (index, slot) in states.iter_mut().enumerate().skip(search_start) {
+        *slot = index;
+    }
     for token in tokens {
-        let mut next = vec![false; text.len() + 1];
-        match token {
+        ctx.consume_fuel(width as u64)?;
+        let mut any_reachable = false;
+        match *token {
             PatternToken::AnySequence => {
-                let mut seen = false;
-                for (index, state) in states.iter().enumerate() {
-                    if *state {
-                        seen = true;
-                    }
-                    if seen {
-                        next[index] = true;
+                let mut best = usize::MAX;
+                for index in 0..width {
+                    best = best.min(states[index]);
+                    next[index] = best;
+                    if best != usize::MAX {
+                        any_reachable = true;
                     }
                 }
             }
             PatternToken::AnyChar => {
                 for index in 0..text.len() {
-                    if states[index] {
-                        next[index + 1] = true;
+                    let start = states[index];
+                    if start != usize::MAX {
+                        next[index + 1] = start;
+                        any_reachable = true;
                     }
                 }
             }
             PatternToken::Literal(literal) => {
                 for index in 0..text.len() {
-                    if states[index] && text[index] == literal {
-                        next[index + 1] = true;
+                    let start = states[index];
+                    if start != usize::MAX && text[index] == literal {
+                        next[index + 1] = start;
+                        any_reachable = true;
                     }
                 }
             }
         }
-        states = next;
+        if !any_reachable {
+            return Ok(None);
+        }
+        std::mem::swap(&mut states, &mut next);
+        next.fill(usize::MAX);
     }
-    states.into_iter().any(|state| state)
+    Ok(states.into_iter().min().filter(|&pos| pos != usize::MAX))
+}
+
+#[cfg(test)]
+pub(super) fn wildcard_prefix_matches(pattern: &str, text: &[char]) -> bool {
+    let tokens = pattern_tokens(pattern);
+    let (mut ti, mut si) = (0usize, 0usize);
+    let mut star_ti: Option<usize> = None;
+    let mut star_si = 0usize;
+    while ti < tokens.len() {
+        match tokens[ti] {
+            PatternToken::AnySequence => {
+                star_ti = Some(ti);
+                star_si = si;
+                ti += 1;
+            }
+            PatternToken::AnyChar if si < text.len() => {
+                ti += 1;
+                si += 1;
+            }
+            PatternToken::Literal(expected) if si < text.len() && text[si] == expected => {
+                ti += 1;
+                si += 1;
+            }
+            _ => {
+                let Some(st) = star_ti else {
+                    return false;
+                };
+                if star_si >= text.len() {
+                    return false;
+                }
+                star_si += 1;
+                si = star_si;
+                ti = st + 1;
+            }
+        }
+    }
+    true
+}
+
+fn push_checked_text(
+    ctx: &mut dyn FunctionContext,
+    result: &mut String,
+    out_chars: &mut usize,
+    out_bytes: &mut usize,
+    piece: &str,
+    piece_chars: usize,
+) -> FunctionResult<()> {
+    let next_chars = out_chars
+        .checked_add(piece_chars)
+        .filter(|&len| len <= MAX_TEXT_CHARS)
+        .ok_or(ExcelError::Value)?;
+    let next_bytes = out_bytes
+        .checked_add(piece.len())
+        .ok_or(ExcelError::Value)?;
+    ctx.consume_fuel(u64::try_from(piece.len()).unwrap_or(u64::MAX))?;
+    result.push_str(piece);
+    *out_chars = next_chars;
+    *out_bytes = next_bytes;
+    Ok(())
 }
 
 pub(super) fn fn_substitute(
@@ -244,32 +328,68 @@ pub(super) fn fn_substitute(
             value.trunc() as usize
         })
     };
-    let text_chars: Vec<char> = text.chars().collect();
-    let old_chars: Vec<char> = old_text.chars().collect();
+    let scan_bytes = text.len().saturating_add(old_text.len());
+    ctx.consume_fuel(u64::try_from(scan_bytes).unwrap_or(u64::MAX))?;
+    let old_chars = old_text.chars().count();
+    let new_chars = new_text.chars().count();
     let mut result = String::new();
-    let mut index = 0usize;
+    let mut out_chars = 0usize;
+    let mut out_bytes = 0usize;
+    let mut cursor = 0usize;
     let mut occurrence = 0usize;
-    while index < text_chars.len() {
-        let matches = index + old_chars.len() <= text_chars.len()
-            && text_chars[index..index + old_chars.len()] == old_chars[..];
-        if matches {
-            occurrence += 1;
-            let should_replace = match instance {
-                None => true,
-                Some(target) => occurrence == target,
-            };
-            if should_replace {
-                result.push_str(&new_text);
-            } else {
-                for ch in &old_chars {
-                    result.push(*ch);
-                }
-            }
-            index += old_chars.len();
-        } else {
-            result.push(text_chars[index]);
-            index += 1;
+    while let Some(rel_pos) = text[cursor..].find(&old_text) {
+        let match_pos = cursor + rel_pos;
+        if match_pos > cursor {
+            let prefix = &text[cursor..match_pos];
+            push_checked_text(
+                ctx,
+                &mut result,
+                &mut out_chars,
+                &mut out_bytes,
+                prefix,
+                prefix.chars().count(),
+            )?;
         }
+        occurrence += 1;
+        let should_replace = match instance {
+            None => true,
+            Some(target) => occurrence == target,
+        };
+        if should_replace {
+            push_checked_text(
+                ctx,
+                &mut result,
+                &mut out_chars,
+                &mut out_bytes,
+                &new_text,
+                new_chars,
+            )?;
+            cursor = match_pos + old_text.len();
+            if instance.is_some() {
+                break;
+            }
+        } else {
+            push_checked_text(
+                ctx,
+                &mut result,
+                &mut out_chars,
+                &mut out_bytes,
+                &old_text,
+                old_chars,
+            )?;
+            cursor = match_pos + old_text.len();
+        }
+    }
+    if cursor < text.len() {
+        let tail = &text[cursor..];
+        push_checked_text(
+            ctx,
+            &mut result,
+            &mut out_chars,
+            &mut out_bytes,
+            tail,
+            tail.chars().count(),
+        )?;
     }
     Ok(Value::Text(result))
 }
@@ -401,6 +521,8 @@ pub(super) fn fn_concat(
 ) -> FunctionResult<Value> {
     let locale = ctx.locale().clone();
     let mut result = String::new();
+    let mut out_chars = 0usize;
+    let mut out_bytes = 0usize;
     for index in 0..args.len() {
         let raw = arg_raw(ctx, args, index)?;
         if let Value::Error(error) = raw {
@@ -411,7 +533,14 @@ pub(super) fn fn_concat(
         for value in flattened {
             ctx.consume_fuel(1)?;
             let text = coerce_to_text(&value, &locale)?;
-            result.push_str(&text);
+            push_checked_text(
+                ctx,
+                &mut result,
+                &mut out_chars,
+                &mut out_bytes,
+                &text,
+                text.chars().count(),
+            )?;
         }
     }
     Ok(Value::Text(result))
@@ -424,7 +553,11 @@ pub(super) fn fn_textjoin(
     let delimiter = arg_text(ctx, args, 0)?;
     let ignore_empty = arg_bool_or(ctx, args, 1, false)?;
     let locale = ctx.locale().clone();
-    let mut pieces: Vec<String> = Vec::new();
+    let delim_chars = delimiter.chars().count();
+    let mut result = String::new();
+    let mut out_chars = 0usize;
+    let mut out_bytes = 0usize;
+    let mut wrote_piece = false;
     for index in 2..args.len() {
         let raw = arg_raw(ctx, args, index)?;
         if let Value::Error(error) = raw {
@@ -440,10 +573,29 @@ pub(super) fn fn_textjoin(
             {
                 continue;
             }
-            pieces.push(coerce_to_text(&value, &locale)?);
+            let text = coerce_to_text(&value, &locale)?;
+            if wrote_piece {
+                push_checked_text(
+                    ctx,
+                    &mut result,
+                    &mut out_chars,
+                    &mut out_bytes,
+                    &delimiter,
+                    delim_chars,
+                )?;
+            }
+            push_checked_text(
+                ctx,
+                &mut result,
+                &mut out_chars,
+                &mut out_bytes,
+                &text,
+                text.chars().count(),
+            )?;
+            wrote_piece = true;
         }
     }
-    Ok(Value::Text(pieces.join(&delimiter)))
+    Ok(Value::Text(result))
 }
 
 pub(super) fn fn_value(
@@ -590,7 +742,7 @@ pub(super) fn fn_rept(
         count.trunc() as usize
     };
     let length = text.chars().count().saturating_mul(count);
-    if length > 32_767 {
+    if length > MAX_TEXT_CHARS {
         return Err(ExcelError::Value.into());
     }
     let mut result = String::with_capacity(text.len().saturating_mul(count.min(1024)));
