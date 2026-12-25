@@ -101,11 +101,16 @@ impl Interpreter {
                 detail: "For Each over host placeholders is not implemented".to_string(),
             }),
             Value::Object(Some(ObjectRef::HostObject(id))) => {
-                let Some(object) = self.model.object(*id).cloned() else {
+                let id = *id;
+                let Some(object) = self.model.take_object(id) else {
                     return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                 };
-                crate::object_model::collect_items(&mut self.model, &object)
-                    .map_err(crate::object_model::ObjectError::into_runtime)
+                let prev = self.model.enter_dict_slot(id);
+                let result = crate::object_model::collect_items(&mut self.model, &object)
+                    .map_err(crate::object_model::ObjectError::into_runtime);
+                self.model.leave_dict_slot(prev);
+                self.model.put_object(id, object);
+                result
             }
             Value::Null => Err(RuntimeError::vba_error(error_number::INVALID_USE_OF_NULL)),
             Value::Empty | Value::Missing => Ok(Vec::new()),
@@ -118,5 +123,111 @@ impl Interpreter {
                 "For Each requires an array or Collection",
             )),
         }
+    }
+
+    pub(super) fn reclaim_host_objects(&mut self, frame: &super::Frame) {
+        use std::collections::BTreeSet;
+        use std::rc::Rc;
+
+        let mut reachable = BTreeSet::new();
+        let mut work = Vec::new();
+        let mut visited_cells = BTreeSet::new();
+        let mut visited_arrays = BTreeSet::new();
+        let mut visited_udts = BTreeSet::new();
+
+        let push_cell = |cell: &Rc<std::cell::RefCell<Value>>,
+                         visited: &mut BTreeSet<usize>,
+                         work: &mut Vec<Value>| {
+            let key = Rc::as_ptr(cell) as usize;
+            if visited.insert(key) {
+                work.push(cell.borrow().clone());
+            }
+        };
+
+        for module in &self.module_state {
+            for cell in module.vars.values() {
+                push_cell(cell, &mut visited_cells, &mut work);
+            }
+        }
+        for cell in self.static_locals.values() {
+            push_cell(cell, &mut visited_cells, &mut work);
+        }
+        for slot in &self.objects {
+            match slot {
+                ObjectSlot::Class(instance) => {
+                    for cell in instance.fields.values() {
+                        push_cell(cell, &mut visited_cells, &mut work);
+                    }
+                }
+                ObjectSlot::Collection(collection) => {
+                    for item in collection.items() {
+                        work.push(item.clone());
+                    }
+                }
+            }
+        }
+        for cell in frame.locals.values() {
+            push_cell(cell, &mut visited_cells, &mut work);
+        }
+        for (with_val, _) in &frame.with_stack {
+            work.push(with_val.clone());
+        }
+        for temp in &frame.temps {
+            work.push(temp.clone());
+        }
+        for loop_state in &frame.for_stack {
+            if let super::LoopState::ForEach { items, .. } = loop_state {
+                for item in items.iter() {
+                    work.push(item.clone());
+                }
+            }
+        }
+        for (lvalue, cell) in &frame.copy_out {
+            push_cell(cell, &mut visited_cells, &mut work);
+            match lvalue {
+                super::LValue::Cell { cell: target, .. } => {
+                    push_cell(target, &mut visited_cells, &mut work);
+                }
+                super::LValue::ArrayElem { array, .. } => {
+                    work.push(Value::Array(Rc::clone(array)));
+                }
+                super::LValue::UdtField { udt, .. } => {
+                    work.push(Value::Udt(Rc::clone(udt)));
+                }
+            }
+        }
+
+        while let Some(value) = work.pop() {
+            match value {
+                Value::Object(Some(ObjectRef::HostObject(id))) => {
+                    if reachable.insert(id)
+                        && let Some(crate::object_model::HostObject::Dictionary(dict)) =
+                            self.model.object(id)
+                    {
+                        for (_, entry_value) in &dict.entries {
+                            work.push(entry_value.clone());
+                        }
+                    }
+                }
+                Value::Array(array) => {
+                    let key = Rc::as_ptr(&array) as usize;
+                    if visited_arrays.insert(key) {
+                        for element in &array.borrow().elements {
+                            work.push(element.clone());
+                        }
+                    }
+                }
+                Value::Udt(udt) => {
+                    let key = Rc::as_ptr(&udt) as usize;
+                    if visited_udts.insert(key) {
+                        for field in udt.borrow().fields.values() {
+                            work.push(field.value.clone());
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.model.reclaim_unreachable(&reachable);
     }
 }

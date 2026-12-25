@@ -261,7 +261,7 @@ impl Interpreter {
                     format!("Application.{lower} arguments must be Range objects"),
                 ));
             };
-            match self.model.object(id).cloned() {
+            match self.model.object(id) {
                 Some(HostObject::Range(range)) => {
                     ranges.push((range.sheet.clone(), range.areas.clone()));
                 }

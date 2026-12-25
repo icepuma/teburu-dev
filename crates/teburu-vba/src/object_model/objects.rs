@@ -389,7 +389,7 @@ impl Default for DictionaryState {
 }
 
 impl DictionaryState {
-    fn key_matches(&self, left: &str, right: &str) -> bool {
+    pub(super) fn key_matches(&self, left: &str, right: &str) -> bool {
         if self.compare_mode == 1 {
             left.eq_ignore_ascii_case(right)
         } else {

@@ -291,7 +291,7 @@ fn redirect(state: &mut ObjectModelState, old: &str, new: &str) {
             *s = new.into();
         }
     };
-    for obj in &mut state.objects {
+    for obj in state.objects.iter_mut().flatten() {
         match obj {
             H::Worksheet { name } => update(name),
             H::SelectedSheets(names) => {

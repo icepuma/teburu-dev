@@ -4,6 +4,22 @@ use super::{
     method_unsupported, value_to_i64, value_to_string,
 };
 
+const MAX_STREAM_BYTES: usize = 1_048_576;
+
+fn check_stream_growth(current: usize, added: usize, name: &str) -> Result<(), ObjectError> {
+    let next = current.checked_add(added).ok_or_else(|| ObjectError::Vba {
+        number: 7,
+        description: format!("{name} payload exceeds 1 MiB"),
+    })?;
+    if next > MAX_STREAM_BYTES {
+        return Err(ObjectError::Vba {
+            number: 7,
+            description: format!("{name} payload exceeds 1 MiB"),
+        });
+    }
+    Ok(())
+}
+
 pub(super) fn call_fso(
     _state: &mut ObjectModelState,
     name: Option<&str>,
@@ -26,7 +42,7 @@ pub(super) fn call_dictionary(
     match name.map(str::to_ascii_lowercase).as_deref() {
         None | Some("item") => {
             let key = arg_string(args, "Dictionary.Item", &["Key"], 0)?;
-            let Some(index) = dictionary.position(&key) else {
+            let Some(index) = state.dict_position(dictionary, &key) else {
                 return Err(ObjectError::Vba {
                     number: 5,
                     description: format!("Dictionary key '{key}' not found"),
@@ -44,7 +60,7 @@ pub(super) fn call_dictionary(
                 number: error_number::ARGUMENT_NOT_OPTIONAL,
                 description: "Dictionary.Add requires Item".to_string(),
             })?;
-            if dictionary.position(&key).is_some() {
+            if state.dict_position(dictionary, &key).is_some() {
                 return Err(ObjectError::Vba {
                     number: 457,
                     description: format!("Dictionary key '{key}' already exists"),
@@ -59,12 +75,14 @@ pub(super) fn call_dictionary(
                     ),
                 });
             }
-            dictionary.entries.push((key, item));
+            let pos = dictionary.entries.len();
+            dictionary.entries.push((key.clone(), item));
+            state.dict_record_insert(dictionary, &key, pos);
             Ok(Value::Empty)
         }
         Some("exists") => {
             let key = arg_string(args, "Dictionary.Exists", &["Key"], 0)?;
-            Ok(Value::Bool(dictionary.position(&key).is_some()))
+            Ok(Value::Bool(state.dict_position(dictionary, &key).is_some()))
         }
         Some("keys") => Ok(Value::Array(std::rc::Rc::new(std::cell::RefCell::new(
             VbaArray::from_elements(
@@ -88,17 +106,19 @@ pub(super) fn call_dictionary(
         )))),
         Some("remove") => {
             let key = arg_string(args, "Dictionary.Remove", &["Key"], 0)?;
-            let Some(index) = dictionary.position(&key) else {
+            let Some(index) = state.dict_position(dictionary, &key) else {
                 return Err(ObjectError::Vba {
                     number: 5,
                     description: format!("Dictionary key '{key}' not found"),
                 });
             };
             dictionary.entries.remove(index);
+            state.dict_invalidate();
             Ok(Value::Empty)
         }
         Some("removeall") => {
             dictionary.entries.clear();
+            state.dict_invalidate();
             Ok(Value::Empty)
         }
         Some("hashkey") => {
@@ -222,8 +242,11 @@ pub(super) fn call_text_stream(
                 });
             }
             let text = arg_string(args, "TextStream.Write", &["Text"], 0)?;
+            let is_line = name.is_some_and(|n| n.eq_ignore_ascii_case("writeline"));
+            let added = text.len().saturating_add(usize::from(is_line) * 2);
+            check_stream_growth(stream.content.len(), added, "TextStream")?;
             stream.content.extend_from_slice(text.as_bytes());
-            if name.is_some_and(|n| n.eq_ignore_ascii_case("writeline")) {
+            if is_line {
                 stream.content.extend_from_slice(b"\r\n");
             }
             stream.dirty = true;
@@ -244,6 +267,8 @@ pub(super) fn call_text_stream(
                     description: "too many blank lines".to_string(),
                 });
             }
+            let added = count.saturating_mul(2);
+            check_stream_growth(stream.content.len(), added, "TextStream")?;
             for _ in 0..count {
                 stream.content.extend_from_slice(b"\r\n");
             }
@@ -388,8 +413,10 @@ pub(super) fn call_ado_stream(
             })?)?;
             if stream.stream_type == 2 {
                 let bytes = encode_ado_text(&stream.charset, &text)?;
+                check_stream_growth(stream.data.len(), bytes.len(), "ADODB.Stream")?;
                 stream.data.extend_from_slice(&bytes);
             } else {
+                check_stream_growth(stream.data.len(), text.len(), "ADODB.Stream")?;
                 stream.data.extend_from_slice(text.as_bytes());
             }
             Ok(Value::Empty)
@@ -437,12 +464,22 @@ pub(super) fn call_ado_stream(
                 description: "Write requires Buffer".to_string(),
             })?;
             let bytes = match value {
-                Value::String(text) => text.as_bytes().to_vec(),
+                Value::String(text) => {
+                    check_stream_growth(stream.data.len(), text.len(), "ADODB.Stream")?;
+                    text.as_bytes().to_vec()
+                }
                 Value::Array(_) => {
                     let cells = array_to_cells(value)?;
+                    let remaining = MAX_STREAM_BYTES.saturating_sub(stream.data.len());
                     let mut bytes = Vec::new();
                     for row in cells {
                         for cell in row {
+                            if bytes.len() >= remaining {
+                                return Err(ObjectError::Vba {
+                                    number: 7,
+                                    description: "ADODB.Stream payload exceeds 1 MiB".to_string(),
+                                });
+                            }
                             match cell {
                                 Value::Byte(byte) => bytes.push(byte),
                                 Value::Integer(number) => bytes.push(number as u8),
@@ -461,12 +498,7 @@ pub(super) fn call_ado_stream(
                     });
                 }
             };
-            if bytes.len() > 1_048_576 {
-                return Err(ObjectError::Vba {
-                    number: 7,
-                    description: "ADODB.Stream payload exceeds 1 MiB".to_string(),
-                });
-            }
+            check_stream_growth(stream.data.len(), bytes.len(), "ADODB.Stream")?;
             stream.data.extend_from_slice(&bytes);
             Ok(Value::Empty)
         }

@@ -144,21 +144,25 @@ pub fn call_method(
                             else {
                                 return Err(vba_error(424, "table collection handle is invalid"));
                             };
-                            let collection_object = state
-                                .object(collection_id)
-                                .cloned()
-                                .ok_or_else(|| vba_error(424, "table collection is missing"))?;
-                            let HostObject::Collection { kind, .. } = &collection_object else {
-                                return Err(vba_error(424, "table collection is invalid"));
+                            let prev = state.enter_dict_slot(collection_id);
+                            let collection_object =
+                                state.take_object(collection_id).ok_or_else(|| {
+                                    state.leave_dict_slot(prev);
+                                    vba_error(424, "table collection is missing")
+                                })?;
+                            let result = match &collection_object {
+                                HostObject::Collection { kind, .. } => call_collection_method(
+                                    state,
+                                    &collection_object,
+                                    *kind,
+                                    None,
+                                    &args[..1],
+                                ),
+                                _ => Err(vba_error(424, "table collection is invalid")),
                             };
-                            let kind = *kind;
-                            return call_collection_method(
-                                state,
-                                &collection_object,
-                                kind,
-                                None,
-                                &args[..1],
-                            );
+                            state.leave_dict_slot(prev);
+                            state.put_object(collection_id, collection_object);
+                            return result;
                         }
                         Err(method_unsupported("ListObject", method_name))
                     } else {

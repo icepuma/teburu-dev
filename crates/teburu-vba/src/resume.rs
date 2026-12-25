@@ -100,9 +100,10 @@ impl CloneContext {
         if let Some(existing) = self.cells.get(&key) {
             return Rc::clone(existing);
         }
-        let value = self.clone_value(&cell.borrow());
-        let new_cell = Rc::new(RefCell::new(value));
+        let new_cell = Rc::new(RefCell::new(Value::Empty));
         self.cells.insert(key, Rc::clone(&new_cell));
+        let value = self.clone_value(&cell.borrow());
+        *new_cell.borrow_mut() = value;
         new_cell
     }
 
@@ -113,19 +114,25 @@ impl CloneContext {
                 if let Some(existing) = self.arrays.get(&key) {
                     return Value::Array(Rc::clone(existing));
                 }
-                let borrowed = array.borrow();
-                let elements = borrowed
-                    .elements
+                let (dims, base_type, elements_snapshot) = {
+                    let borrowed = array.borrow();
+                    (
+                        borrowed.dims.clone(),
+                        borrowed.base_type.clone(),
+                        borrowed.elements.clone(),
+                    )
+                };
+                let rc = Rc::new(RefCell::new(VbaArray {
+                    dims,
+                    elements: Vec::with_capacity(elements_snapshot.len()),
+                    base_type,
+                }));
+                self.arrays.insert(key, Rc::clone(&rc));
+                let elements = elements_snapshot
                     .iter()
                     .map(|element| self.clone_value(element))
                     .collect();
-                let new_array = VbaArray {
-                    dims: borrowed.dims.clone(),
-                    elements,
-                    base_type: borrowed.base_type.clone(),
-                };
-                let rc = Rc::new(RefCell::new(new_array));
-                self.arrays.insert(key, Rc::clone(&rc));
+                rc.borrow_mut().elements = elements;
                 Value::Array(rc)
             }
             Value::Udt(udt) => {
@@ -133,9 +140,17 @@ impl CloneContext {
                 if let Some(existing) = self.udts.get(&key) {
                     return Value::Udt(Rc::clone(existing));
                 }
-                let borrowed = udt.borrow();
+                let (type_name, fields_snapshot) = {
+                    let borrowed = udt.borrow();
+                    (borrowed.type_name.clone(), borrowed.fields.clone())
+                };
+                let rc = Rc::new(RefCell::new(crate::value::UdtValue {
+                    type_name,
+                    fields: std::collections::BTreeMap::new(),
+                }));
+                self.udts.insert(key, Rc::clone(&rc));
                 let mut fields = std::collections::BTreeMap::new();
-                for (name, field) in &borrowed.fields {
+                for (name, field) in &fields_snapshot {
                     fields.insert(
                         name.clone(),
                         UdtFieldValue {
@@ -145,12 +160,7 @@ impl CloneContext {
                         },
                     );
                 }
-                let new_udt = crate::value::UdtValue {
-                    type_name: borrowed.type_name.clone(),
-                    fields,
-                };
-                let rc = Rc::new(RefCell::new(new_udt));
-                self.udts.insert(key, Rc::clone(&rc));
+                rc.borrow_mut().fields = fields;
                 Value::Udt(rc)
             }
             other => other.clone(),
@@ -716,10 +726,14 @@ impl VbaSession {
         self.run_attempt()
     }
 
-    /// Starts an event dispatch execution (resumable across handler
-    /// suspensions). Hosts trigger `Workbook_Open` and other events
+    /// Starts an event dispatch execution with arguments (resumable across
+    /// handler suspensions). Hosts trigger `Workbook_Open` and other events
     /// explicitly; nothing is auto-run.
-    pub fn trigger_event(&mut self, event: crate::events::WorkbookEvent) -> SessionOutcome {
+    pub fn trigger_event_with_args(
+        &mut self,
+        event: crate::events::WorkbookEvent,
+        args: &[Value],
+    ) -> SessionOutcome {
         self.interpreter.reset_interaction();
         self.interpreter.reset_run_state();
         self.baseline = RuntimeSnapshot::capture(&self.interpreter);
@@ -729,9 +743,16 @@ impl VbaSession {
         self.resumes = 0;
         self.task = Some(SessionTask::Event {
             event,
-            args: Vec::new(),
+            args: args.to_vec(),
         });
         self.run_attempt()
+    }
+
+    /// Starts an event dispatch execution (resumable across handler
+    /// suspensions). Hosts trigger `Workbook_Open` and other events
+    /// explicitly; nothing is auto-run.
+    pub fn trigger_event(&mut self, event: crate::events::WorkbookEvent) -> SessionOutcome {
+        self.trigger_event_with_args(event, &[])
     }
 
     fn run_attempt(&mut self) -> SessionOutcome {
@@ -919,3 +940,6 @@ impl VbaSession {
         self.resume(InteractionReply::Capability(result))
     }
 }
+
+#[cfg(test)]
+mod tests;

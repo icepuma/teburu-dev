@@ -88,7 +88,9 @@ impl Interpreter {
                             .model
                             .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
                         let base = Value::Object(Some(ObjectRef::HostObject(worksheet)));
-                        return self.assign_member_value(frame, &base, name, bang, value, set);
+                        let result = self.assign_member_value(frame, &base, name, bang, value, set);
+                        self.model.release(worksheet);
+                        return result;
                     }
                     return Err(error);
                 }
@@ -252,7 +254,7 @@ impl Interpreter {
             }),
             Value::Object(Some(ObjectRef::HostObject(id))) => {
                 let id = *id;
-                let Some(mut object) = self.model.object(id).cloned() else {
+                let Some(mut object) = self.model.take_object(id) else {
                     return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                 };
                 let range_mutation = if matches!(
@@ -268,12 +270,12 @@ impl Interpreter {
                 } else {
                     None
                 };
+                let prev = self.model.enter_dict_slot(id);
                 let result =
                     crate::object_model::set_member(&mut self.model, &mut object, name, value)
                         .map_err(crate::object_model::ObjectError::into_runtime);
-                if let Some(slot) = self.model.object_mut(id) {
-                    *slot = object;
-                }
+                self.model.leave_dict_slot(prev);
+                self.model.put_object(id, object);
                 let _ = (bang, set);
                 result?;
                 if let Some((sheet, range)) = range_mutation {

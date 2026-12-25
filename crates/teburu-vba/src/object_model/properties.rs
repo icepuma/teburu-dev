@@ -86,7 +86,7 @@ pub fn get_member(
                     ),
                 ))));
             }
-            if let Some(index) = dictionary.position(name) {
+            if let Some(index) = state.dict_position(dictionary, name) {
                 return Ok(dictionary.entries[index].1.clone());
             }
             Err(ObjectError::Vba {
@@ -661,10 +661,11 @@ pub fn set_member(
                     });
                 }
                 dictionary.compare_mode = mode as i32;
+                state.dict_invalidate();
                 return Ok(());
             }
             let key = name.to_string();
-            if let Some(index) = dictionary.position(&key) {
+            if let Some(index) = state.dict_position(dictionary, &key) {
                 dictionary.entries[index].1 = value;
             } else {
                 if dictionary.entries.len() >= dictionary.max_entries {
@@ -676,7 +677,9 @@ pub fn set_member(
                         ),
                     });
                 }
-                dictionary.entries.push((key, value));
+                let pos = dictionary.entries.len();
+                dictionary.entries.push((key.clone(), value));
+                state.dict_record_insert(dictionary, &key, pos);
             }
             Ok(())
         }

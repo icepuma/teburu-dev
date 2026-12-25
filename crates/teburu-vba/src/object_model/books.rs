@@ -130,8 +130,7 @@ fn target(
         .get_mut(book)
         .ok_or_else(|| vba_error(9, "Unknown workbook"))?;
     let object = child
-        .object(slot)
-        .cloned()
+        .take_object(slot)
         .ok_or_else(|| vba_error(9, "Missing workbook object"))?;
     Ok((child, object))
 }
@@ -143,7 +142,11 @@ pub(super) fn get(
     member: &str,
 ) -> Result<Value, ObjectError> {
     let (child, object) = target(state, book, slot)?;
-    let v = super::get_member(child, &object, member)?;
+    let prev = child.enter_dict_slot(slot);
+    let result = super::get_member(child, &object, member);
+    child.leave_dict_slot(prev);
+    child.put_object(slot, object);
+    let v = result?;
     Ok(wrap(state, book, v))
 }
 
@@ -156,9 +159,11 @@ pub(super) fn set(
 ) -> Result<(), ObjectError> {
     unwrap_arg(state, book, &mut value)?;
     let (child, mut object) = target(state, book, slot)?;
-    super::set_member(child, &mut object, member, value)?;
-    child.objects[slot] = object;
-    Ok(())
+    let prev = child.enter_dict_slot(slot);
+    let result = super::set_member(child, &mut object, member, value);
+    child.leave_dict_slot(prev);
+    child.put_object(slot, object);
+    result
 }
 
 pub(super) fn call(
@@ -175,8 +180,11 @@ pub(super) fn call(
         }
     }
     let (child, mut object) = target(state, book, slot)?;
-    let v = super::call_method(child, &mut object, name, &args)?;
-    child.objects[slot] = object;
+    let prev = child.enter_dict_slot(slot);
+    let result = super::call_method(child, &mut object, name, &args);
+    child.leave_dict_slot(prev);
+    child.put_object(slot, object);
+    let v = result?;
     if slot == 0 && name.is_some_and(|s| s.eq_ignore_ascii_case("activate")) {
         state.books.active = Some(book);
     }
@@ -189,6 +197,10 @@ pub(super) fn items(
     slot: usize,
 ) -> Result<Vec<Value>, ObjectError> {
     let (child, object) = target(state, book, slot)?;
-    let items = super::collect_items(child, &object)?;
+    let prev = child.enter_dict_slot(slot);
+    let result = super::collect_items(child, &object);
+    child.leave_dict_slot(prev);
+    child.put_object(slot, object);
+    let items = result?;
     Ok(items.into_iter().map(|v| wrap(state, book, v)).collect())
 }

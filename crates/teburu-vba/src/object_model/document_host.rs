@@ -156,6 +156,7 @@ impl WorkbookHost for DocumentWorkbookHost {
         values: &[Vec<CellValue>],
     ) -> Result<(), HostError> {
         let (id, _) = self.sheet_id_and_name(sheet)?;
+        let mut edits = Vec::new();
         for (row_offset, row) in values.iter().enumerate() {
             for (col_offset, value) in row.iter().enumerate() {
                 let addr = CellAddr::new(
@@ -168,14 +169,17 @@ impl WorkbookHost for DocumentWorkbookHost {
                 } else {
                     CellEdit::SetValue(value.clone())
                 };
-                self.document
-                    .apply_edit(teburu_core::DocumentEdit {
-                        sheet: id.clone(),
-                        addr,
-                        edit,
-                    })
-                    .map_err(|err| HostError::EditBlocked(err.to_string()))?;
+                edits.push(teburu_core::DocumentEdit {
+                    sheet: id.clone(),
+                    addr,
+                    edit,
+                });
             }
+        }
+        if !edits.is_empty() {
+            self.document
+                .apply_edits(edits)
+                .map_err(|err| HostError::EditBlocked(err.to_string()))?;
         }
         Ok(())
     }
@@ -187,6 +191,7 @@ impl WorkbookHost for DocumentWorkbookHost {
         formulas: &[Vec<String>],
     ) -> Result<(), HostError> {
         let (id, _) = self.sheet_id_and_name(sheet)?;
+        let mut edits = Vec::new();
         for (row_offset, row) in formulas.iter().enumerate() {
             for (col_offset, formula) in row.iter().enumerate() {
                 let addr = CellAddr::new(
@@ -204,14 +209,17 @@ impl WorkbookHost for DocumentWorkbookHost {
                     };
                     CellEdit::SetFormula(Formula::normal(text))
                 };
-                self.document
-                    .apply_edit(teburu_core::DocumentEdit {
-                        sheet: id.clone(),
-                        addr,
-                        edit,
-                    })
-                    .map_err(|err| HostError::EditBlocked(err.to_string()))?;
+                edits.push(teburu_core::DocumentEdit {
+                    sheet: id.clone(),
+                    addr,
+                    edit,
+                });
             }
+        }
+        if !edits.is_empty() {
+            self.document
+                .apply_edits(edits)
+                .map_err(|err| HostError::EditBlocked(err.to_string()))?;
         }
         Ok(())
     }
@@ -229,21 +237,34 @@ impl WorkbookHost for DocumentWorkbookHost {
                 limit: MAX_BRIDGE_RANGE_CELLS,
             });
         }
+        if clear_formats {
+            for row in range.top_left().row()..=range.bottom_right().row() {
+                for col in range.top_left().col()..=range.bottom_right().col() {
+                    let addr = CellAddr::new(row, col)
+                        .map_err(|err| HostError::InvalidReference(err.to_string()))?;
+                    self.document
+                        .remove_cell(&id, addr)
+                        .map_err(|err| HostError::EditBlocked(err.to_string()))?;
+                }
+            }
+            return Ok(());
+        }
+        let mut edits = Vec::new();
         for row in range.top_left().row()..=range.bottom_right().row() {
             for col in range.top_left().col()..=range.bottom_right().col() {
                 let addr = CellAddr::new(row, col)
                     .map_err(|err| HostError::InvalidReference(err.to_string()))?;
-                let result = if clear_formats {
-                    self.document.remove_cell(&id, addr)
-                } else {
-                    self.document.apply_edit(teburu_core::DocumentEdit {
-                        sheet: id.clone(),
-                        addr,
-                        edit: CellEdit::Clear,
-                    })
-                };
-                result.map_err(|err| HostError::EditBlocked(err.to_string()))?;
+                edits.push(teburu_core::DocumentEdit {
+                    sheet: id.clone(),
+                    addr,
+                    edit: CellEdit::Clear,
+                });
             }
+        }
+        if !edits.is_empty() {
+            self.document
+                .apply_edits(edits)
+                .map_err(|err| HostError::EditBlocked(err.to_string()))?;
         }
         Ok(())
     }

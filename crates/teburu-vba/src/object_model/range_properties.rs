@@ -484,48 +484,101 @@ fn write_range_formulas(
             }
         }
     }
-    for (row_offset, row) in matrix.iter().enumerate() {
-        for (col_offset, cell_value) in row.iter().enumerate() {
-            let addr = CellAddr::new(
-                range.top_left().row() + row_offset as u32,
-                range.top_left().col() + col_offset as u32,
-            )
-            .map_err(|err| host_error_vba(HostError::InvalidReference(err.to_string())))?;
-            let cell_range = RangeRef::single(teburu_core::CellRef::new(addr));
-            if let Value::String(text) = cell_value {
-                if text.trim_start().starts_with('=') {
-                    state
-                        .host
-                        .set_range_formulas(sheet, addr, &[vec![text.clone()]])
-                        .map_err(host_error_vba)?;
-                } else {
-                    // Excel treats a Formula assignment without '=' as a value.
-                    let value = if text.is_empty() {
-                        CellValue::Empty
-                    } else if let Ok(number) = text.trim().parse::<f64>() {
-                        CellValue::Number(number)
-                    } else if text.eq_ignore_ascii_case("true") {
-                        CellValue::Bool(true)
-                    } else if text.eq_ignore_ascii_case("false") {
-                        CellValue::Bool(false)
-                    } else {
-                        CellValue::Text(text.clone())
-                    };
-                    state
-                        .host
-                        .set_range_values(sheet, addr, &[vec![value]])
-                        .map_err(host_error_vba)?;
-                }
+    let total_cells = matrix.iter().map(Vec::len).sum::<usize>();
+    let formula_count = matrix
+        .iter()
+        .flat_map(|row| row.iter())
+        .filter(|value| matches!(value, Value::String(text) if text.trim_start().starts_with('=')))
+        .count();
+    if formula_count == total_cells {
+        let formulas: Vec<Vec<String>> = matrix
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|value| match value {
+                        Value::String(text) => text.clone(),
+                        _ => String::new(),
+                    })
+                    .collect()
+            })
+            .collect();
+        return state
+            .host
+            .set_range_formulas(sheet, range.top_left(), &formulas)
+            .map_err(host_error_vba);
+    }
+    let to_non_formula_cell = |cell_value: &Value| -> Result<CellValue, ObjectError> {
+        if let Value::String(text) = cell_value {
+            // Excel treats a Formula assignment without '=' as a value.
+            Ok(if text.is_empty() {
+                CellValue::Empty
+            } else if let Ok(number) = text.trim().parse::<f64>() {
+                CellValue::Number(number)
+            } else if text.eq_ignore_ascii_case("true") {
+                CellValue::Bool(true)
+            } else if text.eq_ignore_ascii_case("false") {
+                CellValue::Bool(false)
             } else {
-                let cell = value_to_cell(cell_value)?;
-                // Clear formula semantics: setting a non-formula value replaces
-                // the cell content.
+                CellValue::Text(text.clone())
+            })
+        } else {
+            value_to_cell(cell_value)
+        }
+    };
+    if formula_count == 0 {
+        let values: Vec<Vec<CellValue>> = matrix
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(to_non_formula_cell)
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        return state
+            .host
+            .set_range_values(sheet, range.top_left(), &values)
+            .map_err(host_error_vba);
+    }
+    // Mixed matrix: batch contiguous runs of formulas and values per row.
+    for (row_offset, row) in matrix.iter().enumerate() {
+        let row_num = range.top_left().row() + row_offset as u32;
+        let mut col_offset = 0usize;
+        while col_offset < row.len() {
+            let start = CellAddr::new(row_num, range.top_left().col() + col_offset as u32)
+                .map_err(|err| host_error_vba(HostError::InvalidReference(err.to_string())))?;
+            if let Value::String(text) = &row[col_offset]
+                && text.trim_start().starts_with('=')
+            {
+                let mut run = vec![text.clone()];
+                col_offset += 1;
+                while col_offset < row.len()
+                    && let Value::String(next) = &row[col_offset]
+                    && next.trim_start().starts_with('=')
+                {
+                    run.push(next.clone());
+                    col_offset += 1;
+                }
                 state
                     .host
-                    .set_range_values(sheet, addr, &[vec![cell]])
+                    .set_range_formulas(sheet, start, &[run])
+                    .map_err(host_error_vba)?;
+            } else {
+                let mut run = vec![to_non_formula_cell(&row[col_offset])?];
+                col_offset += 1;
+                while col_offset < row.len()
+                    && !matches!(
+                        &row[col_offset],
+                        Value::String(next) if next.trim_start().starts_with('=')
+                    )
+                {
+                    run.push(to_non_formula_cell(&row[col_offset])?);
+                    col_offset += 1;
+                }
+                state
+                    .host
+                    .set_range_values(sheet, start, &[run])
                     .map_err(host_error_vba)?;
             }
-            let _ = cell_range;
         }
     }
     Ok(())
@@ -549,11 +602,10 @@ pub(super) fn current_region(
     }
     let max_row = teburu_core::MAX_ROWS;
     let max_col = teburu_core::MAX_COLS;
-    let top = start.row();
+    let mut top = start.row();
     let mut bottom = start.row();
     let mut left = start.col();
     let mut right = start.col();
-    // Expand horizontally within current top row.
     let bounds = host.used_bounds(sheet).map_err(host_error_vba)?;
     let (limit_top, limit_left, limit_bottom, limit_right) = match bounds {
         Some((tl, br)) => (
@@ -564,55 +616,55 @@ pub(super) fn current_region(
         ),
         None => (1, 1, max_row, max_col),
     };
-    while left > limit_left && CellAddr::new(top, left - 1).ok().is_some_and(cell_filled) {
-        left -= 1;
-    }
-    while right < limit_right && CellAddr::new(top, right + 1).ok().is_some_and(cell_filled) {
-        right += 1;
-    }
+    // Expand the contiguous 8-neighbor bounding box until its entire outer
+    // border is empty or hits the sheet's used bounds.
     loop {
         let mut grew = false;
-        if bottom < limit_bottom {
-            let next_row = bottom + 1;
-            let mut any = false;
-            let mut new_left = right + 1;
-            let mut new_right = left.saturating_sub(1);
-            for col in left..=right {
-                if let Ok(addr) = CellAddr::new(next_row, col)
-                    && cell_filled(addr)
-                {
-                    any = true;
-                    new_left = new_left.min(col);
-                    new_right = new_right.max(col);
-                }
-            }
-            if any {
-                bottom = next_row;
-                left = left.min(new_left);
-                right = right.max(new_right);
+        let scan_left = left.saturating_sub(1).max(limit_left);
+        let scan_right = right.saturating_add(1).min(limit_right);
+        let scan_top = top.saturating_sub(1).max(limit_top);
+        let scan_bottom = bottom.saturating_add(1).min(limit_bottom);
+        if top > limit_top {
+            let row = top - 1;
+            if (scan_left..=scan_right)
+                .any(|col| CellAddr::new(row, col).ok().is_some_and(cell_filled))
+            {
+                top = row;
                 grew = true;
-                // Expand horizontally on the new row.
-                while left > limit_left
-                    && CellAddr::new(bottom, left - 1)
-                        .ok()
-                        .is_some_and(cell_filled)
-                {
-                    left -= 1;
-                }
-                while right < limit_right
-                    && CellAddr::new(bottom, right + 1)
-                        .ok()
-                        .is_some_and(cell_filled)
-                {
-                    right += 1;
-                }
+            }
+        }
+        if bottom < limit_bottom {
+            let row = bottom + 1;
+            if (scan_left..=scan_right)
+                .any(|col| CellAddr::new(row, col).ok().is_some_and(cell_filled))
+            {
+                bottom = row;
+                grew = true;
+            }
+        }
+        if left > limit_left {
+            let col = left - 1;
+            if (scan_top..=scan_bottom)
+                .any(|row| CellAddr::new(row, col).ok().is_some_and(cell_filled))
+            {
+                left = col;
+                grew = true;
+            }
+        }
+        if right < limit_right {
+            let col = right + 1;
+            if (scan_top..=scan_bottom)
+                .any(|row| CellAddr::new(row, col).ok().is_some_and(cell_filled))
+            {
+                right = col;
+                grew = true;
             }
         }
         if !grew {
             break;
         }
     }
-    let top_left = CellAddr::new(limit_top.min(top), limit_left.min(left))
+    let top_left = CellAddr::new(top, left)
         .map_err(|err| host_error_vba(HostError::InvalidReference(err.to_string())))?;
     let bottom_right = CellAddr::new(bottom, right)
         .map_err(|err| host_error_vba(HostError::InvalidReference(err.to_string())))?;

@@ -231,15 +231,15 @@ impl Interpreter {
                 "indexed assignment target is not a host object".to_string(),
             ));
         };
-        let Some(mut object) = self.model.object(id).cloned() else {
+        let Some(mut object) = self.model.take_object(id) else {
             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
         };
+        let prev = self.model.enter_dict_slot(id);
         let result =
             crate::object_model::set_default_indexed(&mut self.model, &mut object, args, value)
                 .map_err(crate::object_model::ObjectError::into_runtime);
-        if let Some(slot) = self.model.object_mut(id) {
-            *slot = object;
-        }
+        self.model.leave_dict_slot(prev);
+        self.model.put_object(id, object);
         let _ = set;
         result
     }
@@ -394,11 +394,17 @@ impl Interpreter {
             }),
             Value::Object(Some(ObjectRef::HostObject(id))) => {
                 // Property-object default indexed assignment: `obj.Prop(args) = value`
-                let Some(base_object) = self.model.object(*id).cloned() else {
+                let id = *id;
+                let Some(base_object) = self.model.take_object(id) else {
                     return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                 };
-                let property = crate::object_model::get_member(&mut self.model, &base_object, name)
-                    .map_err(crate::object_model::ObjectError::into_runtime)?;
+                let prev = self.model.enter_dict_slot(id);
+                let prop_result =
+                    crate::object_model::get_member(&mut self.model, &base_object, name)
+                        .map_err(crate::object_model::ObjectError::into_runtime);
+                self.model.leave_dict_slot(prev);
+                self.model.put_object(id, base_object);
+                let property = prop_result?;
                 let call_args = self.eval_call_args(frame, args)?;
                 let _ = (name, _bang);
                 self.assign_host_default_indexed(&property, &call_args, value, set)

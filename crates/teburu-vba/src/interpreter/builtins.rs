@@ -60,11 +60,9 @@ impl Interpreter {
             }),
             Value::Object(Some(ObjectRef::HostObject(id))) => {
                 let id = *id;
-                let object = self
-                    .model
-                    .object(id)
-                    .cloned()
-                    .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_REQUIRED))?;
+                if self.model.object(id).is_none() {
+                    return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+                }
                 match call_type {
                     1 => {
                         let call_args: Vec<CallArg> = extra
@@ -74,14 +72,16 @@ impl Interpreter {
                         self.call_host_object_method(id, Some(&proc_name), &call_args)
                     }
                     2 => {
-                        let mut object = object;
-                        let value =
+                        let Some(object) = self.model.take_object(id) else {
+                            return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+                        };
+                        let prev = self.model.enter_dict_slot(id);
+                        let result =
                             crate::object_model::get_member(&mut self.model, &object, &lower)
-                                .map_err(map_object_error)?;
-                        // Host member access may allocate handles internally;
-                        // keep the object slot unchanged for read-only access.
-                        let _ = &mut object;
-                        Ok(value)
+                                .map_err(map_object_error);
+                        self.model.leave_dict_slot(prev);
+                        self.model.put_object(id, object);
+                        result
                     }
                     4 | 8 => {
                         let Some(value) = extra.first() else {
@@ -90,7 +90,9 @@ impl Interpreter {
                                 format!("CallByName {proc_name} requires a value argument"),
                             ));
                         };
-                        let mut object = object;
+                        let Some(mut object) = self.model.take_object(id) else {
+                            return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+                        };
                         let range_mutation = match &object {
                             crate::object_model::HostObject::Range(range)
                                 if matches!(
@@ -102,16 +104,17 @@ impl Interpreter {
                             }
                             _ => None,
                         };
-                        crate::object_model::set_member(
+                        let prev = self.model.enter_dict_slot(id);
+                        let result = crate::object_model::set_member(
                             &mut self.model,
                             &mut object,
                             &lower,
                             value.clone(),
                         )
-                        .map_err(map_object_error)?;
-                        if let Some(slot) = self.model.object_mut(id) {
-                            *slot = object;
-                        }
+                        .map_err(map_object_error);
+                        self.model.leave_dict_slot(prev);
+                        self.model.put_object(id, object);
+                        result?;
                         if let Some((sheet, range)) = range_mutation {
                             self.notify_sheet_change(&sheet, range)?;
                         }

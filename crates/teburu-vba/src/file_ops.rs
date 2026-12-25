@@ -91,6 +91,34 @@ impl Interpreter {
         }
     }
 
+    fn check_open_file_growth(&self, number: u16, new_len: usize) -> Result<(), RuntimeError> {
+        let limit = self.limits.max_string_bytes;
+        if new_len > limit {
+            return Err(RuntimeError::StringLimitExceeded {
+                bytes: new_len,
+                limit,
+            });
+        }
+        let mut total = new_len;
+        for (&other_number, other) in &self.open_files {
+            if other_number != number {
+                total = total.checked_add(other.content.len()).ok_or(
+                    RuntimeError::StringLimitExceeded {
+                        bytes: usize::MAX,
+                        limit,
+                    },
+                )?;
+                if total > limit {
+                    return Err(RuntimeError::StringLimitExceeded {
+                        bytes: total,
+                        limit,
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn open_file_handle(&self, number: u16, feature: &str) -> Result<&OpenVbaFile, RuntimeError> {
         self.open_files
             .get(&number)
@@ -267,17 +295,27 @@ impl Interpreter {
                     line.push_str(&write_text(&value)?);
                 }
                 line.push_str("\r\n");
+                self.check_string(&line)?;
                 self.check_region(number, 0, usize::MAX)?;
+                let new_len = {
+                    let handle = self.open_file_handle(number, "Write #")?;
+                    if handle.mode == FileMode::Input || handle.mode == FileMode::Random {
+                        return Err(RuntimeError::vba(
+                            54,
+                            "Write # is invalid for this file mode",
+                        ));
+                    }
+                    handle.content.len().checked_add(line.len()).ok_or(
+                        RuntimeError::StringLimitExceeded {
+                            bytes: usize::MAX,
+                            limit: self.limits.max_string_bytes,
+                        },
+                    )?
+                };
+                self.check_open_file_growth(number, new_len)?;
                 let handle = self.open_file_handle_mut(number, "Write #")?;
-                if handle.mode == FileMode::Input || handle.mode == FileMode::Random {
-                    return Err(RuntimeError::vba(
-                        54,
-                        "Write # is invalid for this file mode",
-                    ));
-                }
                 handle.content.extend_from_slice(line.as_bytes());
                 handle.dirty = true;
-                self.check_string(&line)?;
                 Ok(())
             }
             FileStmt::Input { number, targets } => {
@@ -464,20 +502,30 @@ impl Interpreter {
         if !trailing_semicolon {
             line.push_str("\r\n");
         }
+        self.check_string(&line)?;
         self.check_region(number, 0, usize::MAX)?;
+        let new_len = {
+            let handle = self.open_file_handle(number, "Print #")?;
+            if handle.mode == FileMode::Input {
+                return Err(RuntimeError::vba(54, "Print # on a file opened For Input"));
+            }
+            if handle.mode == FileMode::Random {
+                return Err(RuntimeError::vba(54, "Print # is invalid For Random"));
+            }
+            handle.content.len().checked_add(line.len()).ok_or(
+                RuntimeError::StringLimitExceeded {
+                    bytes: usize::MAX,
+                    limit: self.limits.max_string_bytes,
+                },
+            )?
+        };
+        self.check_open_file_growth(number, new_len)?;
         let handle = self.open_file_handle_mut(number, "Print #")?;
-        if handle.mode == FileMode::Input {
-            return Err(RuntimeError::vba(54, "Print # on a file opened For Input"));
-        }
-        if handle.mode == FileMode::Random {
-            return Err(RuntimeError::vba(54, "Print # is invalid For Random"));
-        }
         handle.content.extend_from_slice(line.as_bytes());
         if handle.mode == FileMode::Append && handle.position < handle.content.len() {
             handle.position = handle.content.len();
         }
         handle.dirty = true;
-        self.check_string(&line)?;
         Ok(())
     }
 
@@ -542,9 +590,11 @@ impl Interpreter {
         }
         let offset = handle.record_offset(record);
         self.check_region(number, offset, bytes.len())?;
+        let current_len = handle.content.len();
         let end = offset
             .checked_add(bytes.len())
             .ok_or_else(|| RuntimeError::vba(6, "File offset overflow"))?;
+        self.check_open_file_growth(number, end.max(current_len))?;
         let handle = self.open_file_handle_mut(number, "Put #")?;
         handle.position = offset;
         if end > handle.content.len() {

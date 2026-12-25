@@ -23,8 +23,6 @@
 
 mod paths;
 
-use paths::is_reserved_device_name;
-
 mod attributes;
 
 use std::collections::BTreeMap;
@@ -393,6 +391,22 @@ impl VirtualFileSystem {
             .collect()
     }
 
+    /// Sets whether the named mount (matched ASCII case-insensitively) is
+    /// read-only. Returns `true` if a matching mount was found and updated.
+    pub fn set_mount_read_only(&mut self, mount_name: &str, read_only: bool) -> bool {
+        let name_key = mount_name.to_ascii_lowercase();
+        if let Some(mount) = self
+            .mounts
+            .iter_mut()
+            .find(|mount| mount.name_key == name_key)
+        {
+            mount.config.read_only = read_only;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Sets the working directory relative to the current directory (or as a
     /// mount-qualified virtual path).
     ///
@@ -573,6 +587,10 @@ impl VirtualFileSystem {
             return Err(VfsError::AlreadyExists(resolved.display));
         }
         self.require_parent_dir(mount_idx, &resolved)?;
+        let limit = self.mounts[mount_idx].config.quotas.max_files;
+        if self.mounts[mount_idx].dirs.len().saturating_sub(1) >= limit {
+            return Err(VfsError::TooManyFiles { limit });
+        }
         self.mounts[mount_idx]
             .dirs
             .insert(resolved.relative_key, resolved.relative_display);
@@ -865,7 +883,7 @@ impl VirtualFileSystem {
         Ok((resolved.mount_idx, resolved.joined_relative, display))
     }
 
-    fn finish_resolved(&self, raw: RawResolved) -> ResolvedPath {
+    fn finish_resolved(&self, raw: paths::RawResolved) -> ResolvedPath {
         let mount = &self.mounts[raw.mount_idx];
         let relative_key = self.normalize_key(raw.mount_idx, &raw.joined_relative);
         let display = if raw.joined_relative.is_empty() {
@@ -880,112 +898,4 @@ impl VirtualFileSystem {
             display,
         }
     }
-
-    fn resolve_raw(&self, path: &str) -> Result<RawResolved, VfsError> {
-        if path.is_empty() {
-            return Err(VfsError::InvalidPath("empty path".to_string()));
-        }
-        if path.len() > MAX_PATH_BYTES {
-            return Err(VfsError::InvalidPath("path is too long".to_string()));
-        }
-        if path.contains('\0') {
-            return Err(VfsError::InvalidPath("NUL byte in path".to_string()));
-        }
-        let normalized = path.replace('\\', "/");
-        if normalized.starts_with('/') {
-            return Err(VfsError::InvalidPath(
-                "absolute paths are not allowed".to_string(),
-            ));
-        }
-        if normalized.starts_with("//")
-            || normalized.starts_with("?/")
-            || normalized.starts_with("./") && normalized.starts_with(".//")
-        {
-            return Err(VfsError::InvalidPath(
-                "device/UNC paths are not allowed".to_string(),
-            ));
-        }
-        if let Some((first, _)) = normalized.split_once('/')
-            && first.contains(':')
-        {
-            return Err(VfsError::InvalidPath(
-                "drive-letter paths are not allowed".to_string(),
-            ));
-        }
-        if normalized.contains(':') {
-            return Err(VfsError::InvalidPath(
-                "colon (drive/stream) components are not allowed".to_string(),
-            ));
-        }
-        let mut components = Vec::new();
-        for component in normalized.split('/') {
-            if component.is_empty() || component == "." {
-                continue;
-            }
-            if component == ".." {
-                return Err(VfsError::InvalidPath(
-                    "'..' path traversal is not allowed".to_string(),
-                ));
-            }
-            if component.ends_with('.') || component.ends_with(' ') {
-                return Err(VfsError::InvalidPath(
-                    "path components ending in '.' or space are not allowed".to_string(),
-                ));
-            }
-            if component.chars().any(|ch| {
-                ch.is_control()
-                    || ('\u{202A}'..='\u{202E}').contains(&ch)
-                    || ('\u{2066}'..='\u{2069}').contains(&ch)
-            }) {
-                return Err(VfsError::InvalidPath(
-                    "control or bidirectional override characters are not allowed in paths"
-                        .to_string(),
-                ));
-            }
-            if is_reserved_device_name(component) {
-                return Err(VfsError::InvalidPath(format!(
-                    "reserved device name '{component}' is not allowed"
-                )));
-            }
-            components.push(component.to_string());
-        }
-        if components.is_empty() {
-            // Empty relative path resolves to cwd.
-            let cwd = self.resolve_cwd_components()?;
-            return Ok(cwd);
-        }
-        // Try to resolve the first component as a mount name. If not found,
-        // interpret the path relative to the current working directory.
-        let first_lower = components[0].to_ascii_lowercase();
-        if let Some(mount_idx) = self
-            .mounts
-            .iter()
-            .position(|mount| mount.name_key == first_lower)
-        {
-            let relative = components[1..].join("/");
-            return Ok(RawResolved {
-                mount_idx,
-                joined_relative: relative,
-            });
-        }
-        let cwd = self.resolve_cwd_components()?;
-        let mount_idx = cwd.mount_idx;
-        let mut joined = cwd.joined_relative;
-        for component in &components {
-            if !joined.is_empty() {
-                joined.push('/');
-            }
-            joined.push_str(component);
-        }
-        Ok(RawResolved {
-            mount_idx,
-            joined_relative: joined,
-        })
-    }
-}
-
-#[derive(Debug, Clone)]
-struct RawResolved {
-    mount_idx: usize,
-    joined_relative: String,
 }
