@@ -101,15 +101,23 @@ export type OutputValueDto =
   | { kind: 'error'; value: string }
   | { kind: 'matrix'; rows: number; cols: number; values: OutputValueDto[] };
 
-/** Primitive, matrix, or typed-envelope host input accepted by facade methods. */
-export type HostInput =
+/** Scalar typed envelope accepted by cell-value setters (excludes matrices, forms, and blobs). */
+export type ScalarInputValueDto = Exclude<InputValueDto, { kind: 'matrix' | 'form' | 'blob' }>;
+
+/** Primitive, date, or scalar typed-envelope host input accepted by `Workbook.setValue`. */
+export type ScalarHostInput =
   | null
   | boolean
   | number
   | string
-  | HostInput[]
-  | InputValueDto
+  | ScalarInputValueDto
   | { year: number; month: number; day: number; hour?: number; minute?: number; second?: number };
+
+/** Primitive, matrix, or typed-envelope host input accepted by facade methods. */
+export type HostInput =
+  | ScalarHostInput
+  | HostInput[]
+  | InputValueDto;
 
 export type BindingManifestInput = string | {
   schema?: 'teburu.runtime.manifest.v1';
@@ -600,7 +608,7 @@ export declare class Workbook {
   readCells(sheet: string, range: string, after?: string | null): RangeCell[];
   getValue(sheet: string, cell: string): OutputValueDto;
   getFormula(sheet: string, cell: string): string | undefined;
-  setValue(sheet: string, cell: string, value: HostInput): CellEditOutcome;
+  setValue(sheet: string, cell: string, value: ScalarHostInput): CellEditOutcome;
   setFormula(sheet: string, cell: string, formula: string): CellEditOutcome;
   clearCell(sheet: string, cell: string): CellEditOutcome;
   recalculate(options?: { environment?: CalcEnvironmentOptions } | null): { evaluatedCells: number; spills: number; diagnostics: DiagnosticDto[] };

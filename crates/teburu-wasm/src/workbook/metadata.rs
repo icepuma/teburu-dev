@@ -221,10 +221,30 @@ pub(crate) fn js_byte_map_to_btree(
                 ));
             };
             map.insert(key, text.into_bytes());
-        } else if js_sys::ArrayBuffer::is_view(&entry)
-            || entry.is_instance_of::<js_sys::ArrayBuffer>()
-        {
+        } else if entry.is_instance_of::<js_sys::ArrayBuffer>() {
             let bytes = js_sys::Uint8Array::new(&entry).to_vec();
+            map.insert(key, bytes);
+        } else if js_sys::ArrayBuffer::is_view(&entry) {
+            let buffer =
+                js_sys::Reflect::get(&entry, &JsValue::from_str("buffer")).map_err(|error| {
+                    WasmError::invalid_argument(crate::util::js_value_to_string(&error))
+                })?;
+            let offset_value = js_sys::Reflect::get(&entry, &JsValue::from_str("byteOffset"))
+                .map_err(|error| {
+                    WasmError::invalid_argument(crate::util::js_value_to_string(&error))
+                })?;
+            let length_value = js_sys::Reflect::get(&entry, &JsValue::from_str("byteLength"))
+                .map_err(|error| {
+                    WasmError::invalid_argument(crate::util::js_value_to_string(&error))
+                })?;
+            let byte_offset = u32_from_js(&offset_value, "byteOffset")?;
+            let byte_length = u32_from_js(&length_value, "byteLength")?;
+            let bytes = js_sys::Uint8Array::new_with_byte_offset_and_length(
+                &buffer,
+                byte_offset,
+                byte_length,
+            )
+            .to_vec();
             map.insert(key, bytes);
         } else if js_sys::Array::is_array(&entry) {
             let array = js_sys::Array::from(&entry);
@@ -233,7 +253,7 @@ pub(crate) fn js_byte_map_to_btree(
                 let number = item.as_f64().ok_or_else(|| {
                     WasmError::invalid_argument("byte array entries must be numbers")
                 })?;
-                bytes.push(number as u8);
+                bytes.push(byte_from_f64(number)?);
             }
             map.insert(key, bytes);
         } else {
@@ -255,4 +275,53 @@ pub(crate) fn btree_byte_map_to_js(map: &BTreeMap<String, Vec<u8>>) -> Result<Js
         })?;
     }
     Ok(object.into())
+}
+
+fn byte_from_f64(number: f64) -> Result<u8, WasmError> {
+    if !number.is_finite() || number.fract() != 0.0 || !(0.0..=255.0).contains(&number) {
+        return Err(WasmError::invalid_argument(format!(
+            "byte array entry {number} must be an integer in 0..=255"
+        )));
+    }
+    let integer = number as i64;
+    u8::try_from(integer).map_err(|_| {
+        WasmError::invalid_argument(format!(
+            "byte array entry {number} must be an integer in 0..=255"
+        ))
+    })
+}
+
+fn u32_from_js(value: &JsValue, field: &str) -> Result<u32, WasmError> {
+    let number = value.as_f64().ok_or_else(|| {
+        WasmError::invalid_argument(format!("ArrayBufferView {field} must be a number"))
+    })?;
+    if !number.is_finite() || number.fract() != 0.0 || number < 0.0 || number > f64::from(u32::MAX)
+    {
+        return Err(WasmError::invalid_argument(format!(
+            "ArrayBufferView {field} {number} must be an integer in 0..={}",
+            u32::MAX
+        )));
+    }
+    u32::try_from(number as i64).map_err(|_| {
+        WasmError::invalid_argument(format!(
+            "ArrayBufferView {field} {number} must be an integer in 0..={}",
+            u32::MAX
+        ))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn byte_from_f64_validates_exact_u8_range() {
+        assert_eq!(byte_from_f64(0.0).expect("0"), 0);
+        assert_eq!(byte_from_f64(-0.0).expect("-0"), 0);
+        assert_eq!(byte_from_f64(255.0).expect("255"), 255);
+        for invalid in [f64::NAN, f64::INFINITY, -1.0, 1.5, 256.0, 1000.0] {
+            let err = byte_from_f64(invalid).expect_err("invalid byte must fail");
+            assert_eq!(err.code, "teburu.invalid_argument");
+        }
+    }
 }

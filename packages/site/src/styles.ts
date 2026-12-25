@@ -49,17 +49,18 @@ function color(ref: StyleColor | null | undefined, theme: CellStyles['theme']) {
     if (!ref) return
     const rgb = ref.rgb ?? theme[ref.theme ?? -1] ?? palette[ref.indexed ?? -1]
     if (rgb == null) return
-    const channels = [rgb >> 16, (rgb >> 8) & 255, rgb & 255]
+    const channels = [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255]
     // Excel changes HSL lightness while keeping hue and saturation fixed.
     const light = (Math.min(...channels) + Math.max(...channels)) / 2
-    const tint = ref.tint ?? 0
+    const rawTint = ref.tint ?? 0
+    const tint = Number.isNaN(rawTint) ? 0 : Math.max(-1, Math.min(1, rawTint))
     const next = light + tint * (tint < 0 ? light : 255 - light)
     const scale = Math.min(next, 255 - next) / (Math.min(light, 255 - light) || 1)
     return (
         '#' +
         channels
             .map((v) =>
-                Math.round(next + (v - light) * scale)
+                Math.max(0, Math.min(255, Math.round(next + (v - light) * scale)))
                     .toString(16)
                     .padStart(2, '0'),
             )

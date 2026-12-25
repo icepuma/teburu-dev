@@ -278,3 +278,55 @@ fn vba_macro_input_resume_and_error_surface() {
     assert_eq!(code, "teburu.vba");
     assert!(has_details);
 }
+
+#[wasm_bindgen_test]
+fn ndjson_byte_map_slices_views_and_rejects_invalid_bytes() {
+    let workbook = WorkbookHandle::from_bytes(QUOTE, None).expect("import quote");
+    let ndjson = workbook.export_bundle_ndjson().expect("export ndjson");
+    let keys = js_sys::Object::keys(&js_sys::Object::from(ndjson.clone()));
+    let views = js_sys::Object::new();
+    let mut wrapped_dataview = false;
+    let mut wrapped_u16 = false;
+    for index in 0..keys.length() {
+        let key = keys.get(index);
+        let value = js_sys::Reflect::get(&ndjson, &key).expect("ndjson entry");
+        let raw = js_sys::Uint8Array::new(&value).to_vec();
+        if !wrapped_dataview && !raw.is_empty() {
+            wrapped_dataview = true;
+            let mut padded = vec![0xAA, 0xBB];
+            padded.extend_from_slice(&raw);
+            padded.push(0xCC);
+            let buffer = js_sys::Uint8Array::from(padded.as_slice()).buffer();
+            let view = js_sys::DataView::new(&buffer, 2, raw.len());
+            js_sys::Reflect::set(&views, &key, &view).expect("set DataView entry");
+        } else if !wrapped_u16 && !raw.is_empty() && raw.len() % 2 == 0 {
+            wrapped_u16 = true;
+            let mut padded = vec![0xAA, 0xBB];
+            padded.extend_from_slice(&raw);
+            padded.extend_from_slice(&[0xCC, 0xDD]);
+            let buffer = js_sys::Uint8Array::from(padded.as_slice()).buffer();
+            let u16_view = js_sys::Uint16Array::new_with_byte_offset_and_length(
+                &buffer,
+                2,
+                (raw.len() / 2) as u32,
+            );
+            js_sys::Reflect::set(&views, &key, &u16_view).expect("set Uint16Array entry");
+        } else {
+            js_sys::Reflect::set(&views, &key, &value).expect("set Uint8Array entry");
+        }
+    }
+    assert!(
+        wrapped_dataview,
+        "fixture ndjson must have at least one entry"
+    );
+    let mut restored =
+        WorkbookHandle::from_bundle_ndjson(views.into()).expect("restore DataView/Uint16Array");
+    assert_eq!(restored.emit_workbook().expect("emit"), QUOTE);
+
+    let bad = js_sys::Object::new();
+    let arr = js_sys::Array::of1(&JsValue::from_f64(256.0));
+    js_sys::Reflect::set(&bad, &JsValue::from_str("manifest.json"), &arr).expect("set bad");
+    let error = WorkbookHandle::from_bundle_ndjson(bad.into()).expect_err("byte 256 must fail");
+    let (_, code, _) = error_parts(error);
+    assert_eq!(code, "teburu.invalid_argument");
+}

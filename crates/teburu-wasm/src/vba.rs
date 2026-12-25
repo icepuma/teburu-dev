@@ -239,6 +239,9 @@ fn build_sandbox_host(options: Option<&VbaHostOptions>) -> Result<SandboxHost, W
                         })?;
                 }
             }
+            if vfs.read_only.unwrap_or(false) && !filesystem.set_mount_read_only("sandbox", true) {
+                return Err(WasmError::invalid_state("sandbox VFS mount is missing"));
+            }
             host.vfs = filesystem;
         }
     }
@@ -523,5 +526,51 @@ impl std::fmt::Debug for VbaSessionHandle {
             .debug_struct("VbaSessionHandle")
             .field("state", &vba_state_name(self.session.state()))
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use teburu::teburu_vba::VfsError;
+
+    #[test]
+    fn sandbox_vfs_read_only_seeds_files_then_rejects_writes() {
+        let options = VbaHostOptions {
+            vfs: Some(VfsOptions {
+                default_mount: Some(true),
+                read_only: Some(true),
+                files: Some(BTreeMap::from([("seed.txt".to_owned(), "ok".to_owned())])),
+            }),
+            ..VbaHostOptions::default()
+        };
+        let mut host = build_sandbox_host(Some(&options)).expect("build read-only sandbox host");
+        assert_eq!(host.vfs.read("seed.txt").expect("read seeded file"), b"ok");
+        assert!(matches!(
+            host.vfs.write("new.txt", b"nope", false),
+            Err(VfsError::ReadOnly(_))
+        ));
+        assert!(matches!(
+            host.vfs.write("seed.txt", b"mutated", false),
+            Err(VfsError::ReadOnly(_))
+        ));
+    }
+
+    #[test]
+    fn sandbox_vfs_remains_writable_when_read_only_is_false_or_unset() {
+        for read_only in [None, Some(false)] {
+            let options = VbaHostOptions {
+                vfs: Some(VfsOptions {
+                    default_mount: Some(true),
+                    read_only,
+                    files: None,
+                }),
+                ..VbaHostOptions::default()
+            };
+            let mut host = build_sandbox_host(Some(&options)).expect("build writable sandbox host");
+            host.vfs
+                .write("out.txt", b"ok", false)
+                .expect("write should succeed when mount is writable");
+        }
     }
 }

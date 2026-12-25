@@ -6,8 +6,8 @@ mod conversion;
 mod inputs;
 
 use conversion::{
-    explanation_payload_json, host_callback, messages_to_json, outcome_to_json, outputs_to_json,
-    parse_capability_results, parse_named_inputs,
+    error_analysis_dto, error_explanation_dto, host_callback, messages_to_json, outcome_to_json,
+    outputs_to_json, parse_capability_results, parse_named_inputs,
 };
 
 use std::cell::RefCell;
@@ -524,7 +524,10 @@ impl WorkbookRuntimeHandle {
     #[wasm_bindgen(js_name = "recalculate")]
     pub fn recalculate(&mut self) -> Result<JsValue, JsValue> {
         let result = (|| -> Result<JsonValue, WasmError> {
-            let summary = self.runtime.recalculate().map_err(map_runtime)?;
+            let summary = self
+                .runtime
+                .recalculate()
+                .map_err(|error| self.map_host_runtime_err(error))?;
             self.check_host_error()?;
             let diagnostics = diagnostics_json(&summary.diagnostics)?;
             let outputs = self.runtime.read_outputs().map_err(map_runtime)?;
@@ -594,6 +597,7 @@ impl WorkbookRuntimeHandle {
     /// workbook.
     #[wasm_bindgen(js_name = "reset")]
     pub fn reset(&mut self) {
+        self.clear_host_error();
         self.runtime.reset();
     }
 
@@ -607,7 +611,7 @@ impl WorkbookRuntimeHandle {
                 .runtime
                 .inner_mut()
                 .validate_with(options)
-                .map_err(map_runtime)?;
+                .map_err(|error| self.map_host_runtime_err(error))?;
             self.check_host_error()?;
             let dto = ValidationReportDto::from_report(&report)
                 .map_err(|error| map_facade(teburu::FacadeError::RuntimeWire(error)))?;
@@ -620,16 +624,18 @@ impl WorkbookRuntimeHandle {
     /// `null`.
     #[wasm_bindgen(js_name = "explainError")]
     pub fn explain_error(&self, sheet: &str, cell: &str) -> Result<JsValue, JsValue> {
-        let result = (|| -> Result<JsonValue, WasmError> {
+        let result = (|| -> Result<JsValue, WasmError> {
             let addr = CellAddr::parse_a1(cell).map_err(|error| {
                 WasmError::invalid_argument(format!("invalid cell address {cell:?}: {error}"))
             })?;
             match self.runtime.inner().explain_error(sheet, addr) {
-                Some(explanation) => explanation_payload_json(&explanation),
-                None => Ok(JsonValue::Null),
+                Some(explanation) => {
+                    crate::util::to_js_serializable(&error_explanation_dto(&explanation))
+                }
+                None => Ok(JsValue::NULL),
             }
         })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+        result.map_err(|error| error.to_js())
     }
 
     /// Explains an error-valued output from the last recalculation, or returns
@@ -637,29 +643,24 @@ impl WorkbookRuntimeHandle {
     #[wasm_bindgen(js_name = "explainOutput")]
     pub fn explain_output(&self, output: &str) -> Result<JsValue, JsValue> {
         let result = match self.runtime.inner().explain_output(output) {
-            Some(explanation) => explanation_payload_json(&explanation),
-            None => Ok(JsonValue::Null),
+            Some(explanation) => {
+                crate::util::to_js_serializable(&error_explanation_dto(&explanation))
+            }
+            None => Ok(JsValue::NULL),
         };
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+        result.map_err(|error| error.to_js())
     }
 
     /// Returns cached post-calc error analysis, or `null`.
     #[wasm_bindgen(js_name = "errorAnalysis")]
     pub fn error_analysis(&self) -> Result<JsValue, JsValue> {
-        let result = (|| -> Result<JsonValue, WasmError> {
-            match self.runtime.inner().error_analysis() {
-                Some(analysis) => {
-                    let json =
-                        teburu::teburu_wire::runtime::encode_error_analysis_json(analysis)
-                            .map_err(|error| map_facade(teburu::FacadeError::RuntimeWire(error)))?;
-                    let value: JsonValue = serde_json::from_str(&json)
-                        .map_err(|error| WasmError::serialization(error.to_string()))?;
-                    Ok(value.get("payload").cloned().unwrap_or(value))
-                }
-                None => Ok(JsonValue::Null),
+        let result = match self.runtime.inner().error_analysis() {
+            Some(analysis) => {
+                error_analysis_dto(analysis).and_then(|dto| crate::util::to_js_serializable(&dto))
             }
-        })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+            None => Ok(JsValue::NULL),
+        };
+        result.map_err(|error| error.to_js())
     }
 
     /// Maps each input binding name to the output bindings it can affect.
@@ -854,6 +855,20 @@ impl WorkbookRuntimeHandle {
         })
     }
 
+    fn clear_host_error(&self) {
+        if let Some(state) = &self.host_state {
+            state.borrow_mut().error = None;
+        }
+    }
+
+    fn map_host_runtime_err(&self, error: RuntimeError) -> WasmError {
+        let callback_error = self
+            .host_state
+            .as_ref()
+            .and_then(|state| state.borrow_mut().error.take());
+        callback_error.unwrap_or_else(|| map_runtime(error))
+    }
+
     fn check_host_error(&self) -> Result<(), WasmError> {
         let Some(state) = &self.host_state else {
             return Ok(());
@@ -909,3 +924,6 @@ impl WorkbookRuntimeHandle {
             .map_or_else(|| key.to_owned(), |request| request.id.as_str().to_owned())
     }
 }
+
+#[cfg(test)]
+mod tests;
