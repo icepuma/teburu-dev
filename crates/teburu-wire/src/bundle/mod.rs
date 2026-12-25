@@ -162,9 +162,9 @@ use convert::{
     capabilities_from_dto, capabilities_to_dto, change_from_dto, change_to_dto,
     computation_from_dto, computation_to_dto, diagnostic_from_dto, diagnostic_to_dto,
     edge_from_dto, edge_to_dto, fidelity_from_dto, fidelity_to_dto, limits_from_dto, limits_to_dto,
-    node_from_dto, node_to_dto, overlay_from_dto, overlay_to_dto, package_part_from_dto,
-    part_role_from_wire, part_role_to_wire, workbook_from_dto, workbook_to_dto,
-    zip_metadata_from_dto, zip_metadata_to_dto,
+    node_from_dto, node_to_dto, overlay_from_dto, overlay_to_dto, part_role_from_wire,
+    part_role_to_wire, workbook_from_dto, workbook_to_dto, zip_metadata_from_dto,
+    zip_metadata_to_dto,
 };
 
 /// Snapshot context for full-bundle construction.
@@ -353,7 +353,7 @@ impl WorkbookBundle {
             blobs: Vec::new(),
         };
         bundle.check_bundle_limits(limits)?;
-        bundle.validate_structure()?;
+        bundle.validate_structure(&limits.base64)?;
         Ok(bundle)
     }
 
@@ -406,7 +406,7 @@ impl WorkbookBundle {
             blobs: Vec::new(),
         };
         bundle.check_bundle_limits(&limits)?;
-        bundle.validate_structure()?;
+        bundle.validate_structure(&limits.base64)?;
         Ok(bundle)
     }
 
@@ -480,7 +480,10 @@ impl WorkbookBundle {
     /// Looks up a blob by SHA-256 digest.
     #[must_use]
     pub fn blob(&self, sha256: &str) -> Option<&BundleBlob> {
-        self.blobs.iter().find(|blob| blob.sha256 == sha256)
+        self.blobs
+            .binary_search_by(|blob| blob.sha256.as_str().cmp(sha256))
+            .ok()
+            .map(|index| &self.blobs[index])
     }
 
     /// Converts the wire graph records into validated domain graph records.
@@ -788,7 +791,10 @@ impl RestoredBundle {
     /// Looks up a blob by SHA-256 digest.
     #[must_use]
     pub fn blob(&self, sha256: &str) -> Option<&BundleBlob> {
-        self.blobs.iter().find(|blob| blob.sha256 == sha256)
+        self.blobs
+            .binary_search_by(|blob| blob.sha256.as_str().cmp(sha256))
+            .ok()
+            .map(|index| &self.blobs[index])
     }
 }
 

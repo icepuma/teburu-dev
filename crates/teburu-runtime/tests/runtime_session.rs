@@ -816,3 +816,149 @@ fn warm_recalculations_match_a_new_runtime() {
         assert_eq!(written.calculation_revision, warm.revision().get());
     }
 }
+
+#[test]
+fn replace_base_document_revalidates_direct_inputs_and_rebuilds_overlays() {
+    use teburu_core::workbook::DefinedName;
+
+    let build_doc = |rate_ref: &str, protect_a1: bool| {
+        let mut builder = TestWorkbook::new("replace-base")
+            .number("Sheet1", "B1", 10.0)
+            .number("Sheet1", "C1", 25.0)
+            .formula("Sheet1", "D1", "=A1+Rate");
+        builder = if protect_a1 {
+            builder.formula("Sheet1", "A1", "=1+1")
+        } else {
+            builder.number("Sheet1", "A1", 2.0)
+        };
+        let mut wb = builder.build_workbook();
+        wb.add_defined_name(
+            DefinedName::new("Rate", teburu_core::DefinedNameScope::Workbook, rate_ref)
+                .expect("defined name"),
+        )
+        .expect("add name");
+        let package = teburu_core::Package::from_parts(Vec::new(), None).expect("package");
+        WorkbookDocument::new(package, wb, teburu_core::Limits::default()).expect("doc")
+    };
+
+    let manifest = BindingManifest::new()
+        .with_input(InputBinding::new(
+            "rate",
+            BindingTarget::defined_name("Rate"),
+            BindingType::Number,
+        ))
+        .with_output(OutputBinding::new(
+            "sum",
+            BindingTarget::cell("Sheet1", "D1").expect("out"),
+            BindingType::Number,
+        ));
+
+    let mut rt = runtime(build_doc("Sheet1!$B$1", false), manifest);
+    rt.set_input("rate", InputValue::Number(5.0)).expect("rate");
+    rt.set_cell_input("Sheet1", addr("A1"), InputValue::Number(3.0))
+        .expect("direct a1");
+    rt.recalculate().expect("recalc 1");
+    assert_eq!(
+        rt.read_output("sum").expect("sum 1"),
+        OutputValue::Number(8.0)
+    );
+
+    // Replacing with a workbook that places a formula at A1 must fail closed without mutation.
+    let err = rt
+        .replace_base_document(build_doc("Sheet1!$B$1", true))
+        .expect_err("formula protection on direct input");
+    assert!(matches!(err, RuntimeError::FormulaProtected { .. }));
+    assert!(rt.recalculate().is_ok());
+    assert_eq!(
+        rt.read_output("sum").expect("unchanged"),
+        OutputValue::Number(8.0)
+    );
+
+    // Moving Rate from B1 to C1 must rebuild overlays so D1 reads 5 + 3 = 8 and B1 is not overlaid.
+    let moved = build_doc("Sheet1!$C$1", false).with_revision_preserving_baseline(Revision::new(2));
+    rt.replace_base_document(moved).expect("move defined name");
+    rt.recalculate().expect("recalc 2");
+    assert_eq!(
+        rt.read_output("sum").expect("sum 2"),
+        OutputValue::Number(8.0)
+    );
+}
+
+#[test]
+fn restore_is_atomic_and_clears_last_recalc_summary() {
+    use teburu_graph::overlay::GraphComputationOverlay;
+
+    let mut rt = WorkbookRuntime::new(
+        quote_workbook().build_document(),
+        quote_manifest(),
+        RuntimeOptions::default()
+            .with_limits(teburu_core::Limits::default().with_max_input_bytes(16)),
+    )
+    .expect("runtime");
+    rt.set_input("quantity", InputValue::Number(3.0))
+        .expect("qty");
+    rt.recalculate().expect("recalc");
+    assert!(rt.last_recalc_summary().is_some());
+    let good_snapshot = rt.snapshot();
+
+    // Valid restore clears stale last_recalc_summary.
+    rt.set_input("quantity", InputValue::Number(9.0))
+        .expect("qty 9");
+    rt.recalculate().expect("recalc 2");
+    assert!(rt.last_recalc_summary().is_some());
+    rt.restore(good_snapshot.clone()).expect("restore good");
+    assert!(rt.last_recalc_summary().is_none());
+    assert_eq!(
+        rt.read_output("total").expect("restored output"),
+        OutputValue::Number(28.5)
+    );
+
+    // Snapshot with oversized direct input fails atomically.
+    let sheet_id = rt.base_document().workbook().sheets()[0].id().clone();
+    let mut bad_size = good_snapshot.clone();
+    bad_size
+        .inputs
+        .insert("quantity".to_owned(), InputValue::Number(1.0));
+    bad_size.direct_inputs.insert(
+        (sheet_id.clone(), addr("Z9")),
+        InputValue::text("this string exceeds sixteen bytes"),
+    );
+    assert!(matches!(
+        rt.restore(bad_size),
+        Err(RuntimeError::LimitExceeded {
+            limit: "max_input_bytes",
+            ..
+        })
+    ));
+    assert_eq!(
+        rt.read_output("total").expect("still restored"),
+        OutputValue::Number(28.5)
+    );
+
+    // Snapshot with invalid computation_overlay fails atomically.
+    let mut bad_overlay = good_snapshot.clone();
+    bad_overlay
+        .inputs
+        .insert("quantity".to_owned(), InputValue::Number(1.0));
+    let mut invalid_comp = GraphComputationOverlay::default();
+    invalid_comp
+        .dynamic_edges
+        .push(teburu_graph::overlay::DynamicDependencyOverlay {
+            dependent_sheet_id: sheet_id.clone(),
+            dependent_address: addr("A1"),
+            function: String::new(),
+            target_sheet_id: sheet_id,
+            target_sheet_name: "Sheet1".to_owned(),
+            bounds: teburu_core::address::RangeRef::parse_a1("A1:A1").expect("range"),
+        });
+    bad_overlay.computation_overlay = Some(invalid_comp);
+    assert!(matches!(
+        rt.restore(bad_overlay),
+        Err(RuntimeError::InvalidState { .. })
+    ));
+    assert_eq!(
+        rt.read_output("total")
+            .expect("unchanged after bad overlay"),
+        OutputValue::Number(28.5)
+    );
+}

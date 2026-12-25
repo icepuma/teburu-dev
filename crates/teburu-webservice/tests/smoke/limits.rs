@@ -246,3 +246,70 @@ fn all_demo_workflows_forms_messages_capabilities_and_declines() {
     assert_eq!(declined.status, 200, "{:?}", declined.json());
     assert_eq!(declined.json()["state"], "failed");
 }
+
+#[test]
+fn session_limit_precedes_decode_and_batch_routes_are_atomic() {
+    let server = start_server(
+        ServerConfig::default()
+            .with_max_sessions(1)
+            .with_max_header_bytes(256),
+    );
+    let (session_id, _, _) = create_quote_session(&server);
+    let session_path = format!("/v1/sessions/{session_id}");
+
+    // Full server returns 503 even on malformed JSON because max_sessions is checked first.
+    let limited = request(&server, "POST", "/v1/sessions", b"{not json");
+    assert_eq!(limited.status, 503);
+    assert_eq!(limited.json()["error"]["code"], "session_limit");
+
+    // Combined named + protected formula cell input must fail atomically.
+    let before = request(&server, "GET", &format!("{session_path}/snapshot"), b"").json();
+    let bad_batch = post_json(
+        &server,
+        &format!("{session_path}/inputs"),
+        &json!({
+            "schema": "teburu.runtime.inputs.v1",
+            "schema_version": 1,
+            "inputs": {
+                "quantity": { "kind": "number", "value": 99.0 }
+            },
+            "cells": [
+                {
+                    "sheet": "Sheet1",
+                    "cell": "A3",
+                    "value": { "kind": "number", "value": 1.0 }
+                }
+            ]
+        }),
+    );
+    assert!(bad_batch.status >= 400, "{:?}", bad_batch.json());
+    let after = request(&server, "GET", &format!("{session_path}/snapshot"), b"").json();
+    assert_eq!(before["inputs"], after["inputs"]);
+
+    // Multi-decline with one valid and one unknown request id must fail atomically.
+    let pending = run_workflow(&server, &session_path, "prompt");
+    assert_eq!(pending["state"], "input_required");
+    let bad_decline = post_json(
+        &server,
+        &format!("{session_path}/responses/inputs"),
+        &json!({ "declines": ["prompt", "does-not-exist"] }),
+    );
+    assert!(bad_decline.status >= 400, "{:?}", bad_decline.json());
+    let still_pending = request(&server, "GET", &format!("{session_path}/snapshot"), b"").json();
+    assert_eq!(still_pending["state"], "input_required");
+    assert_eq!(still_pending["pending_inputs"][0]["id"], "prompt");
+
+    // Header cap enforced strictly at max_header_bytes.
+    let oversized_header = format!(
+        "GET /health HTTP/1.1\r\nHost: localhost\r\nX-Pad: {}\r\n\r\n",
+        "a".repeat(250)
+    );
+    let too_big = raw_request(&server, oversized_header.as_bytes());
+    assert_eq!(too_big.status, 413);
+
+    // Non-RFC-9110 signed Content-Length ("+5") must be rejected.
+    let signed_len =
+        b"POST /v1/sessions HTTP/1.1\r\nHost: localhost\r\nContent-Length: +5\r\n\r\nhello";
+    let bad_len = raw_request(&server, signed_len);
+    assert_eq!(bad_len.status, 400);
+}

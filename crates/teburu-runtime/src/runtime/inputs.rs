@@ -124,15 +124,79 @@ impl WorkbookRuntime {
         })
     }
 
-    pub(super) fn rebuild_overlays(&mut self) -> Result<(), RuntimeError> {
+    pub(super) fn validate_direct_inputs(
+        &self,
+        workbook: &teburu_core::workbook::Workbook,
+        direct_inputs: &BTreeMap<(SheetId, CellAddr), InputValue>,
+        unknown_sheet_context: &str,
+    ) -> Result<(), RuntimeError> {
+        let system = workbook.calc_settings().date_system();
+        for ((sheet_id, addr), value) in direct_inputs {
+            let sheet = workbook
+                .sheet(sheet_id)
+                .ok_or_else(|| RuntimeError::InvalidState {
+                    reason: format!("{unknown_sheet_context} {sheet_id}"),
+                })?;
+            if sheet.kind() != SheetKind::Worksheet {
+                return Err(RuntimeError::InvalidState {
+                    reason: format!(
+                        "sheet {:?} is not a worksheet for direct cell input",
+                        sheet.name().as_str()
+                    ),
+                });
+            }
+            if let Some(cell) = sheet.data().get_compact(*addr)
+                && cell.formula().is_some()
+                && !self.options.allow_direct_formula_overwrite
+            {
+                return Err(RuntimeError::FormulaProtected {
+                    input: String::new(),
+                    sheet: sheet.name().as_str().to_owned(),
+                    cell: *addr,
+                });
+            }
+            let size = input_value_size_bytes(value);
+            if size > self.options.limits.max_input_bytes {
+                return Err(RuntimeError::LimitExceeded {
+                    limit: "max_input_bytes",
+                    actual: size,
+                    maximum: self.options.limits.max_input_bytes,
+                });
+            }
+            convert_input_to_cells(
+                value,
+                &BindingType::Any,
+                &BindingShape::Scalar,
+                &BindingConstraints::default(),
+                1,
+                1,
+                system,
+                self.options.limits.max_array_cells,
+            )
+            .map_err(|error| RuntimeError::InvalidCellInput {
+                sheet: sheet.name().as_str().to_owned(),
+                cell: *addr,
+                error,
+            })?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn build_overlays(
+        &self,
+        workbook: &teburu_core::workbook::Workbook,
+        resolved_inputs: &BTreeMap<String, ResolvedTarget>,
+        inputs: &BTreeMap<String, InputValue>,
+        direct_inputs: &BTreeMap<(SheetId, CellAddr), InputValue>,
+    ) -> Result<BTreeMap<(SheetId, CellAddr), teburu_calc::Value>, RuntimeError> {
         let mut overlays: BTreeMap<(SheetId, CellAddr), teburu_calc::Value> = BTreeMap::new();
-        let system = self.date_system();
+        let system = workbook.calc_settings().date_system();
         let max_array_cells = self.options.limits.max_array_cells;
         for binding in &self.manifest.inputs {
-            let Some(value) = self.inputs.get(&binding.name) else {
+            let Some(value) = inputs.get(&binding.name) else {
                 continue;
             };
-            let Some(target) = self.resolved_inputs.get(&binding.name) else {
+            let Some(target) = resolved_inputs.get(&binding.name) else {
                 continue;
             };
             let cells = convert_input_to_cells(
@@ -176,10 +240,8 @@ impl WorkbookRuntime {
                 );
             }
         }
-        for ((sheet_id, addr), value) in &self.direct_inputs {
-            let sheet_name = self
-                .base
-                .workbook()
+        for ((sheet_id, addr), value) in direct_inputs {
+            let sheet_name = workbook
                 .sheet(sheet_id)
                 .map(|sheet| sheet.name().as_str().to_owned())
                 .unwrap_or_default();
@@ -205,6 +267,16 @@ impl WorkbookRuntime {
                 );
             }
         }
+        Ok(overlays)
+    }
+
+    pub(super) fn rebuild_overlays(&mut self) -> Result<(), RuntimeError> {
+        let overlays = self.build_overlays(
+            self.base.workbook(),
+            &self.resolved_inputs,
+            &self.inputs,
+            &self.direct_inputs,
+        )?;
         self.overlays = overlays;
         Ok(())
     }
@@ -218,6 +290,7 @@ impl WorkbookRuntime {
             working_revision: self.working_revision,
             evaluation: self.evaluation.clone(),
             analysis: self.analysis.clone(),
+            last_recalc_summary: self.last_recalc_summary.clone(),
             recalc_generation: self.recalc_generation,
         }
     }
@@ -231,6 +304,7 @@ impl WorkbookRuntime {
         self.working_revision = saved.working_revision;
         self.evaluation = saved.evaluation;
         self.analysis = saved.analysis;
+        self.last_recalc_summary = saved.last_recalc_summary;
         self.recalc_generation = saved.recalc_generation;
     }
 
@@ -550,6 +624,43 @@ impl WorkbookRuntime {
         value: InputValue,
     ) -> Result<InputBatchOutcome, RuntimeError> {
         self.set_cell_inputs(std::iter::once(CellInput::new(sheet, cell, value)))
+    }
+
+    /// Applies named and direct cell inputs atomically, rolling back all
+    /// calculation state on any error without cancelling an active workflow.
+    ///
+    /// # Errors
+    ///
+    /// Returns any error produced by [`Self::set_inputs`] or
+    /// [`Self::set_cell_inputs`], leaving calculation state unchanged.
+    pub fn set_inputs_and_cell_inputs<N, C>(
+        &mut self,
+        named: N,
+        cells: C,
+    ) -> Result<(), RuntimeError>
+    where
+        N: IntoIterator<Item = (String, InputValue)>,
+        C: IntoIterator<Item = CellInput>,
+    {
+        let named: Vec<(String, InputValue)> = named.into_iter().collect();
+        let cells: Vec<CellInput> = cells.into_iter().collect();
+        if named.is_empty() && cells.is_empty() {
+            return Ok(());
+        }
+        let saved = self.capture_calc_state();
+        if !named.is_empty()
+            && let Err(error) = self.set_inputs(named)
+        {
+            self.restore_calc_state(saved);
+            return Err(error);
+        }
+        if !cells.is_empty()
+            && let Err(error) = self.set_cell_inputs(cells)
+        {
+            self.restore_calc_state(saved);
+            return Err(error);
+        }
+        Ok(())
     }
 
     /// Applies manifest input defaults for all inputs with a default value.

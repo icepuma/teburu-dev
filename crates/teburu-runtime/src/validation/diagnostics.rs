@@ -121,6 +121,20 @@ pub(super) fn dependency_matches_location(
     }
 }
 
+fn ranges_overlap(a: teburu_core::address::RangeRef, b: teburu_core::address::RangeRef) -> bool {
+    if a.is_whole_columns() || a.is_whole_rows() || b.is_whole_columns() || b.is_whole_rows() {
+        return true;
+    }
+    let a_top = a.top_left();
+    let a_bottom = a.bottom_right();
+    let b_top = b.top_left();
+    let b_bottom = b.bottom_right();
+    a_top.row() <= b_bottom.row()
+        && b_top.row() <= a_bottom.row()
+        && a_top.col() <= b_bottom.col()
+        && b_top.col() <= a_bottom.col()
+}
+
 fn dependency_targets_range(dependency: &Dependency, target: &ResolvedTarget) -> bool {
     match dependency {
         Dependency::Cell {
@@ -131,21 +145,10 @@ fn dependency_targets_range(dependency: &Dependency, target: &ResolvedTarget) ->
         }
         | Dependency::Structured {
             sheet_id, bounds, ..
-        } => {
-            sheet_id == &target.sheet_id && bounds.contains(target.top_left())
-                || sheet_id == &target.sheet_id && bounds.contains(target.bottom_right())
-                || sheet_id == &target.sheet_id && target.contains(bounds.top_left())
-                || sheet_id == &target.sheet_id && target.contains(bounds.bottom_right())
-        }
+        } => sheet_id == &target.sheet_id && ranges_overlap(*bounds, target.range),
         Dependency::ThreeD {
             sheet_ids, bounds, ..
-        } => {
-            sheet_ids.contains(&target.sheet_id)
-                && (bounds.contains(target.top_left())
-                    || bounds.contains(target.bottom_right())
-                    || target.contains(bounds.top_left())
-                    || target.contains(bounds.bottom_right()))
-        }
+        } => sheet_ids.contains(&target.sheet_id) && ranges_overlap(*bounds, target.range),
         Dependency::WholeColumns {
             sheet_id,
             first_col,

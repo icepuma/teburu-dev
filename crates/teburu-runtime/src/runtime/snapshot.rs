@@ -1,7 +1,4 @@
-use super::{
-    BindingConstraints, BindingShape, BindingType, RuntimeError, RuntimeSnapshot, SessionExport,
-    SessionState, WorkbookRuntime, convert_input_to_cells,
-};
+use super::{RuntimeError, RuntimeSnapshot, SessionExport, SessionState, WorkbookRuntime};
 
 impl WorkbookRuntime {
     /// Resets the session to the base workbook: discards inputs, direct cell
@@ -74,45 +71,30 @@ impl WorkbookRuntime {
                 self.validate_non_workbook_input(binding, value)?;
             }
         }
-        for ((sheet_id, addr), value) in &snapshot.direct_inputs {
-            let sheet =
-                self.base
-                    .workbook()
-                    .sheet(sheet_id)
-                    .ok_or_else(|| RuntimeError::InvalidState {
-                        reason: format!("snapshot references unknown sheet {sheet_id}"),
-                    })?;
-            if let Some(cell) = sheet.data().get_compact(*addr)
-                && cell.formula().is_some()
-                && !self.options.allow_direct_formula_overwrite
-            {
-                return Err(RuntimeError::FormulaProtected {
-                    input: String::new(),
-                    sheet: sheet.name().as_str().to_owned(),
-                    cell: *addr,
-                });
-            }
-            convert_input_to_cells(
-                value,
-                &BindingType::Any,
-                &BindingShape::Scalar,
-                &BindingConstraints::default(),
-                1,
-                1,
-                self.date_system(),
-                self.options.limits.max_array_cells,
-            )
-            .map_err(|error| RuntimeError::InvalidCellInput {
-                sheet: sheet.name().as_str().to_owned(),
-                cell: *addr,
-                error,
-            })?;
+        self.validate_direct_inputs(
+            self.base.workbook(),
+            &snapshot.direct_inputs,
+            "snapshot references unknown sheet",
+        )?;
+        if let Some(overlay) = &snapshot.computation_overlay {
+            overlay
+                .validate()
+                .map_err(|reason| RuntimeError::InvalidState {
+                    reason: format!("invalid snapshot computation overlay: {reason}"),
+                })?;
         }
+        let overlays = self.build_overlays(
+            self.base.workbook(),
+            &self.resolved_inputs,
+            &snapshot.inputs,
+            &snapshot.direct_inputs,
+        )?;
         self.release_calc_session();
         self.inputs = snapshot.inputs;
         self.direct_inputs = snapshot.direct_inputs;
-        self.rebuild_overlays()?;
+        self.overlays = overlays;
         self.computation_overlay = snapshot.computation_overlay;
+        self.last_recalc_summary = None;
         self.working_revision = snapshot.working_revision;
         self.recalc_generation = snapshot.recalc_generation;
         self.dirty = snapshot.dirty;

@@ -1,27 +1,34 @@
+use teburu_core::package::{PackagePart, ZipEntryMetadata};
+
+use super::validation::{ValidatedBundle, ValidatedFullBundle};
 use super::{
-    BundleError, BundleKindDto, CellContent, CellValue, DocumentEdit, Limits, Package,
-    PackageError, RestoredBundle, Revision, SheetId, WorkbookBundle, WorkbookDocument, WorkbookId,
-    capabilities_from_dto, change_from_dto, computation_from_dto, decode_graph_records,
-    diagnostic_from_dto, fidelity_from_dto, limits_from_dto, overlay_from_dto,
-    package_part_from_dto, validate_graph_domain, validate_graph_errors, workbook_from_dto,
+    BundleError, CellContent, CellValue, DocumentEdit, Limits, Package, PackageError, PartName,
+    RestoredBundle, Revision, WorkbookBundle, WorkbookDocument, part_role_from_wire,
 };
 
 impl WorkbookBundle {
-    pub(super) fn restore_unchecked(
+    pub(super) fn restore_validated(
         &self,
+        validated: ValidatedBundle,
         limit_override: Option<&Limits>,
     ) -> Result<RestoredBundle, BundleError> {
-        let (nodes, edges) = decode_graph_records(&self.nodes, &self.edges)?;
-        validate_graph_errors(validate_graph_domain(&nodes, &edges))?;
-        let capabilities = capabilities_from_dto(&self.manifest.capabilities);
-        let fidelity = fidelity_from_dto(&self.manifest.fidelity)?;
-        let diagnostics = self
-            .manifest
-            .diagnostics
-            .iter()
-            .map(diagnostic_from_dto)
-            .collect::<Result<Vec<_>, BundleError>>()?;
-        if matches!(self.manifest.kind, BundleKindDto::GraphOnly) {
+        let ValidatedBundle {
+            nodes,
+            edges,
+            capabilities,
+            fidelity,
+            diagnostics,
+            full,
+        } = validated;
+        let Some(ValidatedFullBundle {
+            workbook,
+            stored_limits,
+            parsed_changes,
+            parsed_overlays,
+            part_metadata,
+            computation,
+        }) = full
+        else {
             return Ok(RestoredBundle {
                 manifest: self.manifest.clone(),
                 package: None,
@@ -36,7 +43,7 @@ impl WorkbookBundle {
                 diagnostics,
                 computation: None,
             });
-        }
+        };
         let Some(document_dto) = &self.manifest.document else {
             return Err(BundleError::invalid_field(
                 "manifest",
@@ -44,124 +51,99 @@ impl WorkbookBundle {
                 "full bundle requires document state",
             ));
         };
-        let workbook = workbook_from_dto(&document_dto.workbook)?;
-        let manifest_workbook_id =
-            WorkbookId::parse(&self.manifest.workbook_id).map_err(|error| {
-                BundleError::InvalidId {
-                    kind: "workbook_id",
-                    value: self.manifest.workbook_id.clone(),
-                    reason: error.to_string(),
-                }
-            })?;
-        if workbook.id() != &manifest_workbook_id {
-            return Err(BundleError::InvalidDocument {
-                reason: "document workbook id does not match manifest workbook_id".to_owned(),
-            });
-        }
-        let package = self.build_package()?;
+        let package = self.build_package_with_metadata(part_metadata)?;
         let effective_limits = match limit_override {
             Some(limits) => limits.clone(),
-            None => limits_from_dto(&document_dto.limits)?,
+            None => stored_limits,
         };
 
-        let mut parsed_changes = Vec::with_capacity(document_dto.changes.len());
-        for change in &document_dto.changes {
-            parsed_changes.push(change_from_dto(change)?);
-        }
+        let mut document = if parsed_changes.is_empty() {
+            WorkbookDocument::new_with_revision(
+                package,
+                workbook,
+                effective_limits,
+                Revision::new(document_dto.baseline_revision),
+            )?
+        } else {
+            let mut baseline_workbook = workbook.clone();
+            for (sheet, addr, baseline, _current) in &parsed_changes {
+                let Some(sheet_ref) = baseline_workbook.sheet_mut(sheet) else {
+                    return Err(BundleError::InvalidDocument {
+                        reason: format!("change references unknown sheet {sheet}"),
+                    });
+                };
+                match baseline {
+                    Some(cell) => {
+                        let _ = sheet_ref.data_mut().insert(*addr, cell.clone());
+                    }
+                    None => {
+                        let _ = sheet_ref.data_mut().remove(*addr);
+                    }
+                }
+            }
 
-        let mut baseline_workbook = workbook.clone();
-        for (sheet, addr, baseline, _current) in &parsed_changes {
-            let Some(sheet_ref) = baseline_workbook.sheet_mut(sheet) else {
-                return Err(BundleError::InvalidDocument {
-                    reason: format!("change references unknown sheet {sheet}"),
+            let mut document = WorkbookDocument::new_with_revision(
+                package,
+                baseline_workbook,
+                effective_limits,
+                Revision::new(document_dto.baseline_revision),
+            )?;
+            for (sheet, addr, _baseline, current) in &parsed_changes {
+                let edit = current.as_ref().map(|cell| {
+                    match cell.content() {
+                        // Clear keeps the baseline style. The comparison below
+                        // rejects a blank with any other style or metadata.
+                        CellContent::Value(CellValue::Empty) => {
+                            DocumentEdit::clear(sheet.clone(), *addr)
+                        }
+                        CellContent::Value(value) => {
+                            DocumentEdit::set_value(sheet.clone(), *addr, value.clone())
+                        }
+                        CellContent::Formula(formula) => {
+                            DocumentEdit::set_formula(sheet.clone(), *addr, (**formula).clone())
+                        }
+                    }
                 });
-            };
-            match baseline {
-                Some(cell) => {
-                    let _ = sheet_ref.data_mut().insert(*addr, cell.clone());
+                match edit {
+                    Some(edit) => document.apply_edit(edit),
+                    None => document.remove_cell(sheet, *addr),
                 }
-                None => {
-                    let _ = sheet_ref.data_mut().remove(*addr);
-                }
+                .map_err(|source| BundleError::InvalidDocument {
+                    reason: format!("failed to replay documented edit: {source}"),
+                })?;
             }
-        }
-
-        let mut document = WorkbookDocument::new_with_revision(
-            package,
-            baseline_workbook,
-            effective_limits,
-            Revision::new(document_dto.baseline_revision),
-        )?;
-        for (sheet, addr, _baseline, current) in &parsed_changes {
-            let edit = current.as_ref().map(|cell| {
-                match cell.content() {
-                    // Clear keeps the baseline style. The comparison below
-                    // rejects a blank with any other style or metadata.
-                    CellContent::Value(CellValue::Empty) => {
-                        DocumentEdit::clear(sheet.clone(), *addr)
-                    }
-                    CellContent::Value(value) => {
-                        DocumentEdit::set_value(sheet.clone(), *addr, value.clone())
-                    }
-                    CellContent::Formula(formula) => {
-                        DocumentEdit::set_formula(sheet.clone(), *addr, (**formula).clone())
-                    }
-                }
-            });
-            match edit {
-                Some(edit) => document.apply_edit(edit),
-                None => document.remove_cell(sheet, *addr),
+            if document.workbook() != &workbook {
+                return Err(BundleError::InvalidDocument {
+                    reason: "replayed documented edits do not reproduce the canonical workbook"
+                        .to_owned(),
+                });
             }
-            .map_err(|source| BundleError::InvalidDocument {
-                reason: format!("failed to replay documented edit: {source}"),
-            })?;
-        }
-        if document.workbook() != &workbook {
-            return Err(BundleError::InvalidDocument {
-                reason: "replayed documented edits do not reproduce the canonical workbook"
-                    .to_owned(),
-            });
-        }
-        if document.changes().len() != parsed_changes.len() {
-            return Err(BundleError::InvalidDocument {
-                reason: "replayed change set size differs from documented changes".to_owned(),
-            });
-        }
-        for (actual, (sheet, addr, baseline, current)) in
-            document.changes().iter().zip(parsed_changes.iter())
-        {
-            if actual.sheet() != sheet
-                || actual.addr() != *addr
-                || actual.baseline() != baseline.as_ref()
-                || actual.current() != current.as_ref()
+            if document.changes().len() != parsed_changes.len() {
+                return Err(BundleError::InvalidDocument {
+                    reason: "replayed change set size differs from documented changes".to_owned(),
+                });
+            }
+            for (actual, (sheet, addr, baseline, current)) in
+                document.changes().iter().zip(parsed_changes.iter())
             {
-                return Err(BundleError::InvalidDocument {
-                    reason: "replayed change set differs from documented changes".to_owned(),
-                });
+                if actual.sheet() != sheet
+                    || actual.addr() != *addr
+                    || actual.baseline() != baseline.as_ref()
+                    || actual.current() != current.as_ref()
+                {
+                    return Err(BundleError::InvalidDocument {
+                        reason: "replayed change set differs from documented changes".to_owned(),
+                    });
+                }
             }
-        }
+            document
+        };
+
         if document.revision().get() != self.manifest.revision {
             document =
                 document.with_revision_preserving_baseline(Revision::new(self.manifest.revision));
         }
-        let mut previous_overlay: Option<(SheetId, teburu_core::address::CellAddr)> = None;
-        for overlay_dto in &document_dto.overlays {
-            let (sheet, addr, value, kind) = overlay_from_dto(overlay_dto)?;
-            let key = (sheet.clone(), addr);
-            if let Some(previous) = &previous_overlay
-                && previous >= &key
-            {
-                return Err(BundleError::InvalidDocument {
-                    reason: "document overlays must be sorted and unique by (sheet_id, address)"
-                        .to_owned(),
-                });
-            }
-            previous_overlay = Some(key);
-            if document.workbook().sheet(&sheet).is_none() {
-                return Err(BundleError::InvalidDocument {
-                    reason: format!("overlay references unknown sheet {sheet}"),
-                });
-            }
+        for (sheet, addr, value, kind) in parsed_overlays {
             let changed = document
                 .set_overlay(&sheet, addr, value, kind)
                 .map_err(|source| BundleError::Document { source })?;
@@ -176,11 +158,6 @@ impl WorkbookBundle {
         document = document.with_diagnostics(diagnostics.clone());
         let package_out = document.package().clone();
         let workbook_out = document.workbook().clone();
-        let computation = document_dto
-            .computation
-            .as_ref()
-            .map(computation_from_dto)
-            .transpose()?;
         Ok(RestoredBundle {
             manifest: self.manifest.clone(),
             package: Some(package_out),
@@ -197,20 +174,34 @@ impl WorkbookBundle {
         })
     }
 
-    fn build_package(&self) -> Result<Package, BundleError> {
+    fn build_package_with_metadata(
+        &self,
+        part_metadata: Vec<ZipEntryMetadata>,
+    ) -> Result<Package, BundleError> {
         let mut parts = Vec::with_capacity(self.package_entries.len());
-        for entry in &self.package_entries {
+        for (entry, metadata) in self.package_entries.iter().zip(part_metadata) {
             let Some(blob) = self.blob(&entry.blob) else {
                 return Err(BundleError::MissingBlob {
                     sha256: entry.blob.clone(),
                     referenced_by: format!("package_entry {}", entry.name),
                 });
             };
-            let part = package_part_from_dto(
-                entry,
-                blob.bytes.clone(),
-                &crate::base64::Base64Limits::DEFAULT,
-            )?;
+            let name =
+                PartName::new(&entry.name).map_err(|error| BundleError::InvalidPartName {
+                    name: entry.name.clone(),
+                    reason: error.to_string(),
+                })?;
+            let role = entry.role.as_deref().map(part_role_from_wire).transpose()?;
+            let mut part = PackagePart::new(name, blob.bytes.clone()).with_metadata(metadata);
+            if let Some(content_type) = &entry.content_type {
+                part = part.with_content_type(content_type.clone());
+            }
+            if let Some(role) = role {
+                part = part.with_role(role);
+            }
+            if entry.dirty {
+                part.mark_dirty();
+            }
             parts.push(part);
         }
         let archive = match &self.manifest.original_archive_blob {

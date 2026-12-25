@@ -16,13 +16,17 @@ pub(super) fn read_request(
         if let Some(position) = find_subslice(&buffer, b"\r\n\r\n") {
             break position;
         }
-        if buffer.len() > config.max_header_bytes {
+        if buffer.len() >= config.max_header_bytes {
             return Err(AppError::payload_too_large(
                 "request headers exceed max_header_bytes",
             ));
         }
+        let max_read = config
+            .max_header_bytes
+            .saturating_sub(buffer.len())
+            .min(chunk.len());
         let read = stream
-            .read(&mut chunk)
+            .read(&mut chunk[..max_read])
             .map_err(|error| AppError::bad_request(format!("failed to read request: {error}")))?;
         if read == 0 {
             return Err(AppError::bad_request(
@@ -83,9 +87,14 @@ pub(super) fn read_request(
         ));
     }
     let content_length = match headers.get("content-length") {
-        Some(value) => value
-            .parse::<usize>()
-            .map_err(|_| AppError::bad_request("invalid Content-Length header"))?,
+        Some(value) => {
+            if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(AppError::bad_request("invalid Content-Length header"));
+            }
+            value
+                .parse::<usize>()
+                .map_err(|_| AppError::bad_request("invalid Content-Length header"))?
+        }
         None => 0,
     };
     if content_length > config.max_body_bytes {
@@ -98,18 +107,19 @@ pub(super) fn read_request(
     if body.len() > content_length {
         body.truncate(content_length);
     }
+    let mut body_chunk = [0u8; 8192];
     while body.len() < content_length {
         let remaining = content_length - body.len();
-        let mut next = vec![0u8; remaining.min(8192)];
+        let max_read = remaining.min(body_chunk.len());
         let read = stream
-            .read(&mut next)
+            .read(&mut body_chunk[..max_read])
             .map_err(|error| AppError::bad_request(format!("failed to read body: {error}")))?;
         if read == 0 {
             return Err(AppError::bad_request(
                 "request body ended before Content-Length bytes",
             ));
         }
-        body.extend_from_slice(&next[..read]);
+        body.extend_from_slice(&body_chunk[..read]);
     }
     let (raw_path, raw_query) = target
         .split_once('?')
@@ -201,7 +211,19 @@ pub(super) fn write_response(stream: &mut TcpStream, response: Response) -> std:
     head.push_str("\r\n");
     stream.write_all(head.as_bytes())?;
     stream.write_all(&response.body)?;
-    stream.flush()
+    stream.flush()?;
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    // Briefly drain a bounded amount of unread request bytes (RFC 9112 §9.6)
+    // so closing after an early 4xx response sends FIN instead of RST.
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(50)));
+    let mut drain = [0u8; 4096];
+    for _ in 0..16 {
+        match stream.read(&mut drain) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn route(

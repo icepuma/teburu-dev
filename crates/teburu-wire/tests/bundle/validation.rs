@@ -425,3 +425,158 @@ fn bundle_rejects_pending_name_edits_without_dropping_them() {
     ));
     assert_eq!(document.changed_name_indices().len(), 1);
 }
+
+#[test]
+fn canonical_serializer_matches_value_semantics_and_single_pass_restore() {
+    use std::collections::BTreeMap;
+    use teburu_wire::bundle::{BundleFormat, BundleLimits};
+    use teburu_wire::json::{
+        JsonError, to_canonical_string, to_canonical_string_exact, write_canonical_exact,
+    };
+
+    #[derive(serde::Serialize)]
+    struct Unsorted {
+        zeta: f64,
+        alpha: f64,
+        middle: BTreeMap<String, f64>,
+    }
+    let mut middle = BTreeMap::new();
+    middle.insert("b".to_owned(), -0.0);
+    middle.insert("a".to_owned(), 1.5);
+    let sample = Unsorted {
+        zeta: -0.0,
+        alpha: 0.0,
+        middle,
+    };
+    assert_eq!(
+        to_canonical_string(&sample).expect("canonical"),
+        r#"{"alpha":0,"middle":{"a":1.5,"b":0},"zeta":0}"#
+    );
+    assert_eq!(
+        to_canonical_string_exact(&sample).expect("canonical exact"),
+        r#"{"alpha":0.0,"middle":{"a":1.5,"b":0.0},"zeta":0.0}"#
+    );
+    let mut streamed = Vec::new();
+    write_canonical_exact(&sample, &mut streamed).expect("stream exact");
+    assert_eq!(
+        String::from_utf8(streamed).expect("utf8"),
+        r#"{"alpha":0.0,"middle":{"a":1.5,"b":0.0},"zeta":0.0}"#
+    );
+    let nan = Unsorted {
+        zeta: f64::NAN,
+        alpha: 1.0,
+        middle: BTreeMap::new(),
+    };
+    assert!(matches!(
+        to_canonical_string_exact(&nan),
+        Err(JsonError::NonFiniteNumber)
+    ));
+
+    let (bundle, _, _, _, _) = sample_bundle();
+    let json = bundle.to_json_bytes().expect("json");
+    let zip = bundle.to_zip_bytes().expect("zip");
+    let map = bundle.to_directory_map().expect("dir map");
+    let limits = BundleLimits::default();
+    let from_json =
+        teburu_wire::WorkbookBundle::restore_from_bytes(&json, BundleFormat::Json, &limits)
+            .expect("single-pass json");
+    let from_zip =
+        teburu_wire::WorkbookBundle::restore_from_bytes(&zip, BundleFormat::ZipContainer, &limits)
+            .expect("single-pass zip");
+    let from_map = teburu_wire::WorkbookBundle::restore_from_directory_map(&map, &limits)
+        .expect("single-pass map");
+    assert_eq!(
+        from_json.document().expect("json doc"),
+        from_zip.document().expect("zip doc")
+    );
+    assert_eq!(
+        from_json.document().expect("json doc"),
+        from_map.document().expect("map doc")
+    );
+}
+
+#[test]
+fn bundle_limits_enforce_base64_and_pre_hash_container_limits() {
+    use teburu_wire::base64::Base64Limits;
+    use teburu_wire::bundle::BundleLimits;
+    use teburu_wire::json::JsonValue;
+
+    let (bundle, _, _, _, _) = sample_bundle();
+    let map = bundle.to_directory_map().expect("dir map");
+    let zip = bundle.to_zip_bytes().expect("zip");
+
+    let low_nodes = BundleLimits::default().with_max_nodes(1);
+    assert!(matches!(
+        teburu_wire::WorkbookBundle::from_directory_map_with_limits(&map, &low_nodes),
+        Err(BundleError::LimitExceeded {
+            limit: "max_nodes",
+            ..
+        })
+    ));
+
+    let low_blobs = BundleLimits::default().with_max_blobs(1);
+    assert!(matches!(
+        teburu_wire::WorkbookBundle::from_directory_map_with_limits(&map, &low_blobs),
+        Err(BundleError::LimitExceeded {
+            limit: "max_blobs",
+            ..
+        })
+    ));
+    assert!(matches!(
+        teburu_wire::WorkbookBundle::from_zip_bytes_with_limits(&zip, &low_blobs),
+        Err(BundleError::LimitExceeded {
+            limit: "max_blobs",
+            ..
+        })
+    ));
+
+    let total_blob_size: usize = bundle.blobs().iter().map(|blob| blob.bytes.len()).sum();
+    if total_blob_size > 1 {
+        let low_total = BundleLimits::default().with_max_total_blob_bytes(total_blob_size - 1);
+        assert!(matches!(
+            teburu_wire::WorkbookBundle::from_directory_map_with_limits(&map, &low_total),
+            Err(BundleError::LimitExceeded {
+                limit: "max_total_blob_bytes",
+                ..
+            })
+        ));
+        assert!(matches!(
+            teburu_wire::WorkbookBundle::from_zip_bytes_with_limits(&zip, &low_total),
+            Err(BundleError::LimitExceeded {
+                limit: "max_total_blob_bytes",
+                ..
+            })
+        ));
+    }
+
+    // Lowered caller Base64 limit must reject package entry metadata.extra_base64.
+    let mut json_value: JsonValue =
+        serde_json::from_slice(&bundle.to_json_bytes().expect("json")).expect("parse");
+    let extra = teburu_wire::base64::encode(b"0123456789abcdef");
+    json_value["package_entries"][0]["metadata"]["extra_base64"] = JsonValue::String(extra);
+    let pe_hash = teburu_core::sha256::sha256_hex(
+        json_value["package_entries"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .map(|entry| {
+                format!(
+                    "{}\n",
+                    teburu_wire::json::to_canonical_string_exact(entry).expect("entry")
+                )
+            })
+            .collect::<String>()
+            .as_bytes(),
+    );
+    json_value["manifest"]["hashes"]["package_entries"] = JsonValue::String(pe_hash);
+    let encoded =
+        teburu_wire::json::to_canonical_string_exact(&json_value).expect("reencoded json");
+    let tight_base64 = BundleLimits::default().with_base64_limits(Base64Limits {
+        max_encoded_bytes: 16,
+        max_decoded_bytes: 8,
+    });
+    assert!(matches!(
+        teburu_wire::WorkbookBundle::from_json_str_with_limits(&encoded, &tight_base64),
+        Err(BundleError::Base64 { .. })
+    ));
+}

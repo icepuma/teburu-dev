@@ -178,7 +178,36 @@ impl<R: BufRead> NdjsonReader<R> {
         self.reader
     }
 
-    fn read_next(&mut self) -> Result<Option<JsonValue>, NdjsonError> {
+    pub(crate) fn read_typed<T: serde::de::DeserializeOwned>(
+        &mut self,
+    ) -> Result<Option<T>, NdjsonError> {
+        match self.read_next_typed() {
+            Ok(value) => Ok(value),
+            Err(error) => {
+                self.finished = true;
+                Err(error)
+            }
+        }
+    }
+
+    fn read_next_typed<T: serde::de::DeserializeOwned>(
+        &mut self,
+    ) -> Result<Option<T>, NdjsonError> {
+        let Some(line) = self.read_next_line()? else {
+            return Ok(None);
+        };
+        let parsed = json::from_slice_direct(&self.buffer, &self.limits.json);
+        self.buffer.clear();
+        match parsed {
+            Ok(value) => {
+                self.next_line += 1;
+                Ok(Some(value))
+            }
+            Err(source) => Err(NdjsonError::InvalidJson { line, source }),
+        }
+    }
+
+    fn read_next_line(&mut self) -> Result<Option<usize>, NdjsonError> {
         if self.finished {
             return Ok(None);
         }
@@ -199,6 +228,13 @@ impl<R: BufRead> NdjsonReader<R> {
         {
             return Err(NdjsonError::BlankLine { line });
         }
+        Ok(Some(line))
+    }
+
+    fn read_next(&mut self) -> Result<Option<JsonValue>, NdjsonError> {
+        let Some(line) = self.read_next_line()? else {
+            return Ok(None);
+        };
         let parsed = json::parse_bytes(&self.buffer, &self.limits.json);
         self.buffer.clear();
         match parsed {

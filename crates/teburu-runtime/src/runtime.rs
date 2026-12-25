@@ -518,6 +518,7 @@ struct SavedCalcState {
     working_revision: Revision,
     evaluation: Option<WorkbookEvaluation>,
     analysis: Option<ErrorAnalysis>,
+    last_recalc_summary: Option<RecalcSummary>,
     recalc_generation: u64,
 }
 
@@ -755,6 +756,17 @@ impl WorkbookRuntime {
                     diagnostics: manifest_diagnostics.clone(),
                 }
             })?;
+        self.validate_direct_inputs(
+            document.workbook(),
+            &self.direct_inputs,
+            "runtime references unknown sheet",
+        )?;
+        let overlays = self.build_overlays(
+            document.workbook(),
+            &resolved_inputs,
+            &self.inputs,
+            &self.direct_inputs,
+        )?;
         let graph_result = WorkbookGraph::from_document(&document);
         let bound = bind_workbook(document.workbook(), &BindOptions::new());
         let base_revision = document.revision();
@@ -762,6 +774,7 @@ impl WorkbookRuntime {
         self.base = document;
         self.resolved_inputs = resolved_inputs;
         self.resolved_outputs = resolved_outputs;
+        self.overlays = overlays;
         self.manifest_diagnostics = manifest_diagnostics;
         self.graph = graph_result.graph;
         self.graph_diagnostics = graph_result.diagnostics;
@@ -774,6 +787,7 @@ impl WorkbookRuntime {
         self.evaluation = None;
         self.analysis = None;
         self.computation_overlay = None;
+        self.last_recalc_summary = None;
         Ok(())
     }
 

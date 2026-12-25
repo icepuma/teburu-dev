@@ -92,6 +92,47 @@ fn find_error_in_output(value: &OutputValue) -> Option<ExcelError> {
     }
 }
 
+fn resolve_defined_name_ref(
+    workbook: &Workbook,
+    name: &str,
+    scope: &teburu_core::workbook::DefinedNameScope,
+    scope_sheet_name: Option<&str>,
+) -> Option<(SheetId, teburu_core::address::RangeRef)> {
+    let defined = workbook
+        .defined_names()
+        .iter()
+        .find(|entry| entry.name().eq_ignore_ascii_case(name) && entry.scope() == scope)?;
+    let raw = defined.refers_to().trim().trim_start_matches('=').trim();
+    let (sheet_part, ref_part) = match raw.rsplit_once('!') {
+        Some((sheet, target)) => {
+            let unquoted = sheet
+                .strip_prefix('\'')
+                .and_then(|rest| rest.strip_suffix('\''))
+                .map_or_else(|| sheet.to_owned(), |inner| inner.replace("''", "'"));
+            (Some(unquoted), target.trim())
+        }
+        None => (scope_sheet_name.map(str::to_owned), raw),
+    };
+    let sheet_id = match sheet_part {
+        Some(sheet_name) => workbook.sheet_by_name(&sheet_name)?.id().clone(),
+        None => match scope {
+            teburu_core::workbook::DefinedNameScope::Sheet(sheet_id) => {
+                workbook.sheet(sheet_id)?.id().clone()
+            }
+            teburu_core::workbook::DefinedNameScope::Workbook => return None,
+        },
+    };
+    let cleaned = ref_part.replace('$', "");
+    let range = if let Ok(range) = teburu_core::address::RangeRef::parse_a1(&cleaned) {
+        range
+    } else if let Ok(cell) = CellAddr::parse_a1(&cleaned) {
+        teburu_core::address::RangeRef::single(teburu_core::address::CellRef::from(cell))
+    } else {
+        return None;
+    };
+    Some((sheet_id, range))
+}
+
 /// Performs post-calc error analysis over a fresh evaluation.
 ///
 /// `bound` supplies static formula dependencies (used to resolve error
@@ -233,7 +274,8 @@ pub fn analyze_errors(
     let cycle_set: BTreeSet<CellLocation> = cycle_cells.iter().cloned().collect();
 
     // Direct error precedents keyed by cell location.
-    let mut direct_error_precedents: BTreeMap<CellLocation, Vec<CellLocation>> = BTreeMap::new();
+    let mut direct_error_precedents_sets: BTreeMap<CellLocation, BTreeSet<CellLocation>> =
+        BTreeMap::new();
     let mut sorted_error_locations = error_locations.clone();
     sorted_error_locations.sort();
     for location in &sorted_error_locations {
@@ -303,17 +345,63 @@ pub fn analyze_errors(
                         }
                     }
                 }
+                Dependency::Name {
+                    name,
+                    scope,
+                    scope_sheet_name,
+                } => {
+                    if let Some((sheet_id, bounds)) =
+                        resolve_defined_name_ref(workbook, name, scope, scope_sheet_name.as_deref())
+                    {
+                        for other in &error_locations {
+                            if other.sheet_id == sheet_id && bounds.contains(other.cell) {
+                                precedents.insert(other.clone());
+                            }
+                        }
+                    }
+                }
                 _ => {}
             }
         }
         precedents.remove(location);
-        direct_error_precedents.insert(location.clone(), precedents.into_iter().collect());
+        if !precedents.is_empty() {
+            direct_error_precedents_sets.insert(location.clone(), precedents);
+        }
     }
+    for edge in evaluation
+        .dynamic_edges
+        .iter()
+        .filter(|_| !error_locations.is_empty())
+    {
+        if !error_map.contains_key(&edge.dependent) {
+            continue;
+        }
+        let Some(dependent_loc) = cell_location(&edge.dependent.0, edge.dependent.1, &sheet_names)
+        else {
+            continue;
+        };
+        let entry = direct_error_precedents_sets
+            .entry(dependent_loc.clone())
+            .or_default();
+        for other in &error_locations {
+            if other != &dependent_loc
+                && other.sheet_id == edge.sheet_id
+                && edge.bounds.contains(other.cell)
+            {
+                entry.insert(other.clone());
+            }
+        }
+    }
+    let direct_error_precedents: BTreeMap<CellLocation, Vec<CellLocation>> =
+        direct_error_precedents_sets
+            .into_iter()
+            .map(|(location, set)| (location, set.into_iter().collect()))
+            .collect();
 
     // Helper root-cause traversal bounded in depth and count.
     let error_map_keys: BTreeSet<(SheetId, CellAddr)> = error_map.keys().cloned().collect();
 
-    // Dependents closure helper (graph + static deps for blank cells).
+    // Dependents closure helper (graph + static deps + dynamic edges for blank cells).
     let dependent_cells = |location: &CellLocation| -> Vec<CellLocation> {
         let mut result: BTreeSet<CellLocation> = BTreeSet::new();
         let mut direct_formulas: Vec<CellLocation> = Vec::new();
@@ -321,11 +409,36 @@ pub fn analyze_errors(
             if formula_location == location {
                 continue;
             }
-            if deps
-                .iter()
-                .any(|dependency| dependency_matches_location(dependency, location))
-            {
+            if deps.iter().any(|dependency| {
+                dependency_matches_location(dependency, location)
+                    || matches!(
+                        dependency,
+                        Dependency::Name {
+                            name,
+                            scope,
+                            scope_sheet_name,
+                        } if resolve_defined_name_ref(
+                            workbook,
+                            name,
+                            scope,
+                            scope_sheet_name.as_deref(),
+                        )
+                        .is_some_and(|(sheet_id, bounds)| {
+                            sheet_id == location.sheet_id && bounds.contains(location.cell)
+                        })
+                    )
+            }) {
                 direct_formulas.push(formula_location.clone());
+            }
+        }
+        for edge in &evaluation.dynamic_edges {
+            if edge.sheet_id == location.sheet_id
+                && edge.bounds.contains(location.cell)
+                && let Some(dependent_loc) =
+                    cell_location(&edge.dependent.0, edge.dependent.1, &sheet_names)
+                && &dependent_loc != location
+            {
+                direct_formulas.push(dependent_loc);
             }
         }
         if let Some(node_id) = graph.cell_node_id(&location.sheet_id, location.cell)

@@ -304,6 +304,32 @@ impl WorkbookBundle {
                 field: "computation",
                 reason,
             })?;
+        for (sheet_id, _) in overlay_ref.cells.keys() {
+            if document.workbook().sheet(sheet_id).is_none() {
+                return Err(BundleError::InvalidDocument {
+                    reason: format!("computation cell references unknown sheet {sheet_id}"),
+                });
+            }
+        }
+        for edge in &overlay_ref.dynamic_edges {
+            if document
+                .workbook()
+                .sheet(&edge.dependent_sheet_id)
+                .is_none()
+                || document.workbook().sheet(&edge.target_sheet_id).is_none()
+            {
+                return Err(BundleError::InvalidDocument {
+                    reason: "computation dynamic edge references unknown sheet".to_owned(),
+                });
+            }
+        }
+        for spill in &overlay_ref.spills {
+            if document.workbook().sheet(&spill.sheet_id).is_none() {
+                return Err(BundleError::InvalidDocument {
+                    reason: "computation spill references unknown sheet".to_owned(),
+                });
+            }
+        }
         let computation_dto = Some(computation_to_dto(overlay_ref)?);
         Self::from_parts_internal(
             document.package(),
@@ -394,7 +420,6 @@ impl WorkbookBundle {
             blobs,
         };
         bundle.check_bundle_limits(limits)?;
-        bundle.validate_structure()?;
         Ok(bundle)
     }
 }

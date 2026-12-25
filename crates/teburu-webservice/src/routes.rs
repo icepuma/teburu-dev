@@ -89,12 +89,9 @@ pub(super) fn set_inputs(
         .sessions
         .get_mut(id)
         .ok_or_else(|| AppError::not_found(format!("unknown session {id:?}")))?;
-    if !named.is_empty() {
-        runtime.set_inputs(named)?;
-    }
-    if !cells.is_empty() {
-        runtime.set_cell_inputs(cells)?;
-    }
+    runtime
+        .inner_mut()
+        .set_inputs_and_cell_inputs(named, cells)?;
     Ok(Response::json_text(200, runtime.snapshot_json()?))
 }
 
