@@ -1,7 +1,7 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, Quote, Stub, Value, add_months_clamped,
-    bisect_bracket, coupon_days_in_period, day_count_days, day_to_civil, excel_from, finite_number,
-    is_last_day_of_month, number_value, parse_basis, parse_frequency, required_number,
+    bisect_bracket, coupon_days_in_period, day_count_days, day_to_civil, finite_number,
+    function_result_value, is_last_day_of_month, parse_basis, parse_frequency, required_number,
     serial_floor,
 };
 
@@ -10,7 +10,7 @@ fn odd_quote(
     args: &[CallArg<'_>],
     stub: Stub,
     quote: Quote,
-) -> Result<f64, ExcelError> {
+) -> FunctionResult<f64> {
     let system = ctx.date_system();
     let settlement = serial_floor(system, required_number(ctx, args, 0)?)?;
     let maturity = serial_floor(system, required_number(ctx, args, 1)?)?;
@@ -31,7 +31,7 @@ fn odd_quote(
         || matches!(quote, Quote::Price) && input < 0.0
         || matches!(quote, Quote::Yield) && input <= 0.0
     {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
     let months = 12 / frequency;
     let (anchor, step) = match stub {
@@ -46,6 +46,7 @@ fn odd_quote(
     let mut prev = anchor;
     let mut offset = step;
     loop {
+        ctx.consume_fuel(1)?;
         let next = boundary(offset)?;
         let (left, right) = (prev.min(next), prev.max(next));
         let days = match stub {
@@ -70,16 +71,16 @@ fn odd_quote(
     let interest = coupon * accrued;
     if matches!(stub, Stub::Last) {
         let payment = redemption + coupon * full;
-        return finite_number(match quote {
+        return Ok(finite_number(match quote {
             Quote::Price => payment / (1.0 + input / f * remaining) - interest,
             Quote::Yield => (payment / (input + interest) - 1.0) * f / remaining,
-        });
+        })?);
     }
     let (y, m, _) = day_to_civil(system, end)?;
     let (my, mm, _) = day_to_civil(system, maturity)?;
     let span = i64::from(my - y) * 12 + i64::from(mm) - i64::from(m);
     if span <= 0 || span % months != 0 || boundary(span)? != maturity {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
     let n = (span / months) as f64;
     let price = |yld: f64| {
@@ -91,10 +92,10 @@ fn odd_quote(
             - interest
     };
     match quote {
-        Quote::Price => finite_number(price(input)),
-        Quote::Yield => bisect_bracket(|y| price(y) - input, 0.0, 1e6, 1e-12)
+        Quote::Price => Ok(finite_number(price(input))?),
+        Quote::Yield => bisect_bracket(ctx, |_, y| Ok(price(y) - input), 0.0, 1e6, 1e-12)?
             .filter(|&y| (price(y) - input).abs() <= 1e-6)
-            .ok_or(ExcelError::Num),
+            .ok_or_else(|| ExcelError::Num.into()),
     }
 }
 
@@ -102,38 +103,26 @@ pub(super) fn fn_oddfprice(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    Ok(excel_from(
-        odd_quote(ctx, args, Stub::First, Quote::Price),
-        number_value,
-    ))
+    function_result_value(odd_quote(ctx, args, Stub::First, Quote::Price))
 }
 
 pub(super) fn fn_oddfyield(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    Ok(excel_from(
-        odd_quote(ctx, args, Stub::First, Quote::Yield),
-        number_value,
-    ))
+    function_result_value(odd_quote(ctx, args, Stub::First, Quote::Yield))
 }
 
 pub(super) fn fn_oddlprice(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    Ok(excel_from(
-        odd_quote(ctx, args, Stub::Last, Quote::Price),
-        number_value,
-    ))
+    function_result_value(odd_quote(ctx, args, Stub::Last, Quote::Price))
 }
 
 pub(super) fn fn_oddlyield(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    Ok(excel_from(
-        odd_quote(ctx, args, Stub::Last, Quote::Yield),
-        number_value,
-    ))
+    function_result_value(odd_quote(ctx, args, Stub::Last, Quote::Yield))
 }

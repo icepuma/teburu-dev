@@ -69,7 +69,7 @@ use crate::ir::{
     CallTarget, DefinedNameDefinition, DefinedNameTarget, FormulaContext, FunctionSymbol, LocalId,
     LocalRef, NameResolution, ReferenceResolution, SheetTarget, StructuredStatus,
 };
-use crate::operators::{apply_binary, apply_percent, apply_unary};
+use crate::operators::{apply_percent, apply_unary};
 use crate::registry::{CallArg, FunctionContext, FunctionRegistry};
 use crate::spill::{SpillInfo, SpillState, SpillStatus};
 use crate::trace::{CellTrace, DynamicReferenceTrace, PrecedentTrace};

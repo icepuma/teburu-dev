@@ -298,6 +298,10 @@ fn invalid_field_or_criteria_header_is_value_error() {
     );
     assert_eq!(error(&fixture, "=DSUM(A1:C5,0,E1:E2)"), ExcelError::Value);
     assert_eq!(error(&fixture, "=DSUM(A1:C5,4,E1:E2)"), ExcelError::Value);
+    assert_eq!(
+        error(&fixture, "=DSUM(A1:C5,4294967297,E1:E2)"),
+        ExcelError::Value
+    );
     fixture.set_text("Sheet1", "E1", "Unknown");
     assert_eq!(
         error(&fixture, "=DSUM(A1:C5,\"Salary\",E1:E2)"),

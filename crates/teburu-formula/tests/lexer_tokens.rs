@@ -217,6 +217,11 @@ fn function_scan_skips_quoted_names_literals_and_bracket_groups() {
         "=Table1[[#Data],[SUM(A1)]]",
         "=Table1[unfinished SUM(A1)",
         "=SUM+SUBSUM(A1)",
+        "=Sheet1!SUM(A1)",
+        "='Sheet 1'!_xlfn.SUM(A1)",
+        "=_xlfn._xlpm.SUM(A1)",
+        "=SUM(",
+        "=SUM(A1))",
     ] {
         assert!(!formula_mentions_function(formula, &["SUM"]), "{formula}");
     }

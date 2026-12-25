@@ -13,6 +13,12 @@ pub(super) fn fn_text(
         return Err(error.into());
     }
     let code = arg_text(ctx, args, 1)?;
+    let count = match &value {
+        Value::Array(array) => array.len() as u64,
+        _ => 1,
+    };
+    let step_cost = if code.contains('/') { 32 } else { 1 };
+    ctx.consume_fuel(count.saturating_mul(step_cost))?;
     let locale = ctx.locale().clone();
     let date_system = ctx.date_system();
     lift_unary(ctx, value, |value| {

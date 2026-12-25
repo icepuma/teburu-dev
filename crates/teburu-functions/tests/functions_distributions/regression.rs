@@ -318,3 +318,69 @@ fn regression_metadata_and_prefixed_forms() {
         0.908_788_780_274_132_1,
     );
 }
+
+#[test]
+fn linest_caps_predictors_charges_fuel_and_blocks_nonfinite_stats() {
+    let mut fixture = Fixture::new(&["Sheet1"]);
+    for row in 1..=140u32 {
+        fixture.set_number("Sheet1", &format!("A{row}"), f64::from(row));
+        for col in 2..=131u32 {
+            let addr = teburu_core::address::CellAddr::new(row, col)
+                .unwrap()
+                .to_a1();
+            fixture.set_number("Sheet1", &addr, f64::from((row * col) % 17));
+        }
+    }
+    let last_col = teburu_core::address::CellAddr::new(140, 131)
+        .unwrap()
+        .to_a1();
+    let registry = teburu_functions::builtin_registry();
+    let mut env = teburu_calc::MockEnvironment::default();
+    let capped = fixture.eval_with(
+        "Sheet1",
+        &format!("=LINEST(A1:A140,B1:{last_col})"),
+        &mut env,
+        &teburu_calc::Limits::default(),
+        &registry,
+    );
+    assert!(
+        matches!(
+            capped,
+            Err(teburu_calc::EvalError::ResourceLimitExceeded {
+                resource: "matrix_dimension",
+                limit: 128,
+            })
+        ),
+        "{capped:?}"
+    );
+
+    let low_fuel = fixture.eval_with(
+        "Sheet1",
+        "=LINEST({2,4,5,9,11,14,17,20},{1,2,3,4,5,6,7,8},TRUE,TRUE)",
+        &mut env,
+        &teburu_calc::Limits::default().with_max_eval_steps(30),
+        &registry,
+    );
+    assert!(
+        matches!(low_fuel, Err(teburu_calc::EvalError::FuelExhausted { .. })),
+        "{low_fuel:?}"
+    );
+
+    let overflow_stats = fixture
+        .eval(
+            "Sheet1",
+            "=LINEST({0,1E200,2E200,3E200},{0,1,2,3},TRUE,TRUE)",
+        )
+        .value;
+    match overflow_stats {
+        Value::Array(array) => {
+            for cell in array.values() {
+                if let Value::Number(number) = cell {
+                    assert!(number.is_finite(), "non-finite LINEST stat: {number}");
+                }
+            }
+        }
+        Value::Error(ExcelError::Num) => {}
+        other => panic!("unexpected LINEST overflow output: {other:?}"),
+    }
+}

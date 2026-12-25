@@ -1,6 +1,7 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, Locale, Value, arg_number, arg_number_or,
-    arg_text, arg_value, coerce_to_text, lift_unary, number_value, wildcard_prefix_matches,
+    arg_text, arg_value, coerce_to_text, lift_unary, number_value, pattern_tokens,
+    wildcard_find_index,
 };
 
 fn char_byte_width(ch: char) -> usize {
@@ -200,14 +201,15 @@ pub(super) fn fn_replaceb(
 }
 
 fn byte_find(
+    ctx: &mut dyn FunctionContext,
     find_text: &str,
     within_text: &str,
     start_num: f64,
     case_insensitive: bool,
     wildcard: bool,
-) -> Result<Value, ExcelError> {
+) -> FunctionResult<Value> {
     if !start_num.is_finite() || start_num < 1.0 {
-        return Err(ExcelError::Value);
+        return Err(ExcelError::Value.into());
     }
     let within_chars: Vec<char> = within_text.chars().collect();
     let offsets = char_byte_offsets(&within_chars);
@@ -218,7 +220,7 @@ fn byte_find(
         (start_num.trunc() as usize).saturating_sub(1)
     };
     if start_byte > total_bytes {
-        return Err(ExcelError::Value);
+        return Err(ExcelError::Value.into());
     }
     let start_char = offsets
         .iter()
@@ -230,12 +232,11 @@ fn byte_find(
     let find_chars: Vec<char> = find_text.chars().collect();
     if wildcard {
         let lowered: Vec<char> = within_chars.iter().map(char::to_ascii_lowercase).collect();
-        for position in start_char..=within_chars.len() {
-            if wildcard_prefix_matches(find_text, &lowered[position..]) {
-                return Ok(Value::Number((offsets[position] + 1) as f64));
-            }
-        }
-        return Err(ExcelError::Value);
+        let tokens = pattern_tokens(find_text);
+        return match wildcard_find_index(ctx, &tokens, &lowered, start_char)? {
+            Some(position) => Ok(Value::Number((offsets[position] + 1) as f64)),
+            None => Err(ExcelError::Value.into()),
+        };
     }
     if case_insensitive {
         let lowered_find: Vec<char> = find_chars
@@ -254,7 +255,7 @@ fn byte_find(
                 return Ok(Value::Number((offsets[position] + 1) as f64));
             }
         }
-        return Err(ExcelError::Value);
+        return Err(ExcelError::Value.into());
     }
     for position in start_char..=within_chars.len() {
         if position + find_chars.len() > within_chars.len() {
@@ -264,7 +265,7 @@ fn byte_find(
             return Ok(Value::Number((offsets[position] + 1) as f64));
         }
     }
-    Err(ExcelError::Value)
+    Err(ExcelError::Value.into())
 }
 
 pub(super) fn fn_findb(
@@ -274,13 +275,7 @@ pub(super) fn fn_findb(
     let find_text = arg_text(ctx, args, 0)?;
     let within_text = arg_text(ctx, args, 1)?;
     let start_num = arg_number_or(ctx, args, 2, 1.0)?;
-    Ok(byte_find(
-        &find_text,
-        &within_text,
-        start_num,
-        false,
-        false,
-    )?)
+    byte_find(ctx, &find_text, &within_text, start_num, false, false)
 }
 
 pub(super) fn fn_searchb(
@@ -290,5 +285,5 @@ pub(super) fn fn_searchb(
     let find_text = arg_text(ctx, args, 0)?;
     let within_text = arg_text(ctx, args, 1)?;
     let start_num = arg_number_or(ctx, args, 2, 1.0)?;
-    Ok(byte_find(&find_text, &within_text, start_num, true, true)?)
+    byte_find(ctx, &find_text, &within_text, start_num, true, true)
 }

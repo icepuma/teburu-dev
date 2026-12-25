@@ -34,6 +34,10 @@ use crate::coerce::{Locale, coerce_to_number, coerce_to_text};
 use crate::error::EvalError;
 use crate::value::{Array, Value};
 
+/// Maximum text length produced by Excel string operations (in Unicode scalar
+/// values).
+pub const MAX_TEXT_CHARS: usize = 32_767;
+
 /// Applies unary `+`/`-` to a value with array lifting.
 ///
 /// # Errors
@@ -98,10 +102,21 @@ pub fn apply_binary(
     locale: &Locale,
     max_array_cells: u64,
 ) -> Result<Value, EvalError> {
+    apply_binary_with_fuel(op, left, right, locale, max_array_cells, |_| Ok(()))
+}
+
+pub(crate) fn apply_binary_with_fuel(
+    op: BinaryOp,
+    left: &Value,
+    right: &Value,
+    locale: &Locale,
+    max_array_cells: u64,
+    mut charge_fuel: impl FnMut(u64) -> Result<(), EvalError>,
+) -> Result<Value, EvalError> {
     let left_array = left.as_array();
     let right_array = right.as_array();
     if left_array.is_none() && right_array.is_none() {
-        return Ok(binary_scalar(op, left, right, locale));
+        return binary_scalar(op, left, right, locale, &mut charge_fuel);
     }
     let rows = match (left_array, right_array) {
         (Some(left), Some(right)) => left.rows().max(right.rows()),
@@ -129,7 +144,7 @@ pub fn apply_binary(
             let right_item = broadcast_get(right, right_array, row, col);
             let result = match (left_item, right_item) {
                 (Some(left_item), Some(right_item)) => {
-                    binary_scalar(op, left_item, right_item, locale)
+                    binary_scalar(op, left_item, right_item, locale, &mut charge_fuel)?
                 }
                 _ => Value::Error(ExcelError::Na),
             };
@@ -205,22 +220,28 @@ fn number_value(number: f64) -> Value {
     }
 }
 
-fn binary_scalar(op: BinaryOp, left: &Value, right: &Value, locale: &Locale) -> Value {
+fn binary_scalar(
+    op: BinaryOp,
+    left: &Value,
+    right: &Value,
+    locale: &Locale,
+    charge_fuel: &mut impl FnMut(u64) -> Result<(), EvalError>,
+) -> Result<Value, EvalError> {
     if let Value::Error(error) = left {
-        return Value::Error(*error);
+        return Ok(Value::Error(*error));
     }
     if let Value::Error(error) = right {
-        return Value::Error(*error);
+        return Ok(Value::Error(*error));
     }
-    match op {
+    let value = match op {
         BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Pow => {
             let left_number = match coerce_to_number(left, locale) {
                 Ok(number) => number,
-                Err(error) => return Value::Error(error),
+                Err(error) => return Ok(Value::Error(error)),
             };
             let right_number = match coerce_to_number(right, locale) {
                 Ok(number) => number,
-                Err(error) => return Value::Error(error),
+                Err(error) => return Ok(Value::Error(error)),
             };
             match op {
                 BinaryOp::Add => number_value(left_number + right_number),
@@ -240,14 +261,26 @@ fn binary_scalar(op: BinaryOp, left: &Value, right: &Value, locale: &Locale) -> 
         BinaryOp::Concat => {
             let left_text = match coerce_to_text(left, locale) {
                 Ok(text) => text,
-                Err(error) => return Value::Error(error),
+                Err(error) => return Ok(Value::Error(error)),
             };
             let right_text = match coerce_to_text(right, locale) {
                 Ok(text) => text,
-                Err(error) => return Value::Error(error),
+                Err(error) => return Ok(Value::Error(error)),
             };
-            let mut result =
-                String::with_capacity(left_text.len().saturating_add(right_text.len()));
+            let scan_bytes = left_text.len().saturating_add(right_text.len());
+            charge_fuel(u64::try_from(scan_bytes).unwrap_or(u64::MAX))?;
+            let Some(_total_chars) = left_text
+                .chars()
+                .count()
+                .checked_add(right_text.chars().count())
+                .filter(|&len| len <= MAX_TEXT_CHARS)
+            else {
+                return Ok(Value::Error(ExcelError::Value));
+            };
+            let Some(total_bytes) = left_text.len().checked_add(right_text.len()) else {
+                return Ok(Value::Error(ExcelError::Value));
+            };
+            let mut result = String::with_capacity(total_bytes);
             result.push_str(&left_text);
             result.push_str(&right_text);
             Value::Text(result)
@@ -270,7 +303,8 @@ fn binary_scalar(op: BinaryOp, left: &Value, right: &Value, locale: &Locale) -> 
             }
         }
         BinaryOp::Range | BinaryOp::Intersect | BinaryOp::Union => Value::Error(ExcelError::Value),
-    }
+    };
+    Ok(value)
 }
 
 fn power_value(base: f64, exponent: f64) -> Value {
@@ -346,4 +380,44 @@ fn type_rank(value: &Value) -> u8 {
 #[must_use]
 pub fn compare_text(left: &str, right: &str) -> Ordering {
     left.to_lowercase().cmp(&right.to_lowercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concat_enforces_excel_char_limit_and_charges_bytes() {
+        let locale = Locale::en_us();
+        let half = Value::Text("a".repeat(MAX_TEXT_CHARS));
+        let one = Value::Text("b".to_owned());
+        let value = apply_binary(BinaryOp::Concat, &half, &one, &locale, 10).expect("value");
+        assert_eq!(value, Value::Error(ExcelError::Value));
+
+        let mut charged = 0u64;
+        let ok = apply_binary_with_fuel(
+            BinaryOp::Concat,
+            &Value::Text("hello".to_owned()),
+            &Value::Text("world!".to_owned()),
+            &locale,
+            10,
+            |steps| {
+                charged += steps;
+                Ok(())
+            },
+        )
+        .expect("concat");
+        assert_eq!(ok, Value::Text("helloworld!".to_owned()));
+        assert_eq!(charged, 11);
+
+        let exhausted = apply_binary_with_fuel(
+            BinaryOp::Concat,
+            &Value::Text("hello".to_owned()),
+            &Value::Text("world".to_owned()),
+            &locale,
+            10,
+            |_| Err(EvalError::FuelExhausted { limit: 5 }),
+        );
+        assert!(matches!(exhausted, Err(EvalError::FuelExhausted { .. })));
+    }
 }

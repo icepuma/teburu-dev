@@ -1,7 +1,7 @@
 use super::{
     Array, CallArg, ExcelError, FunctionContext, FunctionResult, Value, arg_number, arg_number_or,
-    arg_raw, coerce_to_number, excel_from, finite_number, function_error_to_excel, is_missing_slot,
-    number_value, required_number, trunc_i64,
+    arg_raw, coerce_to_number, excel_from, finite_number, function_error_to_excel,
+    function_result_value, is_missing_slot, number_value, required_number, trunc_i64,
 };
 
 fn payment_type(
@@ -248,62 +248,65 @@ fn tvm_zero(rate: f64, nper: f64, pmt: f64, pv: f64, fv: f64, kind: f64) -> f64 
 }
 
 pub(super) fn bisect_bracket(
-    mut f: impl FnMut(f64) -> f64,
+    ctx: &mut dyn FunctionContext,
+    mut f: impl FnMut(&mut dyn FunctionContext, f64) -> FunctionResult<f64>,
     mut low: f64,
     mut high: f64,
     tolerance: f64,
-) -> Option<f64> {
-    let mut f_low = f(low);
-    let mut f_high = f(high);
-    if !f_low.is_finite() || !f_high.is_finite() {
-        return None;
+) -> FunctionResult<Option<f64>> {
+    let mut f_low = f(ctx, low)?;
+    let high_val = f(ctx, high)?;
+    if !f_low.is_finite() || !high_val.is_finite() {
+        return Ok(None);
     }
     if f_low == 0.0 {
-        return Some(low);
+        return Ok(Some(low));
     }
-    if f_high == 0.0 {
-        return Some(high);
+    if high_val == 0.0 {
+        return Ok(Some(high));
     }
-    if f_low.signum() == f_high.signum() {
-        return None;
+    if f_low.signum() == high_val.signum() {
+        return Ok(None);
     }
     for _ in 0..200 {
+        ctx.consume_fuel(1)?;
         let mid = 0.5 * (low + high);
         if (high - low).abs() <= tolerance * (1.0 + mid.abs()) {
-            return Some(mid);
+            return Ok(Some(mid));
         }
-        let f_mid = f(mid);
+        let f_mid = f(ctx, mid)?;
         if !f_mid.is_finite() {
-            return None;
+            return Ok(None);
         }
         if f_mid == 0.0 {
-            return Some(mid);
+            return Ok(Some(mid));
         }
         if f_low.signum() == f_mid.signum() {
             low = mid;
             f_low = f_mid;
         } else {
             high = mid;
-            f_high = f_mid;
         }
     }
-    let _ = f_high;
-    Some(0.5 * (low + high))
+    Ok(Some(0.5 * (low + high)))
 }
 
 fn solve_tvm_rate(
+    ctx: &mut dyn FunctionContext,
     nper: f64,
     pmt: f64,
     pv: f64,
     fv: f64,
     kind: f64,
     guess: f64,
-) -> Result<f64, ExcelError> {
-    let mut eval = |r: f64| -> f64 { tvm_zero(r, nper, pmt, pv, fv, kind) };
+) -> FunctionResult<f64> {
+    let eval = |_ctx: &mut dyn FunctionContext, r: f64| -> FunctionResult<f64> {
+        Ok(tvm_zero(r, nper, pmt, pv, fv, kind))
+    };
     if !nper.is_finite() || nper <= 0.0 || !pmt.is_finite() || !pv.is_finite() || !fv.is_finite() {
-        return Err(ExcelError::Num);
+        return Err(ExcelError::Num.into());
     }
-    if eval(0.0).abs() <= 1e-14 {
+    if eval(ctx, 0.0)?.abs() <= 1e-14 {
         return Ok(0.0);
     }
     // Newton from the guess first.
@@ -313,15 +316,16 @@ fn solve_tvm_rate(
         0.1
     };
     for _ in 0..100 {
-        let value = eval(rate);
+        ctx.consume_fuel(1)?;
+        let value = eval(ctx, rate)?;
         if !value.is_finite() {
             break;
         }
         if value.abs() <= 1e-12 * (1.0 + (pv.abs() + fv.abs())) {
-            return finite_number(rate);
+            return Ok(finite_number(rate)?);
         }
         let step = (rate.abs() * 1e-6).max(1e-7);
-        let deriv = (eval(rate + step) - eval(rate - step)) / (2.0 * step);
+        let deriv = (eval(ctx, rate + step)? - eval(ctx, rate - step)?) / (2.0 * step);
         if !deriv.is_finite() || deriv == 0.0 {
             break;
         }
@@ -330,9 +334,9 @@ fn solve_tvm_rate(
             break;
         }
         if (next - rate).abs() <= 1e-13 * (1.0 + next.abs()) {
-            let check = eval(next);
+            let check = eval(ctx, next)?;
             if check.is_finite() && check.abs() <= 1e-8 * (1.0 + pv.abs() + fv.abs()) {
-                return finite_number(next);
+                return Ok(finite_number(next)?);
             }
             break;
         }
@@ -350,10 +354,11 @@ fn solve_tvm_rate(
     points.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
     let mut brackets = Vec::new();
     for window in points.windows(2) {
+        ctx.consume_fuel(1)?;
         let low = window[0];
         let high = window[1];
-        let f_low = eval(low);
-        let f_high = eval(high);
+        let f_low = eval(ctx, low)?;
+        let f_high = eval(ctx, high)?;
         if f_low.is_finite()
             && f_high.is_finite()
             && (f_low == 0.0 || f_high == 0.0 || f_low.signum() != f_high.signum())
@@ -372,29 +377,29 @@ fn solve_tvm_rate(
         da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
     });
     for (low, high) in brackets {
-        if let Some(solution) = bisect_bracket(&mut eval, low, high, 1e-12)
-            && eval(solution).is_finite()
+        if let Some(solution) = bisect_bracket(ctx, eval, low, high, 1e-12)?
+            && eval(ctx, solution)?.is_finite()
         {
-            return finite_number(solution);
+            return Ok(finite_number(solution)?);
         }
     }
-    Err(ExcelError::Num)
+    Err(ExcelError::Num.into())
 }
 
 pub(super) fn fn_rate(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
+    let result = (|| -> FunctionResult<f64> {
         let nper = required_number(ctx, args, 0)?;
         let pmt = required_number(ctx, args, 1)?;
         let pv = required_number(ctx, args, 2)?;
         let fv = arg_number_or(ctx, args, 3, 0.0).map_err(function_error_to_excel)?;
         let kind = payment_type(ctx, args, 4)?;
         let guess = arg_number_or(ctx, args, 5, 0.1).map_err(function_error_to_excel)?;
-        solve_tvm_rate(nper, pmt, pv, fv, kind, guess)
+        solve_tvm_rate(ctx, nper, pmt, pv, fv, kind, guess)
     })();
-    Ok(excel_from(result, number_value))
+    function_result_value(result)
 }
 
 pub(super) fn fn_pduration(
@@ -510,7 +515,7 @@ pub(super) fn fn_cumipmt(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
+    let result = (|| -> FunctionResult<f64> {
         let rate = required_number(ctx, args, 0)?;
         let nper = required_number(ctx, args, 1)?;
         let pv = required_number(ctx, args, 2)?;
@@ -518,33 +523,34 @@ pub(super) fn fn_cumipmt(
         let end = required_number(ctx, args, 4)?;
         let kind = payment_type(ctx, args, 5)?;
         if rate <= 0.0 || nper <= 0.0 || pv <= 0.0 {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         if !start.is_finite() || !end.is_finite() || start < 1.0 || end < start || end > nper {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         let start_i = start.trunc() as i64;
         let end_i = end.trunc() as i64;
         if end_i > 1_000_000 {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
+        ctx.consume_fuel((end_i - start_i + 1) as u64)?;
         let mut total = 0.0;
         for per in start_i..=end_i {
             total += ipmt_value(rate, per as f64, nper, pv, 0.0, kind)?;
             if !total.is_finite() {
-                return Err(ExcelError::Num);
+                return Err(ExcelError::Num.into());
             }
         }
-        finite_number(total)
+        Ok(finite_number(total)?)
     })();
-    Ok(excel_from(result, number_value))
+    function_result_value(result)
 }
 
 pub(super) fn fn_cumprinc(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    let result = (|| -> Result<f64, ExcelError> {
+    let result = (|| -> FunctionResult<f64> {
         let rate = required_number(ctx, args, 0)?;
         let nper = required_number(ctx, args, 1)?;
         let pv = required_number(ctx, args, 2)?;
@@ -552,26 +558,27 @@ pub(super) fn fn_cumprinc(
         let end = required_number(ctx, args, 4)?;
         let kind = payment_type(ctx, args, 5)?;
         if rate <= 0.0 || nper <= 0.0 || pv <= 0.0 {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         if !start.is_finite() || !end.is_finite() || start < 1.0 || end < start || end > nper {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
         let start_i = start.trunc() as i64;
         let end_i = end.trunc() as i64;
         if end_i > 1_000_000 {
-            return Err(ExcelError::Num);
+            return Err(ExcelError::Num.into());
         }
+        ctx.consume_fuel((end_i - start_i + 1) as u64)?;
         let mut total = 0.0;
         for per in start_i..=end_i {
             total += ppmt_value(rate, per as f64, nper, pv, 0.0, kind)?;
             if !total.is_finite() {
-                return Err(ExcelError::Num);
+                return Err(ExcelError::Num.into());
             }
         }
-        finite_number(total)
+        Ok(finite_number(total)?)
     })();
-    Ok(excel_from(result, number_value))
+    function_result_value(result)
 }
 
 pub(super) fn fn_ispmt(

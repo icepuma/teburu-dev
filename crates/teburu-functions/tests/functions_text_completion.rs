@@ -489,3 +489,40 @@ fn phonetic_uses_imported_guide_until_the_text_is_replaced() {
     f.set_text("Sheet1", "B2", "大阪");
     assert_eq!(f.eval_text("Sheet1", "=PHONETIC(B2)"), "大阪");
 }
+
+#[test]
+fn string_expansion_is_bounded_and_charges_fuel() {
+    let f = Fixture::new(&["Sheet1"]);
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let default_limits = Limits::default();
+    for formula in [
+        r#"=LET(a,REPT("x",16384),a&a)"#,
+        r#"=SUBSTITUTE(REPT("a",32767),"a",REPT("b",32767))"#,
+        r#"=CONCAT(REPT("a",20000),REPT("b",20000))"#,
+        r#"=TEXTJOIN(REPT("d",10000),FALSE,"","","","","")"#,
+    ] {
+        assert_eq!(
+            f.eval_with("Sheet1", formula, &mut env, &default_limits, &registry)
+                .expect("bounded error")
+                .value,
+            Value::Error(ExcelError::Value),
+            "{formula}"
+        );
+    }
+
+    let tight_limits = Limits::default().with_max_eval_steps(100);
+    for formula in [
+        r#"=REPT("a",200)&"b""#,
+        r#"=SUBSTITUTE(REPT("a",200),"b","c")"#,
+        r#"=CONCAT(REPT("a",200),"b")"#,
+        r#"=TEXTJOIN(REPT("d",120),FALSE,"a","b")"#,
+        r#"=SEARCH("a*b*c",REPT("a",60))"#,
+    ] {
+        let res = f.eval_with("Sheet1", formula, &mut env, &tight_limits, &registry);
+        assert!(
+            matches!(res, Err(teburu_calc::EvalError::FuelExhausted { .. })),
+            "{formula}: {res:?}"
+        );
+    }
+}

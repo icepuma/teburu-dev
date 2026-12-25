@@ -157,13 +157,12 @@ fn fn_choose(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     let Some(index) = trunc_i64(index_number) else {
         return Err(ExcelError::Value.into());
     };
-    if index < 1 {
+    let Some(chosen_index) = usize::try_from(index)
+        .ok()
+        .filter(|&i| i >= 1 && i < args.len())
+    else {
         return Err(ExcelError::Value.into());
-    }
-    let chosen_index = index as usize;
-    if chosen_index >= args.len() {
-        return Err(ExcelError::Value.into());
-    }
+    };
     if is_missing_slot(args, chosen_index) {
         return Ok(Value::Number(0.0));
     }
@@ -234,8 +233,8 @@ fn fn_index(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         return index_reference(area, row_number, column_number);
     }
     if row_number > 0 && column_number > 0 {
-        let row = usize::try_from(row_number - 1).map_err(|_| ExcelError::Value)?;
-        let col = usize::try_from(column_number - 1).map_err(|_| ExcelError::Value)?;
+        let row = usize::try_from(row_number - 1).map_err(|_| ExcelError::Ref)?;
+        let col = usize::try_from(column_number - 1).map_err(|_| ExcelError::Ref)?;
         return index_value(ctx, &source, row, col, rows, cols);
     }
     // A zero selects every row or column. Copy the range for the array result.
@@ -247,8 +246,7 @@ fn fn_index(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         return Ok(Value::Array(array));
     }
     if row_number == 0 {
-        let col =
-            usize::try_from(column_number.saturating_sub(1)).map_err(|_| ExcelError::Value)?;
+        let col = usize::try_from(column_number.saturating_sub(1)).map_err(|_| ExcelError::Ref)?;
         if col >= cols {
             return Err(ExcelError::Ref.into());
         }
@@ -262,7 +260,7 @@ fn fn_index(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
         let result = ctx.make_array(rows, 1, values)?;
         return Ok(Value::Array(result));
     }
-    let row = usize::try_from(row_number.saturating_sub(1)).map_err(|_| ExcelError::Value)?;
+    let row = usize::try_from(row_number.saturating_sub(1)).map_err(|_| ExcelError::Ref)?;
     let Some(row_values) = array.row(row) else {
         return Err(ExcelError::Ref.into());
     };

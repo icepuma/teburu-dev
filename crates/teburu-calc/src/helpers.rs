@@ -289,9 +289,27 @@ pub fn trunc_i64(value: f64) -> Option<i64> {
         return None;
     }
     let truncated = value.trunc();
-    if truncated < i64::MIN as f64 || truncated > i64::MAX as f64 {
+    // `i64::MIN` (-2^63) and `-(i64::MIN as f64)` (+2^63) are both exact in
+    // IEEE 754 `f64`, whereas `i64::MAX as f64` rounds up to 2^63.
+    if truncated < i64::MIN as f64 || truncated >= -(i64::MIN as f64) {
         return None;
     }
-    // The bounds check above guarantees a finite integer representable in i64.
+    // The bounds check above guarantees a finite integer in [-2^63, 2^63).
     Some(truncated as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trunc_i64;
+
+    #[test]
+    fn trunc_i64_rejects_rounded_i64_max_boundary() {
+        assert_eq!(trunc_i64(i64::MIN as f64), Some(i64::MIN));
+        assert_eq!(trunc_i64(-(i64::MIN as f64)), None);
+        assert_eq!(trunc_i64(i64::MAX as f64), None);
+        assert_eq!(
+            trunc_i64(9_223_372_036_854_774_784.0),
+            Some(9_223_372_036_854_774_784)
+        );
+    }
 }

@@ -68,10 +68,11 @@ impl FunctionContext for Evaluator<'_> {
     ) -> bool {
         self.workbook
             .sheet(sheet_id)
-            .and_then(|sheet| sheet.cell(addr))
+            .and_then(|sheet| sheet.data().get_compact(addr))
+            .as_deref()
             .and_then(|cell| cell.formula())
             .is_some_and(|formula| {
-                crate::functions::formula_mentions_function(formula.raw_text(), function_names)
+                teburu_formula::lexer::formula_mentions_function(formula.raw_text(), function_names)
             })
     }
 

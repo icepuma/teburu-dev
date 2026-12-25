@@ -1,4 +1,4 @@
-use super::{CharClass, ClassAtom, Inst, REGEX_MAX_DEPTH, REGEX_MAX_STEPS, RegexError, Vm};
+use super::{CharClass, ClassAtom, Inst, REGEX_MAX_DEPTH, RegexError, Vm};
 
 fn is_word_char(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_'
@@ -19,14 +19,12 @@ fn class_atom_matches(atom: &ClassAtom, ch: char, case_insensitive: bool) -> boo
         ClassAtom::Char(target) => chars_equal(*target, ch, case_insensitive),
         ClassAtom::Range(start, end) => {
             if !case_insensitive {
-                ch >= *start && ch <= *end
+                *start <= ch && ch <= *end
             } else {
-                let lower = ch.to_ascii_lowercase();
-                let start_lower = start.to_ascii_lowercase();
-                let end_lower = end.to_ascii_lowercase();
-                (ch >= *start && ch <= *end)
-                    || (lower >= start_lower && lower <= end_lower)
-                    || ch.to_lowercase().eq(start.to_lowercase())
+                let in_range = |c: char| *start <= c && c <= *end;
+                in_range(ch)
+                    || in_range(ch.to_ascii_lowercase())
+                    || in_range(ch.to_ascii_uppercase())
             }
         }
         ClassAtom::Digit => ch.is_numeric(),
@@ -67,7 +65,7 @@ impl Vm<'_> {
         self.depth += 1;
         if self.depth > REGEX_MAX_DEPTH {
             return Err(RegexError::LimitExceeded {
-                limit: REGEX_MAX_STEPS,
+                limit: REGEX_MAX_DEPTH as u64,
             });
         }
         let result = self.run_inner(pc, pos, caps, slots);
@@ -166,6 +164,9 @@ impl Vm<'_> {
                         return Ok(None);
                     }
                     for offset in 0..length {
+                        if offset > 0 {
+                            self.charge()?;
+                        }
                         let expected = self.chars[start + offset];
                         let actual = self.chars[pos + offset];
                         if !chars_equal(expected, actual, self.case_insensitive) {

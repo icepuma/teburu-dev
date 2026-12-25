@@ -2,7 +2,7 @@ use super::{
     BinaryOp, BoundExpr, BoundExprKind, CalcEnvironment, CallTarget, CellAddr, CellKey,
     DIAG_SPILL_INVALID, DIAG_SPILL_NOT_SPILLED, EvalError, Evaluator, ExcelError, PrecedentTrace,
     Reference, ReferenceResolution, Severity, SheetId, SheetTarget, SpillStatus, Value,
-    apply_binary, apply_percent, apply_reference_operator, apply_unary, excel_error_from_literal,
+    apply_percent, apply_reference_operator, apply_unary, excel_error_from_literal,
     normalize_range,
 };
 use crate::registry::FunctionContext;
@@ -180,7 +180,14 @@ impl Evaluator<'_> {
                 BoundExprKind::Binary { op, right, .. } => {
                     let right = self.eval_scalar_expr(right)?;
                     let locale = self.environment.locale().clone();
-                    apply_binary(*op, &value, &right, &locale, self.limits.max_array_cells)?
+                    crate::operators::apply_binary_with_fuel(
+                        *op,
+                        &value,
+                        &right,
+                        &locale,
+                        self.limits.max_array_cells,
+                        |steps| self.fuel.consume(steps),
+                    )?
                 }
                 _ => {
                     let locale = self.environment.locale().clone();
@@ -272,7 +279,14 @@ impl Evaluator<'_> {
                 let left = self.eval_scalar_expr(left)?;
                 let right = self.eval_scalar_expr(right)?;
                 let locale = self.environment.locale().clone();
-                apply_binary(*op, &left, &right, &locale, self.limits.max_array_cells)
+                crate::operators::apply_binary_with_fuel(
+                    *op,
+                    &left,
+                    &right,
+                    &locale,
+                    self.limits.max_array_cells,
+                    |steps| self.fuel.consume(steps),
+                )
             }
             BoundExprKind::Percent(_) | BoundExprKind::Binary { .. } => self.eval_chain(expr),
             BoundExprKind::Call {

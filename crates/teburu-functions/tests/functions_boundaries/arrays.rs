@@ -306,6 +306,26 @@ fn sorting_and_uniqueness_preserve_cell_types() {
             "=SORTBY({1;2},{1,2;3,4})",
             "=SORTBY({1;2},{1;2},0)",
             "=SORT({1,2},2,1,TRUE)",
+            "=CHOOSE(4294967297,10,20)",
+            "=SORT({2,1},4294967297)",
+            "=SORT({2;1},4294967297,1,TRUE)",
         ],
+    );
+    errors(&f, ExcelError::Ref, &["=INDEX({1,2,3,4,5},4294967296)"]);
+}
+
+#[test]
+fn unique_charges_fuel_per_keyed_cell() {
+    let mut f = Fixture::new(&["S"]);
+    for row in 1..=80u32 {
+        f.set_number("S", &format!("A{row}"), f64::from(row % 10));
+    }
+    let registry = teburu_functions::builtin_registry();
+    let limits = teburu_calc::Limits::default().with_max_eval_steps(50);
+    let mut env = teburu_calc::MockEnvironment::default();
+    let res = f.eval_with("S", "=UNIQUE(A1:A80)", &mut env, &limits, &registry);
+    assert!(
+        matches!(res, Err(teburu_calc::EvalError::FuelExhausted { .. })),
+        "{res:?}"
     );
 }
