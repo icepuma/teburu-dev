@@ -18,6 +18,7 @@
 use crate::value::{ArrayDim, ObjectRef, Value, VbaArray, VbaType, error_number};
 
 mod advanced_filter;
+mod arena;
 mod books;
 mod collections;
 mod comments;
@@ -331,6 +332,13 @@ impl ObjectError {
     }
 }
 
+#[derive(Debug, Clone)]
+struct DictIndex {
+    compare_mode: i32,
+    entries_len: usize,
+    positions: BTreeMap<String, usize>,
+}
+
 /// Object model runtime state owned by the interpreter.
 pub struct ObjectModelState {
     books: books::Books,
@@ -345,7 +353,11 @@ pub struct ObjectModelState {
     search: ranges::SearchOptions,
     formats: [search_format::Style; 2],
     sorts: BTreeMap<String, sort::Settings>,
-    objects: Vec<HostObject>,
+    objects: Vec<Option<HostObject>>,
+    free_slots: Vec<usize>,
+    live_objects: usize,
+    dict_indexes: BTreeMap<usize, DictIndex>,
+    active_dict_slot: Option<usize>,
     forms: BTreeMap<String, FormDefinition>,
     form_state: BTreeMap<String, FormRuntimeState>,
     form_order: Vec<String>,
@@ -381,6 +393,10 @@ impl Clone for ObjectModelState {
             formats: self.formats.clone(),
             sorts: self.sorts.clone(),
             objects: self.objects.clone(),
+            free_slots: self.free_slots.clone(),
+            live_objects: self.live_objects,
+            dict_indexes: self.dict_indexes.clone(),
+            active_dict_slot: None,
             forms: self.forms.clone(),
             form_state: self.form_state.clone(),
             form_order: self.form_order.clone(),
@@ -417,6 +433,10 @@ impl ObjectModelState {
                 ..ApplicationState::default()
             },
             objects: Vec::new(),
+            free_slots: Vec::new(),
+            live_objects: 0,
+            dict_indexes: BTreeMap::new(),
+            active_dict_slot: None,
             forms: BTreeMap::new(),
             form_state: BTreeMap::new(),
             form_order: Vec::new(),
@@ -570,10 +590,16 @@ impl ObjectModelState {
         Ok((validated.values, validated.changed_fields))
     }
 
-    /// Allocates a new host-object slot.
+    /// Allocates a new host-object slot, reusing reclaimed slots when present.
     pub fn alloc(&mut self, object: HostObject) -> usize {
+        self.live_objects = self.live_objects.saturating_add(1);
+        if let Some(index) = self.free_slots.pop() {
+            self.objects[index] = Some(object);
+            self.dict_indexes.remove(&index);
+            return index;
+        }
         let index = self.objects.len();
-        self.objects.push(object);
+        self.objects.push(Some(object));
         index
     }
 
@@ -586,17 +612,17 @@ impl ObjectModelState {
     /// Returns a host object by slot.
     #[must_use]
     pub fn object(&self, index: usize) -> Option<&HostObject> {
-        self.objects.get(index)
+        self.objects.get(index).and_then(Option::as_ref)
     }
 
-    /// Returns the objects that the macro created.
-    pub(crate) fn objects(&self) -> &[HostObject] {
-        &self.objects
+    /// Returns the live objects that the macro created.
+    pub(crate) fn objects(&self) -> impl Iterator<Item = &HostObject> {
+        self.objects.iter().flatten()
     }
 
     /// Returns a mutable host object by slot.
     pub fn object_mut(&mut self, index: usize) -> Option<&mut HostObject> {
-        self.objects.get_mut(index)
+        self.objects.get_mut(index).and_then(Option::as_mut)
     }
 
     /// Allocates a range object for a sheet/range.

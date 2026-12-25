@@ -8,12 +8,16 @@
 //! responsible for TLS, proxy policy, and enforcement of timeouts.
 
 mod address;
+mod redirect;
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr};
 
+use address::is_address;
 pub use address::is_private_address;
-use address::{is_address, is_private_or_special_host};
+use redirect::{
+    canonical_url_key, is_cross_origin, is_sensitive_header, resolve_redirect_url, validate_target,
+};
 
 use crate::capability::{
     CapabilityPolicy, ExecutionEvent, HttpRequest, HttpResponse, MAX_HTTP_HEADER_BYTES,
@@ -479,22 +483,7 @@ pub fn validate_request(
     if !method_ok {
         return Err(NetworkError::MethodNotAllowed(method));
     }
-    if !policy.allowed_ports.is_empty() && !policy.allowed_ports.contains(&parsed.port) {
-        return Err(NetworkError::PortNotAllowed(parsed.port));
-    }
-    if policy.allowed_ports.is_empty()
-        && parsed.explicit_port
-        && parsed.port != 80
-        && parsed.port != 443
-    {
-        return Err(NetworkError::PortNotAllowed(parsed.port));
-    }
-    if is_private_or_special_host(&parsed.host) && !policy.allow_private_network {
-        return Err(NetworkError::PrivateAddressBlocked(parsed.host));
-    }
-    if !host_allowed(&parsed.host, policy) {
-        return Err(NetworkError::HostNotAllowed(parsed.host));
-    }
+    validate_target(&parsed, policy)?;
     if request.headers.len() > MAX_HTTP_HEADERS {
         return Err(NetworkError::TooManyHeaders(request.headers.len()));
     }
@@ -784,12 +773,13 @@ impl<T: Transport> NetworkRuntime<T> {
         let request_bytes = current.body.as_ref().map_or(0, |body| body.len() as u64);
         loop {
             let parsed = parse_http_url(&current.url)?;
-            if visited.contains(&current.url) {
+            let url_key = canonical_url_key(&parsed);
+            if visited.contains(&url_key) {
                 return Err(NetworkError::TooManyRedirects {
                     limit: self.policy.max_redirects,
                 });
             }
-            visited.push(current.url.clone());
+            visited.push(url_key);
             let timeout = current.timeout_ms.unwrap_or(self.policy.timeout_ms);
             if timeout == 0 {
                 return Err(NetworkError::Timeout("zero timeout".to_string()));
@@ -821,14 +811,7 @@ impl<T: Transport> NetworkRuntime<T> {
                 redirects += 1;
                 let next_url = resolve_redirect_url(&parsed, &location)?;
                 let next_parsed = parse_http_url(&next_url)?;
-                if is_private_or_special_host(&next_parsed.host)
-                    && !self.policy.allow_private_network
-                {
-                    return Err(NetworkError::PrivateAddressBlocked(next_parsed.host));
-                }
-                if !host_allowed(&next_parsed.host, &self.policy) {
-                    return Err(NetworkError::HostNotAllowed(next_parsed.host));
-                }
+                validate_target(&next_parsed, &self.policy)?;
                 let next_method = if response.status == 303
                     || (matches!(response.status, 301 | 302)
                         && current.method.eq_ignore_ascii_case("POST"))
@@ -837,10 +820,14 @@ impl<T: Transport> NetworkRuntime<T> {
                 } else {
                     current.method.clone()
                 };
+                let mut next_headers = current.headers.clone();
+                if is_cross_origin(&parsed, &next_parsed) {
+                    next_headers.retain(|name, _| !is_sensitive_header(name));
+                }
                 current = HttpRequest {
                     method: next_method,
                     url: next_url,
-                    headers: current.headers.clone(),
+                    headers: next_headers,
                     body: if matches!(response.status, 301..=303) {
                         None
                     } else {
@@ -885,30 +872,6 @@ impl<T: Transport> NetworkRuntime<T> {
         }
         Ok(())
     }
-}
-
-fn resolve_redirect_url(base: &ParsedUrl, location: &str) -> Result<String, NetworkError> {
-    if location.contains('\r') || location.contains('\n') {
-        return Err(NetworkError::InvalidUrl(
-            "redirect location contains control characters".to_string(),
-        ));
-    }
-    if location.starts_with("http://") || location.starts_with("https://") {
-        return Ok(location.to_string());
-    }
-    if let Some(rest) = location.strip_prefix("//") {
-        return Ok(format!("{}://{}", base.scheme, rest));
-    }
-    if location.starts_with('/') {
-        return Ok(format!("{}{}", base.origin(), location));
-    }
-    // Relative path: strip query/fragment, resolve against base directory.
-    let base_path = base.path.split('?').next().unwrap_or("/");
-    let directory = match base_path.rfind('/') {
-        Some(index) => &base_path[..=index],
-        None => "/",
-    };
-    Ok(format!("{}{}{}", base.origin(), directory, location))
 }
 
 /// Builds a policy denial event for effects reporting.

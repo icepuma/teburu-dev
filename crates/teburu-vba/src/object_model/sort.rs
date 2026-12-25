@@ -25,6 +25,10 @@ impl Settings {
         self.fields.iter().map(|f| object(f.id)).collect()
     }
 
+    pub(super) fn field_ids(&self) -> impl Iterator<Item = usize> + '_ {
+        self.fields.iter().map(|f| f.id)
+    }
+
     fn position(&self, id: usize) -> Result<usize, ObjectError> {
         self.fields
             .iter()
@@ -279,8 +283,11 @@ fn fields(
             // Object slots are append-only. A cleared field cannot alias a later key.
             let id = state.alloc(HostObject::SortField {
                 sheet: sheet.to_owned(),
-                id: state.objects.len(),
+                id: 0,
             });
+            if let Some(HostObject::SortField { id: field_id, .. }) = state.object_mut(id) {
+                *field_id = id;
+            }
             state
                 .sorts
                 .entry(sheet.to_owned())

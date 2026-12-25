@@ -184,7 +184,12 @@ impl Interpreter {
             let worksheet = self
                 .model
                 .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
-            return self.call_host_object_method(worksheet, Some(name), &[]);
+            let result = self.call_host_object_method(worksheet, Some(name), &[]);
+            if !matches!(&result, Ok(Value::Object(Some(ObjectRef::HostObject(id)))) if *id == worksheet)
+            {
+                self.model.release(worksheet);
+            }
+            return result;
         }
         let base = self.eval_expr(frame, object)?;
         if let Some((index, this)) = self.interface_member(frame, object, &base, name, |group| {
@@ -504,11 +509,16 @@ impl Interpreter {
                 detail: "host object is not implemented in this slice".to_string(),
             }),
             Value::Object(Some(ObjectRef::HostObject(id))) => {
-                let Some(object) = self.model.object(*id).cloned() else {
+                let id = *id;
+                let Some(object) = self.model.take_object(id) else {
                     return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                 };
-                crate::object_model::get_member(&mut self.model, &object, name)
-                    .map_err(crate::object_model::ObjectError::into_runtime)
+                let prev = self.model.enter_dict_slot(id);
+                let result = crate::object_model::get_member(&mut self.model, &object, name)
+                    .map_err(crate::object_model::ObjectError::into_runtime);
+                self.model.leave_dict_slot(prev);
+                self.model.put_object(id, object);
+                result
             }
             Value::Object(Some(ObjectRef::Err)) => {
                 let lower = name.to_ascii_lowercase();

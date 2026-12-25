@@ -220,6 +220,8 @@ impl Interpreter {
     ) -> Result<(), RuntimeError> {
         let mut pc: usize = 0;
         let mut outcome: Result<(), RuntimeError> = Ok(());
+        let initial_threshold = (self.limits.max_objects / 2).clamp(1, 16_384);
+        let mut sweep_at = initial_threshold;
         loop {
             if self.stopped || pc >= code.ops.len() {
                 break;
@@ -227,6 +229,25 @@ impl Interpreter {
             if let Err(error) = self.tick().and_then(|()| self.check_memory()) {
                 outcome = Err(error);
                 break;
+            }
+            if self.call_depth == 1 && self.model.live_object_count() > sweep_at {
+                self.reclaim_host_objects(frame);
+                let live = self.model.live_object_count();
+                sweep_at = live
+                    .max(initial_threshold)
+                    .saturating_add((initial_threshold / 2).max(1))
+                    .min(self.limits.max_objects);
+            }
+            if self.model.live_object_count() > self.limits.max_objects {
+                if self.call_depth == 1 {
+                    self.reclaim_host_objects(frame);
+                }
+                if self.model.live_object_count() > self.limits.max_objects {
+                    outcome = Err(RuntimeError::ObjectLimitExceeded {
+                        limit: self.limits.max_objects,
+                    });
+                    break;
+                }
             }
             let op = &code.ops[pc];
             let step_result = match self.model.poll_cancel_key() {

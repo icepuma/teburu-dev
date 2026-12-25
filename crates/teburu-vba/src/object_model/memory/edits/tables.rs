@@ -156,7 +156,7 @@ pub(super) fn insert(
         )?;
     }
     *wb = next;
-    for obj in &mut state.objects {
+    for obj in state.objects.iter_mut().flatten() {
         match obj {
             HostObject::ListColumn { table: t, index: i }
                 if column && *t == table.name && *i >= index =>

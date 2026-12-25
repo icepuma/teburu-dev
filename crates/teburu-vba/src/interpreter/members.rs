@@ -45,7 +45,35 @@ impl Interpreter {
         name: Option<&str>,
         args: &[crate::object_model::CallArg],
     ) -> Result<Value, RuntimeError> {
-        let Some(mut object) = self.model.object(id).cloned() else {
+        let Some(slot_ref) = self.model.object(id) else {
+            return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
+        };
+        // Dispatch re-entrant / stateless handlers without taking the slot out.
+        match (slot_ref, name) {
+            (crate::object_model::HostObject::Application, Some(method)) => {
+                let lower = method.to_ascii_lowercase();
+                if lower == "run" {
+                    return self.call_application_run(args);
+                }
+                if lower == "getopenfilename" || lower == "getsaveasfilename" {
+                    return self.call_application_picker(&lower, args);
+                }
+                if lower == "intersect" || lower == "union" {
+                    return self.call_application_range_set(&lower, args);
+                }
+            }
+            (crate::object_model::HostObject::Form { name: form }, Some(method))
+                if method.eq_ignore_ascii_case("show") =>
+            {
+                let form_name = form.clone();
+                return self.call_form_show(&form_name);
+            }
+            (crate::object_model::HostObject::ClipboardObject, Some(method)) => {
+                return self.call_clipboard_method(method, args);
+            }
+            _ => {}
+        }
+        let Some(mut object) = self.model.take_object(id) else {
             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
         };
         let range_mutation: Option<(String, teburu_core::RangeRef)> = match (&object, name) {
@@ -72,55 +100,28 @@ impl Interpreter {
             }
             _ => None,
         };
+        let prev = self.model.enter_dict_slot(id);
         let result = match (&object, name) {
-            (crate::object_model::HostObject::Application, Some(method)) => {
-                let lower = method.to_ascii_lowercase();
-                if lower == "run" {
-                    let result = self.call_application_run(args);
-                    if let Some(slot) = self.model.object_mut(id) {
-                        *slot = object;
-                    }
-                    return result;
-                }
-                if lower == "getopenfilename" || lower == "getsaveasfilename" {
-                    let result = self.call_application_picker(&lower, args);
-                    if let Some(slot) = self.model.object_mut(id) {
-                        *slot = object;
-                    }
-                    return result;
-                }
-                if lower == "intersect" || lower == "union" {
-                    let result = self.call_application_range_set(&lower, args);
-                    if let Some(slot) = self.model.object_mut(id) {
-                        *slot = object;
-                    }
-                    return result;
-                }
-                crate::object_model::call_method(&mut self.model, &mut object, Some(method), args)
-            }
             (crate::object_model::HostObject::FileSystemObject, Some(method)) => {
                 let result = self.call_fso_method(&mut object, method, args);
-                if let Some(slot) = self.model.object_mut(id) {
-                    *slot = object;
-                }
+                self.model.leave_dict_slot(prev);
+                self.model.put_object(id, object);
                 return result;
             }
             (crate::object_model::HostObject::TextStream(_), Some(method))
                 if method.eq_ignore_ascii_case("close") =>
             {
                 let result = self.call_text_stream_close(&mut object);
-                if let Some(slot) = self.model.object_mut(id) {
-                    *slot = object;
-                }
+                self.model.leave_dict_slot(prev);
+                self.model.put_object(id, object);
                 return result;
             }
             (crate::object_model::HostObject::XmlHttp(_), Some(method))
                 if method.eq_ignore_ascii_case("send") =>
             {
                 let result = self.call_xmlhttp_send(&mut object, args);
-                if let Some(slot) = self.model.object_mut(id) {
-                    *slot = object;
-                }
+                self.model.leave_dict_slot(prev);
+                self.model.put_object(id, object);
                 return result;
             }
             (crate::object_model::HostObject::AdoStream(_), Some(method))
@@ -128,26 +129,8 @@ impl Interpreter {
                     || method.eq_ignore_ascii_case("loadfromfile") =>
             {
                 let result = self.call_ado_stream_file(&mut object, method, args);
-                if let Some(slot) = self.model.object_mut(id) {
-                    *slot = object;
-                }
-                return result;
-            }
-            (crate::object_model::HostObject::Form { name }, Some(method))
-                if method.eq_ignore_ascii_case("show") =>
-            {
-                let form_name = name.clone();
-                let result = self.call_form_show(&form_name);
-                if let Some(slot) = self.model.object_mut(id) {
-                    *slot = object;
-                }
-                return result;
-            }
-            (crate::object_model::HostObject::ClipboardObject, Some(method)) => {
-                let result = self.call_clipboard_method(method, args);
-                if let Some(slot) = self.model.object_mut(id) {
-                    *slot = object;
-                }
+                self.model.leave_dict_slot(prev);
+                self.model.put_object(id, object);
                 return result;
             }
             (crate::object_model::HostObject::Dictionary(_), Some(method))
@@ -157,7 +140,14 @@ impl Interpreter {
                 for arg in &mut owned {
                     if let Some(value) = arg.value.take() {
                         // `args` holds the second handle.
-                        arg.value = Some(self.own_value(value, 2)?);
+                        arg.value = match self.own_value(value, 2) {
+                            Ok(owned_value) => Some(owned_value),
+                            Err(error) => {
+                                self.model.leave_dict_slot(prev);
+                                self.model.put_object(id, object);
+                                return Err(error);
+                            }
+                        };
                     }
                 }
                 crate::object_model::call_method(&mut self.model, &mut object, name, &owned)
@@ -167,9 +157,8 @@ impl Interpreter {
             }
             _ => crate::object_model::call_method(&mut self.model, &mut object, name, args),
         };
-        if let Some(slot) = self.model.object_mut(id) {
-            *slot = object;
-        }
+        self.model.leave_dict_slot(prev);
+        self.model.put_object(id, object);
         let mapped = result.map_err(crate::object_model::ObjectError::into_runtime)?;
         if let Some((sheet, range)) = range_mutation
             && !matches!(mapped, Value::Bool(false))
@@ -257,8 +246,9 @@ impl Interpreter {
                 let worksheet = self
                     .model
                     .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
-                let result = self.call_host_object_method(worksheet, Some("cells"), &call_args)?;
-                Ok(result)
+                let result = self.call_host_object_method(worksheet, Some("cells"), &call_args);
+                self.model.release(worksheet);
+                result
             }
             "sheets" | "worksheets" | "workbooks" | "names" => {
                 let Some(value) = self.allocate_builtin_object(lower) else {
@@ -368,7 +358,12 @@ impl Interpreter {
                     .model
                     .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
                 let call_args = self.eval_call_args(frame, args)?;
-                return self.call_host_object_method(worksheet, Some(name), &call_args);
+                let result = self.call_host_object_method(worksheet, Some(name), &call_args);
+                if !matches!(&result, Ok(Value::Object(Some(ObjectRef::HostObject(id)))) if *id == worksheet)
+                {
+                    self.model.release(worksheet);
+                }
+                return result;
             }
             return Err(RuntimeError::vba(
                 error_number::OBJECT_UNSUPPORTED,
