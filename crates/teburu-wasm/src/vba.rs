@@ -573,4 +573,62 @@ mod tests {
                 .expect("write should succeed when mount is writable");
         }
     }
+
+    #[test]
+    fn partial_project_compiles_valid_modules_and_reports_skipped_ones() {
+        use teburu::teburu_vba::{FixtureModule, VbaProjectBuilder};
+
+        let bytes = VbaProjectBuilder::new()
+            .with_module(FixtureModule::standard(
+                "GoodMod",
+                "Attribute VB_Name = \"GoodMod\"\r\nPublic Function Hello() As Long\r\n    Hello = 42\r\nEnd Function\r\n",
+            ))
+            .with_module(FixtureModule::standard(
+                "BadMod",
+                "Attribute VB_Name = \"BadMod\"\r\nPublic Sub Broken(\r\nEnd Sub\r\n",
+            ))
+            .build()
+            .expect("build fixture project");
+        let handle = VbaProjectHandle::parse_internal(&bytes).expect("partial parse succeeds");
+        let program = handle.program.as_ref().expect("valid module compiled");
+        assert!(
+            program
+                .index()
+                .procedures
+                .iter()
+                .any(|proc| proc.module == "GoodMod" && proc.name == "Hello")
+        );
+        let error = handle
+            .program_error
+            .as_deref()
+            .expect("skipped module recorded");
+        assert!(error.contains("BadMod"), "unexpected error: {error}");
+        assert!(
+            error.contains("vba.parse.unexpected_token"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn address_of_module_compiles_for_inspection() {
+        use teburu::teburu_vba::{FixtureModule, VbaProjectBuilder};
+
+        let bytes = VbaProjectBuilder::new()
+            .with_module(FixtureModule::standard(
+                "HookMod",
+                "Attribute VB_Name = \"HookMod\"\r\nPublic Sub Hook()\r\n    Dim p As Long\r\n    p = AddressOf Hook\r\nEnd Sub\r\n",
+            ))
+            .build()
+            .expect("build fixture project");
+        let handle = VbaProjectHandle::parse_internal(&bytes).expect("project parses");
+        let program = handle.program.as_ref().expect("program compiles");
+        assert!(handle.program_error.is_none());
+        assert!(
+            program
+                .index()
+                .procedures
+                .iter()
+                .any(|proc| proc.module == "HookMod" && proc.name == "Hook")
+        );
+    }
 }

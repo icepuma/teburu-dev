@@ -239,3 +239,61 @@ fn read_cells_merges_spilled_values_in_row_order() {
     let rest = read(&book, "K1:M2000", Some("K1024"));
     assert_eq!((rest.len(), &rest[475][0]), (476, &json!("K1500")));
 }
+
+#[test]
+fn shared_formula_followers_resolve_translated_text() {
+    use teburu::teburu_core::address::{CellAddr, RangeRef};
+    use teburu::teburu_core::document::WorkbookDocument;
+    use teburu::teburu_core::sheet::{Cell, Formula, FormulaKind};
+
+    let mut book = open(
+        &[
+            ("A1", CellValue::Number(1.0)),
+            ("A2", CellValue::Number(2.0)),
+        ],
+        &[],
+    );
+    let mut workbook = book.document.workbook().clone();
+    let sheet_id = workbook.sheets()[0].id().clone();
+    let range = RangeRef::parse_a1("B1:B2").expect("range");
+    let master_addr = CellAddr::parse_a1("B1").expect("B1");
+    let follower_addr = CellAddr::parse_a1("B2").expect("B2");
+    let sheet = workbook.sheet_mut(&sheet_id).expect("sheet");
+    sheet.data_mut().insert(
+        master_addr,
+        Cell::from_formula(Formula::new(
+            "=A1+10",
+            FormulaKind::Shared {
+                index: 7,
+                range: Some(range),
+                master: Some(master_addr),
+            },
+        )),
+    );
+    sheet.data_mut().insert(
+        follower_addr,
+        Cell::from_formula(Formula::new(
+            "",
+            FormulaKind::Shared {
+                index: 7,
+                range: None,
+                master: None,
+            },
+        )),
+    );
+    book.document = WorkbookDocument::new(
+        book.document.package().clone(),
+        workbook,
+        book.document.limits().clone(),
+    )
+    .expect("document");
+    let rows = read(&book, "B1:B2", None);
+    assert_eq!(rows[0][2], json!("=A1+10"));
+    assert_eq!(rows[1][2], json!("A2+10"));
+    let detail = super::cell_json(&book, SHEET, "B2").expect("cell_json");
+    assert_eq!(detail["formula"], json!("A2+10"));
+    assert_eq!(
+        book.get_formula(SHEET, "B2").expect("get_formula"),
+        Some("A2+10".to_owned())
+    );
+}

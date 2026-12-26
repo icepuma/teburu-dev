@@ -346,14 +346,16 @@ impl WorkbookHandle {
             .map_err(|error| error.to_js())
     }
 
-    /// Returns the raw formula text for a cell, or `null`.
+    /// Returns the raw (or translated shared-follower) formula text for a cell, or `null`.
     #[wasm_bindgen(js_name = "getFormula")]
     pub fn get_formula(&self, sheet: &str, cell: &str) -> Result<Option<String>, JsValue> {
         let addr = parse_cell_addr(cell).map_err(|error| error.to_js())?;
         let worksheet = find_sheet(self, sheet).map_err(|error| error.to_js())?;
-        Ok(worksheet
-            .cell(addr)
-            .and_then(|cell| cell.formula().map(|formula| formula.raw_text().to_owned())))
+        let mut shared_formulas = calculation::SharedFormulaCache::default();
+        Ok(worksheet.cell(addr).and_then(|cell| {
+            cell.formula()
+                .map(|formula| shared_formulas.display_formula_text(worksheet, addr, formula))
+        }))
     }
 
     /// Sets a scalar cell value (committed edit, advances revision).
@@ -563,9 +565,12 @@ impl WorkbookHandle {
     #[wasm_bindgen(js_name = "vbaProject")]
     pub fn vba_project(&self) -> Result<Option<crate::vba::VbaProjectHandle>, JsValue> {
         match self.document.package().vba_project_bytes() {
-            Some(bytes) => crate::vba::VbaProjectHandle::parse_internal(bytes)
-                .map(Some)
-                .map_err(|error| error.to_js()),
+            Some(bytes) => crate::vba::VbaProjectHandle::parse_internal_with_limits(
+                bytes,
+                self.document.limits(),
+            )
+            .map(Some)
+            .map_err(|error| error.to_js()),
             None => Ok(None),
         }
     }
@@ -776,14 +781,17 @@ fn cell_json(workbook: &WorkbookHandle, sheet: &str, cell: &str) -> Result<JsonV
             None,
             Some(output_value_json(&raw_output_from_cell(value))?),
         ),
-        teburu::teburu_core::sheet::CellContent::Formula(formula) => (
-            "formula",
-            Some(formula.raw_text().to_owned()),
-            Some(formula.kind().name().to_owned()),
-            formula.cached_value().map(|value| {
-                output_value_json(&raw_output_from_cell(value)).unwrap_or(JsonValue::Null)
-            }),
-        ),
+        teburu::teburu_core::sheet::CellContent::Formula(formula) => {
+            let mut shared_formulas = calculation::SharedFormulaCache::default();
+            (
+                "formula",
+                Some(shared_formulas.display_formula_text(worksheet, addr, formula)),
+                Some(formula.kind().name().to_owned()),
+                formula.cached_value().map(|value| {
+                    output_value_json(&raw_output_from_cell(value)).unwrap_or(JsonValue::Null)
+                }),
+            )
+        }
     };
     let effective = cell_output(workbook, worksheet.id(), addr, cell_ref.cached_value())?;
     Ok(json!({

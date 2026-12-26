@@ -9,4 +9,5 @@ export const importLimits = {
     maxEntryBytes: maxExpandedBytes,
     maxUncompressedBytes: maxExpandedBytes,
     maxCells: 5_000_000,
+    maxEvalSteps: 50_000_000,
 }

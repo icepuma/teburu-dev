@@ -330,13 +330,32 @@ impl VbaProjectHandle {
 
 impl VbaProjectHandle {
     pub(crate) fn parse_internal(bytes: &[u8]) -> Result<Self, WasmError> {
-        let project = VbaProject::parse(bytes)
+        Self::parse_internal_with_limits(bytes, &teburu::teburu_core::Limits::default())
+    }
+
+    pub(crate) fn parse_internal_with_limits(
+        bytes: &[u8],
+        limits: &teburu::teburu_core::Limits,
+    ) -> Result<Self, WasmError> {
+        let project = VbaProject::parse_with_limits(bytes, limits)
             .map_err(|error| map_facade(teburu::FacadeError::Vba(error)))?;
-        let (program, program_error) =
-            match Program::from_project(&project, &teburu::teburu_vba::ParserLimits::default()) {
-                Ok(program) => (Some(program), None),
-                Err(error) => (None, Some(error.to_string())),
-            };
+        let parser_limits = teburu::teburu_vba::ParserLimits::default();
+        let (program, program_error) = match Program::from_project(&project, &parser_limits) {
+            Ok(program) => (Some(program), None),
+            Err(first_error) => {
+                // Keep readable modules inspectable when one module uses unsupported syntax
+                // (for example `AddressOf`). `parse_project_modules` disables structured
+                // file statements, so the error summary records every skipped module.
+                let partial = teburu::teburu_vba::parse_project_modules(&project, &parser_limits);
+                if partial.modules.is_empty() {
+                    (None, Some(first_error.to_string()))
+                } else {
+                    let program = Program::from_parsed(partial.modules);
+                    let summary = format_skipped_modules(&partial.diagnostics, &first_error);
+                    (Some(program), Some(summary))
+                }
+            }
+        };
         Ok(Self {
             project,
             program,
@@ -355,6 +374,36 @@ impl VbaProjectHandle {
             )),
         }
     }
+}
+
+fn format_skipped_modules(
+    diagnostics: &[teburu::teburu_vba::SymbolDiagnostic],
+    first_error: &teburu::teburu_vba::ParseError,
+) -> String {
+    if diagnostics.is_empty() {
+        return first_error.to_string();
+    }
+    let shown = diagnostics
+        .iter()
+        .take(5)
+        .map(|diag| format!("{}: {} ({})", diag.module, diag.code, diag.message))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let remaining = diagnostics.len().saturating_sub(5);
+    let suffix = if remaining > 0 {
+        format!("; and {remaining} more")
+    } else {
+        String::new()
+    };
+    format!(
+        "Skipped {} VBA {}: {shown}{suffix}",
+        diagnostics.len(),
+        if diagnostics.len() == 1 {
+            "module"
+        } else {
+            "modules"
+        }
+    )
 }
 
 fn procedure_symbol_json(procedure: &teburu::teburu_vba::ProcedureSymbol) -> JsonValue {

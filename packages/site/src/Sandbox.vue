@@ -31,7 +31,38 @@ const password = defineModel<string>('password', { required: true })
 const error = ref('')
 const reply = ref('')
 const lastRun = ref('')
+const runDetailsOpen = ref(false)
+const projectDetailsOpen = ref(false)
+const projectJsonOpen = ref(false)
+const openForms = ref<Record<string, boolean>>({})
 const pending = computed(() => props.report?.pending)
+const projectJson = computed(() => {
+    if (!projectJsonOpen.value) return ''
+    const total = props.vba.procedures.length
+    const vba =
+        total > 100
+            ? {
+                  ...props.vba,
+                  procedures: props.vba.procedures.slice(0, 100),
+                  proceduresTruncated: { shown: 100, total },
+              }
+            : props.vba
+    return JSON.stringify(vba, null, 2)
+})
+watch(
+    () => props.report,
+    (value) => {
+        if (!value) runDetailsOpen.value = false
+    },
+)
+watch(
+    () => props.vba,
+    () => {
+        projectDetailsOpen.value = false
+        projectJsonOpen.value = false
+        openForms.value = {}
+    },
+)
 watch(pending, (request) => {
     reply.value = request?.kind === 'message' ? '1' : request?.kind === 'capability' ? '{}' : ''
 })
@@ -219,29 +250,39 @@ function run() {
             {{ report.networkEffects.length }} network actions ·
             {{ report.messages.length }} messages
         </p>
-        <details>
+        <details @toggle="runDetailsOpen = ($event.target as HTMLDetailsElement).open">
             <summary>Run details</summary>
-            <pre>{{ JSON.stringify(report, null, 2) }}</pre>
+            <pre v-if="runDetailsOpen">{{ JSON.stringify(report, null, 2) }}</pre>
         </details>
     </section>
-    <details>
+    <details @toggle="projectDetailsOpen = ($event.target as HTMLDetailsElement).open">
         <summary>
             Project details · {{ vba.summary.modules.length }}
             {{ vba.summary.modules.length === 1 ? 'module' : 'modules' }} ·
             {{ vba.procedures.length }}
             {{ vba.procedures.length === 1 ? 'procedure' : 'procedures' }}
+            <template v-if="vba.forms.length">
+                · {{ vba.forms.length }} {{ vba.forms.length === 1 ? 'form' : 'forms' }}
+            </template>
         </summary>
-        <p v-for="m in vba.summary.modules" :key="m.name">
-            {{ m.name }} · {{ m.kind }} · {{ m.procedureCount }} procedures
-        </p>
-        <details v-for="form in vba.forms" :key="form.name">
-            <summary>{{ form.name }} · {{ form.controls.length }} controls</summary>
-            <pre>{{ JSON.stringify(form, null, 2) }}</pre>
-        </details>
-        <details>
-            <summary>Project data (JSON)</summary>
-            <pre>{{ JSON.stringify(vba, null, 2) }}</pre>
-        </details>
+        <template v-if="projectDetailsOpen">
+            <p v-if="vba.formsError">{{ vba.formsError }}</p>
+            <p v-for="m in vba.summary.modules" :key="m.name">
+                {{ m.name }} · {{ m.kind }} · {{ m.procedureCount }} procedures
+            </p>
+            <details
+                v-for="form in vba.forms"
+                :key="form.name"
+                @toggle="openForms[form.name] = ($event.target as HTMLDetailsElement).open"
+            >
+                <summary>{{ form.name }} · {{ form.controls.length }} controls</summary>
+                <pre v-if="openForms[form.name]">{{ JSON.stringify(form, null, 2) }}</pre>
+            </details>
+            <details @toggle="projectJsonOpen = ($event.target as HTMLDetailsElement).open">
+                <summary>Project data (JSON)</summary>
+                <pre v-if="projectJsonOpen">{{ projectJson }}</pre>
+            </details>
+        </template>
     </details>
     <p v-if="busy" role="status">Working…</p>
 </template>

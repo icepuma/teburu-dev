@@ -45,9 +45,31 @@ const sourceEditor = ref<InstanceType<typeof SourceEditor>>()
 const password = ref('')
 const tab = ref('Sheet')
 const macros = computed(() => tab.value === 'Macros')
+const macrosOpened = ref(false)
+watch(
+    tab,
+    (value) => {
+        if (value === 'Macros') macrosOpened.value = true
+    },
+    { immediate: true },
+)
 const showCells = ref(false)
 const macroIndex = ref(0)
 const selected = computed(() => book.value?.vba?.procedures[macroIndex.value])
+const diagnosticCount = computed(() => book.value?.calculation?.diagnostics.length ?? 0)
+const detailsJson = computed(() => {
+    const calc = book.value?.calculation
+    const total = calc?.diagnostics.length ?? 0
+    const calculation =
+        calc && total > 100
+            ? {
+                  ...calc,
+                  diagnostics: calc.diagnostics.slice(0, 100),
+                  diagnosticsTruncated: { shown: 100, total },
+              }
+            : calc
+    return JSON.stringify({ info: book.value?.info, calculation }, null, 2)
+})
 let runAfterCompile: Extract<Command, { action: 'run' }> | undefined
 function allowDiscard() {
     if (sourceEditor.value?.changed) {
@@ -179,6 +201,7 @@ function close() {
     showCells.value = false
     password.value = ''
     tab.value = 'Sheet'
+    macrosOpened.value = false
     book.value = report.value = undefined
 }
 onUnmounted(close)
@@ -630,16 +653,21 @@ async function sample() {
                         </tbody>
                     </table>
                 </div>
-                <details :open="!!book.calculation?.diagnostics.length">
+                <p v-if="diagnosticCount > 50" role="status">
+                    {{
+                        diagnosticCount > 100
+                            ? `${diagnosticCount} calculation diagnostics (showing first 100 in JSON below).`
+                            : `${diagnosticCount} calculation diagnostics.`
+                    }}
+                </p>
+                <details :open="diagnosticCount > 0 && diagnosticCount <= 50">
                     <summary>Workbook and calculation data (JSON)</summary>
-                    <pre>{{
-                        JSON.stringify({ info: book.info, calculation: book.calculation }, null, 2)
-                    }}</pre>
+                    <pre>{{ detailsJson }}</pre>
                 </details>
             </div>
             <div class="workspace" :class="{ split: macros }">
                 <SourceEditor
-                    v-if="book.vba"
+                    v-if="book.vba && macrosOpened"
                     v-show="macros"
                     :active="macros"
                     v-model:macro-index="macroIndex"

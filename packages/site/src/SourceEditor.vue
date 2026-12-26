@@ -14,10 +14,50 @@ const props = defineProps<{
 const emit = defineEmits<{ send: [command: Command]; clearError: [] }>()
 const modules = reactive(new Map<string, { original: string; compiled: string; draft: string }>())
 const macroIndex = defineModel<number>('macroIndex', { required: true })
+const filter = ref('')
 const unlistedModules = computed(() => {
     const listed = new Set(props.vba.procedures.map((p) => p.module))
     return props.vba.summary.modules.filter((m) => !listed.has(m.name))
 })
+const totalOptions = computed(() => props.vba.procedures.length + unlistedModules.value.length)
+const showFilter = computed(() => totalOptions.value > 40)
+const normalizedFilter = computed(() => filter.value.trim().toLowerCase())
+const groupedProcedures = computed(() => {
+    const query = normalizedFilter.value
+    const groups = new Map<string, { index: number; label: string }[]>()
+    props.vba.procedures.forEach((p, index) => {
+        const label = `${p.module}.${p.name}`
+        if (query && index !== macroIndex.value && !label.toLowerCase().includes(query)) return
+        let entries = groups.get(p.module)
+        if (!entries) {
+            entries = []
+            groups.set(p.module, entries)
+        }
+        entries.push({ index, label })
+    })
+    return [...groups.entries()].map(([module, items]) => ({ module, items }))
+})
+const filteredUnlisted = computed(() => {
+    const query = normalizedFilter.value
+    const base = props.vba.procedures.length
+    const items: { index: number; name: string; label: string }[] = []
+    unlistedModules.value.forEach((m, offset) => {
+        const index = base + offset
+        const label = `${m.name} (module)`
+        if (query && index !== macroIndex.value && !label.toLowerCase().includes(query)) return
+        items.push({ index, name: m.name, label })
+    })
+    return items
+})
+const useOptgroups = computed(
+    () => groupedProcedures.value.length > 1 || filteredUnlisted.value.length > 0,
+)
+watch(
+    () => props.vba,
+    () => {
+        filter.value = ''
+    },
+)
 const macro = computed(() => props.vba.procedures[macroIndex.value])
 const name = computed(
     () =>
@@ -114,7 +154,7 @@ watch(
         input.scrollTop = Math.max(0, (line.value - 2) * lineHeight)
         input.scrollLeft = 0
     },
-    { flush: 'post' },
+    { flush: 'post', immediate: true },
 )
 function load() {
     if (!name.value || modules.has(name.value) || props.busy) return
@@ -152,18 +192,53 @@ defineExpose({ accept, dirty, changed, compile })
             <label class="picker"
                 >Macro
                 <select v-model="macroIndex" :disabled="locked || dirty" aria-label="Macro">
-                    <option v-for="(p, index) in vba.procedures" :key="index" :value="index">
-                        {{ p.module }}.{{ p.name }}
-                    </option>
-                    <option
-                        v-for="(m, index) in unlistedModules"
-                        :key="m.name"
-                        :value="vba.procedures.length + index"
-                    >
-                        {{ m.name }} (module)
-                    </option>
+                    <template v-if="useOptgroups">
+                        <optgroup
+                            v-for="group in groupedProcedures"
+                            :key="group.module"
+                            :label="group.module"
+                        >
+                            <option
+                                v-for="item in group.items"
+                                :key="item.index"
+                                :value="item.index"
+                            >
+                                {{ item.label }}
+                            </option>
+                        </optgroup>
+                        <optgroup
+                            v-if="filteredUnlisted.length"
+                            label="Modules without procedures"
+                        >
+                            <option
+                                v-for="item in filteredUnlisted"
+                                :key="item.name"
+                                :value="item.index"
+                            >
+                                {{ item.label }}
+                            </option>
+                        </optgroup>
+                    </template>
+                    <template v-else>
+                        <option
+                            v-for="item in groupedProcedures[0]?.items ?? []"
+                            :key="item.index"
+                            :value="item.index"
+                        >
+                            {{ item.label }}
+                        </option>
+                    </template>
                 </select>
             </label>
+            <input
+                v-if="showFilter"
+                v-model="filter"
+                class="macro-filter"
+                type="search"
+                aria-label="Filter macros"
+                placeholder="Filter macros…"
+                :disabled="locked || dirty"
+            />
             <button v-if="!current && !busy" :disabled="busy || !name" @click="load">
                 Load source
             </button>
@@ -284,6 +359,10 @@ defineExpose({ accept, dirty, changed, compile })
 }
 .picker select {
     min-width: 0;
+}
+.macro-filter {
+    width: 18ch;
+    max-width: 100%;
 }
 .marked {
     background: linear-gradient(

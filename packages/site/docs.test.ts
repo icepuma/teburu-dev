@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { chromium } from 'playwright'
+import { launchBrowser } from './browser'
 
 function serveDist() {
     return Bun.serve({
@@ -15,7 +15,7 @@ function serveDist() {
 }
 
 test('docs page renders the OKF bundle and filters the function catalog', async () => {
-    const browser = await chromium.launch()
+    const browser = await launchBrowser()
     const server = serveDist()
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     page.setDefaultTimeout(6000)
@@ -117,7 +117,7 @@ test('docs page renders the OKF bundle and filters the function catalog', async 
 })
 
 test('main page links to /docs/', async () => {
-    const browser = await chromium.launch()
+    const browser = await launchBrowser()
     const server = serveDist()
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     try {

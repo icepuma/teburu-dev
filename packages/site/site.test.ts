@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { chromium } from 'playwright'
+import { launchBrowser } from './browser'
 import { importLimits } from './src/limits'
 
 test('viewer allows five million cells and shares the expanded size limit across worksheets', () => {
@@ -19,7 +19,7 @@ test('inspect, recalculate, run VBA explicitly and reopen a saved copy', async (
         /Content-Security-Policy: (.+)/,
     )?.[1]
     if (!policy) throw new Error('Missing production content security policy')
-    const browser = await chromium.launch()
+    const browser = await launchBrowser()
     const server = Bun.serve({
         hostname: '127.0.0.1',
         port: 0,
@@ -561,7 +561,7 @@ x = &HFF`
 }, 45000)
 
 test('close the workbook after a WebAssembly trap', async () => {
-    const browser = await chromium.launch()
+    const browser = await launchBrowser()
     const server = Bun.serve({
         hostname: '127.0.0.1',
         port: 0,

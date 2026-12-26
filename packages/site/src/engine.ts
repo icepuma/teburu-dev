@@ -41,10 +41,19 @@ type MacroCommand =
 
 function describe(project: VbaProject) {
     const summary = project.summary()
+    let forms: ReturnType<VbaProject['forms']> = []
+    let formsError: string | undefined
+    try {
+        forms = project.forms()
+    } catch (error) {
+        if (isFatal(error)) throw error
+        formsError = error instanceof Error ? error.message : String(error)
+    }
     return {
         summary,
         procedures: summary.programParsed ? project.procedures() : [],
-        forms: project.forms(),
+        forms,
+        formsError,
         warnings: project.warnings(),
         metadata: project.metadata(),
     }
@@ -62,18 +71,40 @@ function resolveStyles(ids: number[]) {
     const missing = ids.filter((id) => !styles.has(id))
     if (!missing.length) return
     try {
-        const batch = gridStyles(book.cellStylesFor(Uint32Array.from(missing)))
-        missing.forEach((id, i) => styles.set(id, batch[i]))
+        for (let i = 0; i < missing.length; i += 1024) {
+            const chunk = missing.slice(i, i + 1024)
+            const batch = gridStyles(book.cellStylesFor(Uint32Array.from(chunk)))
+            chunk.forEach((id, j) => styles.set(id, batch[j]))
+        }
     } catch (error) {
         if (isFatal(error)) throw error
         styleWarning = true
     }
 }
 
+function pad2(n: number) {
+    return String(n).padStart(2, '0')
+}
+
+function scalarDisplay(value: RangeCell[1]): string | number | boolean {
+    switch (value.kind) {
+        case 'empty':
+            return ''
+        case 'matrix':
+            return value.values.length ? scalarDisplay(value.values[0]) : ''
+        case 'date':
+            return `${String(value.year).padStart(4, '0')}-${pad2(value.month)}-${pad2(value.day)}`
+        case 'date_time':
+            return `${String(value.year).padStart(4, '0')}-${pad2(value.month)}-${pad2(value.day)} ${pad2(value.hour)}:${pad2(value.minute)}:${pad2(value.second)}`
+        default:
+            return 'value' in value ? value.value : JSON.stringify(value)
+    }
+}
+
 function display([address, value, rawFormula, styleIndex]: RangeCell) {
     const style = styleIndex ?? 0
     const code = styles.get(style)?.code
-    const raw = value.kind === 'empty' ? '' : 'value' in value ? value.value : JSON.stringify(value)
+    const raw = scalarDisplay(value)
     return {
         address,
         style,
