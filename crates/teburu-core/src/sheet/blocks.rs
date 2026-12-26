@@ -2,6 +2,7 @@
 //! indexes inclusive lower bounds, which stay valid when a cell is removed.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::{BTREE_ENTRY_OVERHEAD, Cell, CellAddr};
 
@@ -10,14 +11,14 @@ const BLOCK_LEN: usize = 128;
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct CellBlocks {
-    blocks: BTreeMap<CellAddr, Vec<Entry>>,
+    blocks: Option<Arc<BTreeMap<CellAddr, Vec<Entry>>>>,
     len: usize,
 }
 
 impl CellBlocks {
     pub(super) const fn new() -> Self {
         Self {
-            blocks: BTreeMap::new(),
+            blocks: None,
             len: 0,
         }
     }
@@ -27,16 +28,17 @@ impl CellBlocks {
     }
 
     pub(super) fn get(&self, addr: CellAddr) -> Option<&Cell> {
-        let (_, block) = self.blocks.range(..=addr).next_back()?;
+        let (_, block) = self.blocks.as_ref()?.range(..=addr).next_back()?;
         let i = block.binary_search_by_key(&addr, |entry| entry.0).ok()?;
         Some(&block[i].1)
     }
 
     pub(super) fn insert(&mut self, addr: CellAddr, cell: Cell) -> Option<Cell> {
-        let Some((_, block)) = self.blocks.range_mut(..=addr).next_back() else {
+        let map = Arc::make_mut(self.blocks.get_or_insert_with(Default::default));
+        let Some((_, block)) = map.range_mut(..=addr).next_back() else {
             // Cover the whole gap preceding the first block, including reverse inserts.
             let start = CellAddr::new(1, 1).unwrap_or(addr);
-            self.blocks.insert(start, vec![(addr, cell)]);
+            map.insert(start, vec![(addr, cell)]);
             self.len += 1;
             return None;
         };
@@ -53,7 +55,7 @@ impl CellBlocks {
         if block.len() < BLOCK_LEN {
             block.insert(pos, (addr, cell));
         } else if pos == BLOCK_LEN {
-            self.blocks.insert(addr, vec![(addr, cell)]);
+            map.insert(addr, vec![(addr, cell)]);
         } else {
             // Limit the cost of an edit to one block, even on a large sheet.
             let mid = BLOCK_LEN / 2;
@@ -63,18 +65,22 @@ impl CellBlocks {
             } else {
                 right.insert(pos - mid, (addr, cell));
             }
-            self.blocks.insert(right[0].0, right);
+            map.insert(right[0].0, right);
         }
         self.len += 1;
         None
     }
 
     pub(super) fn remove(&mut self, addr: CellAddr) -> Option<Cell> {
-        let (&start, block) = self.blocks.range_mut(..=addr).next_back()?;
+        let map = Arc::make_mut(self.blocks.as_mut()?);
+        let (&start, block) = map.range_mut(..=addr).next_back()?;
         let i = block.binary_search_by_key(&addr, |entry| entry.0).ok()?;
         let (_, cell) = block.remove(i);
         if block.is_empty() {
-            self.blocks.remove(&start);
+            map.remove(&start);
+            if map.is_empty() {
+                self.blocks = None;
+            }
         } else if block.len() <= block.capacity() / 4 {
             block.shrink_to_fit();
         }
@@ -84,7 +90,8 @@ impl CellBlocks {
 
     pub(super) fn iter(&self) -> impl Iterator<Item = (CellAddr, &Cell)> {
         self.blocks
-            .values()
+            .iter()
+            .flat_map(|map| map.values())
             .flatten()
             .map(|(addr, cell)| (*addr, cell))
     }
@@ -96,19 +103,25 @@ impl CellBlocks {
     ) -> impl Iterator<Item = (CellAddr, &Cell)> {
         let first = self
             .blocks
-            .range(..=start)
-            .next_back()
+            .as_ref()
+            .and_then(|map| map.range(..=start).next_back())
             .map_or(start, |(&key, _)| key);
-        self.blocks.range(first..=end).flat_map(move |(_, block)| {
-            let from = block.partition_point(|entry| entry.0 < start);
-            let to = block.partition_point(|entry| entry.0 <= end);
-            block[from..to].iter().map(|(addr, cell)| (*addr, cell))
-        })
+        self.blocks
+            .iter()
+            .flat_map(move |map| map.range(first..=end))
+            .flat_map(move |(_, block)| {
+                let from = block.partition_point(|entry| entry.0 < start);
+                let to = block.partition_point(|entry| entry.0 <= end);
+                block[from..to].iter().map(|(addr, cell)| (*addr, cell))
+            })
     }
 
     pub(super) fn storage_bytes(&self) -> usize {
+        let Some(map) = self.blocks.as_ref() else {
+            return 0;
+        };
         let overhead = size_of::<CellAddr>() + size_of::<Vec<Entry>>() + BTREE_ENTRY_OVERHEAD;
-        self.blocks.values().fold(0usize, |total, block| {
+        map.values().fold(0usize, |total, block| {
             total
                 .saturating_add(overhead)
                 .saturating_add(block.capacity().saturating_mul(size_of::<Entry>()))
@@ -141,7 +154,7 @@ mod tests {
         for n in 0..1024 {
             cells.insert(addr(n), value(n));
         }
-        assert_eq!(cells.blocks.len(), 1024 / BLOCK_LEN);
+        assert_eq!(cells.blocks.as_ref().unwrap().len(), 1024 / BLOCK_LEN);
         assert!(cells.storage_bytes() < 1024 * (size_of::<Entry>() + 2));
         let mut reverse = CellBlocks::new();
         for n in (0..1024).rev() {

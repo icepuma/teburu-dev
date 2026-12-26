@@ -163,7 +163,7 @@ impl Column {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Columns {
-    bands: BTreeMap<u32, Vec<Column>>,
+    bands: Option<Arc<BTreeMap<u32, Vec<Column>>>>,
     text: Option<SharedText>,
     len: usize,
 }
@@ -171,7 +171,7 @@ pub(super) struct Columns {
 impl Columns {
     pub(super) const fn new() -> Self {
         Self {
-            bands: BTreeMap::new(),
+            bands: None,
             text: None,
             len: 0,
         }
@@ -183,21 +183,25 @@ impl Columns {
 
     pub(super) fn get(&self, addr: CellAddr) -> Option<Entry<'_>> {
         let row = addr.row() - 1;
-        let band = self.bands.get(&(row / ROWS))?;
+        let band = self.bands.as_ref()?.get(&(row / ROWS))?;
         let column = &band[band.binary_search_by_key(&addr.col(), |c| c.col).ok()?];
         column.entry(row % ROWS, self.text.as_ref())
     }
 
     pub(super) fn remove(&mut self, addr: CellAddr) -> Option<Cell> {
         let row = addr.row() - 1;
-        let band = self.bands.get_mut(&(row / ROWS))?;
+        let bands = Arc::make_mut(self.bands.as_mut()?);
+        let band = bands.get_mut(&(row / ROWS))?;
         let i = band.binary_search_by_key(&addr.col(), |c| c.col).ok()?;
         let cell = band[i].remove(row % ROWS, self.text.as_ref())?;
         self.len -= 1;
         if band[i].bits() == [0; 4] {
             band.remove(i);
             if band.is_empty() {
-                self.bands.remove(&(row / ROWS));
+                bands.remove(&(row / ROWS));
+                if bands.is_empty() {
+                    self.bands = None;
+                }
             }
             if self.len == 0 {
                 self.text = None;
@@ -217,10 +221,10 @@ impl Columns {
         let empty = first_row > last_row || first_col > last_col;
         let band_start = (first_row.saturating_sub(1)) / ROWS;
         let band_end = (last_row.saturating_sub(1)) / ROWS;
-        (!empty)
-            .then_some(band_start..=band_end)
+        let bands = (!empty).then_some(self.bands.as_ref()).flatten();
+        bands
             .into_iter()
-            .flat_map(|range| self.bands.range(range))
+            .flat_map(move |map| map.range(band_start..=band_end))
             .flat_map(move |(&band, columns)| {
                 let start = band * ROWS + 1;
                 let col_start = columns.partition_point(|c| c.col < first_col);
@@ -238,21 +242,24 @@ impl Columns {
     }
 
     pub(super) fn extremes(&self) -> impl Iterator<Item = CellAddr> + '_ {
-        self.bands.iter().flat_map(|(&band, columns)| {
-            columns.iter().flat_map(move |c| {
-                let base = band * ROWS + 1;
-                let bits = c.bits();
-                let first = bits.iter().position(|&b| b != 0);
-                let last = bits.iter().rposition(|&b| b != 0);
-                [
-                    first.map(|i| i as u32 * 64 + bits[i].trailing_zeros()),
-                    last.map(|i| i as u32 * 64 + 63 - bits[i].leading_zeros()),
-                ]
-                .into_iter()
-                .flatten()
-                .filter_map(move |offset| CellAddr::new(base + offset, c.col).ok())
+        self.bands
+            .iter()
+            .flat_map(|map| map.iter())
+            .flat_map(|(&band, columns)| {
+                columns.iter().flat_map(move |c| {
+                    let base = band * ROWS + 1;
+                    let bits = c.bits();
+                    let first = bits.iter().position(|&b| b != 0);
+                    let last = bits.iter().rposition(|&b| b != 0);
+                    [
+                        first.map(|i| i as u32 * 64 + bits[i].trailing_zeros()),
+                        last.map(|i| i as u32 * 64 + 63 - bits[i].leading_zeros()),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(move |offset| CellAddr::new(base + offset, c.col).ok())
+                })
             })
-        })
     }
 
     pub(super) fn bytes(&self) -> usize {
@@ -263,12 +270,14 @@ impl Columns {
                 bytes = bytes.saturating_add(cell.heap_bytes());
             }
         }
-        for band in self.bands.values() {
-            bytes = bytes
-                .saturating_add(BTREE_ENTRY_OVERHEAD + size_of::<(u32, Vec<Column>)>())
-                .saturating_add(band.capacity() * size_of::<Column>());
-            for c in band {
-                bytes = bytes.saturating_add(c.bytes());
+        if let Some(map) = self.bands.as_ref() {
+            for band in map.values() {
+                bytes = bytes
+                    .saturating_add(BTREE_ENTRY_OVERHEAD + size_of::<(u32, Vec<Column>)>())
+                    .saturating_add(band.capacity() * size_of::<Column>());
+                for c in band {
+                    bytes = bytes.saturating_add(c.bytes());
+                }
             }
         }
         bytes
@@ -441,7 +450,8 @@ impl SheetDataBuilder {
         }
         if !columns.is_empty() {
             columns.shrink_to_fit();
-            self.data.columns.bands.insert(band, columns);
+            let bands = Arc::make_mut(self.data.columns.bands.get_or_insert_with(Default::default));
+            bands.insert(band, columns);
         }
     }
 

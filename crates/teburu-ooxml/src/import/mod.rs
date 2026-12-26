@@ -10,6 +10,7 @@
 //! are reported through [`teburu_core::FidelityReport`].
 
 mod external_links;
+mod metadata;
 mod rich_text;
 mod shared_strings;
 mod sheet;

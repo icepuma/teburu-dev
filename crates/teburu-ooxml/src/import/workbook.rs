@@ -12,8 +12,8 @@ use teburu_core::{
 
 use crate::error::{OoxmlError, OoxmlResult};
 use crate::import::{
-    external_links, find_shared_strings_part, parse_xsd_bool, payload_for, shared_strings, sheet,
-    tables, validate_limits, workbook_id,
+    external_links, find_shared_strings_part, metadata, parse_xsd_bool, payload_for,
+    shared_strings, sheet, tables, validate_limits, workbook_id,
 };
 use crate::opc::{Relationship, RelationshipTarget};
 use crate::package::OoxmlPackage;
@@ -68,6 +68,7 @@ pub(crate) fn parse_workbook_model(
         }
         None => shared_strings::SharedStrings::empty(),
     };
+    let dynamic_cm = metadata::parse_dynamic_array_metadata(package, limits)?;
 
     let id = workbook_id(package, workbook_xml);
     let calc_settings = parsed.calc_settings();
@@ -134,6 +135,7 @@ pub(crate) fn parse_workbook_model(
                     target.as_str(),
                     input,
                     &shared_strings,
+                    &dynamic_cm,
                     date_system,
                     limits,
                     remaining,

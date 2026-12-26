@@ -17,11 +17,13 @@ fn compare(xml: &str, depth: u32, budget: u64) -> OoxmlResult<SheetData> {
         max_copied: u64::MAX,
     };
     let limits = Limits::default().with_max_xml_depth(depth);
+    let empty_cm = BTreeSet::new();
     let parse = |input: &mut dyn Read| {
         parse_worksheet(
             "sheet",
             input,
             &shared,
+            &empty_cm,
             DateSystem::default(),
             &limits,
             budget,
@@ -131,6 +133,7 @@ fn shared_members_match_events_before_and_after_the_master() {
         "sheet",
         &mut xml.as_bytes(),
         &SharedStrings::empty(),
+        &BTreeSet::new(),
         DateSystem::default(),
         &Limits::default(),
         3,
@@ -182,6 +185,7 @@ fn direct_cells(xml: &str) -> u64 {
         "sheet",
         &mut xml.as_bytes(),
         &SharedStrings::empty(),
+        &BTreeSet::new(),
         DateSystem::default(),
         &Limits::default(),
         100,
@@ -254,5 +258,44 @@ fn cell_strings_decode_character_escapes() {
     ] {
         let cell = data.get(CellAddr::parse_a1(addr).unwrap()).unwrap();
         assert_eq!(cell.cached_value(), Some(&CellValue::text(expected)));
+    }
+}
+
+#[test]
+fn dynamic_array_metadata_and_empty_volatile_children_import_as_values() {
+    let xml = r#"<worksheet><sheetData>
+        <row r="1"><c r="A1" cm="1"><f t="array" ref="A1:A3">SEQUENCE(3)</f><v>1</v></c></row>
+        <row r="2"><c r="A2"><f ca="1"/><v>2</v></c></row>
+        <row r="3"><c r="A3"><f ca="1"></f><v>3</v></c></row>
+    </sheetData></worksheet>"#;
+    let shared = SharedStrings {
+        entries: teburu_core::sheet::SharedText::new(Vec::new()),
+        guides: BTreeMap::new(),
+        copied: std::cell::Cell::new(0),
+        max_copied: u64::MAX,
+    };
+    let limits = Limits::default();
+    let dynamic_cm = BTreeSet::from([1u32]);
+    let data = parse_worksheet(
+        "sheet",
+        &mut xml.as_bytes(),
+        &shared,
+        &dynamic_cm,
+        DateSystem::default(),
+        &limits,
+        10,
+        None,
+    )
+    .expect("parse worksheet");
+    let anchor = data.get(CellAddr::parse_a1("A1").unwrap()).unwrap();
+    assert!(matches!(
+        anchor.formula().unwrap().kind(),
+        FormulaKind::DynamicArray { range: Some(range) }
+            if range == RangeRef::parse_a1("A1:A3").unwrap()
+    ));
+    for (a1, expected) in [("A2", 2.0), ("A3", 3.0)] {
+        let child = data.get(CellAddr::parse_a1(a1).unwrap()).unwrap();
+        assert!(child.formula().is_none(), "{a1} should be a value cell");
+        assert_eq!(child.cached_value(), Some(&CellValue::Number(expected)));
     }
 }

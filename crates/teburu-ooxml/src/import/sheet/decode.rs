@@ -74,7 +74,7 @@ pub(super) fn consume_cells(
     row: u32,
     previous: &mut u32,
     shared: &SharedStrings,
-    cells: &mut WorksheetCells,
+    cells: &mut WorksheetCells<'_>,
 ) -> OoxmlResult<u64> {
     let mut count = 0;
     while let Some((reference, scalar, tail)) = simple_cell(rest) {
@@ -134,6 +134,9 @@ fn simple_cell(input: &[u8]) -> Option<(&str, Scalar<'_>, &[u8])> {
         }
         let (expr, index, tail) = if let Some(body) = formula.strip_prefix(b">") {
             let (expr, tail) = plain_text(body)?;
+            if expr.trim().is_empty() {
+                return None;
+            }
             (expr, None, tail.strip_prefix(b"</f>")?)
         } else {
             let raw = formula.strip_prefix(b" t=\"shared\" si=\"")?;
@@ -264,7 +267,7 @@ fn store_scalar(
     addr: CellAddr,
     scalar: Scalar<'_>,
     shared: &SharedStrings,
-    cells: &mut WorksheetCells,
+    cells: &mut WorksheetCells<'_>,
 ) -> OoxmlResult<()> {
     let ok = match scalar {
         Scalar::SharedMember(index, cached, style) => {
@@ -365,7 +368,7 @@ pub(super) fn finish_cell(
     part: &str,
     shared: &SharedStrings,
     date_system: DateSystem,
-    cells: &mut WorksheetCells,
+    cells: &mut WorksheetCells<'_>,
 ) -> OoxmlResult<()> {
     let CellState {
         addr,
@@ -433,6 +436,28 @@ pub(super) fn finish_cell(
             });
             return Ok(());
         }
+        if matches!(formula_kind, FormulaKind::Normal) && formula_raw.trim().is_empty() {
+            cells.check_budget()?;
+            cells.pending_empty_formulas.push((addr, cached, indexes));
+            return Ok(());
+        }
+        let formula_kind = if matches!(formula_kind, FormulaKind::Array { .. })
+            && indexes.cm.is_some_and(|cm| cells.dynamic_cm.contains(&cm))
+        {
+            if let Some(range) = formula_range
+                && range.cell_count() > 1
+            {
+                cells.dynamic_ranges.push((addr, range));
+            }
+            FormulaKind::dynamic_array(formula_range)
+        } else {
+            if let FormulaKind::DynamicArray { range: Some(range) } = formula_kind
+                && range.cell_count() > 1
+            {
+                cells.dynamic_ranges.push((addr, range));
+            }
+            formula_kind
+        };
         Cell::from_formula(Formula::new(formula_raw, formula_kind).with_cached(cached))
     } else {
         guide = inline_rich.take_phonetic();

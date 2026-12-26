@@ -7,7 +7,7 @@ mod decode;
 use decode::{consume_cells, finish_cell};
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use quick_xml::events::{BytesStart, Event};
@@ -41,13 +41,16 @@ struct SharedGroup {
     range: Option<RangeRef>,
 }
 
-struct WorksheetCells {
+struct WorksheetCells<'a> {
     data: SheetDataBuilder,
     remaining_cells: u64,
     max_cells: u64,
     scratch: String,
     groups: BTreeMap<u32, SharedGroup>,
     pending: Vec<PendingSharedFormula>,
+    dynamic_cm: &'a BTreeSet<u32>,
+    dynamic_ranges: Vec<(CellAddr, RangeRef)>,
+    pending_empty_formulas: Vec<(CellAddr, Option<CellValue>, CellIndexes)>,
 }
 
 struct PendingSharedFormula {
@@ -79,9 +82,13 @@ impl CellIndexes {
     }
 }
 
-impl WorksheetCells {
+impl WorksheetCells<'_> {
     fn check_budget(&self) -> OoxmlResult<()> {
-        if self.data.len() as u64 + self.pending.len() as u64 >= self.remaining_cells {
+        if self.data.len() as u64
+            + self.pending.len() as u64
+            + self.pending_empty_formulas.len() as u64
+            >= self.remaining_cells
+        {
             return Err(OoxmlError::CellLimitExceeded {
                 limit: self.max_cells,
             });
@@ -100,6 +107,23 @@ impl WorksheetCells {
                 pending.addr,
                 pending.indexes.apply(Cell::from_formula(formula)),
             );
+        }
+        // Volatile dynamic-array spill children carry empty `<f ca="1"/>` tags.
+        // Store them as their cached values when inside an imported dynamic range.
+        for (addr, cached, indexes) in self.pending_empty_formulas {
+            let in_dynamic_spill = self
+                .dynamic_ranges
+                .iter()
+                .any(|&(anchor, range)| anchor != addr && range.contains(addr));
+            let cell = if in_dynamic_spill {
+                Cell::from_value(cached.unwrap_or_default())
+            } else {
+                Cell::from_formula(Formula::new("", FormulaKind::Normal).with_cached(cached))
+            };
+            let cell = indexes.apply(cell);
+            if !cell.is_blank_storage() {
+                data.insert(addr, cell);
+            }
         }
         data
     }
@@ -140,10 +164,15 @@ fn invalid_worksheet(part: &str, detail: impl Into<String>) -> OoxmlError {
 ///
 /// `remaining_cells` is the remaining workbook-wide cell budget
 /// (`limits.max_cells` minus cells already stored on earlier sheets).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal worksheet parser threads shared strings, metadata, limits, and profiling"
+)]
 pub(crate) fn parse_worksheet(
     part: &str,
     xml: &mut dyn std::io::Read,
     shared: &SharedStrings,
+    dynamic_cm: &BTreeSet<u32>,
     date_system: DateSystem,
     limits: &Limits,
     remaining_cells: u64,
@@ -156,6 +185,9 @@ pub(crate) fn parse_worksheet(
         scratch: String::new(),
         groups: BTreeMap::new(),
         pending: Vec::new(),
+        dynamic_cm,
+        dynamic_ranges: Vec::new(),
+        pending_empty_formulas: Vec::new(),
     };
     let mut fast_cells = 0u64;
     let mut root_checked = false;
