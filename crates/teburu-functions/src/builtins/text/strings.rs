@@ -1,14 +1,15 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, PatternToken, Value, arg_bool_or,
     arg_number, arg_number_or, arg_raw, arg_text, arg_value, coerce_to_number, coerce_to_text,
-    is_missing_slot, lift_unary, number_value, parse_number_text, trunc_i64, value_to_array,
+    is_missing_slot, lift_unary_with_fuel, number_value, parse_number_text, trunc_i64,
+    value_to_array,
 };
 use teburu_calc::operators::MAX_TEXT_CHARS;
 
 pub(super) fn fn_len(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => number_value(text.chars().count() as f64),
@@ -33,7 +34,7 @@ fn left_or_right(
         count.trunc() as usize
     };
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => {
@@ -435,7 +436,7 @@ pub(super) fn fn_trim(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => {
@@ -453,7 +454,7 @@ pub(super) fn fn_lower(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => Value::Text(locale.lower(&text)),
@@ -468,7 +469,7 @@ pub(super) fn fn_upper(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => Value::Text(locale.upper(&text)),
@@ -483,7 +484,7 @@ pub(super) fn fn_proper(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => Value::Text(locale.proper(&text)),
@@ -604,7 +605,7 @@ pub(super) fn fn_value(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Number(number) => Value::Number(*number),
         Value::Text(text) => match parse_number_text(text, &locale) {
             Ok(number) => number_value(number),
@@ -670,7 +671,7 @@ pub(super) fn fn_char(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => match trunc_i64(number) {
@@ -691,7 +692,7 @@ pub(super) fn fn_code(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => match text.chars().next() {
@@ -709,7 +710,7 @@ pub(super) fn fn_clean(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => Value::Text(
@@ -755,7 +756,7 @@ pub(super) fn fn_rept(
 
 pub(super) fn fn_t(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Text(text) => Value::Text(text.clone()),
         Value::Error(error) => Value::Error(*error),
         _ => Value::Text(String::new()),
@@ -768,7 +769,7 @@ pub(super) fn fn_unichar(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => match trunc_i64(number) {
@@ -791,7 +792,7 @@ pub(super) fn fn_unicode(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => match text.chars().next() {

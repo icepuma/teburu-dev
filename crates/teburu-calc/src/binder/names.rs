@@ -111,7 +111,7 @@ impl Binder<'_> {
                     span,
                 );
             }
-            if let Some(lambda) = self.try_bind_eta_lambda(&name.text, 1, span) {
+            if let Some(lambda) = self.try_bind_eta_lambda(&name.text, None, span) {
                 return lambda;
             }
             if is_hidden_local_syntax(&name.text) {

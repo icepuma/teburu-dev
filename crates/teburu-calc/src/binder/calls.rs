@@ -138,7 +138,7 @@ impl Binder<'_> {
     fn bind_call_args(&mut self, canonical: &str, args: &[Expr]) -> Vec<BoundExpr> {
         let eta_target = match canonical {
             "BYROW" | "BYCOL" if args.len() == 2 => Some((1usize, 1usize)),
-            "REDUCE" | "SCAN" if args.len() == 3 => Some((2usize, 2usize)),
+            "REDUCE" | "SCAN" | "MAKEARRAY" if args.len() == 3 => Some((2usize, 2usize)),
             "MAP" if args.len() >= 2 => Some((args.len() - 1, args.len() - 1)),
             _ => None,
         };
@@ -149,7 +149,8 @@ impl Binder<'_> {
                     && index == target_index
                     && let ExprKind::Name(name) = &arg.kind
                     && name.qualifier.is_none()
-                    && let Some(lambda) = self.try_bind_eta_lambda(&name.text, arity, arg.span)
+                    && let Some(lambda) =
+                        self.try_bind_eta_lambda(&name.text, Some(arity), arg.span)
                 {
                     return lambda;
                 }
@@ -163,7 +164,7 @@ impl Binder<'_> {
     pub(super) fn try_bind_eta_lambda(
         &mut self,
         raw_name: &str,
-        arity: usize,
+        explicit_arity: Option<usize>,
         span: Span,
     ) -> Option<BoundExpr> {
         let prefix_len = "_xleta.".len();
@@ -180,6 +181,7 @@ impl Binder<'_> {
             return None;
         }
         let canonical = canonical_function_name(fn_name);
+        let arity = explicit_arity.unwrap_or_else(|| if canonical == "PERCENTOF" { 2 } else { 1 });
         let mut params = Vec::with_capacity(arity);
         let mut call_args = Vec::with_capacity(arity);
         for index in 0..arity {

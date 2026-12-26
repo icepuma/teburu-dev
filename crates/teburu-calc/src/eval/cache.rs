@@ -403,6 +403,7 @@ impl Evaluator<'_> {
             && self.cycle_overrides.is_empty()
             && self.spill_child_values.is_empty()
             && self.known_spill_owner.is_empty()
+            && (!self.trace_enabled || self.max_trace_entries == 0)
         {
             let cell = self
                 .workbook

@@ -1,6 +1,6 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, Value, arg_number, arg_number_or,
-    arg_value, coerce_to_number, coerce_to_text, lift_unary, number_value, trunc_i64,
+    arg_value, coerce_to_number, coerce_to_text, lift_unary_with_fuel, number_value, trunc_i64,
 };
 
 fn digit_char(digit: u32) -> char {
@@ -60,7 +60,7 @@ pub(super) fn fn_base(
     }
     let min_length = min_length.trunc() as usize;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => match base_text(number, radix, min_length) {
@@ -83,7 +83,7 @@ pub(super) fn fn_decimal(
     }
     let radix = radix.trunc() as u32;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => match decimal_text(&text, radix) {
@@ -244,7 +244,7 @@ pub(super) fn fn_roman(
         return Err(ExcelError::Value.into());
     };
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => {
@@ -327,7 +327,7 @@ pub(super) fn fn_arabic(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => match arabic_value(&text) {

@@ -16,7 +16,7 @@ use teburu_calc::value::{Array, Value};
 
 use super::{meta, register_native, volatile_metadata};
 use teburu_calc::helpers::{
-    arg_raw, arg_text, arg_value, is_missing_slot, lift_unary, reference_populated_values,
+    arg_raw, arg_text, arg_value, is_missing_slot, lift_unary_with_fuel, reference_populated_values,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
@@ -254,8 +254,10 @@ fn eval_if_array(
         None
     };
     let else_val = if need_false {
-        if is_missing_slot(args, 2) {
+        if args.len() < 3 {
             Some(Value::Bool(false))
+        } else if is_missing_slot(args, 2) {
+            Some(Value::Number(0.0))
         } else {
             Some(branch_value(arg_value(ctx, args, 2)?))
         }
@@ -316,6 +318,69 @@ fn eval_if_array(
     Ok(Value::Array(ctx.make_array(rows, cols, out)?))
 }
 
+fn eval_error_fallback_array(
+    ctx: &mut dyn FunctionContext,
+    val_arr: Array,
+    args: &[CallArg<'_>],
+    only_na: bool,
+) -> FunctionResult<Value> {
+    let matches_err = |item: &Value| {
+        if only_na {
+            matches!(item, Value::Error(ExcelError::Na))
+        } else {
+            item.is_error()
+        }
+    };
+    if !val_arr.values().iter().any(matches_err) {
+        return Ok(Value::Array(val_arr));
+    }
+    let fb_val = if is_missing_slot(args, 1) {
+        Value::Number(0.0)
+    } else {
+        branch_value(arg_value(ctx, args, 1)?)
+    };
+    let fb_arr = fb_val.as_array();
+    let rows = val_arr.rows().max(fb_arr.map_or(1, Array::rows));
+    let cols = val_arr.cols().max(fb_arr.map_or(1, Array::cols));
+    let cells = (rows as u64).saturating_mul(cols as u64);
+    if cells > ctx.max_array_cells() {
+        return Err(teburu_calc::error::EvalError::ArrayLimitExceeded {
+            cells,
+            limit: ctx.max_array_cells(),
+        }
+        .into());
+    }
+    ctx.consume_fuel(cells)?;
+    let mut out = Vec::with_capacity(rows.saturating_mul(cols));
+    for row in 0..rows {
+        for col in 0..cols {
+            let vr = if val_arr.rows() == 1 { 0 } else { row };
+            let vc = if val_arr.cols() == 1 { 0 } else { col };
+            let Some(item) = val_arr.get(vr, vc) else {
+                out.push(Value::Error(ExcelError::Na));
+                continue;
+            };
+            if matches_err(item) {
+                let replacement = match fb_arr {
+                    None => fb_val.clone(),
+                    Some(array) => {
+                        let fr = if array.rows() == 1 { 0 } else { row };
+                        let fc = if array.cols() == 1 { 0 } else { col };
+                        array
+                            .get(fr, fc)
+                            .cloned()
+                            .unwrap_or(Value::Error(ExcelError::Na))
+                    }
+                };
+                out.push(replacement);
+            } else {
+                out.push(item.clone());
+            }
+        }
+    }
+    Ok(Value::Array(ctx.make_array(rows, cols, out)?))
+}
+
 fn fn_if(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let condition_value = arg_value(ctx, args, 0)?;
     if let Value::Array(cond_arr) = condition_value {
@@ -324,7 +389,7 @@ fn fn_if(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<
     let condition = coerce_to_bool(&condition_value)?;
     if condition {
         eval_branch(ctx, args, 1)
-    } else if is_missing_slot(args, 2) {
+    } else if args.len() < 3 {
         Ok(Value::Bool(false))
     } else {
         eval_branch(ctx, args, 2)
@@ -333,19 +398,19 @@ fn fn_if(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<
 
 fn fn_iferror(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    if value.is_error() {
-        eval_branch(ctx, args, 1)
-    } else {
-        Ok(value)
+    match value {
+        Value::Array(arr) => eval_error_fallback_array(ctx, arr, args, false),
+        other if other.is_error() => eval_branch(ctx, args, 1),
+        other => Ok(other),
     }
 }
 
 fn fn_ifna(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    if matches!(value, Value::Error(ExcelError::Na)) {
-        eval_branch(ctx, args, 1)
-    } else {
-        Ok(value)
+    match value {
+        Value::Array(arr) => eval_error_fallback_array(ctx, arr, args, true),
+        Value::Error(ExcelError::Na) => eval_branch(ctx, args, 1),
+        other => Ok(other),
     }
 }
 
@@ -471,7 +536,7 @@ fn fn_xor(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult
 
 fn fn_not(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_bool(other) {
             Ok(boolean) => Value::Bool(!boolean),
@@ -482,47 +547,47 @@ fn fn_not(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult
 
 fn fn_isblank(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         Value::Bool(matches!(value, Value::Empty))
     })
 }
 
 fn fn_iserror(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| Value::Bool(value.is_error()))
+    lift_unary_with_fuel(ctx, value, |value| Value::Bool(value.is_error()))
 }
 
 fn fn_iserr(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         Value::Bool(matches!(value, Value::Error(error) if *error != ExcelError::Na))
     })
 }
 
 fn fn_isna(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         Value::Bool(matches!(value, Value::Error(ExcelError::Na)))
     })
 }
 
 fn fn_isnumber(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         Value::Bool(matches!(value, Value::Number(_)))
     })
 }
 
 fn fn_istext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         Value::Bool(matches!(value, Value::Text(_)))
     })
 }
 
 fn fn_islogical(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         Value::Bool(matches!(value, Value::Bool(_)))
     })
 }
@@ -602,7 +667,7 @@ fn fn_na(_ctx: &mut dyn FunctionContext, _args: &[CallArg<'_>]) -> FunctionResul
 
 fn fn_n(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Number(number) => Value::Number(*number),
         Value::Bool(boolean) => Value::Number(if *boolean { 1.0 } else { 0.0 }),
         Value::Text(_) | Value::Empty | Value::Missing => Value::Number(0.0),
@@ -637,7 +702,7 @@ fn parity_boolean(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, move |value| match value {
+    lift_unary_with_fuel(ctx, value, move |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => {
@@ -660,7 +725,7 @@ fn fn_isodd(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResu
 
 fn fn_isnontext(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         Value::Bool(!matches!(value, Value::Text(_)))
     })
 }

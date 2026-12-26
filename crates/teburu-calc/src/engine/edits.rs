@@ -101,6 +101,82 @@ impl WorkbookSession<'_> {
             .and_then(|cell| cell.formula())
             .is_some();
         let new_is_formula = matches!(edit, CellEdit::SetFormula { .. });
+        // Check whether `addr` sits inside an imported dynamic-array spill
+        // range (even before the first calculation or when typing the same
+        // scalar value as Excel's cached spill child).
+        let mut stale_anchors: Vec<(CellAddr, teburu_core::address::RangeRef)> = Vec::new();
+        for (s, anchor, range) in &self.compiled.imported_spill_ranges {
+            if s == sheet_id && *anchor != addr && range.contains(addr) {
+                stale_anchors.push((*anchor, *range));
+            }
+        }
+        for ((s, anchor), info) in &self.evaluation.spills {
+            if s == sheet_id
+                && *anchor != addr
+                && info.bounds.contains(addr)
+                && !stale_anchors.iter().any(|(a, _)| a == anchor)
+            {
+                stale_anchors.push((*anchor, info.bounds));
+            }
+        }
+        let mut broke_imported_spill = false;
+        if !stale_anchors.is_empty()
+            && let Some(sheet) = self.workbook.sheet_mut(sheet_id)
+        {
+            for (anchor, _) in &stale_anchors {
+                let found = sheet.data().get_compact(*anchor).and_then(|cell| {
+                    let formula = cell.formula()?;
+                    let teburu_core::sheet::FormulaKind::DynamicArray {
+                        range: Some(imported),
+                    } = formula.kind()
+                    else {
+                        return None;
+                    };
+                    if !imported.contains(addr) {
+                        return None;
+                    }
+                    let updated = CoreFormula::new(
+                        formula.raw_text().to_owned(),
+                        teburu_core::sheet::FormulaKind::dynamic_array(None),
+                    )
+                    .with_cached(formula.cached_value().cloned());
+                    let mut next = Cell::from_formula(updated);
+                    if let Some(style) = cell.style_index() {
+                        next = next.with_style_index(style);
+                    }
+                    if let Some(cm) = cell.metadata_cm() {
+                        next = next.with_metadata_cm(cm);
+                    }
+                    if let Some(vm) = cell.metadata_vm() {
+                        next = next.with_metadata_vm(vm);
+                    }
+                    Some((next, imported))
+                });
+                if let Some((next, imported)) = found {
+                    broke_imported_spill = true;
+                    sheet.data_mut().insert(*anchor, next);
+                    // Remove untouched imported cached spill siblings so only
+                    // real user edits (like `addr`) remain as obstructions.
+                    let siblings: Vec<CellAddr> = sheet
+                        .data()
+                        .iter_range_compact(imported)
+                        .filter(|(other, cell)| {
+                            *other != *anchor && *other != addr && cell.formula().is_none()
+                        })
+                        .map(|(other, _)| other)
+                        .collect();
+                    for sibling in siblings {
+                        sheet.data_mut().remove(sibling);
+                    }
+                    self.pending_edits.insert((sheet_id.clone(), *anchor));
+                }
+            }
+            if broke_imported_spill {
+                self.compiled.imported_spill_ranges.retain(|(s, a, _)| {
+                    !(s == sheet_id && stale_anchors.iter().any(|(sa, _)| sa == a))
+                });
+            }
+        }
         let changed = match edit {
             CellEdit::SetValue { value, .. } => {
                 let old = self
@@ -110,10 +186,12 @@ impl WorkbookSession<'_> {
                 let same = old
                     .and_then(|cell| cell.value())
                     .is_some_and(|existing| existing == value);
-                if !same && let Some(sheet) = self.workbook.sheet_mut(sheet_id) {
+                if (!same || broke_imported_spill)
+                    && let Some(sheet) = self.workbook.sheet_mut(sheet_id)
+                {
                     sheet.data_mut().set_value(addr, value.clone());
                 }
-                !same
+                !same || broke_imported_spill
             }
             CellEdit::SetFormula { raw, .. } => {
                 let old_raw = self
@@ -139,55 +217,10 @@ impl WorkbookSession<'_> {
                 if existed && let Some(sheet) = self.workbook.sheet_mut(sheet_id) {
                     sheet.data_mut().remove(addr);
                 }
-                existed
+                existed || broke_imported_spill
             }
         };
         if changed || old_was_formula || new_is_formula {
-            // Once a cell inside an imported dynamic spill range is edited,
-            // clear that anchor's imported range so recalculation sees the
-            // new value as an obstruction instead of a cached spill child.
-            let stale_anchors: Vec<CellAddr> = self
-                .evaluation
-                .spills
-                .iter()
-                .filter(|((s, a), info)| s == sheet_id && *a != addr && info.bounds.contains(addr))
-                .map(|((_, a), _)| *a)
-                .collect();
-            if !stale_anchors.is_empty()
-                && let Some(sheet) = self.workbook.sheet_mut(sheet_id)
-            {
-                for anchor in stale_anchors {
-                    let cleared = sheet.data().get_compact(anchor).and_then(|cell| {
-                        let formula = cell.formula()?;
-                        matches!(
-                            formula.kind(),
-                            teburu_core::sheet::FormulaKind::DynamicArray { range: Some(r) }
-                                if r.contains(addr)
-                        )
-                        .then(|| {
-                            let updated = CoreFormula::new(
-                                formula.raw_text().to_owned(),
-                                teburu_core::sheet::FormulaKind::dynamic_array(None),
-                            )
-                            .with_cached(formula.cached_value().cloned());
-                            let mut next = Cell::from_formula(updated);
-                            if let Some(style) = cell.style_index() {
-                                next = next.with_style_index(style);
-                            }
-                            if let Some(cm) = cell.metadata_cm() {
-                                next = next.with_metadata_cm(cm);
-                            }
-                            if let Some(vm) = cell.metadata_vm() {
-                                next = next.with_metadata_vm(vm);
-                            }
-                            next
-                        })
-                    });
-                    if let Some(next) = cleared {
-                        sheet.data_mut().insert(anchor, next);
-                    }
-                }
-            }
             self.pending_edits.insert(key);
             if old_was_formula || new_is_formula {
                 self.pending_formula_change = true;

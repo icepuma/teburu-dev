@@ -68,7 +68,7 @@ use super::capability_helpers::{CapabilityLookup, argument_key_from_values, look
 use super::{meta, register_native};
 use teburu_calc::helpers::{
     arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
-    lift_unary, number_value, trunc_i64, value_to_array,
+    lift_unary_with_fuel, number_value, trunc_i64, value_to_array,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {

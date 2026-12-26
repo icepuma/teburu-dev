@@ -1,8 +1,8 @@
 use super::{
     BinaryOp, BoundExpr, BoundExprKind, CalcEnvironment, CallTarget, CellKey, DIAG_SPILL_INVALID,
     DIAG_SPILL_NOT_SPILLED, EvalError, Evaluator, ExcelError, PrecedentTrace, Reference,
-    ReferenceResolution, Severity, SheetTarget, SpillStatus, Value, apply_percent,
-    apply_reference_operator, apply_unary, excel_error_from_literal, normalize_range,
+    ReferenceResolution, Severity, SheetTarget, SpillStatus, Value, apply_percent_with_fuel,
+    apply_reference_operator, apply_unary_with_fuel, excel_error_from_literal, normalize_range,
 };
 use crate::registry::FunctionContext;
 use crate::value::Area;
@@ -133,7 +133,12 @@ impl Evaluator<'_> {
                 }
                 _ => {
                     let locale = self.environment.locale().clone();
-                    apply_percent(&value, &locale, self.limits.max_array_cells)?
+                    apply_percent_with_fuel(
+                        &value,
+                        &locale,
+                        self.limits.max_array_cells,
+                        |steps| self.fuel.consume(steps),
+                    )?
                 }
             };
             if index > 0 && !joins_references(chain[index - 1]) {
@@ -208,7 +213,9 @@ impl Evaluator<'_> {
             BoundExprKind::Unary { op, operand } => {
                 let value = self.eval_scalar_expr(operand)?;
                 let locale = self.environment.locale().clone();
-                apply_unary(*op, &value, &locale, self.limits.max_array_cells)
+                apply_unary_with_fuel(*op, &value, &locale, self.limits.max_array_cells, |steps| {
+                    self.fuel.consume(steps)
+                })
             }
             // One operator needs no list of the operators to its left.
             BoundExprKind::Binary { op, left, right }

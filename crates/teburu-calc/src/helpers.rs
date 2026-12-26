@@ -212,6 +212,33 @@ where
     }
 }
 
+/// Applies a scalar function elementwise to arrays while charging one fuel step
+/// per lifted element.
+///
+/// # Errors
+///
+/// Returns [`FunctionError::Eval`] if evaluation exhausts fuel or the lifted
+/// result exceeds the configured array cell limit.
+pub fn lift_unary_with_fuel<F>(
+    ctx: &mut dyn FunctionContext,
+    value: Value,
+    func: F,
+) -> FunctionResult<Value>
+where
+    F: Fn(&Value) -> Value,
+{
+    match value {
+        Value::Array(array) => {
+            let cells = u64::try_from(array.len()).unwrap_or(u64::MAX);
+            ctx.consume_fuel(cells)?;
+            let values = array.values().iter().map(&func).collect();
+            let lifted = ctx.make_array(array.rows(), array.cols(), values)?;
+            Ok(Value::Array(lifted))
+        }
+        other => Ok(func(&other)),
+    }
+}
+
 /// Materializes an argument value (array, single-area reference, or scalar)
 /// into a 2D array.
 ///

@@ -50,8 +50,26 @@ pub fn apply_unary(
     locale: &Locale,
     max_array_cells: u64,
 ) -> Result<Value, EvalError> {
+    apply_unary_with_fuel(op, value, locale, max_array_cells, |_| Ok(()))
+}
+
+pub(crate) fn apply_unary_with_fuel(
+    op: UnaryOp,
+    value: &Value,
+    locale: &Locale,
+    max_array_cells: u64,
+    mut charge_fuel: impl FnMut(u64) -> Result<(), EvalError>,
+) -> Result<Value, EvalError> {
     match value {
         Value::Array(array) => {
+            let cells = u64::try_from(array.len()).unwrap_or(u64::MAX);
+            if cells > max_array_cells {
+                return Err(EvalError::ArrayLimitExceeded {
+                    cells,
+                    limit: max_array_cells,
+                });
+            }
+            charge_fuel(cells)?;
             let mut values = Vec::with_capacity(array.len());
             for item in array.values() {
                 values.push(unary_scalar(op, item, locale));
@@ -73,8 +91,25 @@ pub fn apply_percent(
     locale: &Locale,
     max_array_cells: u64,
 ) -> Result<Value, EvalError> {
+    apply_percent_with_fuel(value, locale, max_array_cells, |_| Ok(()))
+}
+
+pub(crate) fn apply_percent_with_fuel(
+    value: &Value,
+    locale: &Locale,
+    max_array_cells: u64,
+    mut charge_fuel: impl FnMut(u64) -> Result<(), EvalError>,
+) -> Result<Value, EvalError> {
     match value {
         Value::Array(array) => {
+            let cells = u64::try_from(array.len()).unwrap_or(u64::MAX);
+            if cells > max_array_cells {
+                return Err(EvalError::ArrayLimitExceeded {
+                    cells,
+                    limit: max_array_cells,
+                });
+            }
+            charge_fuel(cells)?;
             let mut values = Vec::with_capacity(array.len());
             for item in array.values() {
                 values.push(percent_scalar(item, locale));
@@ -137,6 +172,7 @@ pub(crate) fn apply_binary_with_fuel(
             limit: max_array_cells,
         });
     }
+    charge_fuel(cells)?;
     let mut values = Vec::with_capacity(rows.saturating_mul(cols));
     for row in 0..rows {
         for col in 0..cols {

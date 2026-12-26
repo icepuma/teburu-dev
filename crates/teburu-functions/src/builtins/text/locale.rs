@@ -1,6 +1,6 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, Value, arg_raw, arg_value,
-    byte_bound_text, coerce_to_number, coerce_to_text, lift_unary,
+    byte_bound_text, coerce_to_number, coerce_to_text, lift_unary_with_fuel,
 };
 
 use teburu_calc::coerce::{to_fullwidth, to_halfwidth};
@@ -12,7 +12,7 @@ fn width_transform(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match byte_bound_text(value, &locale) {
+    lift_unary_with_fuel(ctx, value, |value| match byte_bound_text(value, &locale) {
         Value::Text(text) => Value::Text(if fullwidth {
             to_fullwidth(&text)
         } else {
@@ -154,7 +154,7 @@ pub(super) fn fn_bahttext(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => match baht_text(number) {

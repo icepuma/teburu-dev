@@ -1,7 +1,7 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, Locale, Value, arg_bool_or,
     arg_number_or, arg_text, arg_value, coerce_to_number, coerce_to_text, format_value_code,
-    lift_unary, number_value, parse_number_text_with_separators, read_separator,
+    lift_unary_with_fuel, number_value, parse_number_text_with_separators, read_separator,
 };
 
 pub(super) fn fn_text(
@@ -21,7 +21,7 @@ pub(super) fn fn_text(
     ctx.consume_fuel(count.saturating_mul(step_cost))?;
     let locale = ctx.locale().clone();
     let date_system = ctx.date_system();
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         if let Value::Error(error) = value {
             return Value::Error(*error);
         }
@@ -45,7 +45,7 @@ pub(super) fn fn_dollar(
     let locale = ctx.locale().clone();
     let symbol = locale.currency_symbol();
     let date_system = ctx.date_system();
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         if let Value::Error(error) = value {
             return Value::Error(*error);
         }
@@ -82,7 +82,7 @@ pub(super) fn fn_fixed(
     let decimals = decimals.trunc();
     let locale = ctx.locale().clone();
     let date_system = ctx.date_system();
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         if let Value::Error(error) = value {
             return Value::Error(*error);
         }
@@ -156,7 +156,7 @@ pub(super) fn fn_numbervalue(
     if grouping == Some(decimal) {
         return Err(ExcelError::Value.into());
     }
-    lift_unary(ctx, value, |value| {
+    lift_unary_with_fuel(ctx, value, |value| {
         let text = match coerce_to_text(value, &locale) {
             Ok(text) => text,
             Err(error) => return Value::Error(error),

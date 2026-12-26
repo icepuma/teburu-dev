@@ -1,6 +1,6 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, Locale, Value, arg_number, arg_number_or,
-    arg_text, arg_value, coerce_to_text, lift_unary, number_value, pattern_tokens,
+    arg_text, arg_value, coerce_to_text, lift_unary_with_fuel, number_value, pattern_tokens,
     wildcard_find_index,
 };
 
@@ -39,7 +39,7 @@ pub(super) fn fn_lenb(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match byte_bound_text(value, &locale) {
+    lift_unary_with_fuel(ctx, value, |value| match byte_bound_text(value, &locale) {
         Value::Text(text) => number_value(text_byte_len(&text) as f64),
         other => other,
     })
@@ -69,7 +69,7 @@ fn left_or_right_byte(
     let value = arg_value(ctx, args, 0)?;
     let limit = byte_count(ctx, args, 1)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match byte_bound_text(value, &locale) {
+    lift_unary_with_fuel(ctx, value, |value| match byte_bound_text(value, &locale) {
         Value::Text(text) => {
             let chars: Vec<char> = text.chars().collect();
             if from_left {

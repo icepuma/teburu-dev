@@ -353,6 +353,7 @@ fn criteria_arg(
             };
             array.get(0, 0).cloned().unwrap_or(Value::Empty)
         }
+        Value::Array(array) if array.len() == 1 => array.get(0, 0).cloned().unwrap_or(Value::Empty),
         other => other,
     };
     Ok(teburu_calc::Criteria::from_value(&value, &locale)?)

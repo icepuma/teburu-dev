@@ -711,7 +711,7 @@ fn fn_countif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
                 .is_some_and(|area| !area.is_single_cell())
                 || reference.areas().len() > 1
         }
-        Value::Array(array) => array.len() > 1,
+        Value::Array(_) => true,
         _ => false,
     };
     if crit_multi {

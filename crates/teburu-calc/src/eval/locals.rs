@@ -165,16 +165,10 @@ impl Evaluator<'_> {
                 }
                 Ok(Value::Error(ExcelError::Value))
             }
-            Value::Array(array) => {
-                if array.len() == 1 {
-                    Ok(array
-                        .get(0, 0)
-                        .cloned()
-                        .unwrap_or(Value::Error(ExcelError::Value)))
-                } else {
-                    Ok(Value::Error(ExcelError::Value))
-                }
-            }
+            Value::Array(array) => Ok(array
+                .get(0, 0)
+                .cloned()
+                .unwrap_or(Value::Error(ExcelError::Value))),
             other => self.deref_final(other),
         }
     }

@@ -5,13 +5,13 @@
 //! `IFERROR`, `IFNA`, `IFS`, `SWITCH`). Rare constructs fall back
 //! cleanly to [`Evaluator::eval_expr`].
 
-use std::cmp::Ordering;
+mod lazy;
 
 use super::{
     BinaryOp, CellAddr, CellKey, DIAG_FUNCTION_ARITY, DIAG_FUNCTION_UNKNOWN, DIAG_SPILL_INVALID,
     DIAG_SPILL_NOT_SPILLED, EvalError, Evaluator, ExcelError, FunctionError, RangeRef, Reference,
-    Severity, SheetId, SpillStatus, Value, apply_percent, apply_reference_operator, apply_unary,
-    excel_error_from_literal, normalize_range,
+    Severity, SheetId, SpillStatus, Value, apply_percent_with_fuel, apply_reference_operator,
+    apply_unary_with_fuel, excel_error_from_literal, normalize_range,
 };
 use crate::coerce::coerce_to_bool;
 use crate::compiled::{CompactExpr, CompiledWorkbook, ExprId, InlineLazy};
@@ -316,7 +316,12 @@ impl Evaluator<'_> {
                 }
                 _ => {
                     let locale = self.environment.locale().clone();
-                    apply_percent(&value, &locale, self.limits.max_array_cells)?
+                    apply_percent_with_fuel(
+                        &value,
+                        &locale,
+                        self.limits.max_array_cells,
+                        |steps| self.fuel.consume(steps),
+                    )?
                 }
             };
             if index > 0 && !joins_compiled_references(*compiled.expr(chain[index - 1])) {
@@ -392,7 +397,9 @@ impl Evaluator<'_> {
             CompactExpr::Unary(op, operand) => {
                 let value = self.eval_compiled_scalar(compiled, operand)?;
                 let locale = self.environment.locale().clone();
-                apply_unary(op, &value, &locale, self.limits.max_array_cells)
+                apply_unary_with_fuel(op, &value, &locale, self.limits.max_array_cells, |steps| {
+                    self.fuel.consume(steps)
+                })
             }
             CompactExpr::Binary(op, left, right)
                 if !joins_compiled_references(*compiled.expr(id))
@@ -562,218 +569,6 @@ impl Evaluator<'_> {
                     "spill operator requires a reference operand",
                 );
                 Ok(Value::Error(ExcelError::Ref))
-            }
-        }
-    }
-
-    fn eval_compiled_lazy_branch(
-        &mut self,
-        compiled: &CompiledWorkbook,
-        args: &[ExprId],
-        index: usize,
-    ) -> Result<Value, EvalError> {
-        let Some(&id) = args.get(index) else {
-            return Ok(Value::Number(0.0));
-        };
-        if matches!(*compiled.expr(id), CompactExpr::Missing) {
-            return Ok(Value::Number(0.0));
-        }
-        let value = self.eval_compiled_expr(compiled, id)?;
-        Ok(if matches!(value, Value::Missing) {
-            Value::Number(0.0)
-        } else {
-            value
-        })
-    }
-
-    fn eval_compiled_if_array(
-        &mut self,
-        compiled: &CompiledWorkbook,
-        cond_arr: &Array,
-        args: &[ExprId],
-    ) -> Result<Value, EvalError> {
-        let mut need_true = false;
-        let mut need_false = false;
-        for item in cond_arr.values() {
-            match coerce_to_bool(item) {
-                Ok(true) => need_true = true,
-                Ok(false) => need_false = true,
-                Err(_) => {}
-            }
-            if need_true && need_false {
-                break;
-            }
-        }
-        let then_val = if need_true {
-            let value = self.eval_compiled_lazy_branch(compiled, args, 1)?;
-            let value = self.deref_final(value)?;
-            Some(if matches!(value, Value::Missing) {
-                Value::Number(0.0)
-            } else {
-                value
-            })
-        } else {
-            None
-        };
-        let else_val = if need_false {
-            if args.len() < 3 || matches!(*compiled.expr(args[2]), CompactExpr::Missing) {
-                Some(Value::Bool(false))
-            } else {
-                let value = self.eval_compiled_lazy_branch(compiled, args, 2)?;
-                let value = self.deref_final(value)?;
-                Some(if matches!(value, Value::Missing) {
-                    Value::Number(0.0)
-                } else {
-                    value
-                })
-            }
-        } else {
-            None
-        };
-        let then_arr = then_val.as_ref().and_then(Value::as_array);
-        let else_arr = else_val.as_ref().and_then(Value::as_array);
-        let rows = cond_arr
-            .rows()
-            .max(then_arr.map_or(1, Array::rows))
-            .max(else_arr.map_or(1, Array::rows));
-        let cols = cond_arr
-            .cols()
-            .max(then_arr.map_or(1, Array::cols))
-            .max(else_arr.map_or(1, Array::cols));
-        let cells = (rows as u64).saturating_mul(cols as u64);
-        if cells > self.limits.max_array_cells {
-            return Err(EvalError::ArrayLimitExceeded {
-                cells,
-                limit: self.limits.max_array_cells,
-            });
-        }
-        self.fuel.consume(cells)?;
-        let pick = |val: Option<&Value>, arr: Option<&Array>, row: usize, col: usize| -> Value {
-            let Some(val) = val else {
-                return Value::Error(ExcelError::Na);
-            };
-            match arr {
-                None => val.clone(),
-                Some(array) => {
-                    let r = if array.rows() == 1 { 0 } else { row };
-                    let c = if array.cols() == 1 { 0 } else { col };
-                    array
-                        .get(r, c)
-                        .cloned()
-                        .unwrap_or(Value::Error(ExcelError::Na))
-                }
-            }
-        };
-        let mut out = Vec::with_capacity(rows.saturating_mul(cols));
-        for row in 0..rows {
-            for col in 0..cols {
-                let cr = if cond_arr.rows() == 1 { 0 } else { row };
-                let cc = if cond_arr.cols() == 1 { 0 } else { col };
-                let Some(cond_item) = cond_arr.get(cr, cc) else {
-                    out.push(Value::Error(ExcelError::Na));
-                    continue;
-                };
-                match coerce_to_bool(cond_item) {
-                    Ok(true) => out.push(pick(then_val.as_ref(), then_arr, row, col)),
-                    Ok(false) => out.push(pick(else_val.as_ref(), else_arr, row, col)),
-                    Err(error) => out.push(Value::Error(error)),
-                }
-            }
-        }
-        match Array::new_bounded(rows, cols, out, self.limits.max_array_cells) {
-            Ok(array) => Ok(Value::Array(array)),
-            Err(crate::value::ArrayError::LimitExceeded { cells, limit }) => {
-                Err(EvalError::ArrayLimitExceeded { cells, limit })
-            }
-            Err(_) => Ok(Value::Error(ExcelError::Value)),
-        }
-    }
-
-    fn eval_compiled_lazy_builtin(
-        &mut self,
-        compiled: &CompiledWorkbook,
-        kind: InlineLazy,
-        args: &[ExprId],
-    ) -> Result<Value, EvalError> {
-        match kind {
-            InlineLazy::If => {
-                if args.len() < 2 {
-                    return Ok(Value::Error(ExcelError::Value));
-                }
-                let cond = self.eval_compiled_scalar(compiled, args[0])?;
-                if let Value::Array(cond_arr) = cond {
-                    return self.eval_compiled_if_array(compiled, &cond_arr, args);
-                }
-                let flag = match coerce_to_bool(&cond) {
-                    Ok(flag) => flag,
-                    Err(error) => return Ok(Value::Error(error)),
-                };
-                if flag {
-                    self.eval_compiled_lazy_branch(compiled, args, 1)
-                } else if args.len() < 3 || matches!(*compiled.expr(args[2]), CompactExpr::Missing)
-                {
-                    Ok(Value::Bool(false))
-                } else {
-                    self.eval_compiled_lazy_branch(compiled, args, 2)
-                }
-            }
-            InlineLazy::IfError => {
-                let value = self.eval_compiled_scalar(compiled, args[0])?;
-                if value.is_error() {
-                    self.eval_compiled_lazy_branch(compiled, args, 1)
-                } else {
-                    Ok(value)
-                }
-            }
-            InlineLazy::IfNa => {
-                let value = self.eval_compiled_scalar(compiled, args[0])?;
-                if matches!(value, Value::Error(ExcelError::Na)) {
-                    self.eval_compiled_lazy_branch(compiled, args, 1)
-                } else {
-                    Ok(value)
-                }
-            }
-            InlineLazy::Ifs => {
-                if args.is_empty() || !args.len().is_multiple_of(2) {
-                    return Ok(Value::Error(ExcelError::Value));
-                }
-                let mut i = 0usize;
-                while i < args.len() {
-                    let cond = self.eval_compiled_scalar(compiled, args[i])?;
-                    match coerce_to_bool(&cond) {
-                        Ok(true) => return self.eval_compiled_lazy_branch(compiled, args, i + 1),
-                        Ok(false) => {}
-                        Err(error) => return Ok(Value::Error(error)),
-                    }
-                    i += 2;
-                }
-                Ok(Value::Error(ExcelError::Na))
-            }
-            InlineLazy::Switch => {
-                if args.len() < 3 {
-                    return Ok(Value::Error(ExcelError::Value));
-                }
-                let expr = self.eval_compiled_scalar(compiled, args[0])?;
-                if let Value::Error(error) = expr {
-                    return Ok(Value::Error(error));
-                }
-                let mut i = 1usize;
-                while i + 1 < args.len() {
-                    let candidate = self.eval_compiled_scalar(compiled, args[i])?;
-                    match compare_values(&expr, &candidate) {
-                        Ok(Ordering::Equal) => {
-                            return self.eval_compiled_lazy_branch(compiled, args, i + 1);
-                        }
-                        Ok(_) => {}
-                        Err(error) => return Ok(Value::Error(error)),
-                    }
-                    i += 2;
-                }
-                if i < args.len() {
-                    self.eval_compiled_lazy_branch(compiled, args, i)
-                } else {
-                    Ok(Value::Error(ExcelError::Na))
-                }
             }
         }
     }

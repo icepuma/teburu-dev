@@ -1,6 +1,6 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, RoundMode, Value, arg_number,
-    arg_number_or, arg_value, binary_number, coerce_to_number, lift_unary, number_value,
+    arg_number_or, arg_value, binary_number, coerce_to_number, lift_unary_with_fuel, number_value,
     round_decimal, unary_number,
 };
 
@@ -12,7 +12,7 @@ fn round_function(
     let value = arg_value(ctx, args, 0)?;
     let digits = arg_number(ctx, args, 1)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => match round_decimal(number, digits, mode) {
@@ -147,7 +147,7 @@ fn math_rounding(
         return Ok(Value::Number(0.0));
     }
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => {
@@ -209,7 +209,7 @@ fn precise_rounding(
         return Ok(Value::Number(0.0));
     }
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => {

@@ -108,6 +108,8 @@ pub(crate) struct CompiledWorkbook {
     args: Vec<ExprId>,
     pub(crate) cells: Vec<CompiledCell>,
     pub(crate) diagnostics: Vec<Diagnostic>,
+    /// Imported dynamic-array anchors carrying an OOXML spill range (`SheetId`, anchor, range).
+    pub(crate) imported_spill_ranges: Vec<(SheetId, CellAddr, RangeRef)>,
     maps: Option<Box<BuildMaps>>,
 }
 
@@ -250,6 +252,12 @@ impl CompiledWorkbook {
         } else {
             (None, FormulaContext::DynamicArray)
         };
+        if let teburu_core::sheet::FormulaKind::DynamicArray { range: Some(range) } =
+            entry.formula_kind
+        {
+            self.imported_spill_ranges
+                .push((entry.sheet_id.clone(), entry.address, range));
+        }
         let index = self.cells.len();
         self.cells.push(CompiledCell {
             sheet,
@@ -420,6 +428,7 @@ impl CompiledWorkbook {
         self.args.shrink_to_fit();
         self.cells.shrink_to_fit();
         self.diagnostics.shrink_to_fit();
+        self.imported_spill_ranges.shrink_to_fit();
     }
 }
 

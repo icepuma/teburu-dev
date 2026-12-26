@@ -24,7 +24,7 @@ use teburu_calc::value::Value;
 use super::{meta, register_native, volatile_metadata};
 use teburu_calc::helpers::{
     arg_bool_or, arg_number, arg_number_or, arg_raw, arg_text, arg_value, is_missing_slot,
-    lift_unary, number_value, reference_populated_values, trunc_i64,
+    lift_unary_with_fuel, number_value, reference_populated_values, trunc_i64,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
@@ -257,7 +257,7 @@ fn year_month_day(
     let value = arg_value(ctx, args, 0)?;
     let system = ctx.date_system();
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(serial) => match date_parts(system, serial) {
@@ -600,7 +600,7 @@ fn time_component(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(serial) => match time_of_day(serial) {

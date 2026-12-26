@@ -189,12 +189,48 @@ pub(super) fn aggregation<'a>(
     })
 }
 
-fn function_value(ctx: &mut dyn FunctionContext, arg: &CallArg<'_>) -> FunctionResult<Value> {
-    if let CallArg::Lazy(expr) = arg
-        && let BoundExprKind::Name(name) = &expr.kind
+fn eta_builtin_name_parts(
+    params: &[teburu_calc::ir::LambdaParam],
+    body: &teburu_calc::ir::BoundExpr,
+) -> Option<String> {
+    if params.is_empty()
+        || !params
+            .iter()
+            .enumerate()
+            .all(|(index, param)| param.normalized_name == format!("__eta{index}"))
     {
-        let canonical = teburu_calc::functions::canonical_function_name(&name.raw);
-        if BuiltinAgg::from_name(&canonical).is_some() {
+        return None;
+    }
+    let BoundExprKind::Call {
+        callee: None,
+        target: CallTarget::Function(symbol),
+        args,
+    } = &body.kind
+    else {
+        return None;
+    };
+    if args.len() != params.len()
+        || !args.iter().zip(params).all(|(arg, param)| {
+            matches!(&arg.kind, BoundExprKind::LocalRef(local) if local.id == param.id)
+        })
+    {
+        return None;
+    }
+    let canonical = teburu_calc::functions::canonical_function_name(&symbol.canonical_name);
+    BuiltinAgg::from_name(&canonical).map(|_| canonical)
+}
+
+fn function_value(ctx: &mut dyn FunctionContext, arg: &CallArg<'_>) -> FunctionResult<Value> {
+    if let CallArg::Lazy(expr) = arg {
+        if let BoundExprKind::Name(name) = &expr.kind {
+            let canonical = teburu_calc::functions::canonical_function_name(&name.raw);
+            if BuiltinAgg::from_name(&canonical).is_some() {
+                return Ok(Value::Text(canonical));
+            }
+        }
+        if let BoundExprKind::Lambda { params, body } = &expr.kind
+            && let Some(canonical) = eta_builtin_name_parts(params, body)
+        {
             return Ok(Value::Text(canonical));
         }
     }
@@ -203,7 +239,14 @@ fn function_value(ctx: &mut dyn FunctionContext, arg: &CallArg<'_>) -> FunctionR
 
 fn aggregator(value: Value) -> FunctionResult<Aggregator> {
     match value {
-        Value::Lambda(_) => Ok(Aggregator::Lambda(value)),
+        Value::Lambda(closure) => {
+            if let Some(canonical) = eta_builtin_name_parts(&closure.params, &closure.body)
+                && let Some(op) = BuiltinAgg::from_name(&canonical)
+            {
+                return Ok(Aggregator::Builtin(op));
+            }
+            Ok(Aggregator::Lambda(Value::Lambda(closure)))
+        }
         Value::Text(text) => BuiltinAgg::from_name(&text)
             .map(Aggregator::Builtin)
             .ok_or_else(|| ExcelError::Value.into()),

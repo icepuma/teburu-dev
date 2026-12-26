@@ -1,7 +1,7 @@
 use super::{
     Array, CallArg, ExcelError, FunctionContext, FunctionResult, RoundMode, Value, arg_number,
-    arg_number_or, arg_raw, arg_value, coerce_to_number, criteria_arg, is_missing_slot, lift_unary,
-    number_value, reference_populated_values,
+    arg_number_or, arg_raw, arg_value, coerce_to_number, criteria_arg, is_missing_slot,
+    lift_unary_with_fuel, number_value, reference_populated_values,
 };
 use crate::builtins::extent::{aligned_arrays, common_extent};
 
@@ -84,9 +84,10 @@ pub(super) fn fn_product(
 
 pub(super) fn fn_abs(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| match value {
+    let locale = ctx.locale().clone();
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
-        other => match coerce_to_number(other, ctx.locale()) {
+        other => match coerce_to_number(other, &locale) {
             Ok(number) => number_value(number.abs()),
             Err(error) => Value::Error(error),
         },
@@ -98,9 +99,10 @@ pub(super) fn fn_sign(
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| match value {
+    let locale = ctx.locale().clone();
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
-        other => match coerce_to_number(other, ctx.locale()) {
+        other => match coerce_to_number(other, &locale) {
             Ok(number) => {
                 let sign = if number > 0.0 {
                     1.0
@@ -118,9 +120,10 @@ pub(super) fn fn_sign(
 
 pub(super) fn fn_int(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
-    lift_unary(ctx, value, |value| match value {
+    let locale = ctx.locale().clone();
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
-        other => match coerce_to_number(other, ctx.locale()) {
+        other => match coerce_to_number(other, &locale) {
             Ok(number) => number_value(number.floor()),
             Err(error) => Value::Error(error),
         },
@@ -203,7 +206,7 @@ pub(super) fn fn_trunc(
     let value = arg_value(ctx, args, 0)?;
     let digits = arg_number_or(ctx, args, 1, 0.0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => truncate_digits(number, digits),
@@ -216,7 +219,7 @@ pub(super) fn fn_mod(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Fun
     let value = arg_value(ctx, args, 0)?;
     let divisor = arg_number(ctx, args, 1)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => {

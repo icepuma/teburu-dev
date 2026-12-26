@@ -12,6 +12,8 @@ mod index_references;
 mod ranges;
 #[path = "engine/registry.rs"]
 mod registry;
+#[path = "engine/regressions.rs"]
+mod regressions;
 #[path = "engine/values.rs"]
 mod values;
 #[path = "engine/workbooks.rs"]

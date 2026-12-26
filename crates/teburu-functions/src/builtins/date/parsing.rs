@@ -1,6 +1,6 @@
 use super::{
     CallArg, CivilDate, DateOrder, DateSystem, ExcelError, FunctionContext, FunctionResult, Locale,
-    Value, arg_value, coerce_to_text, date_error_to_excel, lift_unary, number_value,
+    Value, arg_value, coerce_to_text, date_error_to_excel, lift_unary_with_fuel, number_value,
 };
 
 fn month_from_name(name: &str, locale: &Locale) -> Option<u8> {
@@ -165,7 +165,7 @@ pub(super) fn fn_datevalue(
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
     let system = ctx.date_system();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => match parse_date_text(&text, system, &locale) {
@@ -183,7 +183,7 @@ pub(super) fn fn_timevalue(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_text(other, &locale) {
             Ok(text) => match parse_time_text(&text) {

@@ -1,6 +1,6 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, Value, arg_number, arg_number_or,
-    arg_value, coerce_to_number, lift_unary, number_value,
+    arg_value, coerce_to_number, lift_unary_with_fuel, number_value,
 };
 
 pub(super) fn unary_number(
@@ -10,7 +10,7 @@ pub(super) fn unary_number(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => match function(number) {
@@ -30,7 +30,7 @@ pub(super) fn binary_number(
     let value = arg_value(ctx, args, 0)?;
     let other = arg_number(ctx, args, 1)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other_value => match coerce_to_number(other_value, &locale) {
             Ok(number) => match function(number, other) {
@@ -141,7 +141,7 @@ pub(super) fn fn_log(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Fun
         return Err(ExcelError::Div0.into());
     }
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) if number > 0.0 => number_value(number.log(base)),
@@ -291,7 +291,7 @@ fn unary_math_lifted(
 ) -> FunctionResult<Value> {
     let value = arg_value(ctx, args, 0)?;
     let locale = ctx.locale().clone();
-    lift_unary(ctx, value, |value| match value {
+    lift_unary_with_fuel(ctx, value, |value| match value {
         Value::Error(error) => Value::Error(*error),
         other => match coerce_to_number(other, &locale) {
             Ok(number) => match func(number) {

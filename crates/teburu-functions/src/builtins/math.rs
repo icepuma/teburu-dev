@@ -50,8 +50,8 @@ use teburu_calc::value::{Array, Value};
 use super::criteria_arg;
 use super::{meta, reference_aggregation_metadata, register_native, volatile_metadata};
 use teburu_calc::helpers::{
-    arg_number, arg_number_or, arg_raw, arg_value, is_missing_slot, lift_unary, number_value,
-    reference_populated_values, trunc_i64, value_to_array,
+    arg_number, arg_number_or, arg_raw, arg_value, is_missing_slot, lift_unary_with_fuel,
+    number_value, reference_populated_values, trunc_i64, value_to_array,
 };
 
 pub(crate) fn register(registry: &mut FunctionRegistry) -> Result<(), RegistryError> {
