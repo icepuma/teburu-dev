@@ -1150,7 +1150,7 @@ pub fn teburu_core::DocumentTransaction<'_>::set_value(&mut self, &teburu_core::
 impl<'a> core::fmt::Debug for teburu_core::DocumentTransaction<'a>
 pub fn teburu_core::DocumentTransaction<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_core::DocumentTransaction<'a>
-impl<'a> !core::marker::Freeze for teburu_core::DocumentTransaction<'a>
+impl<'a> core::marker::Freeze for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Move for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Send for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Sync for teburu_core::DocumentTransaction<'a>
@@ -5011,7 +5011,7 @@ pub fn teburu_core::DocumentTransaction<'_>::set_value(&mut self, &teburu_core::
 impl<'a> core::fmt::Debug for teburu_core::DocumentTransaction<'a>
 pub fn teburu_core::DocumentTransaction<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Forget for teburu_core::DocumentTransaction<'a>
-impl<'a> !core::marker::Freeze for teburu_core::DocumentTransaction<'a>
+impl<'a> core::marker::Freeze for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Move for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Send for teburu_core::DocumentTransaction<'a>
 impl<'a> core::marker::Sync for teburu_core::DocumentTransaction<'a>
@@ -12159,6 +12159,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::ir::UnresolvedRefe
 impl core::panic::unwind_safe::UnwindSafe for teburu_calc::ir::UnresolvedReference
 pub type teburu_calc::ir::LocalId = u32
 pub mod teburu_calc::operators
+pub const teburu_calc::operators::MAX_TEXT_CHARS: usize
 pub fn teburu_calc::operators::apply_binary(teburu_formula::ast::BinaryOp, &teburu_calc::value::Value, &teburu_calc::value::Value, &teburu_calc::coerce::Locale, u64) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::operators::apply_percent(&teburu_calc::value::Value, &teburu_calc::coerce::Locale, u64) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::operators::apply_unary(teburu_formula::ast::UnaryOp, &teburu_calc::value::Value, &teburu_calc::coerce::Locale, u64) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
@@ -18073,6 +18074,7 @@ pub fn teburu_runtime::runtime::WorkbookRuntime::set_cell_input(&mut self, impl 
 pub fn teburu_runtime::runtime::WorkbookRuntime::set_cell_inputs<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::InputBatchOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::runtime::CellInput>
 pub fn teburu_runtime::runtime::WorkbookRuntime::set_input(&mut self, impl core::convert::Into<alloc::string::String>, teburu_runtime::value::InputValue) -> core::result::Result<teburu_runtime::runtime::InputBatchOutcome, teburu_runtime::errors::RuntimeError>
 pub fn teburu_runtime::runtime::WorkbookRuntime::set_inputs<I, N>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::InputBatchOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = (N, teburu_runtime::value::InputValue)>, N: core::convert::Into<alloc::string::String>
+pub fn teburu_runtime::runtime::WorkbookRuntime::set_inputs_and_cell_inputs<N, C>(&mut self, N, C) -> core::result::Result<(), teburu_runtime::errors::RuntimeError> where N: core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, teburu_runtime::value::InputValue)>, C: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::runtime::CellInput>
 impl teburu_runtime::runtime::WorkbookRuntime
 pub const fn teburu_runtime::runtime::WorkbookRuntime::base_document(&self) -> &teburu_core::document::WorkbookDocument
 pub const fn teburu_runtime::runtime::WorkbookRuntime::base_revision(&self) -> teburu_core::ids::Revision
@@ -18111,8 +18113,10 @@ pub fn teburu_runtime::runtime::WorkbookRuntime::restore_computation_state(&mut 
 impl teburu_runtime::runtime::WorkbookRuntime
 pub fn teburu_runtime::runtime::WorkbookRuntime::cancel(&mut self) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
 pub fn teburu_runtime::runtime::WorkbookRuntime::cancel_run(&mut self) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
+pub fn teburu_runtime::runtime::WorkbookRuntime::decline_capabilities<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::request::RequestId>
 pub fn teburu_runtime::runtime::WorkbookRuntime::decline_capability(&mut self, impl core::convert::Into<teburu_runtime::request::RequestId>) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
 pub fn teburu_runtime::runtime::WorkbookRuntime::decline_input(&mut self, impl core::convert::Into<teburu_runtime::request::RequestId>) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
+pub fn teburu_runtime::runtime::WorkbookRuntime::decline_inputs<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::request::RequestId>
 pub fn teburu_runtime::runtime::WorkbookRuntime::provide_capability_result(&mut self, impl core::convert::Into<teburu_runtime::request::RequestId>, teburu_runtime::CapabilityResult) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
 pub fn teburu_runtime::runtime::WorkbookRuntime::provide_capability_results<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = (teburu_runtime::request::RequestId, teburu_runtime::CapabilityResult)>
 pub fn teburu_runtime::runtime::WorkbookRuntime::provide_inputs<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::request::InputResponse>
@@ -21034,6 +21038,7 @@ pub fn teburu_runtime::runtime::WorkbookRuntime::set_cell_input(&mut self, impl 
 pub fn teburu_runtime::runtime::WorkbookRuntime::set_cell_inputs<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::InputBatchOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::runtime::CellInput>
 pub fn teburu_runtime::runtime::WorkbookRuntime::set_input(&mut self, impl core::convert::Into<alloc::string::String>, teburu_runtime::value::InputValue) -> core::result::Result<teburu_runtime::runtime::InputBatchOutcome, teburu_runtime::errors::RuntimeError>
 pub fn teburu_runtime::runtime::WorkbookRuntime::set_inputs<I, N>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::InputBatchOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = (N, teburu_runtime::value::InputValue)>, N: core::convert::Into<alloc::string::String>
+pub fn teburu_runtime::runtime::WorkbookRuntime::set_inputs_and_cell_inputs<N, C>(&mut self, N, C) -> core::result::Result<(), teburu_runtime::errors::RuntimeError> where N: core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, teburu_runtime::value::InputValue)>, C: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::runtime::CellInput>
 impl teburu_runtime::runtime::WorkbookRuntime
 pub const fn teburu_runtime::runtime::WorkbookRuntime::base_document(&self) -> &teburu_core::document::WorkbookDocument
 pub const fn teburu_runtime::runtime::WorkbookRuntime::base_revision(&self) -> teburu_core::ids::Revision
@@ -21072,8 +21077,10 @@ pub fn teburu_runtime::runtime::WorkbookRuntime::restore_computation_state(&mut 
 impl teburu_runtime::runtime::WorkbookRuntime
 pub fn teburu_runtime::runtime::WorkbookRuntime::cancel(&mut self) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
 pub fn teburu_runtime::runtime::WorkbookRuntime::cancel_run(&mut self) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
+pub fn teburu_runtime::runtime::WorkbookRuntime::decline_capabilities<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::request::RequestId>
 pub fn teburu_runtime::runtime::WorkbookRuntime::decline_capability(&mut self, impl core::convert::Into<teburu_runtime::request::RequestId>) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
 pub fn teburu_runtime::runtime::WorkbookRuntime::decline_input(&mut self, impl core::convert::Into<teburu_runtime::request::RequestId>) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
+pub fn teburu_runtime::runtime::WorkbookRuntime::decline_inputs<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::request::RequestId>
 pub fn teburu_runtime::runtime::WorkbookRuntime::provide_capability_result(&mut self, impl core::convert::Into<teburu_runtime::request::RequestId>, teburu_runtime::CapabilityResult) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError>
 pub fn teburu_runtime::runtime::WorkbookRuntime::provide_capability_results<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = (teburu_runtime::request::RequestId, teburu_runtime::CapabilityResult)>
 pub fn teburu_runtime::runtime::WorkbookRuntime::provide_inputs<I>(&mut self, I) -> core::result::Result<teburu_runtime::runtime::RunOutcome, teburu_runtime::errors::RuntimeError> where I: core::iter::traits::collect::IntoIterator<Item = teburu_runtime::request::InputResponse>
@@ -28537,6 +28544,7 @@ pub fn teburu_vba::resume::VbaSession::snapshot(&self) -> teburu_vba::resume::Ex
 pub fn teburu_vba::resume::VbaSession::start(&mut self, &str, &[teburu_vba::value::Value]) -> teburu_vba::resume::SessionOutcome
 pub const fn teburu_vba::resume::VbaSession::state(&self) -> teburu_vba::resume::SessionState
 pub fn teburu_vba::resume::VbaSession::trigger_event(&mut self, teburu_vba::events::WorkbookEvent) -> teburu_vba::resume::SessionOutcome
+pub fn teburu_vba::resume::VbaSession::trigger_event_with_args(&mut self, teburu_vba::events::WorkbookEvent, &[teburu_vba::value::Value]) -> teburu_vba::resume::SessionOutcome
 pub const fn teburu_vba::resume::VbaSession::with_max_resumes(self, usize) -> Self
 impl teburu_vba::resume::VbaSession
 pub fn teburu_vba::resume::VbaSession::cancel_pending(&mut self) -> core::result::Result<teburu_vba::resume::SessionOutcome, teburu_vba::SessionError>
@@ -30108,6 +30116,7 @@ pub fn teburu_vba::vfs::VirtualFileSystem::rename(&mut self, &str, &str) -> core
 pub fn teburu_vba::vfs::VirtualFileSystem::restore_snapshot(&mut self, Self)
 pub fn teburu_vba::vfs::VirtualFileSystem::sandbox() -> Self
 pub fn teburu_vba::vfs::VirtualFileSystem::set_clock(&mut self, f64)
+pub fn teburu_vba::vfs::VirtualFileSystem::set_mount_read_only(&mut self, &str, bool) -> bool
 pub fn teburu_vba::vfs::VirtualFileSystem::snapshot(&self) -> Self
 pub fn teburu_vba::vfs::VirtualFileSystem::take_effects(&mut self) -> alloc::vec::Vec<teburu_vba::vfs::FileEffect>
 pub fn teburu_vba::vfs::VirtualFileSystem::with_mount(self, teburu_vba::vfs::VfsMountConfig) -> Self
@@ -37562,6 +37571,7 @@ pub fn teburu_vba::resume::VbaSession::snapshot(&self) -> teburu_vba::resume::Ex
 pub fn teburu_vba::resume::VbaSession::start(&mut self, &str, &[teburu_vba::value::Value]) -> teburu_vba::resume::SessionOutcome
 pub const fn teburu_vba::resume::VbaSession::state(&self) -> teburu_vba::resume::SessionState
 pub fn teburu_vba::resume::VbaSession::trigger_event(&mut self, teburu_vba::events::WorkbookEvent) -> teburu_vba::resume::SessionOutcome
+pub fn teburu_vba::resume::VbaSession::trigger_event_with_args(&mut self, teburu_vba::events::WorkbookEvent, &[teburu_vba::value::Value]) -> teburu_vba::resume::SessionOutcome
 pub const fn teburu_vba::resume::VbaSession::with_max_resumes(self, usize) -> Self
 impl teburu_vba::resume::VbaSession
 pub fn teburu_vba::resume::VbaSession::cancel_pending(&mut self) -> core::result::Result<teburu_vba::resume::SessionOutcome, teburu_vba::SessionError>
@@ -37714,6 +37724,7 @@ pub fn teburu_vba::vfs::VirtualFileSystem::rename(&mut self, &str, &str) -> core
 pub fn teburu_vba::vfs::VirtualFileSystem::restore_snapshot(&mut self, Self)
 pub fn teburu_vba::vfs::VirtualFileSystem::sandbox() -> Self
 pub fn teburu_vba::vfs::VirtualFileSystem::set_clock(&mut self, f64)
+pub fn teburu_vba::vfs::VirtualFileSystem::set_mount_read_only(&mut self, &str, bool) -> bool
 pub fn teburu_vba::vfs::VirtualFileSystem::snapshot(&self) -> Self
 pub fn teburu_vba::vfs::VirtualFileSystem::take_effects(&mut self) -> alloc::vec::Vec<teburu_vba::vfs::FileEffect>
 pub fn teburu_vba::vfs::VirtualFileSystem::with_mount(self, teburu_vba::vfs::VfsMountConfig) -> Self
@@ -44885,6 +44896,8 @@ pub fn teburu_wire::bundle::WorkbookBundle::from_zip_bytes_with_limits(&[u8], &t
 pub fn teburu_wire::bundle::WorkbookBundle::read_json<R: alloc::io::read::Read>(R) -> core::result::Result<Self, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::read_json_with_limits<R: alloc::io::read::Read>(R, &teburu_wire::bundle::limits::BundleLimits) -> core::result::Result<Self, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::restore(&self) -> core::result::Result<teburu_wire::bundle::RestoredBundle, teburu_wire::bundle::error::BundleError>
+pub fn teburu_wire::bundle::WorkbookBundle::restore_from_bytes(&[u8], teburu_wire::bundle::BundleFormat, &teburu_wire::bundle::limits::BundleLimits) -> core::result::Result<teburu_wire::bundle::RestoredBundle, teburu_wire::bundle::error::BundleError>
+pub fn teburu_wire::bundle::WorkbookBundle::restore_from_directory_map(&alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<u8>>, &teburu_wire::bundle::limits::BundleLimits) -> core::result::Result<teburu_wire::bundle::RestoredBundle, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::restore_with_limits(&self, &teburu_core::limits::Limits) -> core::result::Result<teburu_wire::bundle::RestoredBundle, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::to_directory_map(&self) -> core::result::Result<alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<u8>>, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::to_directory_map_with_limits(&self, &teburu_wire::bundle::limits::BundleLimits) -> core::result::Result<alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<u8>>, teburu_wire::bundle::error::BundleError>
@@ -53747,6 +53760,8 @@ pub fn teburu_wire::bundle::WorkbookBundle::from_zip_bytes_with_limits(&[u8], &t
 pub fn teburu_wire::bundle::WorkbookBundle::read_json<R: alloc::io::read::Read>(R) -> core::result::Result<Self, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::read_json_with_limits<R: alloc::io::read::Read>(R, &teburu_wire::bundle::limits::BundleLimits) -> core::result::Result<Self, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::restore(&self) -> core::result::Result<teburu_wire::bundle::RestoredBundle, teburu_wire::bundle::error::BundleError>
+pub fn teburu_wire::bundle::WorkbookBundle::restore_from_bytes(&[u8], teburu_wire::bundle::BundleFormat, &teburu_wire::bundle::limits::BundleLimits) -> core::result::Result<teburu_wire::bundle::RestoredBundle, teburu_wire::bundle::error::BundleError>
+pub fn teburu_wire::bundle::WorkbookBundle::restore_from_directory_map(&alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<u8>>, &teburu_wire::bundle::limits::BundleLimits) -> core::result::Result<teburu_wire::bundle::RestoredBundle, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::restore_with_limits(&self, &teburu_core::limits::Limits) -> core::result::Result<teburu_wire::bundle::RestoredBundle, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::to_directory_map(&self) -> core::result::Result<alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<u8>>, teburu_wire::bundle::error::BundleError>
 pub fn teburu_wire::bundle::WorkbookBundle::to_directory_map_with_limits(&self, &teburu_wire::bundle::limits::BundleLimits) -> core::result::Result<alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<u8>>, teburu_wire::bundle::error::BundleError>
