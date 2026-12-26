@@ -16,7 +16,7 @@ use teburu_calc::registry::{
 };
 use teburu_calc::value::{Array, Value};
 
-use super::math::MAX_MATRIX_DIM;
+use super::MAX_MATRIX_DIM;
 use super::stat_helpers::{array_arg, finite_or_num};
 use super::{meta, register_native};
 use teburu_calc::helpers::{arg_bool_or, arg_value, is_missing_slot, value_to_array};

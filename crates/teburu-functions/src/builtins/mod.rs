@@ -96,6 +96,9 @@ mod statistical;
 #[cfg(feature = "text")]
 mod text;
 
+#[cfg(any(feature = "math", feature = "statistical"))]
+pub(crate) const MAX_MATRIX_DIM: usize = 128;
+
 use teburu_calc::registry::{FunctionRegistry, RegistryError};
 
 #[cfg(any(
