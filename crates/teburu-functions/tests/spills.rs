@@ -564,3 +564,327 @@ fn compiled_session_evaluates_builtin_and_custom_lazy_functions() {
     assert_eq!(result.value(&sheet, addr("C3")), Some(&Value::Number(50.0)));
     assert_eq!(result.value(&sheet, addr("C4")), Some(&Value::Number(30.0)));
 }
+
+#[test]
+fn if_array_lazy_broadcast_missing_and_limits() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_formula("Sheet1", "A1", "=IF({TRUE,TRUE},{10,20},1/0)");
+    f.set_formula("Sheet1", "A2", "=IF({FALSE,FALSE},1/0,{30,40})");
+    f.set_formula("Sheet1", "A3", "=IF({TRUE,FALSE},,99)");
+    f.set_formula("Sheet1", "A4", "=IF({TRUE,FALSE},7)");
+    f.set_formula("Sheet1", "A5", "=IF({TRUE,TRUE},{1,2,3},0)");
+    f.set_formula("Sheet1", "A6", "=IF({TRUE;FALSE},{1,2},{3,4})");
+    f.set_formula("Sheet1", "A8", "=IF({TRUE,FALSE},{1;2},{3;4})");
+
+    // Condition range with TRUE, #DIV/0!, uncoercible text, and FALSE.
+    f.set_bool("Sheet1", "D1", true);
+    f.set_formula("Sheet1", "D2", "=1/0");
+    f.set_text("Sheet1", "D3", "bad");
+    f.set_bool("Sheet1", "D4", false);
+    f.set_formula("Sheet1", "E1", "=IF(D1:D4,{1;2;3;4},{5;6;7;8})");
+
+    // Exercise fold_logicals across references, arrays, scalars, errors, and empty inputs.
+    f.set_number("Sheet1", "G1", 1.0);
+    f.set_bool("Sheet1", "G2", true);
+    f.set_text("Sheet1", "G3", "ignore");
+    f.set_formula("Sheet1", "H1", "=AND(G1:G4,{TRUE,2},TRUE,1,\"TRUE\")");
+    f.set_formula("Sheet1", "H2", "=OR(G1:G4,{FALSE,0},FALSE,0)");
+    f.set_formula("Sheet1", "H3", "=XOR(G1:G4,{TRUE,0},FALSE)");
+    f.set_formula("Sheet1", "H4", "=AND(G3)");
+    f.set_formula("Sheet1", "H5", "=AND(D1:D4)");
+    f.set_formula("Sheet1", "H6", "=OR({1,#N/A})");
+    f.set_formula("Sheet1", "H7", "=AND(#REF!)");
+
+    let res = eval(&f);
+    let sheet = f.sheet_id("Sheet1");
+    assert_eq!(
+        res.cell_value(&sheet, addr("A1")),
+        Some(&Value::Number(10.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("B1")),
+        Some(&Value::Number(20.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("A2")),
+        Some(&Value::Number(30.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("B2")),
+        Some(&Value::Number(40.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("A3")),
+        Some(&Value::Number(0.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("B3")),
+        Some(&Value::Number(99.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("A4")),
+        Some(&Value::Number(7.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("B4")),
+        Some(&Value::Bool(false))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("C5")),
+        Some(&Value::Error(ExcelError::Na))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("A6")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("B6")),
+        Some(&Value::Number(2.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("A7")),
+        Some(&Value::Number(3.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("B7")),
+        Some(&Value::Number(4.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("A8")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("B8")),
+        Some(&Value::Number(3.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("A9")),
+        Some(&Value::Number(2.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("B9")),
+        Some(&Value::Number(4.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("E1")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("E2")),
+        Some(&Value::Error(ExcelError::Div0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("E3")),
+        Some(&Value::Error(ExcelError::Value))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("E4")),
+        Some(&Value::Number(8.0))
+    );
+    assert_eq!(res.cell_value(&sheet, addr("H1")), Some(&Value::Bool(true)));
+    assert_eq!(res.cell_value(&sheet, addr("H2")), Some(&Value::Bool(true)));
+    assert_eq!(res.cell_value(&sheet, addr("H3")), Some(&Value::Bool(true)));
+    assert_eq!(
+        res.cell_value(&sheet, addr("H4")),
+        Some(&Value::Error(ExcelError::Value))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("H5")),
+        Some(&Value::Error(ExcelError::Div0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("H6")),
+        Some(&Value::Error(ExcelError::Na))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("H7")),
+        Some(&Value::Error(ExcelError::Ref))
+    );
+
+    let mut limited = Fixture::new(&["Sheet1"]);
+    limited.set_formula("Sheet1", "A1", "=IF({TRUE;FALSE},{1,2},{3,4})");
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let limits = Limits {
+        max_array_cells: 2,
+        ..Limits::default()
+    };
+    let err = evaluate_workbook(&limited.workbook, &registry, &mut env, &limits)
+        .expect_err("expected array limit");
+    assert!(matches!(
+        err,
+        teburu_calc::error::EvalError::ArrayLimitExceeded { cells: 4, limit: 2 }
+    ));
+}
+
+#[test]
+fn sumif_and_sumifs_indexed_and_empty_extent() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    for row in 1..=20 {
+        let key = if row % 2 == 0 { "k1" } else { "k2" };
+        f.set_text("Sheet1", &format!("A{row}"), key);
+        f.set_number("Sheet1", &format!("B{row}"), row as f64);
+    }
+    f.set_formula("Sheet1", "C1", "=SUMIF(A1:A20,\"k1\",B1:B20)");
+    f.set_formula("Sheet1", "C2", "=SUMIFS(B1:B20,A1:A20,\"k1\")");
+    f.set_formula("Sheet1", "C3", "=SUMIF(D1:D20,\"k1\",E1:E20)");
+    let res = eval(&f);
+    let sheet = f.sheet_id("Sheet1");
+    assert_eq!(
+        res.cell_value(&sheet, addr("C1")),
+        Some(&Value::Number(110.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("C2")),
+        Some(&Value::Number(110.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("C3")),
+        Some(&Value::Number(0.0))
+    );
+}
+
+#[test]
+fn mmult_rectangular_beyond_max_dim_and_limits() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_formula(
+        "Sheet1",
+        "A1",
+        "=MMULT(SEQUENCE(1,70,1,0),SEQUENCE(70,1,1,0))",
+    );
+    let res = eval(&f);
+    let sheet = f.sheet_id("Sheet1");
+    assert_eq!(
+        res.cell_value(&sheet, addr("A1")),
+        Some(&Value::Number(70.0))
+    );
+
+    let mut too_many_ops = Fixture::new(&["Sheet1"]);
+    too_many_ops.set_formula(
+        "Sheet1",
+        "A1",
+        "=MMULT(SEQUENCE(1000,20,1,0),SEQUENCE(20,201,1,0))",
+    );
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let limits = Limits::default();
+    let err = evaluate_workbook(&too_many_ops.workbook, &registry, &mut env, &limits)
+        .expect_err("expected matrix_ops limit");
+    assert!(matches!(
+        err,
+        teburu_calc::error::EvalError::ResourceLimitExceeded {
+            resource: "matrix_ops",
+            limit: 4_000_000
+        }
+    ));
+
+    let mut small = Fixture::new(&["Sheet1"]);
+    small.set_formula("Sheet1", "A1", "=MMULT(SEQUENCE(2,1),SEQUENCE(1,2))");
+    let limits = Limits {
+        max_array_cells: 2,
+        ..Limits::default()
+    };
+    let err = evaluate_workbook(&small.workbook, &registry, &mut env, &limits)
+        .expect_err("expected array limit");
+    assert!(matches!(
+        err,
+        teburu_calc::error::EvalError::ArrayLimitExceeded { cells: 4, limit: 2 }
+    ));
+}
+
+#[test]
+fn countif_array_reference_and_non_reference_branches() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    let sheet = f.sheet_id("Sheet1");
+    f.set_number("Sheet1", "A1", 0.0);
+    f.set_number("Sheet1", "A2", 5.0);
+    f.set_text("Sheet1", "A3", "");
+    f.set_text("Sheet1", "A4", "abc");
+    f.set_text("Sheet1", "A5", "42");
+    f.set_bool("Sheet1", "A6", true);
+    f.set_value("Sheet1", "A7", CellValue::Error(ExcelError::Na));
+    // A8:A10 intentionally empty -> 3 blank slots.
+
+    f.set_text("Sheet1", "B1", "abc");
+    f.set_number("Sheet1", "B2", 42.0);
+    f.set_bool("Sheet1", "B3", true);
+    f.set_text("Sheet1", "B4", "");
+    f.set_text("Sheet1", "B5", ">1");
+    f.set_text("Sheet1", "B6", "a*");
+    f.set_value("Sheet1", "B7", CellValue::Error(ExcelError::Div0));
+
+    f.set_formula("Sheet1", "C1", "=COUNTIF(A1:A10,B1:B7)");
+    f.set_formula("Sheet1", "D1", "=COUNTIF({1,2,2},{1,2,#N/A})");
+    f.set_formula("Sheet1", "G1", "=COUNTIF(#REF!,1)");
+    f.set_formula("Sheet1", "G2", "=COUNTIF(A1:A10,B1)");
+    f.set_formula("Sheet1", "G3", "=COUNTIF(A1:A10,0)");
+
+    let res = eval(&f);
+    assert_eq!(
+        res.cell_value(&sheet, addr("C1")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("C2")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("C3")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("C4")),
+        Some(&Value::Number(4.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("C5")),
+        Some(&Value::Number(2.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("C6")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("C7")),
+        Some(&Value::Error(ExcelError::Div0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("D1")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("E1")),
+        Some(&Value::Number(2.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("F1")),
+        Some(&Value::Error(ExcelError::Na))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("G1")),
+        Some(&Value::Error(ExcelError::Ref))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("G2")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        res.cell_value(&sheet, addr("G3")),
+        Some(&Value::Number(1.0))
+    );
+
+    let mut limited = Fixture::new(&["Sheet1"]);
+    limited.set_formula("Sheet1", "A1", "=COUNTIF(A2:A4,{1,2,3})");
+    let registry = teburu_functions::builtin_registry();
+    let mut env = MockEnvironment::default();
+    let limits = Limits {
+        max_array_cells: 2,
+        ..Limits::default()
+    };
+    let err = evaluate_workbook(&limited.workbook, &registry, &mut env, &limits)
+        .expect_err("expected array limit");
+    assert!(matches!(
+        err,
+        teburu_calc::error::EvalError::ArrayLimitExceeded { cells: 3, limit: 2 }
+    ));
+}
