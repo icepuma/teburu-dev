@@ -101,7 +101,9 @@ impl Interpreter {
                             .model
                             .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
                         let base = Value::Object(Some(ObjectRef::HostObject(worksheet)));
+                        let pin = self.memory.pin_value(&base);
                         let result = self.assign_member_value(frame, &base, name, bang, value, set);
+                        drop(pin);
                         self.model.release(worksheet);
                         return result;
                     }
@@ -116,6 +118,7 @@ impl Interpreter {
                 .any(|m| m.interfaces.iter().any(|i| i == ty))
         }) {
             let base = self.eval_expr(frame, object)?;
+            let _pin_base = self.memory.pin_value(&base);
             if let Some((index, this)) =
                 self.interface_member(frame, object, &base, name, |group| {
                     if set { group.setter() } else { group.letter() }
@@ -136,6 +139,7 @@ impl Interpreter {
             return lvalue.set(value);
         }
         let base = self.eval_expr(frame, object)?;
+        let _pin_base = self.memory.pin_value(&base);
         self.assign_member_value(frame, &base, name, bang, value, set)
     }
 

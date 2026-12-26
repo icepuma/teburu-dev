@@ -193,6 +193,7 @@ impl Interpreter {
         args: &[crate::ast::Arg],
         span: Span,
     ) -> Result<Value, RuntimeError> {
+        let _pin = self.memory.pin_value(value);
         match value {
             Value::Array(array) => {
                 let indices = self.eval_index_args(frame, args)?;

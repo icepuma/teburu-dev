@@ -660,3 +660,250 @@ fn array_dim_full_i32_range_never_truncates_to_zero_and_redim_overflow_fails_clo
         "expected ArrayLimitExceeded, got {err:?}"
     );
 }
+
+#[test]
+fn ephemeral_worksheet_pinned_across_calculate_event_callback() {
+    let sheet_mod = parse_module(concat!(
+        "Private Sub Worksheet_Calculate()\n",
+        "    Dim i As Long\n",
+        "    For i = 1 To 120\n",
+        "        Range(\"A1\").Value = i\n",
+        "    Next i\n",
+        "    Set GlobalDict = CreateObject(\"Scripting.Dictionary\")\n",
+        "    GlobalDict(\"ok\") = \"alive\"\n",
+        "End Sub\n",
+    ))
+    .expect("sheet parses");
+    let main_mod = parse_module(concat!(
+        "Public GlobalDict As Object\n",
+        "Function Main() As String\n",
+        "    Sheet1.Calculate\n",
+        "    Main = GlobalDict(\"ok\")\n",
+        "End Function\n",
+    ))
+    .expect("main parses");
+    let program = Program::from_parsed(vec![
+        ParsedModule {
+            name: "MainMod".to_string(),
+            kind: ModuleKind::Standard,
+            module: main_mod,
+        },
+        ParsedModule {
+            name: "Sheet1".to_string(),
+            kind: ModuleKind::Document,
+            module: sheet_mod,
+        },
+    ]);
+    let limits = ExecutionLimits {
+        max_objects: 60,
+        ..ExecutionLimits::default()
+    };
+    let mut interp = Interpreter::with_limits(program, limits);
+    interp.enable_object_model();
+    interp.enable_default_object_factories();
+    assert_eq!(
+        interp
+            .run("Main", &[])
+            .expect("GlobalDict must survive release"),
+        Value::String("alive".to_string())
+    );
+}
+
+#[test]
+fn apply_value_call_and_assign_indexed_pin_receivers_across_gc() {
+    let source = concat!(
+        "Public D As Object\n",
+        "Public Other As Object\n",
+        "Function TriggerGcRow() As Long\n",
+        "    Dim i As Long\n",
+        "    For i = 1 To 120\n",
+        "        Sheet1.Range(\"A1\").Value = i\n",
+        "    Next i\n",
+        "    TriggerGcRow = 2\n",
+        "End Function\n",
+        "Function DropDAndTriggerGc() As String\n",
+        "    Set D = Nothing\n",
+        "    Dim i As Long\n",
+        "    For i = 1 To 120\n",
+        "        Sheet1.Range(\"A1\").Value = i\n",
+        "    Next i\n",
+        "    Set Other = CreateObject(\"Scripting.Dictionary\")\n",
+        "    Other(\"tag\") = \"safe\"\n",
+        "    DropDAndTriggerGc = \"k\"\n",
+        "End Function\n",
+        "Function Main() As String\n",
+        "    Sheet1.Range(\"B3\").Value = 99\n",
+        "    Dim cellVal As Long\n",
+        "    cellVal = Sheet1.Range(\"B2:C3\")(TriggerGcRow(), 1)\n",
+        "    Dim rowAddr As String\n",
+        "    rowAddr = Sheet1.Range(\"B2:C3\").Rows(TriggerGcRow()).Address\n",
+        "    Set D = CreateObject(\"Scripting.Dictionary\")\n",
+        "    D(DropDAndTriggerGc()) = 42\n",
+        "    Main = CStr(cellVal) & \"|\" & rowAddr & \"|\" & Other(\"tag\") & \"|\" & CStr(Other.Exists(\"k\"))\n",
+        "End Function\n",
+    );
+    let program = Program::from_source(source).expect("parses");
+    let limits = ExecutionLimits {
+        max_objects: 60,
+        ..ExecutionLimits::default()
+    };
+    let mut interp = Interpreter::with_limits(program, limits);
+    interp.enable_object_model();
+    interp.enable_default_object_factories();
+    assert_eq!(
+        interp.run("Main", &[]).expect("receivers stay pinned"),
+        Value::String("99|$B$3:$C$3|safe|False".to_string())
+    );
+}
+
+#[test]
+fn raise_event_pins_arguments_across_arg_eval_and_multiple_sinks() {
+    let emitter_mod = parse_module(concat!(
+        "Public Event Changed(ByVal r As Object, ByVal n As Long)\n",
+        "Public Sub Fire()\n",
+        "    RaiseEvent Changed(Sheet1.Range(\"D5\"), TriggerGcVal())\n",
+        "End Sub\n",
+    ))
+    .expect("emitter parses");
+    let sink_mod = parse_module(concat!(
+        "Public WithEvents Src As Emitter\n",
+        "Public Seen As String\n",
+        "Private Sub Src_Changed(ByVal r As Object, ByVal n As Long)\n",
+        "    Dim i As Long\n",
+        "    For i = 1 To 120\n",
+        "        Sheet1.Range(\"A1\").Value = i\n",
+        "    Next i\n",
+        "    Seen = r.Address & \":\" & CStr(n)\n",
+        "End Sub\n",
+    ))
+    .expect("sink parses");
+    let main_mod = parse_module(concat!(
+        "Public Function TriggerGcVal() As Long\n",
+        "    Dim i As Long\n",
+        "    For i = 1 To 120\n",
+        "        Sheet1.Range(\"A1\").Value = i\n",
+        "    Next i\n",
+        "    TriggerGcVal = 7\n",
+        "End Function\n",
+        "Function Main() As String\n",
+        "    Dim e As New Emitter\n",
+        "    Dim s1 As New Listener\n",
+        "    Dim s2 As New Listener\n",
+        "    Set s1.Src = e\n",
+        "    Set s2.Src = e\n",
+        "    e.Fire\n",
+        "    Main = s1.Seen & \"|\" & s2.Seen\n",
+        "End Function\n",
+    ))
+    .expect("main parses");
+    let program = Program::from_parsed(vec![
+        ParsedModule {
+            name: "MainMod".to_string(),
+            kind: ModuleKind::Standard,
+            module: main_mod,
+        },
+        ParsedModule {
+            name: "Emitter".to_string(),
+            kind: ModuleKind::Class,
+            module: emitter_mod,
+        },
+        ParsedModule {
+            name: "Listener".to_string(),
+            kind: ModuleKind::Class,
+            module: sink_mod,
+        },
+    ]);
+    let limits = ExecutionLimits {
+        max_objects: 60,
+        ..ExecutionLimits::default()
+    };
+    let mut interp = Interpreter::with_limits(program, limits);
+    interp.enable_object_model();
+    assert_eq!(
+        interp.run("Main", &[]).expect("RaiseEvent pins args"),
+        Value::String("$D$5:7|$D$5:7".to_string())
+    );
+}
+
+#[test]
+fn this_obj_pinned_in_class_initialize_and_properties_prevents_premature_terminate() {
+    let class_mod = parse_module(concat!(
+        "Private Sub Class_Initialize()\n",
+        "    Dim tmp As Object\n",
+        "    Set tmp = Me\n",
+        "    Set tmp = Nothing\n",
+        "    InitSeenTerm = TermCount\n",
+        "End Sub\n",
+        "Public Property Get SelfCheck() As Long\n",
+        "    Set GlobalGuard = Nothing\n",
+        "    SelfCheck = TermCount\n",
+        "End Property\n",
+        "Public Property Let TriggerDrop(ByVal v As Long)\n",
+        "    Set GlobalGuard = Nothing\n",
+        "    LetSeenTerm = TermCount + v\n",
+        "End Property\n",
+        "Private Sub Class_Terminate()\n",
+        "    TermCount = TermCount + 1\n",
+        "End Sub\n",
+    ))
+    .expect("class parses");
+    let main_mod = parse_module(concat!(
+        "Public TermCount As Long\n",
+        "Public InitSeenTerm As Long\n",
+        "Public LetSeenTerm As Long\n",
+        "Public GlobalGuard As Object\n",
+        "Function Main() As String\n",
+        "    Set GlobalGuard = New Guard\n",
+        "    Dim getTerm As Long\n",
+        "    getTerm = GlobalGuard.SelfCheck\n",
+        "    Set GlobalGuard = New Guard\n",
+        "    GlobalGuard.TriggerDrop = 0\n",
+        "    Main = CStr(InitSeenTerm) & \",\" & CStr(getTerm) & \",\" & CStr(LetSeenTerm)\n",
+        "End Function\n",
+    ))
+    .expect("main parses");
+    let program = Program::from_parsed(vec![
+        ParsedModule {
+            name: "MainMod".to_string(),
+            kind: ModuleKind::Standard,
+            module: main_mod,
+        },
+        ParsedModule {
+            name: "Guard".to_string(),
+            kind: ModuleKind::Class,
+            module: class_mod,
+        },
+    ]);
+    let mut interp = Interpreter::new(program);
+    assert_eq!(
+        interp.run("Main", &[]).expect("Me stays rooted"),
+        Value::String("0,0,0".to_string())
+    );
+}
+
+#[test]
+fn streams_readtext_and_skip_handle_u32_overflow_counts() {
+    let mut vfs = VirtualFileSystem::sandbox();
+    vfs.write("sandbox/lines.txt", b"line1\r\nline2\r\n", false)
+        .expect("seed lines");
+    let source = concat!(
+        "Function Main() As String\n",
+        "    Dim s As Object\n",
+        "    Set s = CreateObject(\"ADODB.Stream\")\n",
+        "    s.Type = 2\n",
+        "    s.Charset = \"utf-8\"\n",
+        "    s.Open\n",
+        "    s.WriteText \"hello\"\n",
+        "    s.Position = 0\n",
+        "    Dim txt As String\n",
+        "    txt = s.ReadText(2147483647)\n",
+        "    Dim fso As Object, ts As Object\n",
+        "    Set fso = CreateObject(\"Scripting.FileSystemObject\")\n",
+        "    Set ts = fso.OpenTextFile(\"sandbox\\lines.txt\", 1)\n",
+        "    ts.Skip 2147483647\n",
+        "    Main = txt & \":\" & CStr(ts.AtEndOfStream)\n",
+        "End Function\n",
+    );
+    let (res, _) = run_main_with_vfs_instance(source, vfs, ExecutionLimits::default());
+    assert_eq!(res.expect("runs"), Value::String("hello:True".to_string()));
+}

@@ -184,7 +184,11 @@ impl Interpreter {
             let worksheet = self
                 .model
                 .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
+            let pin = self
+                .memory
+                .pin_value(&Value::Object(Some(ObjectRef::HostObject(worksheet))));
             let result = self.call_host_object_method(worksheet, Some(name), &[]);
+            drop(pin);
             if !matches!(&result, Ok(Value::Object(Some(ObjectRef::HostObject(id)))) if *id == worksheet)
             {
                 self.model.release(worksheet);
@@ -192,6 +196,7 @@ impl Interpreter {
             return result;
         }
         let base = self.eval_expr(frame, object)?;
+        let _pin_base = self.memory.pin_value(&base);
         if let Some((index, this)) = self.interface_member(frame, object, &base, name, |group| {
             group.getter().or_else(|| group.function())
         })? {

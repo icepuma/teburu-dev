@@ -33,6 +33,7 @@ impl Interpreter {
                 };
                 let Some(array_ref) = array_ref else {
                     let cell_value = cell.borrow().clone();
+                    let _pin_cell = self.memory.pin_value(&cell_value);
                     match cell_value {
                         Value::Object(Some(ObjectRef::Collection(_))) => {
                             return Err(RuntimeError::vba(

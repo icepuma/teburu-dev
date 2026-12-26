@@ -237,6 +237,13 @@ impl Interpreter {
         body: impl FnOnce(&mut Self, &mut Frame) -> T,
     ) -> T {
         let _guard = self.memory.root_guard();
+        if let Some(this_obj) = &frame.this_obj {
+            self.memory
+                .roots
+                .borrow_mut()
+                .pinned
+                .push(Value::Object(Some(this_obj.clone())));
+        }
         for cell in frame.locals.values() {
             self.memory.add_local(cell);
         }

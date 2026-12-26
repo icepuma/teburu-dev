@@ -33,9 +33,14 @@ impl Interpreter {
             ));
         };
         let mut values = Vec::with_capacity(args.len());
+        let mut pin = None;
         for arg in args {
             match &arg.value {
-                Some(expr) => values.push(self.eval_expr(frame, expr)?),
+                Some(expr) => {
+                    let value = self.eval_expr(frame, expr)?;
+                    self.memory.pin_into(&mut pin, &value);
+                    values.push(value);
+                }
                 None => values.push(Value::Missing),
             }
         }
@@ -70,6 +75,10 @@ impl Interpreter {
                 });
             if let Some(proc_index) = proc_index {
                 self.event_limits.check_handlers(targets.len() + 1)?;
+                if let Some(owner) = sink.owner_instance {
+                    self.memory
+                        .pin_into(&mut pin, &Value::Object(Some(ObjectRef::Class(owner))));
+                }
                 targets.push((proc_index, sink.owner_instance));
             }
         }
@@ -78,6 +87,7 @@ impl Interpreter {
             self.invoke_bound_event(proc_index, &values, owner)
                 .map(|_| ())
         });
+        drop(pin);
         self.event_depth = self.event_depth.saturating_sub(1);
         result
     }

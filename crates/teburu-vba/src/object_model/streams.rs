@@ -292,8 +292,8 @@ pub(super) fn call_text_stream(
                     .and_then(|arg| arg.value.as_ref())
                     .map(value_to_i64)
                     .transpose()?
-                    .unwrap_or(0)
-                    .max(0) as usize;
+                    .unwrap_or(0);
+                let count = usize::try_from(count.max(0)).unwrap_or(usize::MAX);
                 let content = String::from_utf8_lossy(&stream.content).into_owned();
                 for _ in 0..count {
                     let remaining = content.get(stream.position..).unwrap_or("");
@@ -450,14 +450,18 @@ pub(super) fn call_ado_stream(
                 .unwrap_or(-1);
             let decoded = decode_ado_text(&stream.charset, &stream.data);
             let remaining = decoded.get(stream.position..).unwrap_or("");
-            let (text, advance) = if count < 0 || count as usize >= remaining.len() {
+            let requested = if count < 0 {
+                usize::MAX
+            } else {
+                usize::try_from(count).unwrap_or(usize::MAX)
+            };
+            let (text, advance) = if requested >= remaining.len() {
                 (remaining.to_string(), remaining.len())
             } else {
-                let count = count as usize;
                 let boundary = remaining
                     .char_indices()
                     .map(|(index, _)| index)
-                    .find(|index| *index >= count)
+                    .find(|index| *index >= requested)
                     .unwrap_or(remaining.len());
                 (remaining[..boundary].to_string(), boundary)
             };
