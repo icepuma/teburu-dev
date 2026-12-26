@@ -756,6 +756,39 @@ impl VirtualFileSystem {
         {
             return Err(VfsError::AlreadyExists(new.display));
         }
+        if is_file
+            && mount
+                .files
+                .get(&old.relative_key)
+                .is_some_and(|entry| entry.attributes & 1 != 0)
+        {
+            return Err(VfsError::ReadOnly(old.display));
+        }
+        if is_dir {
+            let old_prefix = format!("{}/", old.relative_key);
+            if new.relative_key == old.relative_key || new.relative_key.starts_with(&old_prefix) {
+                return Err(VfsError::InvalidPath(format!(
+                    "cannot move directory '{}' into itself",
+                    old.display
+                )));
+            }
+            let mount_prefix_len = mount.config.name.len().saturating_add(1);
+            let moved_too_long = mount
+                .dirs
+                .keys()
+                .chain(mount.files.keys())
+                .filter(|key| *key == &old.relative_key || key.starts_with(&old_prefix))
+                .any(|key| {
+                    let suffix_len = key.len().saturating_sub(old.relative_key.len());
+                    mount_prefix_len
+                        .saturating_add(new.relative_display.len())
+                        .saturating_add(suffix_len)
+                        > MAX_PATH_BYTES
+                });
+            if moved_too_long {
+                return Err(VfsError::InvalidPath("path is too long".to_string()));
+            }
+        }
         self.require_parent_dir(new.mount_idx, &new)?;
         let mount_idx = old.mount_idx;
         if is_file {

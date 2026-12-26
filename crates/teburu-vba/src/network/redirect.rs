@@ -4,6 +4,22 @@
 use super::address::is_private_or_special_host;
 use super::{NetworkError, NetworkPolicy, ParsedUrl, host_allowed};
 
+pub(super) fn validate_method(method: &str, policy: &NetworkPolicy) -> Result<(), NetworkError> {
+    let upper = method.to_ascii_uppercase();
+    let method_ok = if policy.allowed_methods.is_empty() {
+        ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"].contains(&upper.as_str())
+    } else {
+        policy
+            .allowed_methods
+            .iter()
+            .any(|allowed| allowed.eq_ignore_ascii_case(&upper))
+    };
+    if !method_ok {
+        return Err(NetworkError::MethodNotAllowed(upper));
+    }
+    Ok(())
+}
+
 pub(super) fn validate_target(
     parsed: &ParsedUrl,
     policy: &NetworkPolicy,

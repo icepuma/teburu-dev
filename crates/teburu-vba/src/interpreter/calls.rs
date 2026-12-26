@@ -45,10 +45,10 @@ impl Interpreter {
         args: &[crate::ast::Arg],
         allow_sub: bool,
     ) -> Result<Value, RuntimeError> {
-        let (with_value, _) = frame
+        let with_value = frame
             .with_stack
             .last()
-            .cloned()
+            .map(|(value, _)| (**value).clone())
             .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
         if let Some((index, this)) =
             self.interface_member(frame, callee, &with_value, name, |group| {
@@ -211,6 +211,8 @@ impl Interpreter {
     ) -> Result<Vec<Value>, RuntimeError> {
         self.with_stack(stack::ARGUMENTS, |this| {
             let mut values = Vec::with_capacity(args.len());
+            let mut pin = None;
+            let multi = args.len() > 1;
             for arg in args {
                 if arg.name.is_some() {
                     return Err(RuntimeError::vba_error(
@@ -218,7 +220,13 @@ impl Interpreter {
                     ));
                 }
                 match &arg.value {
-                    Some(expr) => values.push(this.eval_expr(frame, expr)?),
+                    Some(expr) => {
+                        let value = this.eval_expr(frame, expr)?;
+                        if multi {
+                            this.memory.pin_into(&mut pin, &value);
+                        }
+                        values.push(value);
+                    }
                     None => values.push(Value::Missing),
                 }
             }

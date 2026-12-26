@@ -103,7 +103,7 @@ impl Interpreter {
                 self.member_lvalue(frame, &base, name)
             }
             ExprKind::WithMember { name, .. } => {
-                let Some((base, _)) = frame.with_stack.last().cloned() else {
+                let Some(base) = frame.with_stack.last().map(|(value, _)| (**value).clone()) else {
                     return Ok(None);
                 };
                 self.member_lvalue(frame, &base, name)
@@ -213,6 +213,8 @@ impl Interpreter {
     ) -> Result<Vec<PreparedArg>, RuntimeError> {
         self.with_stack(stack::ARGUMENTS, |this| {
             let mut prepared = Vec::with_capacity(args.len());
+            let mut pin = None;
+            let multi = args.len() > 1;
             for arg in args {
                 let Some(expr) = &arg.value else {
                     prepared.push(PreparedArg {
@@ -234,6 +236,9 @@ impl Interpreter {
                         }
                         _ => lvalue.get()?,
                     };
+                    if multi {
+                        this.memory.pin_into(&mut pin, &value);
+                    }
                     prepared.push(PreparedArg {
                         name: arg.name.clone(),
                         value: Some(value),
@@ -242,6 +247,9 @@ impl Interpreter {
                     });
                 } else {
                     let value = this.eval_expr(frame, expr)?;
+                    if multi {
+                        this.memory.pin_into(&mut pin, &value);
+                    }
                     prepared.push(PreparedArg {
                         name: arg.name.clone(),
                         value: Some(value),

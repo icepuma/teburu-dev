@@ -589,33 +589,39 @@ pub(super) fn current_region(
     sheet: &str,
     range: RangeRef,
 ) -> Result<RangeRef, ObjectError> {
-    let start = range.top_left();
     let host = state.host.as_ref();
-    let cell_filled = |addr: CellAddr| -> bool {
-        host.cell(sheet, addr)
-            .ok()
-            .flatten()
-            .is_some_and(|cell| cell.formula.is_some() || !matches!(cell.value, CellValue::Empty))
+    let mut top = range.top_left().row();
+    let mut bottom = range.bottom_right().row();
+    let mut left = range.top_left().col();
+    let mut right = range.bottom_right().col();
+    let Some((tl, br)) = host.used_bounds(sheet).map_err(host_error_vba)? else {
+        return Ok(range);
     };
-    if !cell_filled(start) {
+    if bottom.saturating_add(1) < tl.row()
+        || top > br.row().saturating_add(1)
+        || right.saturating_add(1) < tl.col()
+        || left > br.col().saturating_add(1)
+    {
         return Ok(range);
     }
-    let max_row = teburu_core::MAX_ROWS;
-    let max_col = teburu_core::MAX_COLS;
-    let mut top = start.row();
-    let mut bottom = start.row();
-    let mut left = start.col();
-    let mut right = start.col();
-    let bounds = host.used_bounds(sheet).map_err(host_error_vba)?;
-    let (limit_top, limit_left, limit_bottom, limit_right) = match bounds {
-        Some((tl, br)) => (
-            tl.row().min(start.row()),
-            tl.col().min(start.col()),
-            br.row().max(start.row()),
-            br.col().max(start.col()),
-        ),
-        None => (1, 1, max_row, max_col),
-    };
+    let limit_top = tl.row().min(top);
+    let limit_left = tl.col().min(left);
+    let limit_bottom = br.row().max(bottom);
+    let limit_right = br.col().max(right);
+    let mut probes: u64 = 0;
+    let mut cell_filled =
+        |addr: CellAddr| -> Result<bool, ObjectError> {
+            probes = probes.saturating_add(1);
+            if probes > super::MAX_BRIDGE_RANGE_CELLS {
+                return Err(host_error_vba(HostError::RangeTooLarge {
+                    cells: probes,
+                    limit: super::MAX_BRIDGE_RANGE_CELLS,
+                }));
+            }
+            Ok(host.cell(sheet, addr).ok().flatten().is_some_and(|cell| {
+                cell.formula.is_some() || !matches!(cell.value, CellValue::Empty)
+            }))
+        };
     // Expand the contiguous 8-neighbor bounding box until its entire outer
     // border is empty or hits the sheet's used bounds.
     loop {
@@ -626,38 +632,50 @@ pub(super) fn current_region(
         let scan_bottom = bottom.saturating_add(1).min(limit_bottom);
         if top > limit_top {
             let row = top - 1;
-            if (scan_left..=scan_right)
-                .any(|col| CellAddr::new(row, col).ok().is_some_and(cell_filled))
-            {
-                top = row;
-                grew = true;
+            for col in scan_left..=scan_right {
+                if let Ok(addr) = CellAddr::new(row, col)
+                    && cell_filled(addr)?
+                {
+                    top = row;
+                    grew = true;
+                    break;
+                }
             }
         }
         if bottom < limit_bottom {
             let row = bottom + 1;
-            if (scan_left..=scan_right)
-                .any(|col| CellAddr::new(row, col).ok().is_some_and(cell_filled))
-            {
-                bottom = row;
-                grew = true;
+            for col in scan_left..=scan_right {
+                if let Ok(addr) = CellAddr::new(row, col)
+                    && cell_filled(addr)?
+                {
+                    bottom = row;
+                    grew = true;
+                    break;
+                }
             }
         }
         if left > limit_left {
             let col = left - 1;
-            if (scan_top..=scan_bottom)
-                .any(|row| CellAddr::new(row, col).ok().is_some_and(cell_filled))
-            {
-                left = col;
-                grew = true;
+            for row in scan_top..=scan_bottom {
+                if let Ok(addr) = CellAddr::new(row, col)
+                    && cell_filled(addr)?
+                {
+                    left = col;
+                    grew = true;
+                    break;
+                }
             }
         }
         if right < limit_right {
             let col = right + 1;
-            if (scan_top..=scan_bottom)
-                .any(|row| CellAddr::new(row, col).ok().is_some_and(cell_filled))
-            {
-                right = col;
-                grew = true;
+            for row in scan_top..=scan_bottom {
+                if let Ok(addr) = CellAddr::new(row, col)
+                    && cell_filled(addr)?
+                {
+                    right = col;
+                    grew = true;
+                    break;
+                }
             }
         }
         if !grew {

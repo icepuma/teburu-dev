@@ -214,43 +214,40 @@ fn dispatch_event_impl(
                         .ok_or_else(|| {
                             RuntimeError::vba(9, format!("worksheet '{sheet}' not found"))
                         })?;
-                let worksheet_obj = interpreter.object_model_mut().alloc_worksheet(&sheet_name);
-                let range_obj = interpreter
-                    .object_model_mut()
-                    .alloc_range(&sheet_name, *range);
-                let args = vec![
-                    Value::Object(Some(worksheet_obj)),
-                    Value::Object(Some(range_obj)),
-                ];
                 let workbook_targets = workbook_handlers(interpreter, "Workbook_SheetChange");
-                invoke_handlers(
-                    interpreter,
-                    &workbook_targets,
-                    &args,
-                    &limits,
-                    &mut report,
-                    None,
-                )?;
-                if !report
-                    .handlers
-                    .iter()
-                    .any(|handler| handler.ends_with(".Workbook_SheetChange"))
-                {
-                    // No workbook-level handler ran yet; still invoke sheet handlers.
+                if !workbook_targets.is_empty() {
+                    let worksheet_obj = interpreter.object_model_mut().alloc_worksheet(&sheet_name);
+                    let range_obj = interpreter
+                        .object_model_mut()
+                        .alloc_range(&sheet_name, *range);
+                    let args = vec![
+                        Value::Object(Some(worksheet_obj)),
+                        Value::Object(Some(range_obj)),
+                    ];
+                    invoke_handlers(
+                        interpreter,
+                        &workbook_targets,
+                        &args,
+                        &limits,
+                        &mut report,
+                        None,
+                    )?;
                 }
-                let range_obj = interpreter
-                    .object_model_mut()
-                    .alloc_range(&sheet_name, *range);
                 let sheet_targets =
                     worksheet_handlers(interpreter, "Worksheet_Change", &sheet_name);
-                invoke_handlers(
-                    interpreter,
-                    &sheet_targets,
-                    &[Value::Object(Some(range_obj))],
-                    &limits,
-                    &mut report,
-                    None,
-                )?;
+                if !sheet_targets.is_empty() {
+                    let range_obj = interpreter
+                        .object_model_mut()
+                        .alloc_range(&sheet_name, *range);
+                    invoke_handlers(
+                        interpreter,
+                        &sheet_targets,
+                        &[Value::Object(Some(range_obj))],
+                        &limits,
+                        &mut report,
+                        None,
+                    )?;
+                }
             }
             WorkbookEvent::SheetCalculate { sheet } => {
                 let sheet_name =
@@ -260,19 +257,23 @@ fn dispatch_event_impl(
                         .ok_or_else(|| {
                             RuntimeError::vba(9, format!("worksheet '{sheet}' not found"))
                         })?;
-                let worksheet_obj = interpreter.object_model_mut().alloc_worksheet(&sheet_name);
                 let workbook_targets = workbook_handlers(interpreter, "Workbook_SheetCalculate");
-                invoke_handlers(
-                    interpreter,
-                    &workbook_targets,
-                    &[Value::Object(Some(worksheet_obj))],
-                    &limits,
-                    &mut report,
-                    None,
-                )?;
+                if !workbook_targets.is_empty() {
+                    let worksheet_obj = interpreter.object_model_mut().alloc_worksheet(&sheet_name);
+                    invoke_handlers(
+                        interpreter,
+                        &workbook_targets,
+                        &[Value::Object(Some(worksheet_obj))],
+                        &limits,
+                        &mut report,
+                        None,
+                    )?;
+                }
                 let sheet_targets =
                     worksheet_handlers(interpreter, "Worksheet_Calculate", &sheet_name);
-                invoke_handlers(interpreter, &sheet_targets, &[], &limits, &mut report, None)?;
+                if !sheet_targets.is_empty() {
+                    invoke_handlers(interpreter, &sheet_targets, &[], &limits, &mut report, None)?;
+                }
             }
             WorkbookEvent::Application { name } => {
                 let proc_name = format!("Application_{name}");
@@ -338,6 +339,7 @@ fn invoke_handlers(
     cancel_index: Option<usize>,
 ) -> Result<(), RuntimeError> {
     limits.check_handlers(targets.len())?;
+    let _pin = interpreter.pin_values(base_args);
     for (_, proc_index, label) in targets {
         let args = base_args.to_vec();
         let results = interpreter.invoke_event_handler(*proc_index, &args)?;
@@ -536,7 +538,10 @@ impl Interpreter {
         sheet: &str,
         range: RangeRef,
     ) -> Result<(), RuntimeError> {
-        if !self.model.events_enabled() || self.event_depth > 0 {
+        if !self.program.has_sheet_change_handlers
+            || !self.model.events_enabled()
+            || self.event_depth > 0
+        {
             return Ok(());
         }
         let event = WorkbookEvent::SheetChange {
@@ -550,7 +555,10 @@ impl Interpreter {
     /// applying the non-reentrant reentrancy guard.
     /// Errors propagate as in [`Self::notify_sheet_change`].
     pub(crate) fn notify_sheet_calculate(&mut self, sheet: &str) -> Result<(), RuntimeError> {
-        if !self.model.events_enabled() || self.event_depth > 0 {
+        if !self.program.has_sheet_calculate_handlers
+            || !self.model.events_enabled()
+            || self.event_depth > 0
+        {
             return Ok(());
         }
         let event = WorkbookEvent::SheetCalculate {

@@ -379,6 +379,8 @@ pub struct Program {
     procedures: Vec<Rc<CompiledProcedure>>,
     udt_defs: BTreeMap<String, Rc<UdtDef>>,
     diagnostics: Vec<SymbolDiagnostic>,
+    pub(crate) has_sheet_change_handlers: bool,
+    pub(crate) has_sheet_calculate_handlers: bool,
 }
 
 #[expect(
@@ -425,8 +427,8 @@ pub(crate) struct Frame {
     consts: BTreeMap<String, Value>,
     const_names: BTreeSet<String>,
     copy_out: Vec<(LValue, Rc<RefCell<Value>>)>,
-    with_stack: Vec<(Value, Option<String>)>,
-    temps: Vec<Value>,
+    with_stack: Vec<(Rc<Value>, Option<String>)>,
+    temps: Vec<Rc<RefCell<Value>>>,
     for_stack: Vec<LoopState>,
     gosub_stack: Vec<usize>,
     error_mode: ErrorMode,
@@ -739,12 +741,29 @@ impl Interpreter {
         &self.program.modules
     }
 
+    pub(crate) fn clear_roots(&self) {
+        self.memory.clear_roots();
+    }
+
+    pub(crate) fn count_memory(&self, bytes: usize) {
+        self.memory.count(bytes);
+    }
+
+    pub(crate) fn pin_values(&self, values: &[Value]) -> Option<memory::PinGuard> {
+        let mut guard = None;
+        for value in values {
+            self.memory.pin_into(&mut guard, value);
+        }
+        guard
+    }
+
     pub(crate) fn reset_run_state(&mut self) {
         self.steps = 0;
         self.call_depth = 0;
         self.stack_units = 0;
         self.stopped = false;
         self.err = ErrState::default();
+        self.memory.clear_roots();
     }
 
     /// Invokes an event handler procedure with by-reference argument cells and

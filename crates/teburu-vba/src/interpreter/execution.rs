@@ -1,7 +1,7 @@
 use super::{
-    ArrayDim, BTreeMap, BTreeSet, CompiledProcedure, ErrState, ErrorMode, Frame, Interpreter,
-    ObjectRef, OpOutcome, PassMode, PipeArray, PreparedArg, ProcedureKind, Rc, RefCell,
-    RuntimeError, Span, Value, VbaArray, VbaType, convert_for_slot, error_number, stack,
+    ArrayDim, BTreeMap, BTreeSet, CompiledProcedure, ErrorMode, Frame, Interpreter, ObjectRef,
+    OpOutcome, PassMode, PipeArray, PreparedArg, ProcedureKind, Rc, RefCell, RuntimeError, Span,
+    Value, VbaArray, VbaType, convert_for_slot, error_number, stack,
 };
 
 impl Interpreter {
@@ -51,11 +51,7 @@ impl Interpreter {
     /// uncaught VBA errors, sandbox denials, capability gaps, or limits.
     pub fn run(&mut self, procedure: &str, args: &[Value]) -> Result<Value, RuntimeError> {
         self.limits.validate()?;
-        self.steps = 0;
-        self.call_depth = 0;
-        self.stack_units = 0;
-        self.stopped = false;
-        self.err = ErrState::default();
+        self.reset_run_state();
         let (qualifier, name) = match procedure.split_once('.') {
             Some((module, name)) => (Some(module), name),
             None => (None, procedure),
@@ -144,7 +140,9 @@ impl Interpreter {
             const_names: BTreeSet::new(),
             copy_out: Vec::new(),
             with_stack: Vec::new(),
-            temps: vec![Value::Empty; code.temp_count],
+            temps: (0..code.temp_count)
+                .map(|_| Rc::new(RefCell::new(Value::Empty)))
+                .collect(),
             for_stack: Vec::new(),
             gosub_stack: Vec::new(),
             error_mode: ErrorMode::None,
@@ -230,8 +228,8 @@ impl Interpreter {
                 outcome = Err(error);
                 break;
             }
-            if self.call_depth == 1 && self.model.live_object_count() > sweep_at {
-                self.reclaim_host_objects(frame);
+            if self.model.live_object_count() > sweep_at {
+                self.reclaim_host_objects();
                 let live = self.model.live_object_count();
                 sweep_at = live
                     .max(initial_threshold)
@@ -239,9 +237,7 @@ impl Interpreter {
                     .min(self.limits.max_objects);
             }
             if self.model.live_object_count() > self.limits.max_objects {
-                if self.call_depth == 1 {
-                    self.reclaim_host_objects(frame);
-                }
+                self.reclaim_host_objects();
                 if self.model.live_object_count() > self.limits.max_objects {
                     outcome = Err(RuntimeError::ObjectLimitExceeded {
                         limit: self.limits.max_objects,

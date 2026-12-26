@@ -82,30 +82,42 @@ impl VirtualFileSystem {
         // Try to resolve the first component as a mount name. If not found,
         // interpret the path relative to the current working directory.
         let first_lower = components[0].to_ascii_lowercase();
-        if let Some(mount_idx) = self
+        let resolved = if let Some(mount_idx) = self
             .mounts
             .iter()
             .position(|mount| mount.name_key == first_lower)
         {
-            let relative = components[1..].join("/");
-            return Ok(RawResolved {
+            RawResolved {
                 mount_idx,
-                joined_relative: relative,
-            });
-        }
-        let cwd = self.resolve_cwd_components()?;
-        let mount_idx = cwd.mount_idx;
-        let mut joined = cwd.joined_relative;
-        for component in &components {
-            if !joined.is_empty() {
-                joined.push('/');
+                joined_relative: components[1..].join("/"),
             }
-            joined.push_str(component);
+        } else {
+            let cwd = self.resolve_cwd_components()?;
+            let mount_idx = cwd.mount_idx;
+            let mut joined = cwd.joined_relative;
+            for component in &components {
+                if !joined.is_empty() {
+                    joined.push('/');
+                }
+                joined.push_str(component);
+            }
+            RawResolved {
+                mount_idx,
+                joined_relative: joined,
+            }
+        };
+        let mount_len = self.mounts[resolved.mount_idx].config.name.len();
+        let full_len = if resolved.joined_relative.is_empty() {
+            mount_len
+        } else {
+            mount_len
+                .saturating_add(1)
+                .saturating_add(resolved.joined_relative.len())
+        };
+        if full_len > MAX_PATH_BYTES {
+            return Err(VfsError::InvalidPath("path is too long".to_string()));
         }
-        Ok(RawResolved {
-            mount_idx,
-            joined_relative: joined,
-        })
+        Ok(resolved)
     }
 
     pub(super) fn resolve_cwd_components(&self) -> Result<RawResolved, VfsError> {

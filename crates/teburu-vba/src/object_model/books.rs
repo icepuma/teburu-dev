@@ -12,6 +12,20 @@ pub(super) struct Books {
     nested: bool,
 }
 
+impl Books {
+    pub(super) fn deep_clone_with(&self, clone_value: &mut impl FnMut(&Value) -> Value) -> Self {
+        Self {
+            others: self
+                .others
+                .iter()
+                .map(|book| book.deep_clone_with(clone_value))
+                .collect(),
+            active: self.active,
+            nested: self.nested,
+        }
+    }
+}
+
 fn handle(state: &mut ObjectModelState, object: HostObject) -> Value {
     Value::Object(Some(ObjectRef::HostObject(state.alloc(object))))
 }

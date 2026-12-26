@@ -173,6 +173,7 @@ impl Interpreter {
                     return Ok(());
                 }
                 let base = self.eval_expr(frame, object)?;
+                let _pin_base = self.memory.pin_value(&base);
                 if let Some((index, this)) =
                     self.interface_member(frame, object, &base, name, |group| {
                         if set { group.setter() } else { group.letter() }
@@ -190,10 +191,10 @@ impl Interpreter {
                 self.assign_value_member_indexed(frame, &base, name, *bang, args, value, set)
             }
             ExprKind::WithMember { name, bang } => {
-                let (base, _) = frame
+                let base = frame
                     .with_stack
                     .last()
-                    .cloned()
+                    .map(|(value, _)| (**value).clone())
                     .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
                 if let Some((index, this)) =
                     self.interface_member(frame, callee, &base, name, |group| {
@@ -405,6 +406,7 @@ impl Interpreter {
                 self.model.leave_dict_slot(prev);
                 self.model.put_object(id, base_object);
                 let property = prop_result?;
+                let _pin_prop = self.memory.pin_value(&property);
                 let call_args = self.eval_call_args(frame, args)?;
                 let _ = (name, _bang);
                 self.assign_host_default_indexed(&property, &call_args, value, set)

@@ -251,6 +251,16 @@ impl Interpreter {
                 result
             }
             "sheets" | "worksheets" | "workbooks" | "names" => {
+                if args.is_empty() {
+                    return self.allocate_builtin_object(lower).ok_or_else(|| {
+                        RuntimeError::Unsupported {
+                            code: "vba.runtime.unsupported_host_object",
+                            feature: name.to_string(),
+                            detail: "collection host object is unavailable".to_string(),
+                        }
+                    });
+                }
+                let call_args = self.eval_call_args(frame, args)?;
                 let Some(value) = self.allocate_builtin_object(lower) else {
                     return Err(RuntimeError::Unsupported {
                         code: "vba.runtime.unsupported_host_object",
@@ -261,11 +271,12 @@ impl Interpreter {
                 let Some(id) = Self::host_object_from_value(&value) else {
                     return Ok(value);
                 };
-                if args.is_empty() {
-                    return Ok(value);
+                let result = self.call_host_object_method(id, None, &call_args);
+                if !matches!(&result, Ok(Value::Object(Some(ObjectRef::HostObject(out)))) if *out == id)
+                {
+                    self.model.release(id);
                 }
-                let call_args = self.eval_call_args(frame, args)?;
-                self.call_host_object_method(id, None, &call_args)
+                result
             }
             "load" => {
                 let values = self.eval_builtin_args(frame, args)?;
@@ -354,10 +365,10 @@ impl Interpreter {
                 return self.apply_value_call(frame, &value, args, span);
             }
             if let Some(sheet) = self.sheet_for_module(module_idx) {
+                let call_args = self.eval_call_args(frame, args)?;
                 let worksheet = self
                     .model
                     .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
-                let call_args = self.eval_call_args(frame, args)?;
                 let result = self.call_host_object_method(worksheet, Some(name), &call_args);
                 if !matches!(&result, Ok(Value::Object(Some(ObjectRef::HostObject(id)))) if *id == worksheet)
                 {
@@ -373,6 +384,7 @@ impl Interpreter {
         let object_value = self.with_stack(stack::MEMBER_CALL, |this| {
             this.eval_expr(frame, object_expr)
         })?;
+        let _pin_object = self.memory.pin_value(&object_value);
         if let Some((index, this)) =
             self.interface_member(frame, object_expr, &object_value, name, |group| {
                 select_procedure_from_group(group, allow_sub)

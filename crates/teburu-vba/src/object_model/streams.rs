@@ -4,7 +4,7 @@ use super::{
     method_unsupported, value_to_i64, value_to_string,
 };
 
-const MAX_STREAM_BYTES: usize = 1_048_576;
+pub(crate) const MAX_STREAM_BYTES: usize = 1_048_576;
 
 fn check_stream_growth(current: usize, added: usize, name: &str) -> Result<(), ObjectError> {
     let next = current.checked_add(added).ok_or_else(|| ObjectError::Vba {
@@ -217,7 +217,7 @@ pub(super) fn call_text_stream(
                 }
                 None => (remaining.to_string(), remaining.len()),
             };
-            stream.position += advance;
+            stream.position = stream.position.saturating_add(advance);
             Ok(Value::String(line))
         }
         Some("read") => {
@@ -226,10 +226,11 @@ pub(super) fn call_text_stream(
                 .and_then(|arg| arg.value.as_ref())
                 .map(value_to_i64)
                 .transpose()?
-                .unwrap_or(0)
-                .max(0) as usize;
-            let end = (stream.position + count).min(stream.content.len());
-            let slice = stream.content[stream.position..end].to_vec();
+                .unwrap_or(0);
+            let count = usize::try_from(count.max(0)).unwrap_or(usize::MAX);
+            let start = stream.position.min(stream.content.len());
+            let end = start.saturating_add(count).min(stream.content.len());
+            let slice = stream.content[start..end].to_vec();
             stream.position = end;
             Ok(Value::String(String::from_utf8_lossy(&slice).into_owned()))
         }
@@ -254,13 +255,19 @@ pub(super) fn call_text_stream(
         }
         Some("writeblanklines") => {
             require_open_stream(stream)?;
+            if stream.mode == 1 {
+                return Err(ObjectError::Vba {
+                    number: 54,
+                    description: "TextStream is opened for reading".to_string(),
+                });
+            }
             let count = args
                 .first()
                 .and_then(|arg| arg.value.as_ref())
                 .map(value_to_i64)
                 .transpose()?
-                .unwrap_or(0)
-                .max(0) as usize;
+                .unwrap_or(0);
+            let count = usize::try_from(count.max(0)).unwrap_or(usize::MAX);
             if count > 1024 {
                 return Err(ObjectError::Vba {
                     number: 5,
@@ -302,7 +309,7 @@ pub(super) fn call_text_stream(
                             } else {
                                 1
                             };
-                        stream.position += advance;
+                        stream.position = stream.position.saturating_add(advance);
                     } else {
                         stream.position = content.len();
                     }
@@ -346,13 +353,19 @@ pub(super) fn set_ado_stream_member(
     match lower {
         "position" => {
             let position = value_to_i64(value)?;
-            if position < 0 || position as usize > stream.data.len() {
+            let Ok(pos) = usize::try_from(position) else {
+                return Err(ObjectError::Vba {
+                    number: 5,
+                    description: "ADODB.Stream.Position out of range".to_string(),
+                });
+            };
+            if pos > stream.data.len() {
                 return Err(ObjectError::Vba {
                     number: 5,
                     description: "ADODB.Stream.Position out of range".to_string(),
                 });
             }
-            stream.position = position as usize;
+            stream.position = pos;
             Ok(())
         }
         "type" => {
@@ -448,7 +461,7 @@ pub(super) fn call_ado_stream(
                     .unwrap_or(remaining.len());
                 (remaining[..boundary].to_string(), boundary)
             };
-            stream.position += advance;
+            stream.position = stream.position.saturating_add(advance);
             Ok(Value::String(text))
         }
         Some("write") => {
@@ -514,10 +527,11 @@ pub(super) fn call_ado_stream(
                 .as_ref()
                 .map(value_to_i64)
                 .transpose()?
-                .unwrap_or(0)
-                .max(0) as usize;
-            let end = (stream.position + count).min(stream.data.len());
-            let slice = stream.data[stream.position..end].to_vec();
+                .unwrap_or(0);
+            let count = usize::try_from(count.max(0)).unwrap_or(usize::MAX);
+            let start = stream.position.min(stream.data.len());
+            let end = start.saturating_add(count).min(stream.data.len());
+            let slice = stream.data[start..end].to_vec();
             stream.position = end;
             let elements: Vec<Value> = slice.into_iter().map(Value::Byte).collect();
             Ok(Value::Array(std::rc::Rc::new(std::cell::RefCell::new(
@@ -537,6 +551,7 @@ pub(super) fn call_ado_stream(
         Some("loadfromfile") => {
             let path = arg_string(args, "ADODB.Stream.LoadFromFile", &["FileName"], 0)?;
             let data = state.read_vfs_file(&path).map_err(host_error_vba)?;
+            check_stream_growth(0, data.len(), "ADODB.Stream")?;
             stream.data = data;
             stream.position = 0;
             Ok(Value::Empty)
@@ -587,5 +602,56 @@ fn decode_ado_text(charset: &str, data: &[u8]) -> String {
             String::from_utf16_lossy(&units)
         }
         _ => String::from_utf8_lossy(data).into_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::object_model::MemoryWorkbook;
+
+    #[test]
+    fn stream_growth_and_clamped_read_bounds_hold() {
+        let err = check_stream_growth(0, MAX_STREAM_BYTES + 1, "ADODB.Stream")
+            .expect_err("must reject > 1 MiB");
+        assert!(matches!(err, ObjectError::Vba { number: 7, .. }));
+
+        let mut text = TextStreamState {
+            path: "a.txt".to_string(),
+            content: vec![0xFF, 0xFE],
+            position: 0,
+            mode: 1,
+            dirty: false,
+            closed: false,
+        };
+        let _ = call_text_stream(&mut text, Some("ReadAll"), &[]).expect("ReadAll succeeds");
+        assert!(text.position > text.content.len());
+        let tail = call_text_stream(
+            &mut text,
+            Some("Read"),
+            &[CallArg::positional(Value::Long(10))],
+        )
+        .expect("Read after oversized position clamps safely");
+        assert_eq!(tail, Value::String(String::new()));
+
+        let mut state = ObjectModelState::new(Box::new(MemoryWorkbook::new("Book1")));
+        let mut ado = AdoStreamState {
+            open: true,
+            stream_type: 2,
+            charset: "utf-16".to_string(),
+            data: vec![0xAC, 0x20], // U+20AC: 2 bytes UTF-16 -> 3 bytes UTF-8
+            position: 0,
+        };
+        let _ = call_ado_stream(&mut state, &mut ado, Some("ReadText"), &[])
+            .expect("ReadText succeeds");
+        assert!(ado.position > ado.data.len());
+        let bytes = call_ado_stream(
+            &mut state,
+            &mut ado,
+            Some("Read"),
+            &[CallArg::positional(Value::Long(4))],
+        )
+        .expect("Read after UTF-16 ReadText clamps safely");
+        assert!(matches!(bytes, Value::Array(arr) if arr.borrow().elements.is_empty()));
     }
 }

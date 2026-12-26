@@ -16,7 +16,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use address::is_address;
 pub use address::is_private_address;
 use redirect::{
-    canonical_url_key, is_cross_origin, is_sensitive_header, resolve_redirect_url, validate_target,
+    canonical_url_key, is_cross_origin, is_sensitive_header, resolve_redirect_url, validate_method,
+    validate_target,
 };
 
 use crate::capability::{
@@ -291,10 +292,15 @@ impl ParsedUrl {
     /// Returns the canonical `scheme://host[:port]` origin.
     #[must_use]
     pub fn origin(&self) -> String {
-        if self.explicit_port {
-            format!("{}://{}:{}", self.scheme, self.host, self.port)
+        let host = if self.host.contains(':') {
+            format!("[{}]", self.host)
         } else {
-            format!("{}://{}", self.scheme, self.host)
+            self.host.clone()
+        };
+        if self.explicit_port {
+            format!("{}://{host}:{}", self.scheme, self.port)
+        } else {
+            format!("{}://{host}", self.scheme)
         }
     }
 }
@@ -471,18 +477,7 @@ pub fn validate_request(
         return Err(NetworkError::ConsentRequired);
     }
     let parsed = parse_http_url(&request.url)?;
-    let method = request.method.to_ascii_uppercase();
-    let method_ok = if policy.allowed_methods.is_empty() {
-        ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"].contains(&method.as_str())
-    } else {
-        policy
-            .allowed_methods
-            .iter()
-            .any(|allowed| allowed.eq_ignore_ascii_case(&method))
-    };
-    if !method_ok {
-        return Err(NetworkError::MethodNotAllowed(method));
-    }
+    validate_method(&request.method, policy)?;
     validate_target(&parsed, policy)?;
     if request.headers.len() > MAX_HTTP_HEADERS {
         return Err(NetworkError::TooManyHeaders(request.headers.len()));
@@ -820,6 +815,7 @@ impl<T: Transport> NetworkRuntime<T> {
                 } else {
                     current.method.clone()
                 };
+                validate_method(&next_method, &self.policy)?;
                 let mut next_headers = current.headers.clone();
                 if is_cross_origin(&parsed, &next_parsed) {
                     next_headers.retain(|name, _| !is_sensitive_header(name));

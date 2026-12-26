@@ -127,8 +127,8 @@ impl Interpreter {
             }
             Op::SetTemp { slot, value } => {
                 let value = self.eval_expr(frame, value)?;
-                if let Some(temp) = frame.temps.get_mut(*slot) {
-                    *temp = value;
+                if let Some(temp) = frame.temps.get(*slot) {
+                    *temp.borrow_mut() = value;
                 }
                 Ok(OpOutcome::Next)
             }
@@ -215,12 +215,16 @@ impl Interpreter {
         end: &Expr,
         step: Option<&Expr>,
     ) -> Result<OpOutcome, RuntimeError> {
+        let mut pin = None;
         let start_value = self.eval_expr(frame, start)?;
+        self.memory.pin_into(&mut pin, &start_value);
         let end_value = self.eval_expr(frame, end)?;
+        self.memory.pin_into(&mut pin, &end_value);
         let step_value = match step {
             Some(expr) => self.eval_expr(frame, expr)?,
             None => Value::Integer(1),
         };
+        drop(pin);
         let variable_lower = variable.to_ascii_lowercase();
         let cell = self.resolve_variable_cell(frame, variable, None, true)?;
         let ty = frame
@@ -372,7 +376,9 @@ impl Interpreter {
             return Err(RuntimeError::vba_error(error_number::OBJECT_NOT_SET));
         }
         let view = self.receiver_class(frame, expr).map(str::to_owned);
-        frame.with_stack.push((value, view));
+        let rc = Rc::new(value);
+        self.memory.add_value(&rc);
+        frame.with_stack.push((rc, view));
         Ok(OpOutcome::Next)
     }
 

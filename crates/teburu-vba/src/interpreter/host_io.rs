@@ -303,12 +303,12 @@ impl Interpreter {
                     let dirty = matches!(iomode, 2 | 8);
                     (iomode, create, dirty)
                 };
-                let content = if mode == 1 {
+                let content = if mode == 1 || mode == 8 {
                     match self.bridge_vfs(VfsOperation::Read { path: path.clone() })? {
                         CapabilityResult::Vfs(VfsResult::Data(data)) => data,
-                        CapabilityResult::Vfs(_) if create => Vec::new(),
-                        CapabilityResult::Denied { code, .. } if create => {
-                            let _ = code;
+                        CapabilityResult::Denied { code, .. }
+                            if create && code == "vba.vfs.not_found" =>
+                        {
                             Vec::new()
                         }
                         CapabilityResult::Denied { code, detail } => {
@@ -318,16 +318,45 @@ impl Interpreter {
                                 "OpenTextFile",
                             ));
                         }
-                        _ => Vec::new(),
-                    }
-                } else if mode == 8 {
-                    match self.bridge_vfs(VfsOperation::Read { path: path.clone() })? {
-                        CapabilityResult::Vfs(VfsResult::Data(data)) => data,
-                        _ => Vec::new(),
+                        CapabilityResult::Timeout { detail } => {
+                            return Err(RuntimeError::Unsupported {
+                                code: "vba.capability.timeout",
+                                feature: "OpenTextFile".to_string(),
+                                detail,
+                            });
+                        }
+                        CapabilityResult::Cancelled => {
+                            return Err(RuntimeError::Unsupported {
+                                code: "vba.capability.cancelled",
+                                feature: "OpenTextFile".to_string(),
+                                detail: "file operation was cancelled".to_string(),
+                            });
+                        }
+                        CapabilityResult::Failed { detail } => {
+                            return Err(RuntimeError::Unsupported {
+                                code: "vba.vfs.failed",
+                                feature: "OpenTextFile".to_string(),
+                                detail,
+                            });
+                        }
+                        _ => {
+                            return Err(RuntimeError::Unsupported {
+                                code: "vba.capability.reply_mismatch",
+                                feature: "OpenTextFile".to_string(),
+                                detail: "host returned a non-VFS capability result".to_string(),
+                            });
+                        }
                     }
                 } else {
                     Vec::new()
                 };
+                if content.len() > crate::object_model::MAX_STREAM_BYTES {
+                    return Err(RuntimeError::vba(
+                        7,
+                        "TextStream payload exceeds 1 MiB".to_string(),
+                    ));
+                }
+                self.memory.count(content.len());
                 let position = if mode == 8 { content.len() } else { 0 };
                 let index = self.model.alloc(HostObject::TextStream(TextStreamState {
                     path,
@@ -462,6 +491,12 @@ impl Interpreter {
                 crate::capability::CapabilityResult::Vfs(crate::capability::VfsResult::Data(
                     data,
                 )) => {
+                    if data.len() > crate::object_model::MAX_STREAM_BYTES {
+                        return Err(RuntimeError::vba(
+                            7,
+                            "ADODB.Stream payload exceeds 1 MiB".to_string(),
+                        ));
+                    }
                     stream.data = data;
                     stream.position = 0;
                     Ok(Value::Empty)

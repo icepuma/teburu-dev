@@ -108,7 +108,9 @@ impl RuntimeSnapshot {
                 err: inner.err.clone(),
                 rng: inner.rng.clone(),
                 steps: inner.steps,
-                model: inner.model.clone(),
+                model: inner
+                    .model
+                    .deep_clone_with(&mut |value| context.clone_value(value)),
                 open_files: inner.open_files.clone(),
                 dir_iter: inner.dir_iter.clone(),
                 event_depth: inner.event_depth,
@@ -254,4 +256,102 @@ fn request_matches_outcome(request: &InteractionRequest, outcome: &JournalOutcom
                 JournalOutcome::RandomSeed(_)
             )
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use crate::interpreter::{Interpreter, Program};
+    use crate::object_model::HostObject;
+    use crate::resume::VbaSession;
+    use crate::value::Value;
+
+    #[test]
+    fn runtime_snapshot_deep_clones_dictionary_arrays_and_udts() {
+        let source = concat!(
+            "Type Pair\n",
+            "    X As Long\n",
+            "End Type\n",
+            "Public Store As Object\n",
+            "Sub Seed()\n",
+            "    Set Store = CreateObject(\"Scripting.Dictionary\")\n",
+            "    Dim a(0 To 1) As Long\n",
+            "    a(0) = 42\n",
+            "    a(1) = 43\n",
+            "    Store.Add \"arr\", a\n",
+            "    Dim p As Pair\n",
+            "    p.X = 7\n",
+            "    Store.Add \"udt\", p\n",
+            "End Sub\n",
+            "Function ReadBoth() As String\n",
+            "    Dim v As Variant\n",
+            "    v = Store(\"arr\")\n",
+            "    Dim p As Pair\n",
+            "    p = Store(\"udt\")\n",
+            "    ReadBoth = CStr(v(0)) & \":\" & CStr(p.X)\n",
+            "End Function\n",
+        );
+        let program = Program::from_source(source).expect("parses");
+        let mut interp = Interpreter::new(program);
+        interp.enable_object_model();
+        interp.enable_default_object_factories();
+        interp.run("Seed", &[]).expect("seed");
+
+        let mut session = VbaSession::new(interp);
+        let snap = session.snapshot();
+
+        let (mut arr_ptr, mut udt_ptr) = (0usize, 0usize);
+        for object in session.interpreter().object_model().objects() {
+            if let HostObject::Dictionary(dict) = object {
+                for (key, value) in &dict.entries {
+                    match (key.as_str(), value) {
+                        ("arr", Value::Array(arr)) => {
+                            arr_ptr = Rc::as_ptr(arr) as usize;
+                            arr.borrow_mut().elements[0] = Value::Long(9999);
+                        }
+                        ("udt", Value::Udt(udt)) => {
+                            udt_ptr = Rc::as_ptr(udt) as usize;
+                            if let Some(field) = udt.borrow_mut().fields.get_mut("x") {
+                                field.value = Value::Long(8888);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert_ne!(arr_ptr, 0);
+        assert_ne!(udt_ptr, 0);
+        assert_eq!(
+            session
+                .interpreter_mut()
+                .run("ReadBoth", &[])
+                .expect("mutated read"),
+            Value::String("9999:8888".to_string())
+        );
+
+        session.restore_snapshot(snap).expect("restore snapshot");
+        let (mut restored_arr_ptr, mut restored_udt_ptr) = (0usize, 0usize);
+        for object in session.interpreter().object_model().objects() {
+            if let HostObject::Dictionary(dict) = object {
+                for (key, value) in &dict.entries {
+                    match (key.as_str(), value) {
+                        ("arr", Value::Array(arr)) => restored_arr_ptr = Rc::as_ptr(arr) as usize,
+                        ("udt", Value::Udt(udt)) => restored_udt_ptr = Rc::as_ptr(udt) as usize,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert_ne!(arr_ptr, restored_arr_ptr);
+        assert_ne!(udt_ptr, restored_udt_ptr);
+        assert_eq!(
+            session
+                .interpreter_mut()
+                .run("ReadBoth", &[])
+                .expect("restored read"),
+            Value::String("42:7".to_string())
+        );
+    }
 }

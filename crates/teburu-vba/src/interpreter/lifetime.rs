@@ -1,34 +1,174 @@
-use super::{Frame, Interpreter, ObjectRef, ObjectSlot, RuntimeError, Value, error_number};
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashSet};
+use std::rc::{Rc, Weak};
+
+use crate::object_model::{HostObject, ObjectModelState};
+
+use super::{
+    Frame, Interpreter, ObjectRef, ObjectSlot, RuntimeError, UdtValue, Value, VbaArray,
+    error_number,
+};
+
+struct RefFinder<'a> {
+    target: &'a ObjectRef,
+    visited_cells: HashSet<*const ()>,
+    visited_arrays: HashSet<*const ()>,
+    visited_udts: HashSet<*const ()>,
+    array_work: Vec<Rc<RefCell<VbaArray>>>,
+    udt_work: Vec<Rc<RefCell<UdtValue>>>,
+}
+
+impl<'a> RefFinder<'a> {
+    fn new(target: &'a ObjectRef) -> Self {
+        Self {
+            target,
+            visited_cells: HashSet::new(),
+            visited_arrays: HashSet::new(),
+            visited_udts: HashSet::new(),
+            array_work: Vec::new(),
+            udt_work: Vec::new(),
+        }
+    }
+
+    fn visit_value(&mut self, value: &Value) -> bool {
+        match value {
+            Value::Object(Some(reference)) if reference == self.target => true,
+            Value::Array(array) => {
+                if self.visited_arrays.insert(Rc::as_ptr(array).cast()) {
+                    self.array_work.push(Rc::clone(array));
+                }
+                false
+            }
+            Value::Udt(udt) => {
+                if self.visited_udts.insert(Rc::as_ptr(udt).cast()) {
+                    self.udt_work.push(Rc::clone(udt));
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn visit_cell(&mut self, cell: &Rc<RefCell<Value>>) -> bool {
+        if self.visited_cells.insert(Rc::as_ptr(cell).cast())
+            && let Ok(value) = cell.try_borrow()
+        {
+            return self.visit_value(&value);
+        }
+        false
+    }
+
+    fn drain(&mut self) -> bool {
+        loop {
+            let mut progressed = false;
+            while let Some(array) = self.array_work.pop() {
+                progressed = true;
+                if let Ok(array) = array.try_borrow() {
+                    for element in &array.elements {
+                        if self.visit_value(element) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            while let Some(udt) = self.udt_work.pop() {
+                progressed = true;
+                if let Ok(udt) = udt.try_borrow() {
+                    for field in udt.fields.values() {
+                        if self.visit_value(&field.value) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            if !progressed {
+                return false;
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct GcScanner {
+    reachable: BTreeSet<usize>,
+    visited_cells: HashSet<*const ()>,
+    visited_arrays: HashSet<*const ()>,
+    visited_udts: HashSet<*const ()>,
+    dict_work: Vec<usize>,
+    array_work: Vec<Rc<RefCell<VbaArray>>>,
+    udt_work: Vec<Rc<RefCell<UdtValue>>>,
+}
+
+impl GcScanner {
+    fn visit_value(&mut self, value: &Value) {
+        match value {
+            Value::Object(Some(ObjectRef::HostObject(id))) if self.reachable.insert(*id) => {
+                self.dict_work.push(*id);
+            }
+            Value::Array(array) if self.visited_arrays.insert(Rc::as_ptr(array).cast()) => {
+                self.array_work.push(Rc::clone(array));
+            }
+            Value::Udt(udt) if self.visited_udts.insert(Rc::as_ptr(udt).cast()) => {
+                self.udt_work.push(Rc::clone(udt));
+            }
+            _ => {}
+        }
+    }
+
+    fn visit_cell(&mut self, cell: &Rc<RefCell<Value>>) {
+        if self.visited_cells.insert(Rc::as_ptr(cell).cast())
+            && let Ok(value) = cell.try_borrow()
+        {
+            self.visit_value(&value);
+        }
+    }
+
+    fn drain(&mut self, model: &ObjectModelState) {
+        loop {
+            let mut progressed = false;
+            while let Some(array) = self.array_work.pop() {
+                progressed = true;
+                if let Ok(array) = array.try_borrow() {
+                    for element in &array.elements {
+                        self.visit_value(element);
+                    }
+                }
+            }
+            while let Some(udt) = self.udt_work.pop() {
+                progressed = true;
+                if let Ok(udt) = udt.try_borrow() {
+                    for field in udt.fields.values() {
+                        self.visit_value(&field.value);
+                    }
+                }
+            }
+            while let Some(id) = self.dict_work.pop() {
+                progressed = true;
+                if let Some(HostObject::Dictionary(dict)) = model.object(id) {
+                    for (_, entry_value) in &dict.entries {
+                        self.visit_value(entry_value);
+                    }
+                }
+            }
+            if !progressed {
+                break;
+            }
+        }
+    }
+}
 
 impl Interpreter {
-    fn is_object_referenced(&self, target: &ObjectRef, frame: &Frame) -> bool {
-        let matches_ref = |value: &Value| -> bool {
-            matches!(value, Value::Object(Some(reference)) if reference == target)
-        };
+    fn is_object_referenced(&self, target: &ObjectRef, _frame: &Frame) -> bool {
+        let mut finder = RefFinder::new(target);
         for state in &self.module_state {
             for cell in state.vars.values() {
-                if matches_ref(&cell.borrow()) {
+                if finder.visit_cell(cell) {
                     return true;
                 }
             }
         }
         for cell in self.static_locals.values() {
-            if matches_ref(&cell.borrow()) {
-                return true;
-            }
-        }
-        for cell in frame.locals.values() {
-            if matches_ref(&cell.borrow()) {
-                return true;
-            }
-        }
-        for (value, _) in &frame.with_stack {
-            if matches_ref(value) {
-                return true;
-            }
-        }
-        for value in &frame.temps {
-            if matches_ref(value) {
+            if finder.visit_cell(cell) {
                 return true;
             }
         }
@@ -36,21 +176,65 @@ impl Interpreter {
             match slot {
                 ObjectSlot::Class(instance) => {
                     for cell in instance.fields.values() {
-                        if matches_ref(&cell.borrow()) {
+                        if finder.visit_cell(cell) {
                             return true;
                         }
                     }
                 }
                 ObjectSlot::Collection(collection) => {
                     for item in collection.items() {
-                        if matches_ref(item) {
+                        if finder.visit_value(item) {
                             return true;
                         }
                     }
                 }
             }
         }
-        false
+        for object in self.model.objects() {
+            if let HostObject::Dictionary(dict) = object {
+                for (_, entry_value) in &dict.entries {
+                    if finder.visit_value(entry_value) {
+                        return true;
+                    }
+                }
+            }
+        }
+        {
+            let roots = self.memory.roots();
+            for cell in roots.locals.iter().filter_map(Weak::upgrade) {
+                if finder.visit_cell(&cell) {
+                    return true;
+                }
+            }
+            for items in roots.loops.iter().filter_map(Weak::upgrade) {
+                for item in items.iter() {
+                    if finder.visit_value(item) {
+                        return true;
+                    }
+                }
+            }
+            for value in roots.values.iter().filter_map(Weak::upgrade) {
+                if finder.visit_value(&value) {
+                    return true;
+                }
+            }
+            for array in roots.arrays.iter().filter_map(Weak::upgrade) {
+                if finder.visit_value(&Value::Array(array)) {
+                    return true;
+                }
+            }
+            for udt in roots.udts.iter().filter_map(Weak::upgrade) {
+                if finder.visit_value(&Value::Udt(udt)) {
+                    return true;
+                }
+            }
+            for value in &roots.pinned {
+                if finder.visit_value(value) {
+                    return true;
+                }
+            }
+        }
+        finder.drain()
     }
 
     pub(super) fn maybe_terminate_object(
@@ -125,109 +309,56 @@ impl Interpreter {
         }
     }
 
-    pub(super) fn reclaim_host_objects(&mut self, frame: &super::Frame) {
-        use std::collections::BTreeSet;
-        use std::rc::Rc;
-
-        let mut reachable = BTreeSet::new();
-        let mut work = Vec::new();
-        let mut visited_cells = BTreeSet::new();
-        let mut visited_arrays = BTreeSet::new();
-        let mut visited_udts = BTreeSet::new();
-
-        let push_cell = |cell: &Rc<std::cell::RefCell<Value>>,
-                         visited: &mut BTreeSet<usize>,
-                         work: &mut Vec<Value>| {
-            let key = Rc::as_ptr(cell) as usize;
-            if visited.insert(key) {
-                work.push(cell.borrow().clone());
-            }
-        };
+    pub(super) fn reclaim_host_objects(&mut self) {
+        let mut scanner = GcScanner::default();
 
         for module in &self.module_state {
             for cell in module.vars.values() {
-                push_cell(cell, &mut visited_cells, &mut work);
+                scanner.visit_cell(cell);
             }
         }
         for cell in self.static_locals.values() {
-            push_cell(cell, &mut visited_cells, &mut work);
+            scanner.visit_cell(cell);
         }
         for slot in &self.objects {
             match slot {
                 ObjectSlot::Class(instance) => {
                     for cell in instance.fields.values() {
-                        push_cell(cell, &mut visited_cells, &mut work);
+                        scanner.visit_cell(cell);
                     }
                 }
                 ObjectSlot::Collection(collection) => {
                     for item in collection.items() {
-                        work.push(item.clone());
+                        scanner.visit_value(item);
                     }
                 }
             }
         }
-        for cell in frame.locals.values() {
-            push_cell(cell, &mut visited_cells, &mut work);
-        }
-        for (with_val, _) in &frame.with_stack {
-            work.push(with_val.clone());
-        }
-        for temp in &frame.temps {
-            work.push(temp.clone());
-        }
-        for loop_state in &frame.for_stack {
-            if let super::LoopState::ForEach { items, .. } = loop_state {
+        {
+            let roots = self.memory.roots();
+            for cell in roots.locals.iter().filter_map(Weak::upgrade) {
+                scanner.visit_cell(&cell);
+            }
+            for items in roots.loops.iter().filter_map(Weak::upgrade) {
                 for item in items.iter() {
-                    work.push(item.clone());
+                    scanner.visit_value(item);
                 }
             }
-        }
-        for (lvalue, cell) in &frame.copy_out {
-            push_cell(cell, &mut visited_cells, &mut work);
-            match lvalue {
-                super::LValue::Cell { cell: target, .. } => {
-                    push_cell(target, &mut visited_cells, &mut work);
-                }
-                super::LValue::ArrayElem { array, .. } => {
-                    work.push(Value::Array(Rc::clone(array)));
-                }
-                super::LValue::UdtField { udt, .. } => {
-                    work.push(Value::Udt(Rc::clone(udt)));
-                }
+            for value in roots.values.iter().filter_map(Weak::upgrade) {
+                scanner.visit_value(&value);
+            }
+            for array in roots.arrays.iter().filter_map(Weak::upgrade) {
+                scanner.visit_value(&Value::Array(array));
+            }
+            for udt in roots.udts.iter().filter_map(Weak::upgrade) {
+                scanner.visit_value(&Value::Udt(udt));
+            }
+            for value in &roots.pinned {
+                scanner.visit_value(value);
             }
         }
 
-        while let Some(value) = work.pop() {
-            match value {
-                Value::Object(Some(ObjectRef::HostObject(id))) => {
-                    if reachable.insert(id)
-                        && let Some(crate::object_model::HostObject::Dictionary(dict)) =
-                            self.model.object(id)
-                    {
-                        for (_, entry_value) in &dict.entries {
-                            work.push(entry_value.clone());
-                        }
-                    }
-                }
-                Value::Array(array) => {
-                    let key = Rc::as_ptr(&array) as usize;
-                    if visited_arrays.insert(key) {
-                        for element in &array.borrow().elements {
-                            work.push(element.clone());
-                        }
-                    }
-                }
-                Value::Udt(udt) => {
-                    let key = Rc::as_ptr(&udt) as usize;
-                    if visited_udts.insert(key) {
-                        for field in udt.borrow().fields.values() {
-                            work.push(field.value.clone());
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        self.model.reclaim_unreachable(&reachable);
+        scanner.drain(&self.model);
+        self.model.reclaim_unreachable(&scanner.reachable);
     }
 }

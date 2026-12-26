@@ -249,6 +249,8 @@ impl Interpreter {
                         }
                     }
                 };
+                self.check_open_file_growth(number, content.len())?;
+                self.count_memory(content.len());
                 let position = if matches!(mode, FileMode::Append) {
                     content.len()
                 } else {

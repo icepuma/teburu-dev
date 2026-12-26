@@ -387,6 +387,17 @@ impl Program {
             }
         }
 
+        let has_sheet_change_handlers = modules.iter().any(|module| {
+            module.kind == ModuleKind::Document
+                && (module.methods.contains_key("workbook_sheetchange")
+                    || module.methods.contains_key("worksheet_change"))
+        });
+        let has_sheet_calculate_handlers = modules.iter().any(|module| {
+            module.kind == ModuleKind::Document
+                && (module.methods.contains_key("workbook_sheetcalculate")
+                    || module.methods.contains_key("worksheet_calculate"))
+        });
+
         Self {
             parsed,
             index,
@@ -394,6 +405,8 @@ impl Program {
             procedures,
             udt_defs,
             diagnostics,
+            has_sheet_change_handlers,
+            has_sheet_calculate_handlers,
         }
     }
 

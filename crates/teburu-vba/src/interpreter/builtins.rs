@@ -90,6 +90,7 @@ impl Interpreter {
                                 format!("CallByName {proc_name} requires a value argument"),
                             ));
                         };
+                        let value = self.own_value(value.clone(), 2)?;
                         let Some(mut object) = self.model.take_object(id) else {
                             return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                         };
@@ -109,7 +110,7 @@ impl Interpreter {
                             &mut self.model,
                             &mut object,
                             &lower,
-                            value.clone(),
+                            value,
                         )
                         .map_err(map_object_error);
                         self.model.leave_dict_slot(prev);

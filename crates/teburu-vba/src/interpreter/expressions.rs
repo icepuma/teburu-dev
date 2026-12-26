@@ -103,10 +103,10 @@ impl Interpreter {
         name: &str,
         bang: bool,
     ) -> Result<(), RuntimeError> {
-        let (with_value, _) = frame
+        let with_value = frame
             .with_stack
             .last()
-            .cloned()
+            .map(|(value, _)| (**value).clone())
             .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
         if let Some((index, this)) =
             self.interface_member(frame, expr, &with_value, name, |group| {
@@ -219,10 +219,10 @@ impl Interpreter {
         name: &str,
         bang: bool,
     ) -> Result<Value, RuntimeError> {
-        let (with_value, _) = frame
+        let with_value = frame
             .with_stack
             .last()
-            .cloned()
+            .map(|(value, _)| (**value).clone())
             .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
         if let Some((index, this)) =
             self.interface_member(frame, expr, &with_value, name, |group| {
@@ -260,7 +260,9 @@ impl Interpreter {
         }
         let mut value = self.eval_expr(frame, first)?;
         while let Some((op, right)) = pending.pop() {
+            let _pin = self.memory.pin_value(&value);
             value = self.apply_binary(frame, &value, op, right)?;
+            drop(_pin);
             self.check_string_value(&value)?;
         }
         Ok(value)
@@ -696,6 +698,6 @@ fn temp_value(frame: &Frame, slot: usize) -> Result<Value, RuntimeError> {
     frame
         .temps
         .get(slot)
-        .cloned()
+        .map(|cell| cell.borrow().clone())
         .ok_or_else(|| RuntimeError::vba(error_number::INVALID_CALL, "temporary slot out of range"))
 }

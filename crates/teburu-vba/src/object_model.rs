@@ -109,6 +109,7 @@ use range_properties::{
     write_range_values,
 };
 pub use references::parse_range_reference;
+pub(crate) use streams::MAX_STREAM_BYTES;
 use streams::{
     call_ado_stream, call_dictionary, call_fso, call_text_stream, get_ado_stream_member,
     get_text_stream_member, set_ado_stream_member, set_text_stream_member,

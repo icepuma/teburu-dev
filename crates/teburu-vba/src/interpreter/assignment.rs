@@ -13,6 +13,7 @@ impl Interpreter {
     ) -> Result<(), RuntimeError> {
         // Every `Let` store passes here, so arrays and UDTs copy once.
         let value = self.own_value(value, 1)?;
+        let _pin_value = self.memory.pin_value(&value);
         match &target.kind {
             ExprKind::Name { name, suffix } => self.assign_name(frame, name, *suffix, value, set),
             ExprKind::Member { object, name, bang } => {
@@ -136,10 +137,10 @@ impl Interpreter {
         value: Value,
         set: bool,
     ) -> Result<(), RuntimeError> {
-        let (base, _) = frame
+        let base = frame
             .with_stack
             .last()
-            .cloned()
+            .map(|(value, _)| (**value).clone())
             .ok_or_else(|| RuntimeError::vba_error(error_number::OBJECT_NOT_SET))?;
         if let Some((index, this)) = self.interface_member(frame, target, &base, name, |group| {
             if set { group.setter() } else { group.letter() }

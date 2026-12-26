@@ -218,7 +218,9 @@ impl RuntimeSnapshot {
             err: interpreter.err.clone(),
             rng: interpreter.rng.clone(),
             steps: interpreter.steps,
-            model: interpreter.model.clone(),
+            model: interpreter
+                .model
+                .deep_clone_with(&mut |value| context.clone_value(value)),
             open_files: interpreter.open_files.clone(),
             dir_iter: interpreter.dir_iter.clone(),
             event_depth: interpreter.event_depth,
@@ -242,7 +244,10 @@ impl RuntimeSnapshot {
         interpreter.err = self.inner.err.clone();
         interpreter.rng = self.inner.rng.clone();
         interpreter.steps = self.inner.steps;
-        interpreter.model = self.inner.model.clone();
+        interpreter.model = self
+            .inner
+            .model
+            .deep_clone_with(&mut |value| context.clone_value(value));
         interpreter.open_files = self.inner.open_files.clone();
         interpreter.dir_iter = self.inner.dir_iter.clone();
         interpreter.event_depth = self.inner.event_depth;
@@ -251,6 +256,7 @@ impl RuntimeSnapshot {
         interpreter.event_limits = self.inner.event_limits.clone();
         interpreter.call_depth = 0;
         interpreter.stopped = false;
+        interpreter.clear_roots();
     }
 }
 

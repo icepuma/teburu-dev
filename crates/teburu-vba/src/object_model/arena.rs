@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{DictIndex, DictionaryState, HostObject, ObjectModelState};
+use super::{DictIndex, DictionaryState, HostObject, ObjectModelState, Value};
 
 impl ObjectModelState {
     pub(crate) const fn live_object_count(&self) -> usize {
@@ -158,6 +158,57 @@ impl ObjectModelState {
     pub(super) fn dict_invalidate(&mut self) {
         if let Some(slot) = self.active_dict_slot {
             self.dict_indexes.remove(&slot);
+        }
+    }
+
+    /// Deep-clones the object-model arena, routing values stored in
+    /// `Scripting.Dictionary` entries (and child workbooks) through
+    /// `clone_value` so snapshot capture/restore never shares mutable
+    /// `Array`/`Udt` handles.
+    pub(crate) fn deep_clone_with(&self, clone_value: &mut impl FnMut(&Value) -> Value) -> Self {
+        let objects = self
+            .objects
+            .iter()
+            .map(|slot| {
+                slot.as_ref().map(|object| match object {
+                    HostObject::Dictionary(dictionary) => {
+                        let entries = dictionary
+                            .entries
+                            .iter()
+                            .map(|(key, value)| (key.clone(), clone_value(value)))
+                            .collect();
+                        HostObject::Dictionary(DictionaryState {
+                            entries,
+                            compare_mode: dictionary.compare_mode,
+                            max_entries: dictionary.max_entries,
+                        })
+                    }
+                    other => other.clone(),
+                })
+            })
+            .collect();
+        Self {
+            books: self.books.deep_clone_with(clone_value),
+            services: self.services.clone(),
+            output: self.output.clone(),
+            enabled: self.enabled,
+            host: self.host.clone_box(),
+            app: self.app.clone(),
+            visible: self.visible,
+            window_state: self.window_state,
+            active_chart: self.active_chart,
+            search: self.search,
+            formats: self.formats.clone(),
+            sorts: self.sorts.clone(),
+            objects,
+            free_slots: self.free_slots.clone(),
+            live_objects: self.live_objects,
+            dict_indexes: self.dict_indexes.clone(),
+            active_dict_slot: None,
+            forms: self.forms.clone(),
+            form_state: self.form_state.clone(),
+            form_order: self.form_order.clone(),
+            creation_count: self.creation_count,
         }
     }
 }

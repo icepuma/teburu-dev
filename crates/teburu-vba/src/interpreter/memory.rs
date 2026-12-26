@@ -5,14 +5,17 @@
 //! all values that it can still reach and stops the macro if they use too much.
 //! Sheet cells and virtual files are not included. They have their own limits.
 
-use std::cell::Cell;
+use std::cell::{Cell, Ref, RefCell};
 use std::collections::HashSet;
 use std::mem::size_of;
 use std::rc::Weak;
 
 use crate::object_model::HostObject;
 
-use super::{Frame, Interpreter, ObjectSlot, Rc, RefCell, RuntimeError, UdtFieldValue, Value};
+use super::{
+    Frame, Interpreter, ObjectRef, ObjectSlot, Rc, RuntimeError, UdtFieldValue, UdtValue, Value,
+    VbaArray,
+};
 
 /// Memory for all values, unless one permitted array or string needs more.
 // ponytail: fixed cap, because a new `ExecutionLimits` field breaks struct
@@ -23,14 +26,71 @@ const CHECK_BYTES: usize = 32 * 1024 * 1024;
 /// Approximate size of a named field with its map entry and handle.
 const FIELD_BYTES: usize = 128;
 
+/// Live root handles across all active procedure frames and in-flight
+/// expression temporaries, shared with panic-safe RAII guards.
+#[derive(Default)]
+pub(super) struct ActiveRoots {
+    pub(super) locals: Vec<Weak<RefCell<Value>>>,
+    pub(super) loops: Vec<Weak<Vec<Value>>>,
+    pub(super) values: Vec<Weak<Value>>,
+    pub(super) arrays: Vec<Weak<RefCell<VbaArray>>>,
+    pub(super) udts: Vec<Weak<RefCell<UdtValue>>>,
+    pub(super) pinned: Vec<Value>,
+}
+
+/// Panic- and error-safe frame root registration guard.
+pub(super) struct RootGuard {
+    roots: Rc<RefCell<ActiveRoots>>,
+    locals: usize,
+    loops: usize,
+    values: usize,
+    arrays: usize,
+    udts: usize,
+    pinned: usize,
+}
+
+impl Drop for RootGuard {
+    fn drop(&mut self) {
+        let mut roots = self.roots.borrow_mut();
+        roots.locals.truncate(self.locals);
+        roots.loops.truncate(self.loops);
+        roots.values.truncate(self.values);
+        roots.arrays.truncate(self.arrays);
+        roots.udts.truncate(self.udts);
+        roots.pinned.truncate(self.pinned);
+    }
+}
+
+/// Panic- and error-safe temporary value pin guard for values held on the Rust
+/// stack across nested VBA calls.
+pub(crate) struct PinGuard {
+    roots: Rc<RefCell<ActiveRoots>>,
+    pinned: usize,
+}
+
+impl Drop for PinGuard {
+    fn drop(&mut self) {
+        self.roots.borrow_mut().pinned.truncate(self.pinned);
+    }
+}
+
+#[inline]
+pub(super) fn may_hold_object(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Object(Some(ObjectRef::HostObject(_) | ObjectRef::Class(_)))
+            | Value::Array(_)
+            | Value::Udt(_)
+    )
+}
+
 /// Allocation counters and the values that procedures on the stack hold.
 #[derive(Default)]
 pub(crate) struct Memory {
     allocated: Cell<usize>,
     /// New bytes in initial values since the last step.
     initial: Cell<usize>,
-    locals: RefCell<Vec<Weak<RefCell<Value>>>>,
-    loops: Vec<Weak<Vec<Value>>>,
+    roots: Rc<RefCell<ActiveRoots>>,
 }
 
 impl Memory {
@@ -77,40 +137,120 @@ impl Memory {
         self.initial.get() <= MAX_LIVE_BYTES
     }
 
-    pub(super) fn add_local(&self, cell: &Rc<RefCell<Value>>) {
-        self.locals.borrow_mut().push(Rc::downgrade(cell));
+    pub(super) fn root_guard(&self) -> RootGuard {
+        let roots = self.roots.borrow();
+        RootGuard {
+            roots: Rc::clone(&self.roots),
+            locals: roots.locals.len(),
+            loops: roots.loops.len(),
+            values: roots.values.len(),
+            arrays: roots.arrays.len(),
+            udts: roots.udts.len(),
+            pinned: roots.pinned.len(),
+        }
     }
 
-    pub(super) fn add_loop(&mut self, items: &Rc<Vec<Value>>) {
+    pub(super) fn clear_roots(&self) {
+        let mut roots = self.roots.borrow_mut();
+        roots.locals.clear();
+        roots.loops.clear();
+        roots.values.clear();
+        roots.arrays.clear();
+        roots.udts.clear();
+        roots.pinned.clear();
+    }
+
+    pub(super) fn roots(&self) -> Ref<'_, ActiveRoots> {
+        self.roots.borrow()
+    }
+
+    pub(super) fn add_local(&self, cell: &Rc<RefCell<Value>>) {
+        self.roots.borrow_mut().locals.push(Rc::downgrade(cell));
+    }
+
+    pub(super) fn add_value(&self, value: &Rc<Value>) {
+        let mut roots = self.roots.borrow_mut();
+        while roots.values.last().is_some_and(|v| v.strong_count() == 0) {
+            roots.values.pop();
+        }
+        roots.values.push(Rc::downgrade(value));
+    }
+
+    pub(super) fn add_array(&self, array: &Rc<RefCell<VbaArray>>) {
+        self.roots.borrow_mut().arrays.push(Rc::downgrade(array));
+    }
+
+    pub(super) fn add_udt(&self, udt: &Rc<RefCell<UdtValue>>) {
+        self.roots.borrow_mut().udts.push(Rc::downgrade(udt));
+    }
+
+    #[inline]
+    pub(super) fn pin_value(&self, value: &Value) -> Option<PinGuard> {
+        if !may_hold_object(value) {
+            return None;
+        }
+        let mut roots = self.roots.borrow_mut();
+        let guard = PinGuard {
+            roots: Rc::clone(&self.roots),
+            pinned: roots.pinned.len(),
+        };
+        roots.pinned.push(value.clone());
+        Some(guard)
+    }
+
+    #[inline]
+    pub(super) fn pin_into(&self, guard: &mut Option<PinGuard>, value: &Value) {
+        if !may_hold_object(value) {
+            return;
+        }
+        let mut roots = self.roots.borrow_mut();
+        if guard.is_none() {
+            *guard = Some(PinGuard {
+                roots: Rc::clone(&self.roots),
+                pinned: roots.pinned.len(),
+            });
+        }
+        roots.pinned.push(value.clone());
+    }
+
+    pub(super) fn add_loop(&self, items: &Rc<Vec<Value>>) {
+        self.count_cells(items.len());
+        items.iter().for_each(|item| self.count_value(item));
+        let mut roots = self.roots.borrow_mut();
         // Loops end in reverse order.
-        while self
+        while roots
             .loops
             .last()
             .is_some_and(|items| items.strong_count() == 0)
         {
-            self.loops.pop();
+            roots.loops.pop();
         }
-        self.count_cells(items.len());
-        items.iter().for_each(|item| self.count_value(item));
-        self.loops.push(Rc::downgrade(items));
+        roots.loops.push(Rc::downgrade(items));
     }
 }
 
 impl Interpreter {
-    /// Runs `body` while the memory check can see the variables of `frame`.
+    /// Runs `body` while the memory check and GC can see all roots of `frame`.
     pub(super) fn with_live_frame<T>(
         &mut self,
         frame: &mut Frame,
         body: impl FnOnce(&mut Self, &mut Frame) -> T,
     ) -> T {
-        let (locals, loops) = (self.memory.locals.borrow().len(), self.memory.loops.len());
+        let _guard = self.memory.root_guard();
         for cell in frame.locals.values() {
             self.memory.add_local(cell);
         }
-        let result = body(self, frame);
-        self.memory.locals.borrow_mut().truncate(locals);
-        self.memory.loops.truncate(loops);
-        result
+        for temp in &frame.temps {
+            self.memory.add_local(temp);
+        }
+        for (lvalue, _) in &frame.copy_out {
+            match lvalue {
+                super::LValue::Cell { cell, .. } => self.memory.add_local(cell),
+                super::LValue::ArrayElem { array, .. } => self.memory.add_array(array),
+                super::LValue::UdtField { udt, .. } => self.memory.add_udt(udt),
+            }
+        }
+        body(self, frame)
     }
 
     /// # Errors
@@ -172,11 +312,27 @@ impl Interpreter {
             }
             walk.bytes = walk.bytes.saturating_add(buffer_bytes(object));
         }
-        for cell in self.memory.locals.borrow().iter().filter_map(Weak::upgrade) {
+        for file in self.open_files.values() {
+            walk.bytes = walk.bytes.saturating_add(file.content.len());
+        }
+        let roots = self.memory.roots();
+        for cell in roots.locals.iter().filter_map(Weak::upgrade) {
             walk.cell(&cell);
         }
-        for items in self.memory.loops.iter().filter_map(Weak::upgrade) {
+        for items in roots.loops.iter().filter_map(Weak::upgrade) {
             items.iter().for_each(|item| walk.value(item));
+        }
+        for value in roots.values.iter().filter_map(Weak::upgrade) {
+            walk.value(&value);
+        }
+        for array in roots.arrays.iter().filter_map(Weak::upgrade) {
+            walk.value(&Value::Array(array));
+        }
+        for udt in roots.udts.iter().filter_map(Weak::upgrade) {
+            walk.value(&Value::Udt(udt));
+        }
+        for value in &roots.pinned {
+            walk.value(value);
         }
         walk.bytes
     }
