@@ -65,6 +65,7 @@ pub use options::{RecalcMode, RuntimeOptions};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::OnceLock;
 
 use teburu_calc::{
     BindOptions, BoundWorkbook, CalcEnvironment, Dependency, FunctionRegistry, MockEnvironment,
@@ -94,8 +95,10 @@ use crate::request::{
     MessageEvent, RequestId,
 };
 use crate::validation::{
-    CellLocation, ErrorAnalysis, ErrorCell, ErrorExplanation, ValidationMode, ValidationOptions,
-    ValidationPolicy, ValidationReport, analyze_errors, collect_static_diagnostics,
+    BaseAnalysisCache, CellLocation, ErrorAnalysis, ErrorCell, ErrorExplanation, ValidationMode,
+    ValidationOptions, ValidationPolicy, ValidationReport, analyze_errors_cached,
+    analyze_errors_without_cell_errors, collect_base_error_cells, collect_cycle_cells,
+    collect_static_diagnostics, sheet_meta_map,
 };
 use crate::value::{
     InputValue, OutputValue, convert_input_to_cells, convert_output_value, input_value_size_bytes,
@@ -527,6 +530,11 @@ pub struct WorkbookRuntime {
     manifest_diagnostics: Vec<Diagnostic>,
     graph: WorkbookGraph,
     graph_diagnostics: Vec<Diagnostic>,
+    base_error_cells: BTreeMap<(SheetId, CellAddr), teburu_core::value::ExcelError>,
+    sheet_names: BTreeMap<SheetId, String>,
+    tab_indices: BTreeMap<SheetId, usize>,
+    base_cycle_cells: OnceLock<Vec<CellLocation>>,
+    eval_has_errors: bool,
     bound: BoundWorkbook,
     registry: FunctionRegistry,
     environment: Option<Box<dyn CalcEnvironment>>,
@@ -605,6 +613,7 @@ impl WorkbookRuntime {
         options: RuntimeOptions,
         environment: Box<dyn CalcEnvironment>,
     ) -> Result<Self, RuntimeError> {
+        static BUILTIN_REGISTRY: OnceLock<FunctionRegistry> = OnceLock::new();
         options.limits.validate()?;
         let limits = &options.limits;
         let input_count = manifest.inputs.len() as u64;
@@ -629,8 +638,12 @@ impl WorkbookRuntime {
                 }
             })?;
         let graph_result = WorkbookGraph::from_document(&document);
+        let base_error_cells = collect_base_error_cells(document.workbook());
+        let (sheet_names, tab_indices) = sheet_meta_map(document.workbook());
         let bound = bind_workbook(document.workbook(), &BindOptions::new());
-        let registry = teburu_functions::builtin_registry();
+        let registry = BUILTIN_REGISTRY
+            .get_or_init(teburu_functions::builtin_registry)
+            .clone();
         let base_revision = document.revision();
         let prefilled_inputs = options.prefilled_inputs.clone();
         let prefilled_capabilities = options.prefilled_capabilities.clone();
@@ -643,6 +656,11 @@ impl WorkbookRuntime {
             manifest_diagnostics,
             graph: graph_result.graph,
             graph_diagnostics: graph_result.diagnostics,
+            base_error_cells,
+            sheet_names,
+            tab_indices,
+            base_cycle_cells: OnceLock::new(),
+            eval_has_errors: false,
             bound,
             registry,
             environment: Some(environment),
@@ -763,6 +781,8 @@ impl WorkbookRuntime {
             &self.direct_inputs,
         )?;
         let graph_result = WorkbookGraph::from_document(&document);
+        let base_error_cells = collect_base_error_cells(document.workbook());
+        let (sheet_names, tab_indices) = sheet_meta_map(document.workbook());
         let bound = bind_workbook(document.workbook(), &BindOptions::new());
         let base_revision = document.revision();
         self.release_calc_session();
@@ -773,6 +793,11 @@ impl WorkbookRuntime {
         self.manifest_diagnostics = manifest_diagnostics;
         self.graph = graph_result.graph;
         self.graph_diagnostics = graph_result.diagnostics;
+        self.base_error_cells = base_error_cells;
+        self.sheet_names = sheet_names;
+        self.tab_indices = tab_indices;
+        self.base_cycle_cells = OnceLock::new();
+        self.eval_has_errors = false;
         self.bound = bound;
         self.base_revision = base_revision;
         if self.working_revision.get() < base_revision.get() {

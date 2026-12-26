@@ -3,46 +3,26 @@
 
 use std::io::{BufRead, Write};
 
-use super::dto::{BundleManifestDto, EdgeRecordDto, NodeRecordDto, PackageEntryDto};
+use super::dto::{
+    BlobDescriptorDto, DocumentStateDto, EdgeRecordDto, NodeRecordDto, PackageEntryDto,
+};
 use super::error::BundleError;
 use super::migrate::deserialize_bundle_json_bytes;
 use super::{BundleBlob, WorkbookBundle, validate_sha256_hex};
-use crate::base64::{decode_with_limits, encode};
-use crate::json::{JsonError, to_canonical_string_exact, write_canonical_exact};
+use crate::base64::decode_with_limits;
+use crate::json::{JsonError, write_canonical_exact};
 use crate::ndjson::NdjsonReader;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use teburu_core::sha256::{Sha256, sha256_hex};
 
+mod canonical_dto;
 mod container;
 
 pub(crate) use self::container::{
     decode_directory_map, decode_directory_map_raw, decode_zip_bytes, decode_zip_bytes_raw,
     encode_directory_map, encode_zip_bytes,
 };
-
-struct Sha256Writer(Sha256);
-
-impl Sha256Writer {
-    fn new() -> Self {
-        Self(Sha256::new())
-    }
-
-    fn finalize_hex(self) -> String {
-        self.0.finalize_hex()
-    }
-}
-
-impl Write for Sha256Writer {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.update(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
 
 /// Encodes a slice of serializable records as canonical NDJSON bytes (one
 /// canonical JSON record per `\n`-terminated line).
@@ -113,7 +93,20 @@ impl<W: Write> BundleNdjsonWriter<W> {
     ///
     /// Returns a [`BundleError`] if serialization or writing fails.
     pub fn write_node(&mut self, node: &NodeRecordDto) -> Result<(), BundleError> {
-        self.write_record(node)
+        let mut line = Vec::with_capacity(256);
+        canonical_dto::push_node_record_canonical(node, &mut line).map_err(|source| {
+            BundleError::Json {
+                context: "write bundle ndjson",
+                source,
+            }
+        })?;
+        line.push(b'\n');
+        self.writer
+            .write_all(&line)
+            .map_err(|source| BundleError::Io {
+                context: "write bundle ndjson",
+                source,
+            })
     }
 
     /// Writes one edge record.
@@ -122,7 +115,20 @@ impl<W: Write> BundleNdjsonWriter<W> {
     ///
     /// Returns a [`BundleError`] if serialization or writing fails.
     pub fn write_edge(&mut self, edge: &EdgeRecordDto) -> Result<(), BundleError> {
-        self.write_record(edge)
+        let mut line = Vec::with_capacity(256);
+        canonical_dto::push_edge_record_canonical(edge, &mut line).map_err(|source| {
+            BundleError::Json {
+                context: "write bundle ndjson",
+                source,
+            }
+        })?;
+        line.push(b'\n');
+        self.writer
+            .write_all(&line)
+            .map_err(|source| BundleError::Io {
+                context: "write bundle ndjson",
+                source,
+            })
     }
 
     /// Writes one package entry record.
@@ -131,7 +137,15 @@ impl<W: Write> BundleNdjsonWriter<W> {
     ///
     /// Returns a [`BundleError`] if serialization or writing fails.
     pub fn write_package_entry(&mut self, entry: &PackageEntryDto) -> Result<(), BundleError> {
-        self.write_record(entry)
+        let mut line = Vec::with_capacity(256);
+        canonical_dto::push_package_entry_canonical(entry, &mut line);
+        line.push(b'\n');
+        self.writer
+            .write_all(&line)
+            .map_err(|source| BundleError::Io {
+                context: "write bundle ndjson",
+                source,
+            })
     }
 
     /// Flushes the underlying writer.
@@ -278,82 +292,114 @@ fn decode_ndjson_records_limited<T: DeserializeOwned, R: BufRead>(
     Ok(records)
 }
 
-pub(crate) fn json_section_hash<T: Serialize + ?Sized>(value: &T) -> Result<String, BundleError> {
-    let mut hasher = Sha256Writer::new();
-    write_canonical_exact(value, &mut hasher).map_err(|source| BundleError::Json {
+const HASH_CHUNK_BYTES: usize = 64 * 1024;
+
+pub(crate) fn hash_document_state(document: &DocumentStateDto) -> Result<String, BundleError> {
+    let mut hasher = Sha256::new();
+    let mut buf = Vec::with_capacity(HASH_CHUNK_BYTES);
+    canonical_dto::push_document_state_canonical_chunked(document, &mut buf, |chunk| {
+        if !chunk.is_empty() {
+            hasher.update(chunk);
+            chunk.clear();
+        }
+    })
+    .map_err(|source| BundleError::Json {
         context: "hash bundle json section",
         source,
     })?;
+    if !buf.is_empty() {
+        hasher.update(&buf);
+    }
     Ok(hasher.finalize_hex())
 }
 
-pub(crate) fn ndjson_section_hash<T: Serialize>(records: &[T]) -> Result<String, BundleError> {
-    let mut hasher = Sha256Writer::new();
-    {
-        let mut writer = BundleNdjsonWriter::new(&mut hasher);
-        for record in records {
-            writer.write_record(record)?;
+pub(crate) fn hash_nodes(records: &[NodeRecordDto]) -> Result<String, BundleError> {
+    let mut hasher = Sha256::new();
+    let mut buf = Vec::with_capacity(HASH_CHUNK_BYTES);
+    for record in records {
+        canonical_dto::push_node_record_canonical(record, &mut buf).map_err(|source| {
+            BundleError::Json {
+                context: "write bundle ndjson",
+                source,
+            }
+        })?;
+        buf.push(b'\n');
+        if buf.len() >= HASH_CHUNK_BYTES - 1024 {
+            hasher.update(&buf);
+            buf.clear();
         }
     }
+    if !buf.is_empty() {
+        hasher.update(&buf);
+    }
     Ok(hasher.finalize_hex())
 }
 
-#[derive(Serialize)]
-struct BlobRecordRef<'a> {
-    sha256: &'a str,
-    size: u64,
-    media_type: &'a str,
-    data_base64: String,
-}
-
-#[derive(Serialize)]
-struct BundleJsonRef<'a> {
-    manifest: &'a BundleManifestDto,
-    package_entries: &'a [PackageEntryDto],
-    nodes: &'a [NodeRecordDto],
-    edges: &'a [EdgeRecordDto],
-    blobs: Vec<BlobRecordRef<'a>>,
-}
-
-fn bundle_to_json_ref(bundle: &WorkbookBundle) -> BundleJsonRef<'_> {
-    let blobs = bundle
-        .blobs
-        .iter()
-        .map(|blob| BlobRecordRef {
-            sha256: &blob.sha256,
-            size: blob.size,
-            media_type: &blob.media_type,
-            data_base64: encode(&blob.bytes),
-        })
-        .collect();
-    BundleJsonRef {
-        manifest: &bundle.manifest,
-        package_entries: &bundle.package_entries,
-        nodes: &bundle.nodes,
-        edges: &bundle.edges,
-        blobs,
+pub(crate) fn hash_edges(records: &[EdgeRecordDto]) -> Result<String, BundleError> {
+    let mut hasher = Sha256::new();
+    let mut buf = Vec::with_capacity(HASH_CHUNK_BYTES);
+    for record in records {
+        canonical_dto::push_edge_record_canonical(record, &mut buf).map_err(|source| {
+            BundleError::Json {
+                context: "write bundle ndjson",
+                source,
+            }
+        })?;
+        buf.push(b'\n');
+        if buf.len() >= HASH_CHUNK_BYTES - 1024 {
+            hasher.update(&buf);
+            buf.clear();
+        }
     }
+    if !buf.is_empty() {
+        hasher.update(&buf);
+    }
+    Ok(hasher.finalize_hex())
+}
+
+pub(crate) fn hash_package_entries(records: &[PackageEntryDto]) -> Result<String, BundleError> {
+    let mut hasher = Sha256::new();
+    let mut buf = Vec::with_capacity(HASH_CHUNK_BYTES);
+    for record in records {
+        canonical_dto::push_package_entry_canonical(record, &mut buf);
+        buf.push(b'\n');
+        if buf.len() >= HASH_CHUNK_BYTES - 1024 {
+            hasher.update(&buf);
+            buf.clear();
+        }
+    }
+    if !buf.is_empty() {
+        hasher.update(&buf);
+    }
+    Ok(hasher.finalize_hex())
+}
+
+pub(crate) fn hash_blob_descriptors(records: &[BlobDescriptorDto]) -> Result<String, BundleError> {
+    let mut hasher = Sha256::new();
+    let mut buf = Vec::with_capacity(4096);
+    for record in records {
+        canonical_dto::push_blob_descriptor_canonical(record, &mut buf);
+        buf.push(b'\n');
+        if buf.len() >= 3072 {
+            hasher.update(&buf);
+            buf.clear();
+        }
+    }
+    if !buf.is_empty() {
+        hasher.update(&buf);
+    }
+    Ok(hasher.finalize_hex())
 }
 
 pub(crate) fn encode_json_string(
     bundle: &WorkbookBundle,
     limits: &super::BundleLimits,
 ) -> Result<String, BundleError> {
-    limits.validate()?;
-    bundle.check_bundle_limits(limits)?;
-    let dto = bundle_to_json_ref(bundle);
-    let text = to_canonical_string_exact(&dto).map_err(|source| BundleError::Json {
+    let bytes = encode_json_bytes(bundle, limits)?;
+    String::from_utf8(bytes).map_err(|error| BundleError::Json {
         context: "encode bundle json",
-        source,
-    })?;
-    if text.len() > limits.max_bundle_bytes {
-        return Err(BundleError::LimitExceeded {
-            limit: "max_bundle_bytes",
-            actual: text.len() as u64,
-            maximum: limits.max_bundle_bytes as u64,
-        });
-    }
-    Ok(text)
+        source: JsonError::Serialization(format!("non-utf8 canonical JSON: {error}")),
+    })
 }
 
 pub(crate) fn encode_json_bytes(
@@ -362,11 +408,12 @@ pub(crate) fn encode_json_bytes(
 ) -> Result<Vec<u8>, BundleError> {
     limits.validate()?;
     bundle.check_bundle_limits(limits)?;
-    let dto = bundle_to_json_ref(bundle);
     let mut bytes = Vec::new();
-    write_canonical_exact(&dto, &mut bytes).map_err(|source| BundleError::Json {
-        context: "encode bundle json",
-        source,
+    canonical_dto::push_bundle_json_canonical(bundle, &mut bytes).map_err(|source| {
+        BundleError::Json {
+            context: "encode bundle json",
+            source,
+        }
     })?;
     if bytes.len() > limits.max_bundle_bytes {
         return Err(BundleError::LimitExceeded {

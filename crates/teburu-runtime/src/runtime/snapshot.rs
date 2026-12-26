@@ -13,6 +13,7 @@ impl WorkbookRuntime {
         self.overlays.clear();
         self.evaluation = None;
         self.analysis = None;
+        self.eval_has_errors = false;
         self.computation_overlay = None;
         self.last_recalc_summary = None;
         self.dirty = true;
@@ -100,6 +101,12 @@ impl WorkbookRuntime {
         self.dirty = snapshot.dirty;
         self.evaluation = snapshot.evaluation;
         self.analysis = snapshot.analysis;
+        self.eval_has_errors = self.evaluation.as_ref().is_some_and(|evaluation| {
+            evaluation
+                .values
+                .values()
+                .any(|value| matches!(value, teburu_calc::Value::Error(_)))
+        });
         self.messages = snapshot.messages;
         self.workflow_outputs = snapshot.workflow_outputs;
         self.active_run = None;

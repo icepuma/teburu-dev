@@ -18,8 +18,6 @@
 //! under a fail-closed forward-compatibility policy; additive graph property
 //! keys inside `nodes[].properties`/`edges[].properties` are preserved verbatim.
 
-use serde::Deserialize;
-
 use crate::json::{JsonError, JsonLimits, JsonValue, check_depth_bytes, parse_bytes};
 
 use super::dto::{BundleJsonDto, BundleManifestDto};
@@ -187,38 +185,6 @@ pub const fn schema_id() -> &'static str {
     SCHEMA_ID
 }
 
-#[derive(Deserialize)]
-struct ManifestHeader {
-    #[serde(default)]
-    schema: Option<JsonValue>,
-    #[serde(default)]
-    schema_version: Option<JsonValue>,
-}
-
-#[derive(Deserialize)]
-struct BundleJsonHeader {
-    #[serde(default)]
-    manifest: Option<ManifestHeader>,
-}
-
-fn header_is_direct_schema(header: &ManifestHeader) -> bool {
-    if !MIGRATIONS.is_empty() {
-        return false;
-    }
-    let Some(version) = header
-        .schema_version
-        .as_ref()
-        .and_then(JsonValue::as_u64)
-        .and_then(|value| u32::try_from(value).ok())
-    else {
-        return false;
-    };
-    let Some(expected) = schema_id_for(version) else {
-        return false;
-    };
-    header.schema.as_ref().and_then(JsonValue::as_str) == Some(expected)
-}
-
 pub(crate) fn deserialize_manifest_bytes(
     input: &[u8],
     limits: &JsonLimits,
@@ -236,13 +202,11 @@ pub(crate) fn deserialize_manifest_bytes(
         context: "parse manifest.json",
         source,
     })?;
-    if let Ok(header) = serde_json::from_slice::<ManifestHeader>(input)
-        && header_is_direct_schema(&header)
+    if MIGRATIONS.is_empty()
+        && let Ok(dto) = serde_json::from_slice::<BundleManifestDto>(input)
+        && schema_id_for(dto.schema_version) == Some(dto.schema.as_str())
     {
-        return serde_json::from_slice(input).map_err(|error| BundleError::Json {
-            context: "deserialize manifest.json",
-            source: JsonError::Serde(error),
-        });
+        return Ok(dto);
     }
     let manifest_value = parse_bytes(input, limits).map_err(|source| BundleError::Json {
         context: "parse manifest.json",
@@ -272,14 +236,11 @@ pub(crate) fn deserialize_bundle_json_bytes(
         context: "parse bundle json",
         source,
     })?;
-    if let Ok(header) = serde_json::from_slice::<BundleJsonHeader>(input)
-        && let Some(manifest) = header.manifest.as_ref()
-        && header_is_direct_schema(manifest)
+    if MIGRATIONS.is_empty()
+        && let Ok(dto) = serde_json::from_slice::<BundleJsonDto>(input)
+        && schema_id_for(dto.manifest.schema_version) == Some(dto.manifest.schema.as_str())
     {
-        return serde_json::from_slice(input).map_err(|error| BundleError::Json {
-            context: "deserialize bundle json",
-            source: JsonError::Serde(error),
-        });
+        return Ok(dto);
     }
     let mut value = parse_bytes(input, limits).map_err(|source| BundleError::Json {
         context: "parse bundle json",

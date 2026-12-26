@@ -40,6 +40,8 @@
 //! assert_eq!(emitted.bytes, bytes);
 //! ```
 
+mod fast_export;
+
 use std::collections::BTreeMap;
 
 use teburu_core::document::WorkbookDocument;
@@ -183,6 +185,17 @@ pub fn graph_only_bundle_from_document(
 ///
 /// Returns [`FacadeError::Bundle`] on bundle validation/encoding failure.
 pub fn export_bundle_json(document: &WorkbookDocument) -> Result<String, FacadeError> {
+    if fast_export::can_fast_export(document) {
+        let bytes = fast_export::export_json_bytes_fast(document)?;
+        return String::from_utf8(bytes).map_err(|error| {
+            FacadeError::Bundle(BundleError::Json {
+                context: "encode bundle json",
+                source: teburu_wire::json::JsonError::Serialization(format!(
+                    "non-utf8 canonical JSON: {error}"
+                )),
+            })
+        });
+    }
     Ok(bundle_from_document(document)?.to_canonical_json_string()?)
 }
 
@@ -192,6 +205,9 @@ pub fn export_bundle_json(document: &WorkbookDocument) -> Result<String, FacadeE
 ///
 /// See [`export_bundle_json`].
 pub fn export_bundle_json_bytes(document: &WorkbookDocument) -> Result<Vec<u8>, FacadeError> {
+    if fast_export::can_fast_export(document) {
+        return Ok(fast_export::export_json_bytes_fast(document)?);
+    }
     Ok(bundle_from_document(document)?.to_json_bytes()?)
 }
 
@@ -203,6 +219,9 @@ pub fn export_bundle_json_bytes(document: &WorkbookDocument) -> Result<Vec<u8>, 
 pub fn export_bundle_ndjson(
     document: &WorkbookDocument,
 ) -> Result<BTreeMap<String, Vec<u8>>, FacadeError> {
+    if fast_export::can_fast_export(document) {
+        return Ok(fast_export::export_ndjson_fast(document)?);
+    }
     Ok(bundle_from_document(document)?.to_directory_map()?)
 }
 
@@ -226,6 +245,9 @@ pub fn export_bundle_bytes(
     document: &WorkbookDocument,
     format: BundleFormat,
 ) -> Result<Vec<u8>, FacadeError> {
+    if format == BundleFormat::Json && fast_export::can_fast_export(document) {
+        return Ok(fast_export::export_json_bytes_fast(document)?);
+    }
     let bundle = bundle_from_document(document)?;
     Ok(encode_bundle(&bundle, format)?)
 }

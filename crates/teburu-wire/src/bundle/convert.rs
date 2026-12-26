@@ -35,7 +35,8 @@ use teburu_core::ids::{EdgeId, NodeId, SheetId, WorkbookId};
 use teburu_core::limits::Limits;
 use teburu_core::package::{CompressionMethod, PartRole, ZipEntryMetadata};
 use teburu_core::sheet::{
-    Cell, CellContent, Formula, FormulaKind, Sheet, SheetData, SheetKind, SheetVisibility,
+    Cell, CellContent, Formula, FormulaKind, SharedText, Sheet, SheetDataBuilder, SheetKind,
+    SheetVisibility,
 };
 use teburu_core::value::{CellValue, ExcelError};
 use teburu_core::workbook::{
@@ -60,15 +61,6 @@ fn non_finite(context: impl Into<String>) -> BundleError {
     BundleError::NonFiniteNumber {
         context: context.into(),
     }
-}
-
-/// Encodes a finite `f64` into a JSON number, failing closed on non-finite input.
-pub(crate) fn json_number(value: f64, context: &str) -> Result<JsonNumber, BundleError> {
-    if !value.is_finite() {
-        return Err(non_finite(context));
-    }
-    let normalized = if value == 0.0 { 0.0 } else { value };
-    JsonNumber::from_f64(normalized).ok_or_else(|| non_finite(context))
 }
 
 /// Converts a core [`CellValue`] into its tagged portable DTO.
@@ -154,6 +146,51 @@ fn formula_kind_to_dto(kind: FormulaKind) -> FormulaKindDto {
     }
 }
 
+pub(super) fn format_a1_string(addr: CellAddr) -> String {
+    let mut buf = [0u8; 16];
+    let len = format_a1_buf(addr, &mut buf);
+    // `format_a1_buf` writes ASCII uppercase column letters and ASCII digits.
+    let text = std::str::from_utf8(&buf[..len]).unwrap_or_default();
+    text.to_owned()
+}
+
+fn format_a1_buf(addr: CellAddr, buf: &mut [u8; 16]) -> usize {
+    let mut pos = 0usize;
+    let mut col = addr.col();
+    let mut col_buf = [0u8; 4];
+    let mut col_pos = col_buf.len();
+    while col > 0 {
+        let rem = ((col - 1) % 26) as u8;
+        col_pos -= 1;
+        col_buf[col_pos] = b'A' + rem;
+        col = (col - 1) / 26;
+    }
+    let col_slice = &col_buf[col_pos..];
+    buf[pos..pos + col_slice.len()].copy_from_slice(col_slice);
+    pos += col_slice.len();
+    let mut row = addr.row();
+    let mut row_buf = [0u8; 10];
+    let mut row_pos = row_buf.len();
+    loop {
+        row_pos -= 1;
+        row_buf[row_pos] = b'0' + (row % 10) as u8;
+        row /= 10;
+        if row == 0 {
+            break;
+        }
+    }
+    let row_slice = &row_buf[row_pos..];
+    buf[pos..pos + row_slice.len()].copy_from_slice(row_slice);
+    pos += row_slice.len();
+    pos
+}
+
+fn is_canonical_a1(addr: CellAddr, text: &str) -> bool {
+    let mut buf = [0u8; 16];
+    let pos = format_a1_buf(addr, &mut buf);
+    text.as_bytes() == &buf[..pos]
+}
+
 fn parse_canonical_addr(
     text: &str,
     context: &'static str,
@@ -166,7 +203,7 @@ fn parse_canonical_addr(
             format!("invalid cell address {text:?}: {error}"),
         )
     })?;
-    if addr.to_a1() != text {
+    if !is_canonical_a1(addr, text) {
         return Err(BundleError::invalid_field(
             context,
             field,

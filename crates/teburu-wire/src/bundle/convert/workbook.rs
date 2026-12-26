@@ -1,12 +1,12 @@
 use super::{
     BundleError, CalcMode, CalcSettings, CalcSettingsDto, Cell, CellAddr, CellContent,
-    CellContentDto, CellStateDto, DateSystem, DefinedName, DefinedNameDto, DefinedNameScope,
-    ExternalBookRef, ExternalLink, ExternalLinkDto, ExternalTargetMode, Formula, FormulaDto,
-    RangeRef, Sheet, SheetCellDto, SheetData, SheetDto, SheetId, SheetKind, SheetName,
-    SheetVisibility, Table, TableColumn, TableColumnDto, TableDto, Workbook, WorkbookDto,
-    WorkbookId, WorkbookMetadata, WorkbookMetadataDto, cell_value_from_dto, cell_value_to_dto,
-    formula_kind_from_dto, formula_kind_to_dto, non_finite, parse_canonical_addr,
-    parse_canonical_range,
+    CellContentDto, CellStateDto, CellValueDto, DateSystem, DefinedName, DefinedNameDto,
+    DefinedNameScope, ExternalBookRef, ExternalLink, ExternalLinkDto, ExternalTargetMode, Formula,
+    FormulaDto, RangeRef, SharedText, Sheet, SheetCellDto, SheetDataBuilder, SheetDto, SheetId,
+    SheetKind, SheetName, SheetVisibility, Table, TableColumn, TableColumnDto, TableDto, Workbook,
+    WorkbookDto, WorkbookId, WorkbookMetadata, WorkbookMetadataDto, cell_value_from_dto,
+    cell_value_to_dto, format_a1_string, formula_kind_from_dto, formula_kind_to_dto, non_finite,
+    parse_canonical_addr, parse_canonical_range,
 };
 
 pub(crate) fn formula_to_dto(formula: &Formula, context: &str) -> Result<FormulaDto, BundleError> {
@@ -90,16 +90,13 @@ pub(crate) fn workbook_to_dto(workbook: &Workbook) -> Result<WorkbookDto, Bundle
         .sheets()
         .iter()
         .map(|sheet| {
-            let cells = sheet
-                .data()
-                .iter_compact()
-                .map(|(addr, cell)| {
-                    Ok(SheetCellDto {
-                        address: addr.to_a1(),
-                        cell: cell_state_to_dto(&cell, "workbook.cell")?,
-                    })
-                })
-                .collect::<Result<Vec<_>, BundleError>>()?;
+            let mut cells = Vec::with_capacity(sheet.data().len());
+            for (addr, cell) in sheet.data().iter_compact() {
+                cells.push(SheetCellDto {
+                    address: format_a1_string(addr),
+                    cell: cell_state_to_dto(&cell, "workbook.cell")?,
+                });
+            }
             Ok(SheetDto {
                 id: sheet.id().to_string().to_owned(),
                 name: sheet.name().as_str().to_owned(),
@@ -290,7 +287,7 @@ pub(crate) fn workbook_from_dto(dto: &WorkbookDto) -> Result<Workbook, BundleErr
                 ));
             }
         };
-        let mut data = SheetData::new();
+        let mut builder = SheetDataBuilder::new(SharedText::new(Vec::new()));
         let mut previous_addr: Option<CellAddr> = None;
         for cell_dto in &sheet_dto.cells {
             let addr = parse_canonical_addr(&cell_dto.address, "sheet.cell", "address")?;
@@ -307,9 +304,23 @@ pub(crate) fn workbook_from_dto(dto: &WorkbookDto) -> Result<Workbook, BundleErr
                 ));
             }
             previous_addr = Some(addr);
-            let cell = cell_state_from_dto(&cell_dto.cell, "sheet.cell")?;
-            let _ = data.insert(addr, cell);
+            if cell_dto.cell.metadata_cm.is_none()
+                && cell_dto.cell.metadata_vm.is_none()
+                && let CellContentDto::Value {
+                    value: CellValueDto::Number { value },
+                } = &cell_dto.cell.content
+            {
+                if !value.is_finite() {
+                    return Err(non_finite("sheet.cell"));
+                }
+                let normalized = if *value == 0.0 { 0.0 } else { *value };
+                let _ = builder.push_number(addr, normalized, cell_dto.cell.style_index);
+            } else {
+                let cell = cell_state_from_dto(&cell_dto.cell, "sheet.cell")?;
+                let _ = builder.push(addr, cell, None);
+            }
         }
+        let data = builder.finish();
         let sheet = Sheet::new(sheet_id, name, kind)
             .with_visibility(visibility)
             .with_data(data);

@@ -829,3 +829,98 @@ fn restore_computation_state_is_atomic_and_clears_summary_and_active_run() {
     assert!(rt.pending_inputs().is_empty());
     assert!(rt.last_recalc_summary().is_none());
 }
+
+#[test]
+fn cached_incremental_error_analysis_matches_fresh_across_transitions_and_base_replace() {
+    // 1. Clean -> clean -> overlay error -> clean -> formula error -> clean.
+    let mut rt = runtime(chain_workbook().build_document(), chain_manifest());
+    let fresh_analysis = |quantity: Option<InputValue>, extra: Option<(&str, InputValue)>| {
+        let mut fresh = runtime(chain_workbook().build_document(), chain_manifest());
+        if let Some(q) = quantity {
+            fresh.set_input("quantity", q).expect("q");
+        }
+        if let Some((cell, val)) = extra {
+            fresh.set_cell_input("Sheet1", addr(cell), val).expect("c");
+        }
+        fresh.recalculate().expect("fresh recalc");
+        fresh.error_analysis().expect("analysis").clone()
+    };
+
+    rt.recalculate().expect("r0");
+    assert_eq!(
+        rt.error_analysis().cloned(),
+        Some(fresh_analysis(None, None))
+    );
+
+    // Warm clean -> clean fast path.
+    rt.set_input("quantity", InputValue::Integer(3))
+        .expect("q3");
+    rt.recalculate().expect("r1");
+    assert_eq!(
+        rt.error_analysis().cloned(),
+        Some(fresh_analysis(Some(InputValue::Integer(3)), None))
+    );
+
+    // Inject error via direct overlay, then remove it via numeric overlay.
+    let err_val = InputValue::Error(teburu_core::ExcelError::Div0);
+    rt.set_cell_input("Sheet1", addr("H1"), err_val.clone())
+        .expect("err overlay");
+    rt.recalculate().expect("r2");
+    assert_eq!(rt.error_cells().len(), 1);
+    assert_eq!(
+        rt.error_analysis().cloned(),
+        Some(fresh_analysis(
+            Some(InputValue::Integer(3)),
+            Some(("H1", err_val))
+        ))
+    );
+
+    rt.set_cell_input("Sheet1", addr("H1"), InputValue::Integer(1))
+        .expect("clear err");
+    rt.recalculate().expect("r3");
+    assert!(rt.error_cells().is_empty());
+    assert_eq!(
+        rt.error_analysis().cloned(),
+        Some(fresh_analysis(
+            Some(InputValue::Integer(3)),
+            Some(("H1", InputValue::Integer(1)))
+        ))
+    );
+
+    // 2. Base workbook with a static error cell + replace_base_document refreshes cache.
+    let mut doc_with_err = TestWorkbook::new("base-err")
+        .number("Sheet1", "A1", 2.0)
+        .formula("Sheet1", "B1", "=A1*2")
+        .build_document();
+    let sheet_id = doc_with_err.workbook().sheets()[0].id().clone();
+    doc_with_err
+        .apply_edit(teburu_core::DocumentEdit::set_value(
+            sheet_id,
+            addr("Z1"),
+            teburu_core::CellValue::Error(teburu_core::ExcelError::Value),
+        ))
+        .expect("set base error");
+    let simple_manifest = BindingManifest::new()
+        .with_input(InputBinding::new(
+            "x",
+            BindingTarget::cell("Sheet1", "A1").expect("t"),
+            BindingType::Number,
+        ))
+        .with_output(OutputBinding::new(
+            "y",
+            BindingTarget::cell("Sheet1", "B1").expect("t"),
+            BindingType::Number,
+        ));
+    let mut rt_err = runtime(doc_with_err, simple_manifest);
+    rt_err.recalculate().expect("recalc base err");
+    assert_eq!(rt_err.error_cells().len(), 1);
+
+    // Replacing base with a clean workbook must invalidate cached base_error_cells.
+    let clean_doc = TestWorkbook::new("base-clean")
+        .number("Sheet1", "A1", 2.0)
+        .formula("Sheet1", "B1", "=A1*2")
+        .build_document();
+    rt_err.replace_base_document(clean_doc).expect("replace");
+    rt_err.recalculate().expect("recalc after replace");
+    assert!(rt_err.error_cells().is_empty());
+}

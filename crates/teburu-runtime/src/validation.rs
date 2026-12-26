@@ -32,11 +32,14 @@ mod analysis;
 mod diagnostics;
 
 pub use analysis::analyze_errors;
-pub(crate) use analysis::read_raw_output;
+pub(crate) use analysis::{
+    BaseAnalysisCache, analyze_errors_cached, analyze_errors_without_cell_errors,
+    collect_base_error_cells, collect_cycle_cells, read_raw_output,
+};
 pub use diagnostics::collect_static_diagnostics;
+pub(crate) use diagnostics::sheet_meta_map;
 use diagnostics::{
     cell_location, dependency_matches_location, effective_value, graph_node_location,
-    sheet_meta_map,
 };
 
 use std::collections::{BTreeMap, BTreeSet};

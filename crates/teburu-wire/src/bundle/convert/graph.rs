@@ -1,6 +1,6 @@
 use super::{
     BTreeMap, BundleError, Edge, EdgeId, EdgeKind, GraphValue, JsonMap, JsonNumber, JsonValue,
-    Node, NodeId, NodeKind, json_number, non_finite,
+    Node, NodeId, NodeKind, non_finite,
 };
 
 /// Encodes a graph property value into canonical JSON.
@@ -12,10 +12,15 @@ pub(crate) fn graph_value_to_json(
         GraphValue::Null => Ok(JsonValue::Null),
         GraphValue::Bool(flag) => Ok(JsonValue::Bool(*flag)),
         GraphValue::Int(number) => Ok(JsonValue::Number(JsonNumber::from(*number))),
-        GraphValue::Number(number) => Ok(JsonValue::Number(json_number(
-            *number,
-            &format!("graph property {property:?}"),
-        )?)),
+        GraphValue::Number(number) => {
+            if !number.is_finite() {
+                return Err(non_finite(format!("graph property {property:?}")));
+            }
+            let normalized = if *number == 0.0 { 0.0 } else { *number };
+            let encoded = JsonNumber::from_f64(normalized)
+                .ok_or_else(|| non_finite(format!("graph property {property:?}")))?;
+            Ok(JsonValue::Number(encoded))
+        }
         GraphValue::String(text) => Ok(JsonValue::String(text.to_string())),
         GraphValue::Array(items) => Ok(JsonValue::Array(
             items

@@ -715,3 +715,40 @@ fn fuzz_like_mutations_never_panic() {
         }
     }
 }
+
+#[test]
+fn canonical_string_and_integer_parity_with_serde_json() {
+    // Every ASCII byte 0x00..=0x7F plus multi-byte UTF-8 must match serde_json escaping.
+    let mut all_ascii = String::new();
+    for code in 0u8..=0x7f {
+        all_ascii.push(char::from(code));
+    }
+    all_ascii.push_str("é—😀\u{2028}\u{2029}");
+    assert_eq!(
+        to_canonical_string(&all_ascii).expect("canonical str"),
+        serde_json::to_string(&all_ascii).expect("serde str")
+    );
+    assert_eq!(
+        teburu_wire::json::to_canonical_string_exact(&all_ascii).expect("canonical exact str"),
+        serde_json::to_string(&all_ascii).expect("serde str")
+    );
+
+    // Boundary integers and signed zeros.
+    for n in [i64::MIN, -1, 0, 1, i64::MAX] {
+        assert_eq!(
+            to_canonical_string(&n).expect("i64"),
+            serde_json::to_string(&n).expect("serde i64")
+        );
+    }
+    for n in [0u64, 1, u64::MAX] {
+        assert_eq!(
+            to_canonical_string(&n).expect("u64"),
+            serde_json::to_string(&n).expect("serde u64")
+        );
+    }
+    assert_eq!(to_canonical_string(&-0.0f64).expect("-0.0"), "0");
+    assert_eq!(
+        teburu_wire::json::to_canonical_string_exact(&-0.0f64).expect("exact -0.0"),
+        "0.0"
+    );
+}

@@ -5,8 +5,8 @@ use super::{
     FidelityReportDto, FullBundleContext, FullBundleExtras, GraphComputationOverlay, Package,
     Revision, SCHEMA_ID, SCHEMA_VERSION, Workbook, WorkbookBundle, WorkbookCapabilities,
     WorkbookDocument, WorkbookGraph, capabilities_to_dto, change_to_dto, computation_to_dto,
-    compute_hashes, diagnostic_to_dto, encode_blob_descriptors, encode_graph, encode_package,
-    fidelity_to_dto, graph_manifest_revision, limits_to_dto, overlay_to_dto,
+    compute_hashes, diagnostic_to_dto, encode_blob_descriptors, encode_graph_unchecked,
+    encode_package, fidelity_to_dto, graph_manifest_revision, limits_to_dto, overlay_to_dto,
     validate_export_inputs, workbook_to_dto,
 };
 
@@ -374,7 +374,7 @@ impl WorkbookBundle {
             computation: extras.computation,
         };
         let (package_entries, blobs, original_archive_blob) = encode_package(package)?;
-        let (mut nodes, edges) = encode_graph(graph)?;
+        let (mut nodes, edges) = encode_graph_unchecked(graph)?;
         if extras.persist_computed_values == Some(false) {
             for node in &mut nodes {
                 node.properties.remove("calc_computed_value_kind");

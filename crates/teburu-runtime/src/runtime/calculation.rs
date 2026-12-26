@@ -4,9 +4,10 @@ use teburu_calc::{CellKey, Value, scalar_from_calc_value};
 use teburu_graph::overlay::ComputationFlag;
 
 use super::{
-    GraphComputationOverlay, Limits, RecalcSummary, Revision, RuntimeError, SessionState,
-    WorkbookEvaluation, WorkbookGraph, WorkbookRuntime, analyze_errors,
-    calc_value_from_scalar_computation, workbook_session_builder,
+    BaseAnalysisCache, CellLocation, GraphComputationOverlay, Limits, RecalcSummary, Revision,
+    RuntimeError, SessionState, WorkbookEvaluation, WorkbookGraph, WorkbookRuntime,
+    analyze_errors_cached, analyze_errors_without_cell_errors, calc_value_from_scalar_computation,
+    collect_cycle_cells, workbook_session_builder,
 };
 
 impl WorkbookRuntime {
@@ -34,6 +35,11 @@ impl WorkbookRuntime {
         if let Some(session) = self.calc_session.take() {
             self.environment = Some(session.into_environment());
         }
+    }
+
+    fn base_cycle_cells(&self) -> &[CellLocation] {
+        self.base_cycle_cells
+            .get_or_init(|| collect_cycle_cells(&self.graph, &self.tab_indices))
     }
 
     /// Returns the latest calculation/provenance overlay, if any recalculation
@@ -188,7 +194,14 @@ impl WorkbookRuntime {
                 .collect();
             evaluation.dynamic_edges.sort();
             evaluation.dynamic_edges.dedup();
-            let analysis = analyze_errors(
+            let cycle_cells = self.base_cycle_cells();
+            let cache = BaseAnalysisCache {
+                base_error_cells: &self.base_error_cells,
+                sheet_names: &self.sheet_names,
+                tab_indices: &self.tab_indices,
+                cycle_cells,
+            };
+            let (analysis, eval_has_errors) = analyze_errors_cached(
                 self.base.workbook(),
                 &self.bound,
                 &self.graph,
@@ -197,8 +210,9 @@ impl WorkbookRuntime {
                 &evaluation,
                 &self.overlays,
                 self.date_system(),
+                &cache,
             );
-            Some((evaluation, analysis))
+            Some((evaluation, analysis, eval_has_errors))
         } else {
             None
         };
@@ -218,12 +232,14 @@ impl WorkbookRuntime {
         };
         self.computation_overlay = Some(normalized);
         self.last_recalc_summary = None;
-        if let Some((evaluation, analysis)) = persisted {
+        if let Some((evaluation, analysis, eval_has_errors)) = persisted {
             self.evaluation = Some(evaluation);
             self.analysis = Some(analysis);
+            self.eval_has_errors = eval_has_errors;
         } else {
             self.evaluation = None;
             self.analysis = None;
+            self.eval_has_errors = false;
         }
         self.dirty = next_dirty;
         self.working_revision = next_revision;
@@ -277,20 +293,56 @@ impl WorkbookRuntime {
             (None, Some(previous)) => count_changes(previous, &evaluation.values),
             (None, None) => evaluation.values.len(),
         };
-        let analysis = analyze_errors(
-            self.base.workbook(),
-            &self.bound,
-            &self.graph,
-            &self.manifest,
-            &self.resolved_outputs,
-            &evaluation,
-            &self.overlays,
-            self.date_system(),
-        );
+        let cycle_cells = self.base_cycle_cells();
+        let (analysis, eval_has_errors) = if warm
+            && !self.eval_has_errors
+            && self.base_error_cells.is_empty()
+            && let Some(delta) = changes.as_deref()
+            && !delta
+                .iter()
+                .any(|(_, value)| matches!(value, Value::Error(_)))
+            && !self
+                .overlays
+                .values()
+                .any(|value| matches!(value, Value::Error(_)))
+        {
+            (
+                analyze_errors_without_cell_errors(
+                    self.base.workbook(),
+                    &self.manifest,
+                    &self.resolved_outputs,
+                    &evaluation,
+                    &self.overlays,
+                    self.date_system(),
+                    &self.sheet_names,
+                    cycle_cells,
+                ),
+                false,
+            )
+        } else {
+            let cache = BaseAnalysisCache {
+                base_error_cells: &self.base_error_cells,
+                sheet_names: &self.sheet_names,
+                tab_indices: &self.tab_indices,
+                cycle_cells,
+            };
+            analyze_errors_cached(
+                self.base.workbook(),
+                &self.bound,
+                &self.graph,
+                &self.manifest,
+                &self.resolved_outputs,
+                &evaluation,
+                &self.overlays,
+                self.date_system(),
+                &cache,
+            )
+        };
         let evaluated = evaluation.len();
         let error_cells = analysis.error_cells.len();
         let diagnostics = evaluation.diagnostics.clone();
         self.analysis = Some(analysis);
+        self.eval_has_errors = eval_has_errors;
         self.dirty = false;
         self.recalc_generation = self.recalc_generation.saturating_add(1);
         let updated = self

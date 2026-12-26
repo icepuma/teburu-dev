@@ -98,10 +98,9 @@ pub(super) fn encode_package(package: &Package) -> Result<EncodedPackage, Bundle
     ))
 }
 
-pub(super) fn encode_graph(
+pub(super) fn encode_graph_unchecked(
     graph: &WorkbookGraph,
 ) -> Result<(Vec<NodeRecordDto>, Vec<EdgeRecordDto>), BundleError> {
-    validate_graph_errors(graph.validate())?;
     let nodes = graph
         .nodes()
         .iter()
@@ -119,20 +118,20 @@ pub(super) fn decode_graph_records(
     nodes: &[NodeRecordDto],
     edges: &[EdgeRecordDto],
 ) -> Result<(Vec<Node>, Vec<Edge>), BundleError> {
-    let mut seen_nodes = BTreeSet::new();
+    let mut seen_nodes: BTreeSet<&str> = BTreeSet::new();
     let mut decoded_nodes = Vec::with_capacity(nodes.len());
     for node in nodes {
-        if !seen_nodes.insert(node.id.clone()) {
+        if !seen_nodes.insert(node.id.as_str()) {
             return Err(BundleError::DuplicateNodeId {
                 id: node.id.clone(),
             });
         }
         decoded_nodes.push(node_from_dto(node)?);
     }
-    let mut seen_edges = BTreeSet::new();
+    let mut seen_edges: BTreeSet<&str> = BTreeSet::new();
     let mut decoded_edges = Vec::with_capacity(edges.len());
     for edge in edges {
-        if !seen_edges.insert(edge.id.clone()) {
+        if !seen_edges.insert(edge.id.as_str()) {
             return Err(BundleError::DuplicateEdgeId {
                 id: edge.id.clone(),
             });
@@ -161,15 +160,15 @@ pub(super) fn compute_hashes(
     blob_descriptors: &[BlobDescriptorDto],
 ) -> Result<BundleHashesDto, BundleError> {
     let document_hash = match document {
-        Some(document) => Some(codec::json_section_hash(document)?),
+        Some(document) => Some(codec::hash_document_state(document)?),
         None => None,
     };
     Ok(BundleHashesDto {
-        nodes: codec::ndjson_section_hash(nodes)?,
-        edges: codec::ndjson_section_hash(edges)?,
-        package_entries: codec::ndjson_section_hash(package_entries)?,
+        nodes: codec::hash_nodes(nodes)?,
+        edges: codec::hash_edges(edges)?,
+        package_entries: codec::hash_package_entries(package_entries)?,
         document: document_hash,
-        blobs: codec::ndjson_section_hash(blob_descriptors)?,
+        blobs: codec::hash_blob_descriptors(blob_descriptors)?,
     })
 }
 

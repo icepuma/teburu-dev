@@ -133,6 +133,92 @@ fn resolve_defined_name_ref(
     Some((sheet_id, range))
 }
 
+/// Immutable base-workbook metadata precomputed once per committed document.
+pub(crate) struct BaseAnalysisCache<'a> {
+    pub(crate) base_error_cells: &'a BTreeMap<(SheetId, CellAddr), ExcelError>,
+    pub(crate) sheet_names: &'a BTreeMap<SheetId, String>,
+    pub(crate) tab_indices: &'a BTreeMap<SheetId, usize>,
+    pub(crate) cycle_cells: &'a [CellLocation],
+}
+
+pub(crate) fn collect_base_error_cells(
+    workbook: &Workbook,
+) -> BTreeMap<(SheetId, CellAddr), ExcelError> {
+    let mut error_map = BTreeMap::new();
+    for sheet in workbook.sheets() {
+        for (addr, cell) in sheet.data().iter_compact() {
+            if let Some(CellValue::Error(error)) = cell.cached_value() {
+                error_map.insert((sheet.id().clone(), addr), *error);
+            }
+        }
+    }
+    error_map
+}
+
+pub(crate) fn collect_cycle_cells(
+    graph: &WorkbookGraph,
+    tab_indices: &BTreeMap<SheetId, usize>,
+) -> Vec<CellLocation> {
+    let mut cycle_cells: Vec<CellLocation> = Vec::new();
+    for component in graph.cycles() {
+        for node_id in component {
+            if let Some(location) = graph_node_location(graph, &node_id) {
+                cycle_cells.push(location);
+            }
+        }
+    }
+    cycle_cells.sort_by_key(|location| {
+        (
+            tab_indices
+                .get(&location.sheet_id)
+                .copied()
+                .unwrap_or(usize::MAX),
+            location.cell,
+        )
+    });
+    cycle_cells.dedup();
+    cycle_cells
+}
+
+/// Fast path when no base, evaluated, or overlaid cell has an Excel error.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper mirrors analyze_errors inputs"
+)]
+pub(crate) fn analyze_errors_without_cell_errors(
+    workbook: &Workbook,
+    manifest: &BindingManifest,
+    resolved_outputs: &BTreeMap<String, ResolvedTarget>,
+    evaluation: &WorkbookEvaluation,
+    overlays: &BTreeMap<(SheetId, CellAddr), CalcValue>,
+    date_system: DateSystem,
+    sheet_names: &BTreeMap<SheetId, String>,
+    cycle_cells: &[CellLocation],
+) -> ErrorAnalysis {
+    let mut diagnostics = Vec::new();
+    let (output_states, output_errors) = evaluate_output_error_states(
+        workbook,
+        manifest,
+        resolved_outputs,
+        evaluation,
+        overlays,
+        date_system,
+        sheet_names,
+        &[],
+        &[],
+        &mut diagnostics,
+    );
+    diagnostics.sort();
+    diagnostics.dedup();
+    ErrorAnalysis {
+        error_cells: Vec::new(),
+        output_errors,
+        output_states,
+        cycle_cells: cycle_cells.to_vec(),
+        diagnostics,
+    }
+}
+
 /// Performs post-calc error analysis over a fresh evaluation.
 ///
 /// `bound` supplies static formula dependencies (used to resolve error
@@ -153,6 +239,47 @@ pub fn analyze_errors(
     overlays: &BTreeMap<(SheetId, CellAddr), CalcValue>,
     date_system: DateSystem,
 ) -> ErrorAnalysis {
+    let (sheet_names, tab_indices) = sheet_meta_map(workbook);
+    let base_error_cells = collect_base_error_cells(workbook);
+    let cycle_cells = collect_cycle_cells(graph, &tab_indices);
+    let cache = BaseAnalysisCache {
+        base_error_cells: &base_error_cells,
+        sheet_names: &sheet_names,
+        tab_indices: &tab_indices,
+        cycle_cells: &cycle_cells,
+    };
+    analyze_errors_cached(
+        workbook,
+        bound,
+        graph,
+        manifest,
+        resolved_outputs,
+        evaluation,
+        overlays,
+        date_system,
+        &cache,
+    )
+    .0
+}
+
+/// Performs post-calc error analysis reusing precomputed immutable base-workbook
+/// errors, sheet metadata, and graph SCC cycle cells, and reports whether
+/// `evaluation.values` contained any Excel error value.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper mirrors analyze_errors inputs plus base cache"
+)]
+pub(crate) fn analyze_errors_cached(
+    workbook: &Workbook,
+    bound: &BoundWorkbook,
+    graph: &WorkbookGraph,
+    manifest: &BindingManifest,
+    resolved_outputs: &BTreeMap<String, ResolvedTarget>,
+    evaluation: &WorkbookEvaluation,
+    overlays: &BTreeMap<(SheetId, CellAddr), CalcValue>,
+    date_system: DateSystem,
+    cache: &BaseAnalysisCache<'_>,
+) -> (ErrorAnalysis, bool) {
     fn gather_roots(
         location: &CellLocation,
         direct_error_precedents: &BTreeMap<CellLocation, Vec<CellLocation>>,
@@ -204,27 +331,46 @@ pub fn analyze_errors(
         }
     }
 
-    let (sheet_names, tab_indices) = sheet_meta_map(workbook);
-    let mut error_map = BTreeMap::new();
-    for sheet in workbook.sheets() {
-        for (addr, cell) in sheet.data().iter_compact() {
-            if let Some(CellValue::Error(error)) = cell.cached_value() {
-                error_map.insert((sheet.id().clone(), addr), *error);
-            }
+    let sheet_names = cache.sheet_names;
+    let tab_indices = cache.tab_indices;
+    let mut error_map = cache.base_error_cells.clone();
+    let mut eval_has_errors = false;
+    // Apply the same precedence as effective_value without indexing every stored cell.
+    for (key, value) in &evaluation.values {
+        if let CalcValue::Error(error) = value {
+            eval_has_errors = true;
+            error_map.insert(key.clone(), *error);
+        } else if !error_map.is_empty() {
+            error_map.remove(key);
         }
     }
-    // Apply the same precedence as effective_value without indexing every stored cell.
-    for (key, value) in evaluation.values.iter().chain(overlays) {
+    for (key, value) in overlays {
         if let CalcValue::Error(error) = value {
             error_map.insert(key.clone(), *error);
-        } else {
+        } else if !error_map.is_empty() {
             error_map.remove(key);
         }
     }
 
+    if error_map.is_empty() {
+        return (
+            analyze_errors_without_cell_errors(
+                workbook,
+                manifest,
+                resolved_outputs,
+                evaluation,
+                overlays,
+                date_system,
+                sheet_names,
+                cache.cycle_cells,
+            ),
+            eval_has_errors,
+        );
+    }
+
     let mut error_locations: Vec<CellLocation> = error_map
         .keys()
-        .filter_map(|(sheet_id, addr)| cell_location(sheet_id, *addr, &sheet_names))
+        .filter_map(|(sheet_id, addr)| cell_location(sheet_id, *addr, sheet_names))
         .collect();
     error_locations.sort_by_key(|location| {
         (
@@ -238,39 +384,18 @@ pub fn analyze_errors(
 
     // Static dependencies per formula cell. Only error cells need them.
     let mut formula_deps: BTreeMap<CellLocation, Vec<Dependency>> = BTreeMap::new();
-    for entry in bound
-        .formulas
-        .iter()
-        .filter(|_| !error_locations.is_empty())
-    {
+    for entry in &bound.formulas {
         let Some(bound_formula) = entry.result.bound.as_ref() else {
             continue;
         };
-        if let Some(location) = cell_location(&entry.sheet_id, entry.address, &sheet_names) {
+        if let Some(location) = cell_location(&entry.sheet_id, entry.address, sheet_names) {
             let deps = extract_dependencies(bound_formula).dependencies;
             formula_deps.insert(location, deps);
         }
     }
 
-    // Cycle cells from graph SCCs.
-    let mut cycle_cells: Vec<CellLocation> = Vec::new();
-    for component in graph.cycles() {
-        for node_id in component {
-            if let Some(location) = graph_node_location(graph, &node_id) {
-                cycle_cells.push(location);
-            }
-        }
-    }
-    cycle_cells.sort_by_key(|location| {
-        (
-            tab_indices
-                .get(&location.sheet_id)
-                .copied()
-                .unwrap_or(usize::MAX),
-            location.cell,
-        )
-    });
-    cycle_cells.dedup();
+    // Cycle cells from cached graph SCCs.
+    let cycle_cells: Vec<CellLocation> = cache.cycle_cells.to_vec();
     let cycle_set: BTreeSet<CellLocation> = cycle_cells.iter().cloned().collect();
 
     // Direct error precedents keyed by cell location.
@@ -289,7 +414,7 @@ pub fn analyze_errors(
                     sheet_id, address, ..
                 } => {
                     if error_map.contains_key(&(sheet_id.clone(), *address))
-                        && let Some(precedent) = cell_location(sheet_id, *address, &sheet_names)
+                        && let Some(precedent) = cell_location(sheet_id, *address, sheet_names)
                     {
                         precedents.insert(precedent);
                     }
@@ -376,7 +501,7 @@ pub fn analyze_errors(
         if !error_map.contains_key(&edge.dependent) {
             continue;
         }
-        let Some(dependent_loc) = cell_location(&edge.dependent.0, edge.dependent.1, &sheet_names)
+        let Some(dependent_loc) = cell_location(&edge.dependent.0, edge.dependent.1, sheet_names)
         else {
             continue;
         };
@@ -435,7 +560,7 @@ pub fn analyze_errors(
             if edge.sheet_id == location.sheet_id
                 && edge.bounds.contains(location.cell)
                 && let Some(dependent_loc) =
-                    cell_location(&edge.dependent.0, edge.dependent.1, &sheet_names)
+                    cell_location(&edge.dependent.0, edge.dependent.1, sheet_names)
                 && &dependent_loc != location
             {
                 direct_formulas.push(dependent_loc);
@@ -595,13 +720,57 @@ pub fn analyze_errors(
     }
 
     // Per-output error state and diagnostics.
+    let (output_states, output_errors) = evaluate_output_error_states(
+        workbook,
+        manifest,
+        resolved_outputs,
+        evaluation,
+        overlays,
+        date_system,
+        sheet_names,
+        &error_locations,
+        &error_cells,
+        &mut diagnostics,
+    );
+
+    diagnostics.sort();
+    diagnostics.dedup();
+
+    (
+        ErrorAnalysis {
+            error_cells,
+            output_errors,
+            output_states,
+            cycle_cells,
+            diagnostics,
+        },
+        eval_has_errors,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared output error evaluation helper"
+)]
+fn evaluate_output_error_states(
+    workbook: &Workbook,
+    manifest: &BindingManifest,
+    resolved_outputs: &BTreeMap<String, ResolvedTarget>,
+    evaluation: &WorkbookEvaluation,
+    overlays: &BTreeMap<(SheetId, CellAddr), CalcValue>,
+    date_system: DateSystem,
+    sheet_names: &BTreeMap<SheetId, String>,
+    error_locations: &[CellLocation],
+    error_cells: &[ErrorCell],
+    diagnostics: &mut Vec<Diagnostic>,
+) -> (Vec<OutputErrorState>, Vec<OutputErrorState>) {
     let mut output_states: Vec<OutputErrorState> = Vec::new();
     let mut output_errors: Vec<OutputErrorState> = Vec::new();
     for output in &manifest.outputs {
         let Some(resolved) = resolved_outputs.get(&output.name) else {
             continue;
         };
-        let cells_with_errors = error_cells_within_target(&error_locations, resolved);
+        let cells_with_errors = error_cells_within_target(error_locations, resolved);
         let mut roots: BTreeSet<CellLocation> = BTreeSet::new();
         for location in &cells_with_errors {
             if let Some(entry) = error_cells
@@ -656,7 +825,7 @@ pub fn analyze_errors(
         if state.has_error() {
             let primary = if resolved.is_single_cell()
                 && let Some(location) =
-                    cell_location(&resolved.sheet_id, resolved.top_left(), &sheet_names)
+                    cell_location(&resolved.sheet_id, resolved.top_left(), sheet_names)
             {
                 location.to_diagnostic_location()
             } else {
@@ -690,15 +859,5 @@ pub fn analyze_errors(
         }
         output_states.push(state);
     }
-
-    diagnostics.sort();
-    diagnostics.dedup();
-
-    ErrorAnalysis {
-        error_cells,
-        output_errors,
-        output_states,
-        cycle_cells,
-        diagnostics,
-    }
+    (output_states, output_errors)
 }

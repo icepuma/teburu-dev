@@ -106,9 +106,9 @@ mod validation;
 
 pub(crate) use graph::validate_sha256_hex;
 use graph::{
-    compare_hash, compute_hashes, decode_graph_records, encode_blob_descriptors, encode_graph,
-    encode_package, graph_manifest_identity, graph_manifest_revision, read_limited, validate_blobs,
-    validate_counts, validate_graph_errors,
+    compare_hash, compute_hashes, decode_graph_records, encode_blob_descriptors,
+    encode_graph_unchecked, encode_package, graph_manifest_identity, graph_manifest_revision,
+    read_limited, validate_blobs, validate_counts, validate_graph_errors,
 };
 
 pub mod codec;
@@ -315,10 +315,17 @@ impl WorkbookBundle {
         limits: &BundleLimits,
     ) -> Result<Self, BundleError> {
         limits.validate()?;
+        if metadata.source_format.as_deref() == Some("") {
+            return Err(BundleError::invalid_field(
+                "manifest",
+                "source_format",
+                "source_format cannot be empty",
+            ));
+        }
         validate_graph_errors(graph.validate())?;
         let (workbook_id, graph_revision) = graph_manifest_identity(graph)?;
         let revision = metadata.revision.unwrap_or(graph_revision);
-        let (nodes, edges) = encode_graph(graph)?;
+        let (nodes, edges) = encode_graph_unchecked(graph)?;
         let empty_entries: Vec<PackageEntryDto> = Vec::new();
         let empty_descriptors: Vec<BlobDescriptorDto> = Vec::new();
         let hashes = compute_hashes(None, &empty_entries, &nodes, &edges, &empty_descriptors)?;
@@ -353,7 +360,6 @@ impl WorkbookBundle {
             blobs: Vec::new(),
         };
         bundle.check_bundle_limits(limits)?;
-        bundle.validate_structure(&limits.base64)?;
         Ok(bundle)
     }
 

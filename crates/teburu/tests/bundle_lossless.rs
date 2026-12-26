@@ -430,3 +430,37 @@ fn invalid_bundle_json_and_newer_schema_rejected() {
     let error = import_bundle_json(&unknown_field).expect_err("unknown field");
     assert!(matches!(error, teburu::FacadeError::Bundle(_)));
 }
+
+#[test]
+fn fast_packed_export_matches_bundle_from_document_bit_for_bit() {
+    let dense = teburu_testkit::dense_xlsx(64, 8).expect("dense fixture");
+    let quote_bytes = {
+        let imported = quote_workbook();
+        imported.emit().expect("emit quote").bytes
+    };
+    for bytes in [dense.bytes, synthetic_xlsx_bytes(), quote_bytes] {
+        let doc = ImportedWorkbook::from_bytes(&bytes)
+            .expect("import")
+            .into_document();
+        let slow_bundle = teburu::bundle::bundle_from_document(&doc).expect("slow bundle");
+        let slow_json = slow_bundle.to_canonical_json_string().expect("slow json");
+        let slow_map = slow_bundle.to_directory_map().expect("slow map");
+
+        let fast_json = export_bundle_json(&doc).expect("fast json");
+        let fast_bytes = export_bundle_json_bytes(&doc).expect("fast json bytes");
+        let fast_map = export_bundle_ndjson(&doc).expect("fast map");
+
+        assert_eq!(fast_json, slow_json);
+        assert_eq!(fast_bytes, slow_json.as_bytes());
+        assert_eq!(fast_map, slow_map);
+
+        // Single-pass runtime_from_bundle_json produces a working runtime.
+        let mut rt = teburu::workbook::runtime_from_bundle_json(
+            &fast_json,
+            teburu::runtime::BindingManifest::new(),
+            teburu::runtime::RuntimeOptions::default(),
+        )
+        .expect("runtime from bundle json");
+        rt.recalculate().expect("recalc restored runtime");
+    }
+}

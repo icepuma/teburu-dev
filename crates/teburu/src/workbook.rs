@@ -367,8 +367,11 @@ pub fn runtime_from_bundle_json(
     manifest: BindingManifest,
     options: RuntimeOptions,
 ) -> Result<WorkbookRuntime, FacadeError> {
-    let bundle = WorkbookBundle::from_json_str(bundle_json)?;
-    let restored = bundle.restore()?;
+    let restored = WorkbookBundle::restore_from_bytes(
+        bundle_json.as_bytes(),
+        teburu_wire::bundle::BundleFormat::Json,
+        &teburu_wire::bundle::BundleLimits::default(),
+    )?;
     runtime_from_bundle(&restored, manifest, options)
 }
 

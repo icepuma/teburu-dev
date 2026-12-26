@@ -246,7 +246,7 @@ impl WorkbookBundle {
         limits.validate()?;
         self.check_bundle_limits(limits)?;
         let validated = self.validate_structure_and_decode(&limits.base64, false)?;
-        self.restore_validated(validated, None)
+        self.into_restore_validated(validated, None)
     }
 
     pub(crate) fn check_bundle_limits(&self, limits: &BundleLimits) -> Result<(), BundleError> {

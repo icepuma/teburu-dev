@@ -5,7 +5,7 @@ use super::{
     WorkbookEvaluation, WorkbookGraph, codes, extract_dependencies, run_lints,
 };
 
-pub(super) fn sheet_meta_map(
+pub(crate) fn sheet_meta_map(
     workbook: &Workbook,
 ) -> (BTreeMap<SheetId, String>, BTreeMap<SheetId, usize>) {
     let mut names = BTreeMap::new();

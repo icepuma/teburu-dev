@@ -1,18 +1,56 @@
 //! Directory-map and deterministic ZIP container codecs for `WorkbookBundle`.
 
+mod zip_reader;
+
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Write};
 
 use teburu_core::sha256::sha256_hex;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, System, ZipArchive, ZipWriter};
 
+use self::zip_reader::{ZipReadBudget, decode_zip_ndjson_entry, read_zip_entry_exact};
 use super::super::dto::{EdgeRecordDto, NodeRecordDto, PackageEntryDto};
 use super::super::error::BundleError;
 use super::super::migrate::deserialize_manifest_bytes;
 use super::super::{BundleBlob, BundleKindDto, BundleLimits, WorkbookBundle, validate_sha256_hex};
-use super::{BundleNdjsonWriter, decode_ndjson_records_limited, encode_ndjson_records};
-use crate::json::{to_canonical_string_exact, write_canonical_exact};
+use super::canonical_dto::{
+    push_edge_record_canonical, push_manifest_canonical, push_node_record_canonical,
+    push_package_entry_canonical,
+};
+use super::decode_ndjson_records_limited;
+
+fn encode_nodes_ndjson(nodes: &[NodeRecordDto], out: &mut Vec<u8>) -> Result<(), BundleError> {
+    out.reserve(nodes.len().saturating_mul(240));
+    for node in nodes {
+        push_node_record_canonical(node, out).map_err(|source| BundleError::Json {
+            context: "write bundle ndjson",
+            source,
+        })?;
+        out.push(b'\n');
+    }
+    Ok(())
+}
+
+fn encode_edges_ndjson(edges: &[EdgeRecordDto], out: &mut Vec<u8>) -> Result<(), BundleError> {
+    out.reserve(edges.len().saturating_mul(220));
+    for edge in edges {
+        push_edge_record_canonical(edge, out).map_err(|source| BundleError::Json {
+            context: "write bundle ndjson",
+            source,
+        })?;
+        out.push(b'\n');
+    }
+    Ok(())
+}
+
+fn encode_package_entries_ndjson(entries: &[PackageEntryDto], out: &mut Vec<u8>) {
+    out.reserve(entries.len().saturating_mul(256));
+    for entry in entries {
+        push_package_entry_canonical(entry, out);
+        out.push(b'\n');
+    }
+}
 
 pub(crate) fn encode_directory_map(
     bundle: &WorkbookBundle,
@@ -20,25 +58,24 @@ pub(crate) fn encode_directory_map(
 ) -> Result<BTreeMap<String, Vec<u8>>, BundleError> {
     limits.validate()?;
     bundle.check_bundle_limits(limits)?;
-    let manifest_json =
-        to_canonical_string_exact(&bundle.manifest).map_err(|source| BundleError::Json {
+    let mut manifest_bytes = Vec::new();
+    push_manifest_canonical(&bundle.manifest, &mut manifest_bytes).map_err(|source| {
+        BundleError::Json {
             context: "encode manifest.json",
             source,
-        })?;
+        }
+    })?;
+    let mut nodes_bytes = Vec::new();
+    encode_nodes_ndjson(&bundle.nodes, &mut nodes_bytes)?;
+    let mut edges_bytes = Vec::new();
+    encode_edges_ndjson(&bundle.edges, &mut edges_bytes)?;
+    let mut package_entries_bytes = Vec::new();
+    encode_package_entries_ndjson(&bundle.package_entries, &mut package_entries_bytes);
     let mut map = BTreeMap::new();
-    map.insert("manifest.json".to_owned(), manifest_json.into_bytes());
-    map.insert(
-        "nodes.ndjson".to_owned(),
-        encode_ndjson_records(&bundle.nodes)?,
-    );
-    map.insert(
-        "edges.ndjson".to_owned(),
-        encode_ndjson_records(&bundle.edges)?,
-    );
-    map.insert(
-        "package_entries.ndjson".to_owned(),
-        encode_ndjson_records(&bundle.package_entries)?,
-    );
+    map.insert("manifest.json".to_owned(), manifest_bytes);
+    map.insert("nodes.ndjson".to_owned(), nodes_bytes);
+    map.insert("edges.ndjson".to_owned(), edges_bytes);
+    map.insert("package_entries.ndjson".to_owned(), package_entries_bytes);
     for blob in &bundle.blobs {
         map.insert(format!("blobs/{}", blob.sha256), blob.bytes.clone());
     }
@@ -97,6 +134,17 @@ fn classify_entry_name(name: &str) -> Result<EntryName, BundleError> {
     }
 }
 
+fn check_entry_size(bytes_len: usize, limits: &BundleLimits) -> Result<(), BundleError> {
+    if bytes_len > limits.max_bundle_bytes {
+        return Err(BundleError::LimitExceeded {
+            limit: "max_bundle_bytes",
+            actual: bytes_len as u64,
+            maximum: limits.max_bundle_bytes as u64,
+        });
+    }
+    Ok(())
+}
+
 fn decode_directory_entries_inner(
     entries: &BTreeMap<String, Vec<u8>>,
     mut owned_entries: Option<&mut BTreeMap<String, Vec<u8>>>,
@@ -117,67 +165,120 @@ fn decode_directory_entries_inner(
             blob_keys.insert(sha);
         }
     }
-    let check_entry_size = |name: &str, bytes: &[u8]| -> Result<(), BundleError> {
-        if bytes.len() > limits.max_bundle_bytes {
-            let _ = name;
-            return Err(BundleError::LimitExceeded {
-                limit: "max_bundle_bytes",
-                actual: bytes.len() as u64,
-                maximum: limits.max_bundle_bytes as u64,
+    for required in [
+        "manifest.json",
+        "nodes.ndjson",
+        "edges.ndjson",
+        "package_entries.ndjson",
+    ] {
+        let Some(bytes) = active_entries.get(required) else {
+            return Err(BundleError::MissingEntry {
+                entry: required.to_owned(),
             });
-        }
-        Ok(())
-    };
-    let manifest_bytes =
-        active_entries
+        };
+        check_entry_size(bytes.len(), limits)?;
+    }
+
+    let manifest = if let Some(map) = owned_entries.as_deref_mut() {
+        let bytes = map
+            .remove("manifest.json")
+            .ok_or_else(|| BundleError::MissingEntry {
+                entry: "manifest.json".to_owned(),
+            })?;
+        deserialize_manifest_bytes(&bytes, &limits.json)?
+    } else {
+        let bytes = entries
             .get("manifest.json")
             .ok_or_else(|| BundleError::MissingEntry {
                 entry: "manifest.json".to_owned(),
             })?;
-    check_entry_size("manifest.json", manifest_bytes)?;
-    let manifest = deserialize_manifest_bytes(manifest_bytes, &limits.json)?;
+        deserialize_manifest_bytes(bytes, &limits.json)?
+    };
 
-    let nodes_bytes =
-        active_entries
+    let nodes: Vec<NodeRecordDto> = if let Some(map) = owned_entries.as_deref_mut() {
+        let bytes = map
+            .remove("nodes.ndjson")
+            .ok_or_else(|| BundleError::MissingEntry {
+                entry: "nodes.ndjson".to_owned(),
+            })?;
+        decode_ndjson_records_limited(
+            Cursor::new(bytes.as_slice()),
+            &limits.ndjson,
+            limits.max_nodes,
+            "max_nodes",
+            "nodes.ndjson",
+        )?
+    } else {
+        let bytes = entries
             .get("nodes.ndjson")
             .ok_or_else(|| BundleError::MissingEntry {
                 entry: "nodes.ndjson".to_owned(),
             })?;
-    check_entry_size("nodes.ndjson", nodes_bytes)?;
-    let edges_bytes =
-        active_entries
+        decode_ndjson_records_limited(
+            Cursor::new(bytes.as_slice()),
+            &limits.ndjson,
+            limits.max_nodes,
+            "max_nodes",
+            "nodes.ndjson",
+        )?
+    };
+
+    let edges: Vec<EdgeRecordDto> = if let Some(map) = owned_entries.as_deref_mut() {
+        let bytes = map
+            .remove("edges.ndjson")
+            .ok_or_else(|| BundleError::MissingEntry {
+                entry: "edges.ndjson".to_owned(),
+            })?;
+        decode_ndjson_records_limited(
+            Cursor::new(bytes.as_slice()),
+            &limits.ndjson,
+            limits.max_edges,
+            "max_edges",
+            "edges.ndjson",
+        )?
+    } else {
+        let bytes = entries
             .get("edges.ndjson")
             .ok_or_else(|| BundleError::MissingEntry {
                 entry: "edges.ndjson".to_owned(),
             })?;
-    check_entry_size("edges.ndjson", edges_bytes)?;
-    let package_entries_bytes = active_entries
-        .get("package_entries.ndjson")
-        .ok_or_else(|| BundleError::MissingEntry {
-            entry: "package_entries.ndjson".to_owned(),
-        })?;
-    check_entry_size("package_entries.ndjson", package_entries_bytes)?;
-    let nodes: Vec<NodeRecordDto> = decode_ndjson_records_limited(
-        Cursor::new(nodes_bytes.as_slice()),
-        &limits.ndjson,
-        limits.max_nodes,
-        "max_nodes",
-        "nodes.ndjson",
-    )?;
-    let edges: Vec<EdgeRecordDto> = decode_ndjson_records_limited(
-        Cursor::new(edges_bytes.as_slice()),
-        &limits.ndjson,
-        limits.max_edges,
-        "max_edges",
-        "edges.ndjson",
-    )?;
-    let package_entries: Vec<PackageEntryDto> = decode_ndjson_records_limited(
-        Cursor::new(package_entries_bytes.as_slice()),
-        &limits.ndjson,
-        limits.max_package_entries,
-        "max_package_entries",
-        "package_entries.ndjson",
-    )?;
+        decode_ndjson_records_limited(
+            Cursor::new(bytes.as_slice()),
+            &limits.ndjson,
+            limits.max_edges,
+            "max_edges",
+            "edges.ndjson",
+        )?
+    };
+
+    let package_entries: Vec<PackageEntryDto> = if let Some(map) = owned_entries.as_deref_mut() {
+        let bytes =
+            map.remove("package_entries.ndjson")
+                .ok_or_else(|| BundleError::MissingEntry {
+                    entry: "package_entries.ndjson".to_owned(),
+                })?;
+        decode_ndjson_records_limited(
+            Cursor::new(bytes.as_slice()),
+            &limits.ndjson,
+            limits.max_package_entries,
+            "max_package_entries",
+            "package_entries.ndjson",
+        )?
+    } else {
+        let bytes =
+            entries
+                .get("package_entries.ndjson")
+                .ok_or_else(|| BundleError::MissingEntry {
+                    entry: "package_entries.ndjson".to_owned(),
+                })?;
+        decode_ndjson_records_limited(
+            Cursor::new(bytes.as_slice()),
+            &limits.ndjson,
+            limits.max_package_entries,
+            "max_package_entries",
+            "package_entries.ndjson",
+        )?
+    };
 
     let mut blobs = Vec::new();
     if matches!(manifest.kind, BundleKindDto::GraphOnly) {
@@ -322,16 +423,26 @@ pub(crate) fn encode_zip_bytes(
         .unix_permissions(0o644)
         .system(System::Unix);
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-    let mut scratch = Vec::new();
+    let estimated_cells: usize = bundle.manifest.document.as_ref().map_or(0, |doc| {
+        doc.workbook.sheets.iter().map(|s| s.cells.len()).sum()
+    });
+    let mut scratch = Vec::with_capacity(
+        estimated_cells
+            .saturating_mul(160)
+            .max(bundle.nodes.len().saturating_mul(240))
+            .max(4096),
+    );
     writer
         .start_file("manifest.json", text_options)
         .map_err(|error| BundleError::Zip {
             context: "write bundle zip header",
             reason: error.to_string(),
         })?;
-    write_canonical_exact(&bundle.manifest, &mut scratch).map_err(|source| BundleError::Json {
-        context: "encode manifest.json",
-        source,
+    push_manifest_canonical(&bundle.manifest, &mut scratch).map_err(|source| {
+        BundleError::Json {
+            context: "encode manifest.json",
+            source,
+        }
     })?;
     writer
         .write_all(&scratch)
@@ -346,12 +457,7 @@ pub(crate) fn encode_zip_bytes(
             reason: error.to_string(),
         })?;
     scratch.clear();
-    {
-        let mut ndjson = BundleNdjsonWriter::new(&mut scratch);
-        for node in &bundle.nodes {
-            ndjson.write_record(node)?;
-        }
-    }
+    encode_nodes_ndjson(&bundle.nodes, &mut scratch)?;
     writer
         .write_all(&scratch)
         .map_err(|source| BundleError::Io {
@@ -365,12 +471,7 @@ pub(crate) fn encode_zip_bytes(
             reason: error.to_string(),
         })?;
     scratch.clear();
-    {
-        let mut ndjson = BundleNdjsonWriter::new(&mut scratch);
-        for edge in &bundle.edges {
-            ndjson.write_record(edge)?;
-        }
-    }
+    encode_edges_ndjson(&bundle.edges, &mut scratch)?;
     writer
         .write_all(&scratch)
         .map_err(|source| BundleError::Io {
@@ -384,12 +485,7 @@ pub(crate) fn encode_zip_bytes(
             reason: error.to_string(),
         })?;
     scratch.clear();
-    {
-        let mut ndjson = BundleNdjsonWriter::new(&mut scratch);
-        for entry in &bundle.package_entries {
-            ndjson.write_record(entry)?;
-        }
-    }
+    encode_package_entries_ndjson(&bundle.package_entries, &mut scratch);
     writer
         .write_all(&scratch)
         .map_err(|source| BundleError::Io {
@@ -455,12 +551,18 @@ pub(crate) fn decode_zip_bytes_raw(
             maximum: limits.max_zip_entries as u64,
         });
     }
-    let mut entries: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+
+    let mut manifest_entry: Option<(usize, u64)> = None;
+    let mut nodes_entry: Option<(usize, u64)> = None;
+    let mut edges_entry: Option<(usize, u64)> = None;
+    let mut package_entries_entry: Option<(usize, u64)> = None;
+    let mut blob_entries: BTreeMap<String, (usize, u64)> = BTreeMap::new();
     let mut total_uncompressed: u64 = 0;
     let mut blob_count: usize = 0;
     let mut total_blob_bytes: u64 = 0;
+
     for index in 0..len {
-        let mut file = archive.by_index(index).map_err(|error| BundleError::Zip {
+        let file = archive.by_index(index).map_err(|error| BundleError::Zip {
             context: "read bundle zip entry",
             reason: error.to_string(),
         })?;
@@ -521,44 +623,188 @@ pub(crate) fn decode_zip_bytes_raw(
                 maximum: limits.max_zip_uncompressed_bytes,
             });
         }
-        let max_read = if is_blob {
-            limits.max_blob_bytes as u64
-        } else {
-            limits.max_bundle_bytes as u64
-        };
-        let mut bytes = Vec::new();
-        file.by_ref()
-            .take(max_read.saturating_add(1))
-            .read_to_end(&mut bytes)
-            .map_err(|source| BundleError::Zip {
-                context: "read bundle zip entry",
-                reason: source.to_string(),
-            })?;
-        if bytes.len() as u64 > max_read {
-            return Err(BundleError::LimitExceeded {
-                limit: if is_blob {
-                    "max_blob_bytes"
-                } else {
-                    "max_bundle_bytes"
-                },
-                actual: max_read.saturating_add(1),
-                maximum: max_read,
-            });
-        }
-        if bytes.len() as u64 != declared {
-            return Err(BundleError::CorruptContainer {
-                reason: format!(
-                    "entry {name:?} size mismatch: declared {declared}, read {}",
-                    bytes.len()
-                ),
-            });
-        }
-        if entries.insert(name.clone(), bytes).is_some() {
-            return Err(BundleError::DuplicateEntry { entry: name });
+        match kind {
+            EntryName::Manifest => {
+                if manifest_entry.replace((index, declared)).is_some() {
+                    return Err(BundleError::DuplicateEntry { entry: name });
+                }
+            }
+            EntryName::Nodes => {
+                if nodes_entry.replace((index, declared)).is_some() {
+                    return Err(BundleError::DuplicateEntry { entry: name });
+                }
+            }
+            EntryName::Edges => {
+                if edges_entry.replace((index, declared)).is_some() {
+                    return Err(BundleError::DuplicateEntry { entry: name });
+                }
+            }
+            EntryName::PackageEntries => {
+                if package_entries_entry.replace((index, declared)).is_some() {
+                    return Err(BundleError::DuplicateEntry { entry: name });
+                }
+            }
+            EntryName::Blob(sha) => {
+                if blob_entries.insert(sha, (index, declared)).is_some() {
+                    return Err(BundleError::DuplicateEntry { entry: name });
+                }
+            }
         }
     }
-    let empty = BTreeMap::new();
-    decode_directory_entries_inner(&empty, Some(&mut entries), limits)
+
+    let (manifest_idx, manifest_declared) =
+        manifest_entry.ok_or_else(|| BundleError::MissingEntry {
+            entry: "manifest.json".to_owned(),
+        })?;
+    let (nodes_idx, nodes_declared) = nodes_entry.ok_or_else(|| BundleError::MissingEntry {
+        entry: "nodes.ndjson".to_owned(),
+    })?;
+    let (edges_idx, edges_declared) = edges_entry.ok_or_else(|| BundleError::MissingEntry {
+        entry: "edges.ndjson".to_owned(),
+    })?;
+    let (pkg_idx, pkg_declared) =
+        package_entries_entry.ok_or_else(|| BundleError::MissingEntry {
+            entry: "package_entries.ndjson".to_owned(),
+        })?;
+
+    let mut budget = ZipReadBudget::new(limits.max_zip_uncompressed_bytes);
+    let manifest = {
+        let manifest_bytes = read_zip_entry_exact(
+            &mut archive,
+            manifest_idx,
+            manifest_declared,
+            limits.max_bundle_bytes as u64,
+            "max_bundle_bytes",
+            "manifest.json",
+            &mut budget,
+        )?;
+        deserialize_manifest_bytes(&manifest_bytes, &limits.json)?
+    };
+    let nodes: Vec<NodeRecordDto> = decode_zip_ndjson_entry(
+        &mut archive,
+        nodes_idx,
+        nodes_declared,
+        limits,
+        limits.max_nodes,
+        "max_nodes",
+        "nodes.ndjson",
+        &mut budget,
+    )?;
+    let edges: Vec<EdgeRecordDto> = decode_zip_ndjson_entry(
+        &mut archive,
+        edges_idx,
+        edges_declared,
+        limits,
+        limits.max_edges,
+        "max_edges",
+        "edges.ndjson",
+        &mut budget,
+    )?;
+    let package_entries: Vec<PackageEntryDto> = decode_zip_ndjson_entry(
+        &mut archive,
+        pkg_idx,
+        pkg_declared,
+        limits,
+        limits.max_package_entries,
+        "max_package_entries",
+        "package_entries.ndjson",
+        &mut budget,
+    )?;
+
+    let mut blobs = Vec::new();
+    if matches!(manifest.kind, BundleKindDto::GraphOnly) {
+        if let Some((extra, _)) = blob_entries.iter().next() {
+            return Err(BundleError::UnexpectedEntry {
+                entry: format!("blobs/{extra}"),
+            });
+        }
+    } else {
+        if manifest.blob_descriptors.len() > limits.max_blobs {
+            return Err(BundleError::LimitExceeded {
+                limit: "max_blobs",
+                actual: manifest.blob_descriptors.len() as u64,
+                maximum: limits.max_blobs as u64,
+            });
+        }
+        let mut previous_sha: Option<&str> = None;
+        let mut actual_blob_bytes: u64 = 0;
+        blobs.reserve(manifest.blob_descriptors.len());
+        for descriptor in &manifest.blob_descriptors {
+            validate_sha256_hex("manifest.blob_descriptors.sha256", &descriptor.sha256)?;
+            if let Some(previous) = previous_sha {
+                if previous == descriptor.sha256.as_str() {
+                    return Err(BundleError::DuplicateBlob {
+                        sha256: descriptor.sha256.clone(),
+                    });
+                }
+                if previous > descriptor.sha256.as_str() {
+                    return Err(BundleError::BlobMetadataMismatch {
+                        sha256: descriptor.sha256.clone(),
+                        reason: "blob descriptors must be sorted strictly ascending by sha256"
+                            .to_owned(),
+                    });
+                }
+            }
+            previous_sha = Some(&descriptor.sha256);
+            let path = format!("blobs/{}", descriptor.sha256);
+            let (blob_idx, blob_declared) =
+                blob_entries
+                    .remove(&descriptor.sha256)
+                    .ok_or(BundleError::MissingEntry {
+                        entry: path.clone(),
+                    })?;
+            let bytes = read_zip_entry_exact(
+                &mut archive,
+                blob_idx,
+                blob_declared,
+                limits.max_blob_bytes as u64,
+                "max_blob_bytes",
+                &path,
+                &mut budget,
+            )?;
+            if bytes.len() as u64 != descriptor.size {
+                return Err(BundleError::BlobSizeMismatch {
+                    sha256: descriptor.sha256.clone(),
+                    expected: descriptor.size,
+                    actual: bytes.len() as u64,
+                });
+            }
+            actual_blob_bytes = actual_blob_bytes.saturating_add(bytes.len() as u64);
+            if actual_blob_bytes > limits.max_total_blob_bytes as u64 {
+                return Err(BundleError::LimitExceeded {
+                    limit: "max_total_blob_bytes",
+                    actual: actual_blob_bytes,
+                    maximum: limits.max_total_blob_bytes as u64,
+                });
+            }
+            let actual = sha256_hex(&bytes);
+            if actual != descriptor.sha256 {
+                return Err(BundleError::BlobHashMismatch {
+                    expected: descriptor.sha256.clone(),
+                    actual,
+                });
+            }
+            blobs.push(BundleBlob {
+                sha256: descriptor.sha256.clone(),
+                media_type: descriptor.media_type.clone(),
+                size: descriptor.size,
+                bytes,
+            });
+        }
+        if let Some((extra, _)) = blob_entries.iter().next() {
+            return Err(BundleError::UnexpectedEntry {
+                entry: format!("blobs/{extra}"),
+            });
+        }
+    }
+
+    Ok(WorkbookBundle {
+        manifest,
+        package_entries,
+        nodes,
+        edges,
+        blobs,
+    })
 }
 
 pub(crate) fn decode_zip_bytes(
