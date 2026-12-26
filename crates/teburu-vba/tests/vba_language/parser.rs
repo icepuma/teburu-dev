@@ -217,8 +217,8 @@ fn parse_error_spans_and_limits() {
     let error = parse_module("Sub Foo()\n    x = 1\n").expect_err("missing End Sub");
     assert_eq!(error.code(), "vba.parse.missing_end");
 
-    let error = parse_module("Sub Foo()\n    x = AddressOf Bar\nEnd Sub").expect_err("addressof");
-    assert_eq!(error.code(), "vba.parse.unsupported_address_of");
+    let error = parse_module("Sub Foo()\n    x = AddressOf 123\nEnd Sub").expect_err("addressof");
+    assert_eq!(error.code(), "vba.parse.invalid_expression");
 
     let limits = ParserLimits {
         max_source_bytes: 8,
@@ -356,5 +356,160 @@ fn symbol_index_visibility_udfs_macros_and_events() {
             .diagnostics
             .iter()
             .all(|d| d.severity != SymbolSeverity::Error)
+    );
+}
+
+#[test]
+fn parses_qualified_types_and_dotted_attributes() {
+    let source = concat!(
+        "Attribute VB_Name = \"Class1\"\r\n",
+        "Implements Library.Interface\r\n",
+        "Private WithEvents App As Excel.Application\r\n",
+        "Attribute App.VB_VarHelpID = -1\r\n",
+        "Private mBox As MSForms.ComboBox\r\n",
+        "Private mWin As Excel.window\r\n",
+        "Private mRibbon As Office.IRibbonUI\r\n",
+        "Public Function Pick(ByVal lbl As MSForms.label) As MSForms.ReturnBoolean\r\n",
+        "End Function\r\n",
+        "Public Property Get Item(ByVal key As String) As Variant\r\n",
+        "Attribute Item.VB_UserMemId = 0\r\n",
+        "    Item = key\r\n",
+        "End Property\r\n",
+    );
+    let module = parse_module(source).expect("parses qualified types and attributes");
+    assert_eq!(module.attributes.len(), 2);
+    assert_eq!(module.attributes[1].name, "App.VB_VarHelpID");
+    assert_eq!(module.attributes[1].value, "- 1");
+    assert!(module.declarations.iter().any(|decl| matches!(
+        decl,
+        teburu_vba::ModuleDecl::Implements { name, .. } if name == "Library.Interface"
+    )));
+    let vars: Vec<_> = module.variables().collect();
+    assert_eq!(vars.len(), 4);
+    assert_eq!(
+        vars[0].decls[0].type_name.as_ref().map(|t| t.name.as_str()),
+        Some("Excel.Application")
+    );
+    assert_eq!(
+        vars[1].decls[0].type_name.as_ref().map(|t| t.name.as_str()),
+        Some("MSForms.ComboBox")
+    );
+    assert_eq!(
+        vars[2].decls[0].type_name.as_ref().map(|t| t.name.as_str()),
+        Some("Excel.window")
+    );
+    assert_eq!(
+        vars[3].decls[0].type_name.as_ref().map(|t| t.name.as_str()),
+        Some("Office.IRibbonUI")
+    );
+    let procs: Vec<_> = module.procedures().collect();
+    assert_eq!(procs.len(), 2);
+    assert_eq!(
+        procs[0].params[0]
+            .type_name
+            .as_ref()
+            .map(|t| t.name.as_str()),
+        Some("MSForms.label")
+    );
+    assert_eq!(
+        procs[0].return_type.as_ref().map(|t| t.name.as_str()),
+        Some("MSForms.ReturnBoolean")
+    );
+    assert_eq!(procs[1].body.len(), 1);
+    assert!(matches!(
+        procs[1].body[0].kind,
+        teburu_vba::StmtKind::Assign { .. }
+    ));
+}
+
+#[test]
+fn parses_and_runs_paren_free_calls_with_unary_and_omitted_args() {
+    let source = concat!(
+        "Private mTotal As Long\r\n",
+        "Private mErrDesc As String\r\n",
+        "Private Sub ReleasePointer(ByVal x As Long, ByVal y As Long)\r\n",
+        "    mTotal = mTotal + x + y\r\n",
+        "End Sub\r\n",
+        "Private Sub Adjust(ByVal delta As Long)\r\n",
+        "    mTotal = mTotal + delta\r\n",
+        "End Sub\r\n",
+        "Private Sub Negate(ByVal value As Long)\r\n",
+        "    mTotal = mTotal - value\r\n",
+        "End Sub\r\n",
+        "Private Sub TakeOptional(ByVal a As Long, Optional ByVal b As Long = 100, Optional ByVal c As Long = 0)\r\n",
+        "    mTotal = mTotal + a + b + c\r\n",
+        "End Sub\r\n",
+        "Public Function CheckCalls() As String\r\n",
+        "    mTotal = 0\r\n",
+        "    ReleasePointer -5, -5\r\n",
+        "    Adjust +3\r\n",
+        "    Negate -7\r\n",
+        "    TakeOptional 1, , 3\r\n",
+        "    On Error Resume Next\r\n",
+        "    Err.Raise 5, , \"msg\"\r\n",
+        "    mErrDesc = Err.Description\r\n",
+        "    Err.Clear\r\n",
+        "    CheckCalls = CStr(mTotal) & \":\" & mErrDesc\r\n",
+        "End Function\r\n",
+    );
+    let module = parse_module(source).expect("parses paren-free unary and omitted arg calls");
+    assert_eq!(module.procedures().count(), 5);
+    assert_eq!(
+        run(source, "CheckCalls", &[]),
+        Value::String("104:msg".to_string())
+    );
+}
+
+#[test]
+fn parses_address_of_and_denies_at_analysis_and_runtime() {
+    let source = concat!(
+        "Sub Bar()\r\nEnd Sub\r\n",
+        "Function SafeFn() As Long\r\n",
+        "    SafeFn = 7\r\n",
+        "End Function\r\n",
+        "Function UseAddress() As Long\r\n",
+        "    UseAddress = AddressOf Bar\r\n",
+        "End Function\r\n",
+        "Function UseQualifiedAddress() As Long\r\n",
+        "    UseQualifiedAddress = AddressOf Module1.Bar\r\n",
+        "End Function\r\n",
+    );
+    let module = parse_module(source).expect("parses AddressOf forms");
+    assert_eq!(module.procedures().count(), 4);
+    assert_eq!(run(source, "SafeFn", &[]), Value::Long(7));
+    assert_eq!(
+        run_err(source, "UseAddress", &[]).code(),
+        "vba.sandbox.address_of_blocked"
+    );
+    assert_eq!(
+        run_err(source, "UseQualifiedAddress", &[]).code(),
+        "vba.sandbox.address_of_blocked"
+    );
+}
+
+#[test]
+fn parses_call_site_byval_and_passes_by_value() {
+    let source = concat!(
+        "Private Declare PtrSafe Sub CopyMem Lib \"kernel32\" (ByRef dst As Any, ByRef src As Any, ByVal count As Long)\r\n",
+        "Private Sub Bump(ByRef n As Long)\r\n",
+        "    n = n + 1\r\n",
+        "End Sub\r\n",
+        "Public Function CheckByVal() As Long\r\n",
+        "    Dim x As Long\r\n",
+        "    x = 5\r\n",
+        "    Bump ByVal x\r\n",
+        "    CheckByVal = x\r\n",
+        "End Function\r\n",
+        "Public Sub CallDeclareByVal()\r\n",
+        "    Dim dst As Long, ptr As Long\r\n",
+        "    CopyMem dst, ByVal ptr, 4\r\n",
+        "End Sub\r\n",
+    );
+    let module = parse_module(source).expect("parses call-site ByVal");
+    assert_eq!(module.procedures().count(), 3);
+    assert_eq!(run(source, "CheckByVal", &[]), Value::Long(5));
+    assert_eq!(
+        run_err(source, "CallDeclareByVal", &[]).code(),
+        "vba.sandbox.declare_blocked"
     );
 }

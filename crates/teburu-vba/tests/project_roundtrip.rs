@@ -446,7 +446,18 @@ fn malformed_cfb_inputs_produce_typed_errors() {
         Err(VbaError::InvalidCfb { .. })
     ));
 
-    for prefix_len in [0usize, 7, 8, 64, 511, 512, valid.len() / 2, valid.len() - 1] {
+    // Truncating by 1 byte can leave only unused final-sector padding omitted,
+    // which real-world Excel writers emit; dropping a whole sector must fail.
+    for prefix_len in [
+        0usize,
+        7,
+        8,
+        64,
+        511,
+        512,
+        valid.len() / 2,
+        valid.len() - 512,
+    ] {
         let truncated = &valid[..prefix_len];
         assert!(VbaProject::parse(truncated).is_err(), "prefix {prefix_len}");
     }

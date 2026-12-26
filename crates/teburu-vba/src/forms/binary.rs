@@ -121,9 +121,11 @@ fn site(data: &mut Reader<'_>) -> Result<RawControl> {
     };
     let mut properties = BTreeMap::new();
     if mask & 2 != 0 {
+        r.align(4)?;
         properties.insert("tag".into(), r.string(f[1])?);
     }
     if mask & 0x100 != 0 {
+        r.align(4)?;
         properties.insert("left".into(), (r.num(4)? as i32).to_string());
         properties.insert("top".into(), (r.num(4)? as i32).to_string());
     }
@@ -134,12 +136,16 @@ fn site(data: &mut Reader<'_>) -> Result<RawControl> {
         (14, "rowsource"),
     ] {
         if mask & (1 << i) != 0 {
+            r.align(4)?;
             let value = r.string(f[i])?;
             if i == 12 {
                 return Err(unsupported());
             }
             properties.insert(key.into(), value);
         }
+    }
+    if r.pos < r.bytes.len() {
+        r.align(4)?;
     }
     r.finish()?;
     Ok(RawControl {
@@ -167,6 +173,9 @@ pub(super) fn parse(name: &str, bytes: &[u8]) -> Result<RawControl> {
     let mut properties = BTreeMap::new();
     if mask & (1 << 19) != 0 {
         properties.insert("caption".into(), form.string(f[19])?);
+    }
+    if form.pos < form.bytes.len() {
+        form.align(4)?;
     }
     form.finish()?;
     if mask & (1 << 20) != 0 {

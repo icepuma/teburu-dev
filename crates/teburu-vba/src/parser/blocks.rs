@@ -532,11 +532,8 @@ impl Parser {
 
     pub(super) fn parse_assign_or_call(&mut self) -> Result<Stmt, ParseError> {
         let start = self.current_span();
-        let saved = self.pos;
-        let target = self.parse_postfix();
-        if let Ok(target) = target
-            && self.consume_kind(&TokenKind::Eq)
-        {
+        let target = self.parse_postfix()?;
+        if self.consume_kind(&TokenKind::Eq) {
             let value = self.parse_expr()?;
             return Ok(Stmt {
                 kind: StmtKind::Assign {
@@ -548,22 +545,16 @@ impl Parser {
                 span: merge(start, self.prev_span()),
             });
         }
-        self.pos = saved;
-        let expr = self.parse_expr()?;
-        if self.at_eof()
-            || self.check_at(&TokenKind::Newline)
-            || self.check_at(&TokenKind::Colon)
-            || self.peek_keyword(Keyword::Else)
-        {
-            let span = expr.span;
+        if self.at_statement_end() {
+            let span = target.span;
             return Ok(Stmt {
-                kind: StmtKind::Call(expr),
+                kind: StmtKind::Call(target),
                 span,
             });
         }
-        // Parenthesis-free call statement: `Foo a, b` / `obj.Method a`.
+        // Parenthesis-free call statement: `Foo a, b` / `Foo -5, -5` / `obj.Method a`.
         if !matches!(
-            expr.kind,
+            target.kind,
             ExprKind::Name { .. } | ExprKind::Member { .. } | ExprKind::WithMember { .. }
         ) {
             let token = self.peek().cloned();
@@ -577,11 +568,11 @@ impl Parser {
             ));
         }
         let args = self.parse_call_arguments(false)?;
-        let span = merge(expr.span, self.prev_span());
+        let span = merge(target.span, self.prev_span());
         Ok(Stmt {
             kind: StmtKind::Call(Expr::new(
                 ExprKind::Call {
-                    callee: Box::new(expr),
+                    callee: Box::new(target),
                     args,
                 },
                 span,

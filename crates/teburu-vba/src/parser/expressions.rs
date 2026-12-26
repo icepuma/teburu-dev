@@ -259,8 +259,14 @@ impl Parser {
                 span,
             });
         }
+        let by_val = self.consume_keyword(Keyword::ByVal);
         let value = self.parse_expr()?;
         let span = merge(start, value.span);
+        let value = if by_val {
+            Expr::new(ExprKind::Paren(Box::new(value)), span)
+        } else {
+            value
+        };
         Ok(Arg {
             name: None,
             value: Some(value),
@@ -342,10 +348,37 @@ impl Parser {
             }
             TokenKind::Identifier => {
                 if token.text.eq_ignore_ascii_case("addressof") {
-                    return Err(ParseError::new(
-                        ParseErrorKind::UnsupportedAddressOf,
-                        "AddressOf is not supported in the sandboxed VBA slice",
-                        span,
+                    self.pos += 1;
+                    self.enter_depth(span)?;
+                    let target = self.parse_postfix();
+                    self.leave_depth();
+                    let target = target?;
+                    if !matches!(target.kind, ExprKind::Name { .. } | ExprKind::Member { .. }) {
+                        return Err(ParseError::new(
+                            ParseErrorKind::InvalidExpression,
+                            "AddressOf requires a procedure name",
+                            target.span,
+                        ));
+                    }
+                    let target_span = target.span;
+                    let combined = merge(span, target_span);
+                    self.bump_node(combined)?;
+                    return Ok(Expr::new(
+                        ExprKind::Call {
+                            callee: Box::new(Expr::new(
+                                ExprKind::Name {
+                                    name: token.text,
+                                    suffix: None,
+                                },
+                                span,
+                            )),
+                            args: vec![Arg {
+                                name: None,
+                                value: Some(target),
+                                span: target_span,
+                            }],
+                        },
+                        combined,
                     ));
                 }
                 if token.text.eq_ignore_ascii_case("typeof") {

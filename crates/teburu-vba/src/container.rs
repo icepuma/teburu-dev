@@ -186,15 +186,6 @@ fn validate_cfb_header(bytes: &[u8]) -> VbaResult<()> {
             detail: format!("sector shift {sector_shift} does not match CFB version {version}"),
         });
     }
-    let sector_len = 1usize << usize::from(expected_shift);
-    if !bytes.len().is_multiple_of(sector_len) {
-        return Err(VbaError::InvalidCfb {
-            detail: format!(
-                "file length {} is not aligned to {sector_len}-byte sectors",
-                bytes.len()
-            ),
-        });
-    }
     if mini_sector_shift != CFB_MINI_SECTOR_SHIFT {
         return Err(VbaError::InvalidCfb {
             detail: format!("invalid mini-sector shift {mini_sector_shift}"),
@@ -406,5 +397,25 @@ mod tests {
                 field: "max_archive_bytes"
             })
         );
+    }
+
+    #[test]
+    fn opens_cfb_with_unpadded_final_sector() {
+        use std::io::Write;
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut comp = cfb::CompoundFile::create(&mut cursor).expect("create cfb");
+            let mut stream = comp.create_stream("/PROJECT").expect("create stream");
+            stream
+                .write_all(b"Name=\"Test\"\r\n")
+                .expect("write stream");
+            comp.flush().expect("flush");
+        }
+        let mut bytes = cursor.into_inner();
+        // Append trailing bytes so length is not a multiple of the 512-byte sector size.
+        bytes.extend_from_slice(&[0u8; 17]);
+        assert!(!bytes.len().is_multiple_of(512));
+        let container = VbaContainer::open_default(&bytes).expect("open unpadded cfb");
+        assert_eq!(container.stream("PROJECT"), Some(&b"Name=\"Test\"\r\n"[..]));
     }
 }

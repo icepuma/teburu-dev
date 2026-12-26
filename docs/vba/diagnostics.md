@@ -41,6 +41,7 @@ Diagnostics are stable, typed, and deterministic. There are three main error sur
 | Code | Construct |
 |---|---|
 | `vba.sandbox.declare_blocked` | External `Declare`/DLL call |
+| `vba.sandbox.address_of_blocked` | `AddressOf` native function pointer |
 | `vba.sandbox.shell_blocked` | `Shell` |
 | `vba.sandbox.createobject_blocked` | Arbitrary/remote `CreateObject` (allowlist required) |
 | `vba.sandbox.getobject_blocked` | `GetObject` (always denied) |

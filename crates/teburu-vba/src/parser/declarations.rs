@@ -75,14 +75,23 @@ impl Parser {
     }
 
     pub(super) fn parse_type_word(&mut self) -> Result<String, ParseError> {
-        let (name, span) = self.parse_plain_identifier("type name")?;
-        let _ = span;
+        let (mut name, _) = self.parse_plain_identifier("type name")?;
+        while self.consume_kind(&TokenKind::Dot) {
+            let (segment, _) = self.parse_plain_identifier("type name")?;
+            name.push('.');
+            name.push_str(&segment);
+        }
         Ok(name)
     }
 
     pub(super) fn parse_attribute(&mut self) -> Result<AttributeDecl, ParseError> {
         let start = self.expect_keyword(Keyword::Attribute, "Attribute")?.span;
-        let (name, _) = self.parse_plain_identifier("attribute name")?;
+        let (mut name, _) = self.parse_plain_identifier("attribute name")?;
+        while self.consume_kind(&TokenKind::Dot) {
+            let (segment, _) = self.parse_plain_identifier("attribute name")?;
+            name.push('.');
+            name.push_str(&segment);
+        }
         self.expect_kind(&TokenKind::Eq, "'='")?;
         let value = if let Some(token) = self.peek() {
             if let TokenKind::StringLiteral(text) = &token.kind {
@@ -442,7 +451,14 @@ impl Parser {
     fn parse_type_ref(&mut self) -> Result<TypeRef, ParseError> {
         let start = self.current_span();
         let is_new = self.consume_keyword(Keyword::New);
-        let (name, suffix, _) = self.parse_identifier_token("type name")?;
+        let (mut name, suffix, _) = self.parse_identifier_token("type name")?;
+        if suffix.is_none() {
+            while self.consume_kind(&TokenKind::Dot) {
+                let (segment, _) = self.parse_plain_identifier("type name")?;
+                name.push('.');
+                name.push_str(&segment);
+            }
+        }
         // Accept `As String * 10` fixed-length string types by consuming the
         // length expression; the slice treats it as a normal String.
         let mut is_array = false;
@@ -848,6 +864,10 @@ impl Parser {
                     self.pos += 2;
                     break;
                 }
+            }
+            if body.is_empty() && self.peek_keyword(Keyword::Attribute) {
+                let _ = self.parse_attribute()?;
+                continue;
             }
             let stmt = self.parse_statement()?;
             body.push(stmt);

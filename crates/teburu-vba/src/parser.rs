@@ -138,7 +138,7 @@ pub enum ParseErrorKind {
     NestingTooDeep,
     /// Maximum AST node count exceeded.
     TooManyNodes,
-    /// `AddressOf` is not supported in this sandboxed slice.
+    /// Retained for compatibility; `AddressOf` now parses and is denied at analysis/runtime.
     UnsupportedAddressOf,
     /// Another explicitly unsupported construct.
     UnsupportedConstruct,

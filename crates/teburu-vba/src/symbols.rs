@@ -688,6 +688,10 @@ fn split_event_name(name: &str) -> (String, String) {
 pub fn denied_builtin(lower_name: &str) -> Option<(&'static str, &'static str)> {
     match lower_name {
         "shell" => Some(("vba.sandbox.shell_blocked", "process spawning via Shell")),
+        "addressof" => Some((
+            "vba.sandbox.address_of_blocked",
+            "native function pointers via AddressOf",
+        )),
         "createobject" => Some((
             "vba.sandbox.createobject_blocked",
             "arbitrary COM object creation via CreateObject",

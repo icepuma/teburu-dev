@@ -405,11 +405,8 @@ impl Interpreter {
                 continue;
             }
             let supplied = assigned[index];
-            let cell = if let Some(arg) = supplied {
-                match arg.value.as_ref() {
-                    Some(value) => value.clone(),
-                    None => Value::Missing,
-                }
+            let cell = if let Some(value) = supplied.and_then(|arg| arg.value.as_ref()) {
+                value.clone()
             } else if param.optional {
                 match &param.default {
                     Some(default) => default.clone(),

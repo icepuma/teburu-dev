@@ -101,10 +101,33 @@ fn dynamic_code_and_unsafe_constructs_do_not_escape() {
             }
         }
     }
-    // AddressOf is a parse error (not executed).
-    let error = parse_module("Sub F()\nDim p As Long\np = AddressOf Foo\nEnd Sub\n")
-        .expect_err("AddressOf rejected");
-    assert_eq!(error.code(), "vba.parse.unsupported_address_of");
+    // AddressOf parses cleanly so modules remain inspectable, and fails closed
+    // statically and at runtime (even under On Error Resume Next).
+    let addr_source = concat!(
+        "Sub Foo()\nEnd Sub\n",
+        "Sub F()\n",
+        "    On Error Resume Next\n",
+        "    Dim p As Long\n",
+        "    p = AddressOf Foo\n",
+        "End Sub\n",
+    );
+    let parsed = parse_module(addr_source).expect("AddressOf parses");
+    let index = teburu_vba::SymbolIndex::from_parsed(&[teburu_vba::ParsedModule {
+        name: "Module1".to_string(),
+        kind: teburu_vba::ModuleKind::Standard,
+        module: parsed,
+    }]);
+    assert!(
+        index
+            .diagnostics
+            .iter()
+            .any(|diag| diag.code == "vba.sandbox.address_of_blocked"),
+        "expected static address_of_blocked diagnostic, got {:?}",
+        index.diagnostics
+    );
+    let error = run_err(addr_source, "F");
+    assert_eq!(error.code(), "vba.sandbox.address_of_blocked");
+    assert!(parse_module("Sub F()\nDim p As Long\np = AddressOf 123\nEnd Sub\n").is_err());
     assert!(parse_module("Sub F()\n").is_err());
 }
 
