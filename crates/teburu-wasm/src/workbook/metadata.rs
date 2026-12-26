@@ -1,179 +1,355 @@
-use super::{
-    BTreeMap, Edge, GraphValue, JsCast, JsValue, JsonValue, NamespaceFlavor, Node,
-    OoxmlWorkbookKind, WasmError, WorkbookHandle, diagnostics_json, json,
-};
+use std::collections::BTreeMap;
 
-pub(super) fn info_json(workbook: &WorkbookHandle) -> Result<JsonValue, WasmError> {
-    let mut value = json!({
-        "format": workbook.info.as_ref().map(|info| json!({
-            "kind": ooxml_kind(info.kind()),
-            "namespace": namespace_name(info.namespace_flavor()),
-            "extension": info.extension_hint(),
-            "workbookPart": info.workbook_part().as_str(),
-            "contentType": info.workbook_content_type(),
-        })),
-        "revision": workbook.document.revision().get(),
-        "workbookId": workbook.document.workbook().id().to_text().as_str(),
-        "f0Eligible": workbook.document.is_f0_eligible(),
-        "readiness": workbook.document.emission_readiness().as_str(),
-        "capabilities": capabilities_json(workbook)?,
-        "fidelity": fidelity_json(workbook)?,
-        "diagnostics": diagnostics_json(workbook.document.diagnostics())?,
-        "sheetCount": workbook.document.workbook().sheets().len(),
-        "cellCount": workbook.document.workbook().cell_count(),
-        "hasVbaProject": workbook.document.package().vba_project_bytes().is_some(),
-    });
-    if let Some(object) = value.as_object_mut() {
-        object.insert(
-            "sheets".to_owned(),
-            json!(
-                workbook
-                    .document
-                    .workbook()
-                    .sheets()
-                    .iter()
-                    .map(|sheet| json!({
-                        "id": sheet.id().to_text().as_str(),
-                        "name": sheet.name().as_str(),
-                        "kind": sheet.kind().as_str(),
-                        "visibility": sheet.visibility().as_str(),
-                        "cellCount": sheet.cell_count(),
-                    }))
-                    .collect::<Vec<_>>()
-            ),
-        );
-    }
-    Ok(value)
+use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
+use teburu::teburu_graph::{Edge, GraphValue, Node, Properties};
+use teburu::teburu_ooxml::{NamespaceFlavor, OoxmlWorkbookKind};
+use teburu::teburu_wire::bundle::DiagnosticDto;
+use wasm_bindgen::{JsCast, JsValue};
+
+use super::WorkbookHandle;
+use crate::error::WasmError;
+use crate::util::diagnostics_to_dtos;
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct WorkbookInfoView<'a> {
+    format: Option<FormatView<'a>>,
+    revision: u64,
+    workbook_id: String,
+    f0_eligible: bool,
+    readiness: &'a str,
+    capabilities: CapabilitiesView<'a>,
+    fidelity: FidelityView<'a>,
+    diagnostics: Vec<DiagnosticDto>,
+    sheet_count: usize,
+    cell_count: u64,
+    has_vba_project: bool,
+    sheets: Vec<SheetInfoView<'a>>,
 }
 
-pub(super) fn capabilities_json(workbook: &WorkbookHandle) -> Result<JsonValue, WasmError> {
-    let technical = &workbook.document.capabilities();
-    let mut value = json!({
-        "hasVbaProject": technical.has_vba_project,
-        "hasExternalLinks": technical.has_external_links,
-        "hasTables": technical.has_tables,
-        "hasDefinedNames": technical.has_defined_names,
-        "hasSharedFormulas": technical.has_shared_formulas,
-        "hasArrayFormulas": technical.has_array_formulas,
-        "hasDynamicArrayFormulas": technical.has_dynamic_array_formulas,
-        "hasDataTableFormulas": technical.has_data_table_formulas,
-        "hasNonWorksheetSheets": technical.has_non_worksheet_sheets,
-        "hasHiddenSheets": technical.has_hidden_sheets,
-    });
-    if let (Some(info), Some(object)) = (&workbook.info, value.as_object_mut()) {
-        let caps = info.capabilities();
-        let ooxml = json!({
-            "partCount": caps.part_count,
-            "relationshipPartCount": caps.relationship_part_count,
-            "worksheetCount": caps.worksheet_count,
-            "hasVbaProject": caps.has_vba_project,
-            "hasExternalLinks": caps.has_external_links,
-            "hasTables": caps.has_tables,
-            "hasCharts": caps.has_charts,
-            "hasDrawings": caps.has_drawings,
-            "hasPivotTables": caps.has_pivot_tables,
-            "hasPivotCaches": caps.has_pivot_caches,
-            "hasSlicers": caps.has_slicers,
-            "hasConnections": caps.has_connections,
-            "hasQueryTables": caps.has_query_tables,
-            "hasComments": caps.has_comments,
-            "hasThreadedComments": caps.has_threaded_comments,
-            "hasSignatures": caps.has_signatures,
-            "hasCustomXml": caps.has_custom_xml,
-            "hasActiveX": caps.has_active_x,
-            "hasWebExtensions": caps.has_web_extensions,
-            "opaqueParts": caps.opaque_parts.iter().map(teburu::teburu_core::PartName::as_str).collect::<Vec<_>>(),
-            "opaquePartCount": caps.opaque_part_count(),
-            "hasOpaqueParts": caps.has_opaque_parts(),
-        });
-        object.insert("ooxml".to_owned(), ooxml);
-    }
-    Ok(value)
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FormatView<'a> {
+    kind: &'static str,
+    namespace: &'static str,
+    extension: &'a str,
+    workbook_part: &'a str,
+    content_type: &'a str,
 }
 
-pub(super) fn fidelity_json(workbook: &WorkbookHandle) -> Result<JsonValue, WasmError> {
-    let fidelity = workbook.document.fidelity();
-    Ok(json!({
-        "opaqueFeatures": fidelity.opaque_features(),
-        "editBlockers": fidelity.edit_blockers(),
-        "notes": fidelity.notes(),
-        "blocksEdits": fidelity.blocks_edits(),
-    }))
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SheetInfoView<'a> {
+    id: String,
+    name: &'a str,
+    kind: &'a str,
+    visibility: &'a str,
+    cell_count: usize,
 }
 
-pub(super) fn emission_report_json(emitted: &teburu::teburu_ooxml::EmittedWorkbook) -> JsonValue {
-    let report = emitted.report();
-    json!({
-        "bytes": emitted.len(),
-        "f0ByteIdentical": report.f0_byte_identical,
-        "outputEqualsOriginal": report.output_equals_original,
-        "passThrough": report.pass_through,
-        "originalArchiveSha256": report.original_archive_sha256,
-        "outputSha256": report.output_sha256,
-        "modifiedParts": report.modified_parts.iter().map(|part| json!({
-            "part": part.part,
-            "kind": part.kind.as_str(),
-            "beforeSha256": part.before_sha256,
-            "afterSha256": part.after_sha256,
-        })).collect::<Vec<_>>(),
-        "removedParts": report.removed_parts,
-        "changedCells": report.changed_cells.iter().map(ToString::to_string).collect::<Vec<_>>(),
-        "preservedOpaqueFeatures": report.preserved_opaque_features,
-        "notes": report.notes,
-        "warnings": report.warnings,
-        "vbaProjectPreserved": report.vba_project_preserved,
-        "vbaProjectSha256": report.vba_project_sha256,
-        "calcMetadataUpdated": report.calc_metadata_updated,
-        "calcChainRemoved": report.calc_chain_removed,
-        "recalcMarked": report.recalc_marked,
-        "excelAcceptanceVerified": report.excel_acceptance_verified,
-    })
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CapabilitiesView<'a> {
+    has_vba_project: bool,
+    has_external_links: bool,
+    has_tables: bool,
+    has_defined_names: bool,
+    has_shared_formulas: bool,
+    has_array_formulas: bool,
+    has_dynamic_array_formulas: bool,
+    has_data_table_formulas: bool,
+    has_non_worksheet_sheets: bool,
+    has_hidden_sheets: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ooxml: Option<OoxmlCapabilitiesView<'a>>,
 }
 
-pub(crate) fn node_json(node: &Node) -> JsonValue {
-    let mut record = serde_json::Map::new();
-    record.insert("id".into(), node.id.to_text().as_str().into());
-    record.insert("kind".into(), node.kind.as_str().into());
-    record.insert("label".into(), node.label.as_str().into());
-    record.insert("properties".into(), properties_json(&node.properties));
-    JsonValue::Object(record)
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OoxmlCapabilitiesView<'a> {
+    part_count: usize,
+    relationship_part_count: usize,
+    worksheet_count: usize,
+    has_vba_project: bool,
+    has_external_links: bool,
+    has_tables: bool,
+    has_charts: bool,
+    has_drawings: bool,
+    has_pivot_tables: bool,
+    has_pivot_caches: bool,
+    has_slicers: bool,
+    has_connections: bool,
+    has_query_tables: bool,
+    has_comments: bool,
+    has_threaded_comments: bool,
+    has_signatures: bool,
+    has_custom_xml: bool,
+    has_active_x: bool,
+    has_web_extensions: bool,
+    opaque_parts: Vec<&'a str>,
+    opaque_part_count: usize,
+    has_opaque_parts: bool,
 }
 
-pub(crate) fn edge_json(edge: &Edge) -> JsonValue {
-    let mut record = serde_json::Map::new();
-    record.insert("id".into(), edge.id.to_text().as_str().into());
-    record.insert("from".into(), edge.from.to_text().as_str().into());
-    record.insert("to".into(), edge.to.to_text().as_str().into());
-    record.insert("kind".into(), edge.kind.as_str().into());
-    record.insert("ordinal".into(), edge.ordinal.into());
-    record.insert("properties".into(), properties_json(&edge.properties));
-    JsonValue::Object(record)
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct FidelityView<'a> {
+    opaque_features: &'a [String],
+    edit_blockers: &'a [String],
+    notes: &'a [String],
+    blocks_edits: bool,
 }
 
-pub(crate) fn properties_json(properties: &teburu::teburu_graph::Properties) -> JsonValue {
-    let mut map = serde_json::Map::new();
-    for (key, value) in properties {
-        map.insert(key.to_string(), graph_value_json(value));
-    }
-    JsonValue::Object(map)
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct EmitReportView {
+    bytes: usize,
+    f0_byte_identical: bool,
+    output_equals_original: bool,
+    pass_through: bool,
+    original_archive_sha256: Option<String>,
+    output_sha256: String,
+    modified_parts: Vec<ModifiedPartView>,
+    removed_parts: Vec<String>,
+    changed_cells: Vec<String>,
+    preserved_opaque_features: Vec<String>,
+    notes: Vec<String>,
+    warnings: Vec<String>,
+    vba_project_preserved: bool,
+    vba_project_sha256: Option<String>,
+    calc_metadata_updated: bool,
+    calc_chain_removed: bool,
+    recalc_marked: bool,
+    excel_acceptance_verified: bool,
 }
 
-pub(crate) fn graph_value_json(value: &GraphValue) -> JsonValue {
-    match value {
-        GraphValue::Null => JsonValue::Null,
-        GraphValue::Bool(flag) => JsonValue::Bool(*flag),
-        GraphValue::Int(integer) => json!(*integer),
-        GraphValue::Number(number) => {
-            serde_json::Number::from_f64(*number).map_or(JsonValue::Null, JsonValue::Number)
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModifiedPartView {
+    part: String,
+    kind: &'static str,
+    before_sha256: Option<String>,
+    after_sha256: Option<String>,
+}
+
+impl<'a> WorkbookInfoView<'a> {
+    pub(super) fn from_handle(workbook: &'a WorkbookHandle) -> Self {
+        Self {
+            format: workbook.info.as_ref().map(|info| FormatView {
+                kind: ooxml_kind(info.kind()),
+                namespace: namespace_name(info.namespace_flavor()),
+                extension: info.extension_hint(),
+                workbook_part: info.workbook_part().as_str(),
+                content_type: info.workbook_content_type(),
+            }),
+            revision: workbook.document.revision().get(),
+            workbook_id: workbook
+                .document
+                .workbook()
+                .id()
+                .to_text()
+                .as_str()
+                .to_owned(),
+            f0_eligible: workbook.document.is_f0_eligible(),
+            readiness: workbook.document.emission_readiness().as_str(),
+            capabilities: CapabilitiesView::from_handle(workbook),
+            fidelity: FidelityView::from_handle(workbook),
+            diagnostics: diagnostics_to_dtos(workbook.document.diagnostics()),
+            sheet_count: workbook.document.workbook().sheets().len(),
+            cell_count: workbook.document.workbook().cell_count(),
+            has_vba_project: workbook.document.package().vba_project_bytes().is_some(),
+            sheets: workbook
+                .document
+                .workbook()
+                .sheets()
+                .iter()
+                .map(|sheet| SheetInfoView {
+                    id: sheet.id().to_text().as_str().to_owned(),
+                    name: sheet.name().as_str(),
+                    kind: sheet.kind().as_str(),
+                    visibility: sheet.visibility().as_str(),
+                    cell_count: sheet.cell_count(),
+                })
+                .collect(),
         }
-        GraphValue::String(text) => JsonValue::String(text.to_string()),
-        GraphValue::Array(items) => JsonValue::Array(items.iter().map(graph_value_json).collect()),
-        GraphValue::Map(entries) => {
-            let mut map = serde_json::Map::new();
-            for (key, value) in entries {
-                map.insert(key.to_string(), graph_value_json(value));
+    }
+}
+
+impl<'a> CapabilitiesView<'a> {
+    pub(super) fn from_handle(workbook: &'a WorkbookHandle) -> Self {
+        let technical = workbook.document.capabilities();
+        let ooxml = workbook.info.as_ref().map(|info| {
+            let caps = info.capabilities();
+            OoxmlCapabilitiesView {
+                part_count: caps.part_count,
+                relationship_part_count: caps.relationship_part_count,
+                worksheet_count: caps.worksheet_count,
+                has_vba_project: caps.has_vba_project,
+                has_external_links: caps.has_external_links,
+                has_tables: caps.has_tables,
+                has_charts: caps.has_charts,
+                has_drawings: caps.has_drawings,
+                has_pivot_tables: caps.has_pivot_tables,
+                has_pivot_caches: caps.has_pivot_caches,
+                has_slicers: caps.has_slicers,
+                has_connections: caps.has_connections,
+                has_query_tables: caps.has_query_tables,
+                has_comments: caps.has_comments,
+                has_threaded_comments: caps.has_threaded_comments,
+                has_signatures: caps.has_signatures,
+                has_custom_xml: caps.has_custom_xml,
+                has_active_x: caps.has_active_x,
+                has_web_extensions: caps.has_web_extensions,
+                opaque_parts: caps
+                    .opaque_parts
+                    .iter()
+                    .map(teburu::teburu_core::PartName::as_str)
+                    .collect(),
+                opaque_part_count: caps.opaque_part_count(),
+                has_opaque_parts: caps.has_opaque_parts(),
             }
-            JsonValue::Object(map)
+        });
+        Self {
+            has_vba_project: technical.has_vba_project,
+            has_external_links: technical.has_external_links,
+            has_tables: technical.has_tables,
+            has_defined_names: technical.has_defined_names,
+            has_shared_formulas: technical.has_shared_formulas,
+            has_array_formulas: technical.has_array_formulas,
+            has_dynamic_array_formulas: technical.has_dynamic_array_formulas,
+            has_data_table_formulas: technical.has_data_table_formulas,
+            has_non_worksheet_sheets: technical.has_non_worksheet_sheets,
+            has_hidden_sheets: technical.has_hidden_sheets,
+            ooxml,
+        }
+    }
+}
+
+impl<'a> FidelityView<'a> {
+    pub(super) fn from_handle(workbook: &'a WorkbookHandle) -> Self {
+        let fidelity = workbook.document.fidelity();
+        Self {
+            opaque_features: fidelity.opaque_features(),
+            edit_blockers: fidelity.edit_blockers(),
+            notes: fidelity.notes(),
+            blocks_edits: fidelity.blocks_edits(),
+        }
+    }
+}
+
+impl EmitReportView {
+    pub(super) fn from_emitted(emitted: &teburu::teburu_ooxml::EmittedWorkbook) -> Self {
+        let report = emitted.report();
+        Self {
+            bytes: emitted.len(),
+            f0_byte_identical: report.f0_byte_identical,
+            output_equals_original: report.output_equals_original,
+            pass_through: report.pass_through,
+            original_archive_sha256: report.original_archive_sha256.clone(),
+            output_sha256: report.output_sha256.clone(),
+            modified_parts: report
+                .modified_parts
+                .iter()
+                .map(|part| ModifiedPartView {
+                    part: part.part.clone(),
+                    kind: part.kind.as_str(),
+                    before_sha256: part.before_sha256.clone(),
+                    after_sha256: part.after_sha256.clone(),
+                })
+                .collect(),
+            removed_parts: report.removed_parts.clone(),
+            changed_cells: report
+                .changed_cells
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            preserved_opaque_features: report.preserved_opaque_features.clone(),
+            notes: report.notes.clone(),
+            warnings: report.warnings.clone(),
+            vba_project_preserved: report.vba_project_preserved,
+            vba_project_sha256: report.vba_project_sha256.clone(),
+            calc_metadata_updated: report.calc_metadata_updated,
+            calc_chain_removed: report.calc_chain_removed,
+            recalc_marked: report.recalc_marked,
+            excel_acceptance_verified: report.excel_acceptance_verified,
+        }
+    }
+}
+
+/// Zero-copy serializable view of a graph [`Node`].
+pub(crate) struct NodeView<'a>(pub(crate) &'a Node);
+
+impl Serialize for NodeView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let node = self.0;
+        let mut map = serializer.serialize_map(Some(4))?;
+        map.serialize_entry("id", node.id.to_text().as_str())?;
+        map.serialize_entry("kind", node.kind.as_str())?;
+        map.serialize_entry("label", node.label.as_str())?;
+        map.serialize_entry("properties", &PropertiesView(&node.properties))?;
+        map.end()
+    }
+}
+
+/// Zero-copy serializable view of a graph [`Edge`].
+pub(crate) struct EdgeView<'a>(pub(crate) &'a Edge);
+
+impl Serialize for EdgeView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let edge = self.0;
+        let mut map = serializer.serialize_map(Some(6))?;
+        map.serialize_entry("id", edge.id.to_text().as_str())?;
+        map.serialize_entry("from", edge.from.to_text().as_str())?;
+        map.serialize_entry("to", edge.to.to_text().as_str())?;
+        map.serialize_entry("kind", edge.kind.as_str())?;
+        map.serialize_entry("ordinal", &edge.ordinal)?;
+        map.serialize_entry("properties", &PropertiesView(&edge.properties))?;
+        map.end()
+    }
+}
+
+struct PropertiesView<'a>(&'a Properties);
+
+impl Serialize for PropertiesView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (key, value) in self.0 {
+            map.serialize_entry(key.as_str(), &GraphValueView(value))?;
+        }
+        map.end()
+    }
+}
+
+struct GraphValueView<'a>(&'a GraphValue);
+
+impl Serialize for GraphValueView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            GraphValue::Null => serializer.serialize_unit(),
+            GraphValue::Bool(flag) => serializer.serialize_bool(*flag),
+            GraphValue::Int(integer) => serializer.serialize_i64(*integer),
+            GraphValue::Number(number) => {
+                if number.is_finite() {
+                    serializer.serialize_f64(*number)
+                } else {
+                    serializer.serialize_unit()
+                }
+            }
+            GraphValue::String(text) => serializer.serialize_str(text.as_str()),
+            GraphValue::Array(items) => {
+                let mut seq = serializer.serialize_seq(Some(items.len()))?;
+                for item in items {
+                    seq.serialize_element(&GraphValueView(item))?;
+                }
+                seq.end()
+            }
+            GraphValue::Map(entries) => {
+                let mut map = serializer.serialize_map(Some(entries.len()))?;
+                for (key, value) in entries {
+                    map.serialize_entry(key.as_str(), &GraphValueView(value))?;
+                }
+                map.end()
+            }
         }
     }
 }
@@ -194,6 +370,8 @@ fn namespace_name(flavor: NamespaceFlavor) -> &'static str {
         NamespaceFlavor::Unknown => "unknown",
     }
 }
+
+const INITIAL_BYTE_ARRAY_CAP: usize = 64 * 1024;
 
 /// Converts a JS object `{path: Uint8Array}` to a `BTreeMap`.
 pub(crate) fn js_byte_map_to_btree(
@@ -247,13 +425,27 @@ pub(crate) fn js_byte_map_to_btree(
             .to_vec();
             map.insert(key, bytes);
         } else if js_sys::Array::is_array(&entry) {
-            let array = js_sys::Array::from(&entry);
-            let mut bytes = Vec::with_capacity(array.length() as usize);
-            for item in array.iter() {
+            let array: &js_sys::Array = entry.unchecked_ref();
+            let len = array.length();
+            let mut bytes = Vec::new();
+            let initial = usize::try_from(len)
+                .unwrap_or(INITIAL_BYTE_ARRAY_CAP)
+                .min(INITIAL_BYTE_ARRAY_CAP);
+            bytes.try_reserve(initial).map_err(|_| {
+                WasmError::invalid_argument("byte array entry exceeds available memory")
+            })?;
+            for element_index in 0..len {
+                let item = array.get(element_index);
                 let number = item.as_f64().ok_or_else(|| {
                     WasmError::invalid_argument("byte array entries must be numbers")
                 })?;
-                bytes.push(byte_from_f64(number)?);
+                let byte = byte_from_f64(number)?;
+                if bytes.len() == bytes.capacity() {
+                    bytes.try_reserve(1).map_err(|_| {
+                        WasmError::invalid_argument("byte array entry exceeds available memory")
+                    })?;
+                }
+                bytes.push(byte);
             }
             map.insert(key, bytes);
         } else {
@@ -308,6 +500,122 @@ fn u32_from_js(value: &JsValue, field: &str) -> Result<u32, WasmError> {
             u32::MAX
         ))
     })
+}
+
+#[cfg(feature = "full-functions")]
+pub(super) fn style_tables(
+    styles: &teburu::teburu_ooxml::styles::CellStyles,
+) -> Result<JsValue, JsValue> {
+    use teburu::teburu_ooxml::styles::Color;
+
+    #[derive(serde::Serialize)]
+    struct ColorView {
+        rgb: Option<u32>,
+        theme: Option<u32>,
+        indexed: Option<u32>,
+        tint: Option<f64>,
+    }
+
+    #[derive(serde::Serialize)]
+    struct FontView<'a> {
+        name: Option<&'a str>,
+        size: Option<f64>,
+        bold: bool,
+        italic: bool,
+        underline: bool,
+        strike: bool,
+        color: Option<ColorView>,
+    }
+
+    #[derive(serde::Serialize)]
+    struct BorderEdgeView<'a> {
+        style: Option<&'a str>,
+        color: Option<ColorView>,
+    }
+
+    #[derive(serde::Serialize)]
+    struct FormatView<'a> {
+        font: u32,
+        fill: u32,
+        border: u32,
+        number: u32,
+        horizontal: Option<&'a str>,
+        vertical: Option<&'a str>,
+        wrap: bool,
+    }
+
+    struct NumberFormatMap<'a>(&'a BTreeMap<u32, String>);
+
+    impl Serialize for NumberFormatMap<'_> {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let mut map = serializer.serialize_map(Some(self.0.len()))?;
+            for (id, code) in self.0 {
+                map.serialize_entry(&id.to_string(), code)?;
+            }
+            map.end()
+        }
+    }
+
+    #[derive(serde::Serialize)]
+    struct StyleTablesView<'a> {
+        fonts: Vec<FontView<'a>>,
+        borders: Vec<[BorderEdgeView<'a>; 4]>,
+        formats: Vec<FormatView<'a>>,
+        fills: Vec<Option<ColorView>>,
+        numbers: NumberFormatMap<'a>,
+        theme: &'a [Option<u32>; 12],
+    }
+
+    let color = |c: &Option<Color>| {
+        c.as_ref().map(|c| ColorView {
+            rgb: c.rgb,
+            theme: c.theme,
+            indexed: c.indexed,
+            tint: c.tint,
+        })
+    };
+    let view = StyleTablesView {
+        fonts: styles
+            .fonts
+            .iter()
+            .map(|f| FontView {
+                name: f.name.as_deref(),
+                size: f.size,
+                bold: f.bold,
+                italic: f.italic,
+                underline: f.underline,
+                strike: f.strike,
+                color: color(&f.color),
+            })
+            .collect(),
+        borders: styles
+            .borders
+            .iter()
+            .map(|b| {
+                b.each_ref().map(|edge| BorderEdgeView {
+                    style: edge.style.as_deref(),
+                    color: color(&edge.color),
+                })
+            })
+            .collect(),
+        formats: styles
+            .formats
+            .iter()
+            .map(|f| FormatView {
+                font: f.font,
+                fill: f.fill,
+                border: f.border,
+                number: f.number,
+                horizontal: f.horizontal.as_deref(),
+                vertical: f.vertical.as_deref(),
+                wrap: f.wrap,
+            })
+            .collect(),
+        fills: styles.fills.iter().map(color).collect(),
+        numbers: NumberFormatMap(&styles.numbers),
+        theme: &styles.theme,
+    };
+    crate::util::to_js_serializable(&view).map_err(|error| error.to_js())
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
 //! Native checks for state that JavaScript reads through a workbook handle.
 
-use super::{
-    CellAddr, CellEdit, OutputValue, WorkbookHandle, WorkbookSession, raw_output_from_calc,
-};
-use serde_json::json;
+use super::{CellAddr, CellEdit, WorkbookHandle, WorkbookSession};
+use crate::util::{WireOutputValue, scalar_cell_value_from_json};
+use serde_json::{Value as JsonValue, json};
 use teburu::teburu_calc::WorkbookSessionBuilder;
+use teburu::teburu_core::date::DateSystem;
 use teburu::teburu_core::sheet::Formula;
 use teburu::teburu_core::value::CellValue;
 
@@ -38,20 +38,43 @@ fn fresh(book: &WorkbookHandle) -> WorkbookSession<'static> {
         .0
 }
 
-fn results(session: &WorkbookSession<'_>, count: usize) -> Vec<OutputValue> {
+fn results(session: &WorkbookSession<'_>, count: usize) -> Vec<JsonValue> {
     let sheet = session.workbook().sheet_by_name(SHEET).expect("sheet").id();
     (1..=count)
         .map(|row| {
             let addr = CellAddr::parse_a1(&format!("K{row}")).expect("address");
-            raw_output_from_calc(
+            let wire = WireOutputValue::from_calc(
                 session
                     .evaluation()
                     .cell_value(sheet, addr)
                     .expect("result"),
             )
-            .expect("output")
+            .expect("output");
+            serde_json::to_value(wire).expect("json")
         })
         .collect()
+}
+
+fn read(book: &WorkbookHandle, range: &str, after: Option<&str>) -> Vec<JsonValue> {
+    let rows = book
+        .read_cells_rows(SHEET, range, after.map(str::to_owned))
+        .expect("read");
+    serde_json::to_value(rows)
+        .expect("json")
+        .as_array()
+        .expect("rows")
+        .clone()
+}
+
+fn effective(book: &WorkbookHandle, cell: &str) -> JsonValue {
+    let wire = super::effective_cell_value(book, SHEET, cell).expect("value");
+    serde_json::to_value(wire).expect("json")
+}
+
+/// Replaces a formula in the same way as `setFormula`.
+fn set_formula(book: &mut WorkbookHandle, cell: &str, formula: &str) {
+    book.set_formula_internal(SHEET, cell, formula)
+        .expect("formula");
 }
 
 #[test]
@@ -80,7 +103,7 @@ fn clearing_an_input_reuses_the_session_and_matches_a_full_calculation() {
     ];
     let mut book = open(&inputs, &formulas);
     for cell in ["J2", "J4", "J1"] {
-        book.clear_cell_json(SHEET, cell).expect("clear");
+        book.clear_cell_internal(SHEET, cell).expect("clear");
         let session = book.session.as_mut().expect("session is kept");
         let (evaluated, profile) = {
             let profile = session.recalculate_profiled(&|| 0.0).expect("recalculate");
@@ -102,7 +125,7 @@ fn clearing_an_input_reuses_the_session_and_matches_a_full_calculation() {
 #[test]
 fn clearing_a_formula_requires_a_full_calculation() {
     let mut book = open(&[], &["=1+1", "=K1+1"]);
-    book.clear_cell_json(SHEET, "K1").expect("clear");
+    book.clear_cell_internal(SHEET, "K1").expect("clear");
     assert!(book.session.is_none());
 }
 
@@ -110,27 +133,16 @@ fn clearing_a_formula_requires_a_full_calculation() {
 fn clearing_an_obstruction_releases_the_spill() {
     let mut book = open(&[("K2", CellValue::Number(9.0))], &["=SEQUENCE(3)"]);
     let blocked = results(book.session.as_ref().expect("session"), 1);
-    assert!(matches!(blocked[0], OutputValue::Error(_)), "{blocked:?}");
-    book.clear_cell_json(SHEET, "K2").expect("clear");
+    assert_eq!(blocked[0]["kind"], "error", "{blocked:?}");
+    book.clear_cell_internal(SHEET, "K2").expect("clear");
     let session = book.session.as_mut().expect("session is kept");
     session.recalculate_profiled(&|| 0.0).expect("recalculate");
-    let spilled = [1.0, 2.0, 3.0].map(OutputValue::Number);
+    let spilled: Vec<JsonValue> = [1.0, 2.0, 3.0]
+        .into_iter()
+        .map(|n| json!({"kind": "number", "value": n}))
+        .collect();
     assert_eq!(results(session, 3), spilled);
     assert_eq!(results(&fresh(&book), 3), spilled);
-}
-
-fn read(book: &WorkbookHandle, range: &str, after: Option<&str>) -> Vec<serde_json::Value> {
-    let rows = book.read_cells_json(SHEET, range, after.map(str::to_owned));
-    rows.expect("read").as_array().expect("rows").clone()
-}
-
-/// Replaces a formula in the same way as `setFormula`.
-fn set_formula(book: &mut WorkbookHandle, cell: &str, formula: &str) {
-    let sheet = super::find_sheet(book, SHEET).expect("sheet").id().clone();
-    book.document
-        .apply_a1_edit(&sheet, cell, CellEdit::SetFormula(Formula::normal(formula)))
-        .expect("formula");
-    book.mirror_edit(&sheet, cell, |_, _| false);
 }
 
 #[test]
@@ -140,37 +152,37 @@ fn a_failed_calculation_keeps_the_last_results_of_other_cells() {
         &["=J1*2", "=J1*3", "=K1+K2", "=SEQUENCE(3)"],
     );
     book.session = None;
-    book.calculate_json(None, false).expect("calculate");
+    book.calculate_view(None, false, &|| 0.0)
+        .expect("calculate");
     let number = |n: f64| json!({"kind": "number", "value": n});
-    let value = |book: &WorkbookHandle, cell: &str| {
-        super::effective_cell_value_json(book, SHEET, cell).expect("value")
-    };
-    assert_eq!(value(&book, "K6"), number(3.0));
+    assert_eq!(effective(&book, "K6"), number(3.0));
 
     // The array limit stops the whole calculation.
     set_formula(&mut book, "K2", "=SUM(SEQUENCE(1048576,1000))");
-    book.calculate_json(None, false).expect_err("array limit");
+    book.calculate_view(None, false, &|| 0.0)
+        .expect_err("array limit");
     assert!(book.current_evaluation().is_none());
-    assert_eq!(value(&book, "K1"), number(8.0));
-    assert_eq!(value(&book, "K2"), json!({"kind": "empty"}));
-    assert_eq!(value(&book, "K3"), number(20.0));
-    assert_eq!(value(&book, "K6"), number(3.0));
+    assert_eq!(effective(&book, "K1"), number(8.0));
+    assert_eq!(effective(&book, "K2"), json!({"kind": "empty"}));
+    assert_eq!(effective(&book, "K3"), number(20.0));
+    assert_eq!(effective(&book, "K6"), number(3.0));
 
     // A removed anchor takes its spilled cells with it.
-    book.clear_cell_json(SHEET, "K4").expect("clear");
-    assert_eq!(value(&book, "K6"), json!({"kind": "empty"}));
-    assert_eq!(value(&book, "K1"), number(8.0));
+    book.clear_cell_internal(SHEET, "K4").expect("clear");
+    assert_eq!(effective(&book, "K6"), json!({"kind": "empty"}));
+    assert_eq!(effective(&book, "K1"), number(8.0));
 
     set_formula(&mut book, "K2", "=J1*5");
-    book.calculate_json(None, false).expect("calculate");
+    book.calculate_view(None, false, &|| 0.0)
+        .expect("calculate");
     assert!(book.previous.is_none());
-    assert_eq!(value(&book, "K3"), number(28.0));
+    assert_eq!(effective(&book, "K3"), number(28.0));
 }
 
 #[test]
 fn an_edit_with_a_kept_session_shows_the_last_results() {
     let mut book = open(&[("J1", CellValue::Number(4.0))], &["=J1*2"]);
-    book.clear_cell_json(SHEET, "J1").expect("clear");
+    book.clear_cell_internal(SHEET, "J1").expect("clear");
     assert!(book.session.is_some() && book.current_evaluation().is_none());
     assert_eq!(read(&book, "J1:K1", None)[0][1]["value"], 8.0);
 }
@@ -178,14 +190,8 @@ fn an_edit_with_a_kept_session_shows_the_last_results() {
 #[test]
 fn a_value_typed_into_a_spill_shows_before_and_after_a_failed_calculation() {
     let mut book = open(&[], &["=SEQUENCE(3)"]);
-    let sheet = super::find_sheet(&book, SHEET).expect("sheet").id().clone();
-    let typed = CellValue::Number(99.0);
-    book.document
-        .apply_a1_edit(&sheet, "K2", CellEdit::SetValue(typed.clone()))
+    book.set_cell_value_internal(SHEET, "K2", CellValue::Number(99.0))
         .expect("value");
-    book.mirror_edit(&sheet, "K2", |session, addr| {
-        session.set_cell_value(&sheet, addr, typed).is_ok()
-    });
     assert!(book.session.is_some());
     let values = |book: &WorkbookHandle| {
         let rows = read(book, "K1:K3", None);
@@ -194,12 +200,76 @@ fn a_value_typed_into_a_spill_shows_before_and_after_a_failed_calculation() {
             .collect::<Vec<_>>()
     };
     assert_eq!(values(&book), [1.0, 99.0, 3.0]);
-    let shown = super::effective_cell_value_json(&book, SHEET, "K2").expect("value");
-    assert_eq!(shown["value"], 99.0);
+    assert_eq!(effective(&book, "K2")["value"], 99.0);
 
     // A failed calculation keeps the results of the session.
     book.previous = book.session.take().map(|session| session.into_evaluation());
     assert_eq!(values(&book), [1.0, 99.0, 3.0]);
+}
+
+#[test]
+fn unchanged_edits_preserve_caches_evaluation_and_session() {
+    let mut book = open(&[("J1", CellValue::Number(4.0))], &["=J1*2"]);
+    let _ = book.ensure_graph();
+    assert!(book.graph.is_some());
+    assert!(book.session.is_some());
+    assert!(book.current_evaluation().is_some());
+
+    // No-op value, formula, and clear edits must not drop graph, session, or evaluated flag.
+    let same_val = book
+        .set_cell_value_internal(SHEET, "J1", CellValue::Number(4.0))
+        .expect("same value");
+    assert!(same_val.unchanged && !same_val.applied);
+    assert!(book.graph.is_some());
+    assert!(book.session.is_some());
+    assert!(book.current_evaluation().is_some());
+
+    let same_formula = book
+        .set_formula_internal(SHEET, "K1", "=J1*2")
+        .expect("same formula");
+    assert!(same_formula.unchanged && !same_formula.applied);
+    assert!(book.graph.is_some());
+    assert!(book.session.is_some());
+    assert!(book.current_evaluation().is_some());
+
+    let empty_clear = book.clear_cell_internal(SHEET, "Z99").expect("clear empty");
+    assert!(empty_clear.unchanged && !empty_clear.applied);
+    assert!(book.graph.is_some());
+    assert!(book.session.is_some());
+    assert!(book.current_evaluation().is_some());
+}
+
+#[test]
+fn empty_edit_incremental_recalc_reuses_warm_session() {
+    let mut book = open(&[("J1", CellValue::Number(4.0))], &["=J1*2", "=K1+1"]);
+    let inc = json!({"incremental": true});
+    // First incremental call on a clean warm session reuses it without full rebind.
+    let first = book
+        .calculate_view(Some(&inc), true, &|| 0.0)
+        .expect("incremental recalc");
+    let profile = first.profile.expect("profile");
+    assert!(profile.incremental);
+    assert_eq!(profile.evaluated_formulas, 0);
+    assert!(book.session.is_some());
+    assert_eq!(
+        effective(&book, "K2"),
+        json!({"kind": "number", "value": 9.0})
+    );
+
+    // With a volatile formula, empty-edit incremental recalc still reuses the session
+    // and evaluates only the volatile subgraph.
+    set_formula(&mut book, "K3", "=RAND()");
+    let cold = book
+        .calculate_view(Some(&inc), true, &|| 0.0)
+        .expect("cold build");
+    assert!(!cold.profile.expect("cold profile").incremental);
+    let warm = book
+        .calculate_view(Some(&inc), true, &|| 0.0)
+        .expect("warm volatile recalc");
+    let warm_profile = warm.profile.expect("warm profile");
+    assert!(warm_profile.incremental);
+    assert_eq!(warm_profile.evaluated_formulas, 1);
+    assert!(book.session.is_some());
 }
 
 #[test]
@@ -208,9 +278,10 @@ fn read_cells_merges_spilled_values_in_row_order() {
         &[("M2", CellValue::Number(7.0))],
         &["=SEQUENCE(3,2)", "=SEQUENCE(1,1)"],
     );
-    book.clear_cell_json(SHEET, "K2").expect("clear");
+    book.clear_cell_internal(SHEET, "K2").expect("clear");
     book.session = None;
-    book.calculate_json(None, false).expect("calculate");
+    book.calculate_view(None, false, &|| 0.0)
+        .expect("calculate");
     let rows = read(&book, "K1:M3", None);
     let cells: Vec<_> = rows
         .iter()
@@ -232,8 +303,9 @@ fn read_cells_merges_spilled_values_in_row_order() {
     assert_eq!(read(&book, "L1:L3", None).len(), 3);
 
     set_formula(&mut book, "K1", "=SEQUENCE(1500)");
-    book.clear_cell_json(SHEET, "M2").expect("clear");
-    book.calculate_json(None, false).expect("calculate");
+    book.clear_cell_internal(SHEET, "M2").expect("clear");
+    book.calculate_view(None, false, &|| 0.0)
+        .expect("calculate");
     let first = read(&book, "K1:M2000", None);
     assert_eq!((first.len(), &first[1023][0]), (1024, &json!("K1024")));
     let rest = read(&book, "K1:M2000", Some("K1024"));
@@ -241,7 +313,7 @@ fn read_cells_merges_spilled_values_in_row_order() {
 }
 
 #[test]
-fn shared_formula_followers_resolve_translated_text() {
+fn shared_formula_followers_resolve_translated_text_and_cache_masters() {
     use teburu::teburu_core::address::{CellAddr, RangeRef};
     use teburu::teburu_core::document::WorkbookDocument;
     use teburu::teburu_core::sheet::{Cell, Formula, FormulaKind};
@@ -290,10 +362,59 @@ fn shared_formula_followers_resolve_translated_text() {
     let rows = read(&book, "B1:B2", None);
     assert_eq!(rows[0][2], json!("=A1+10"));
     assert_eq!(rows[1][2], json!("A2+10"));
-    let detail = super::cell_json(&book, SHEET, "B2").expect("cell_json");
+    assert!(!book.shared_formulas.borrow().is_empty());
+    let detail = serde_json::to_value(super::cell_view(&book, SHEET, "B2").expect("cell_view"))
+        .expect("json");
     assert_eq!(detail["formula"], json!("A2+10"));
     assert_eq!(
         book.get_formula(SHEET, "B2").expect("get_formula"),
         Some("A2+10".to_owned())
     );
+    // Committed edit clears the shared-formula master cache.
+    book.set_cell_value_internal(SHEET, "A1", CellValue::Number(9.0))
+        .expect("edit");
+    assert!(book.shared_formulas.borrow().is_empty());
+}
+
+#[test]
+fn scalar_cell_value_codec_accepts_scalars_and_rejects_complex_envelopes() {
+    assert_eq!(
+        scalar_cell_value_from_json(&json!(null), DateSystem::Date1900).expect("null"),
+        CellValue::Empty
+    );
+    assert_eq!(
+        scalar_cell_value_from_json(
+            &json!({"kind": "integer", "value": 7}),
+            DateSystem::Date1900
+        )
+        .expect("integer"),
+        CellValue::Number(7.0)
+    );
+    assert_eq!(
+        scalar_cell_value_from_json(
+            &json!({"year": 2026, "month": 1, "day": 1}),
+            DateSystem::Date1900
+        )
+        .expect("date"),
+        CellValue::Number(46023.0)
+    );
+    assert_eq!(
+        scalar_cell_value_from_json(
+            &json!({"kind": "error", "value": "#DIV/0!"}),
+            DateSystem::Date1900
+        )
+        .expect("error"),
+        CellValue::Error(teburu::teburu_core::value::ExcelError::Div0)
+    );
+    for invalid in [
+        json!([[1, 2]]),
+        json!({"kind": "matrix", "rows": 1, "cols": 1, "values": []}),
+        json!({"kind": "form", "fields": {}}),
+        json!({"kind": "blob", "name": "a", "media_type": null, "data_base64": ""}),
+        json!({"kind": "number", "value": 1, "extra": true}),
+    ] {
+        let err =
+            scalar_cell_value_from_json(&invalid, DateSystem::Date1900).expect_err("must reject");
+        assert_eq!(err.code, "teburu.invalid_argument");
+    }
 }

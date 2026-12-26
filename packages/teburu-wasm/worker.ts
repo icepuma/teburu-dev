@@ -28,6 +28,7 @@ interface WorkerPort {
 }
 
 let initialized = false;
+let initPromise: Promise<{ version: string; initialized: true }> | null = null;
 let workbook: Workbook | null = null;
 let runtime: WorkbookRuntime | null = null;
 let vbaProject: VbaProject | null = null;
@@ -37,11 +38,46 @@ function toBytes(value: unknown, name = 'bytes'): Uint8Array {
   if (value instanceof Uint8Array) return value;
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
   if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  if (Array.isArray(value)) return Uint8Array.from(value as ArrayLike<number>);
+  if (Array.isArray(value)) {
+    if (value.length > 0 && (!(0 in value) || !((value.length - 1) in value))) {
+      throw Object.assign(new Error(`${name} must not be a sparse array`), {
+        code: 'teburu.invalid_argument',
+        details: { field: name },
+      });
+    }
+    const bytes = new Uint8Array(value.length);
+    for (let i = 0; i < value.length; i += 1) {
+      const item = value[i];
+      if (typeof item !== 'number' || !Number.isInteger(item) || item < 0 || item > 255) {
+        throw Object.assign(new Error(`${name}[${i}] must be an integer in 0..=255`), {
+          code: 'teburu.invalid_argument',
+          details: { field: name, index: i },
+        });
+      }
+      bytes[i] = item;
+    }
+    return bytes;
+  }
   throw Object.assign(new Error(`${name} must be a binary buffer`), {
     code: 'teburu.invalid_argument',
     details: { field: name },
   });
+}
+
+function replaceHandle<T extends { free?: () => void }, R>(
+  create: () => T,
+  inspect: (handle: T) => R,
+  commit: (handle: T) => void,
+): R {
+  const next = create();
+  try {
+    const result = inspect(next);
+    commit(next);
+    return result;
+  } catch (error) {
+    freeQuietly(next);
+    throw error;
+  }
 }
 
 function freeQuietly(handle: { free?: () => void } | null): void {
@@ -344,17 +380,29 @@ function registerBuiltinWorkflows(rt: WorkbookRuntime): void {
 }
 
 const ops: Record<string, (msg: any) => any> = {
-  async init(msg: any) {
+  init(msg: any) {
     if (initialized) return { version: VERSION(), initialized: true };
-    if (msg.wasmBytes !== undefined && msg.wasmBytes !== null) {
-      const bytes = toBytes(msg.wasmBytes, 'wasmBytes');
-      initSync({ module: bytes });
-    } else {
-      // Browser default: resolves teburu_wasm_bg.wasm relative to the module.
-      await init();
-    }
-    initialized = true;
-    return { version: VERSION(), initialized: true };
+    if (initPromise) return initPromise;
+    let failed = false;
+    const task = (async () => {
+      try {
+        if (msg.wasmBytes !== undefined && msg.wasmBytes !== null) {
+          const bytes = toBytes(msg.wasmBytes, 'wasmBytes');
+          initSync({ module: bytes });
+        } else {
+          // Browser default: resolves teburu_wasm_bg.wasm relative to the module.
+          await init();
+        }
+        initialized = true;
+        return { version: VERSION(), initialized: true as const };
+      } catch (error) {
+        failed = true;
+        initPromise = null;
+        throw error;
+      }
+    })();
+    if (!failed) initPromise = task;
+    return task;
   },
   disposeAll() {
     disposeAll();
@@ -369,11 +417,14 @@ const ops: Record<string, (msg: any) => any> = {
     return true;
   },
   load(msg: any) {
-    const next = new Workbook(toBytes(msg.bytes), msg.options ?? null);
-    const result = { info: next.info(), snapshot: next.snapshot() };
-    disposeWorkbook();
-    workbook = next;
-    return result;
+    return replaceHandle(
+      () => new Workbook(toBytes(msg.bytes), msg.options ?? null),
+      (next) => ({ info: next.info(), snapshot: next.snapshot() }),
+      (next) => {
+        disposeWorkbook();
+        workbook = next;
+      },
+    );
   },
   info() { return requireWorkbook().info(); },
   capabilities() { return requireWorkbook().capabilities(); },
@@ -417,25 +468,33 @@ const ops: Record<string, (msg: any) => any> = {
   },
   importBundle(msg: any) {
     const format = msg.format ?? 'json';
-    let next: Workbook;
-    if (format === 'json') {
-      next = Workbook.fromBundleJson(typeof msg.data === 'string' ? msg.data : new TextDecoder().decode(toBytes(msg.data)));
-    } else if (format === 'zip') {
-      next = Workbook.fromBundleZip(toBytes(msg.data));
-    } else if (format === 'jsonBytes') {
-      next = Workbook.fromBundleBytes(toBytes(msg.data), 'json');
-    } else if (format === 'ndjson') {
-      next = Workbook.fromBundleNdjson(msg.entries ?? msg.data);
-    } else {
-      throw Object.assign(new Error(`unknown bundle import format ${format}`), {
-        code: 'teburu.invalid_argument',
-        details: { format },
-      });
-    }
-    const result = { info: next.info(), snapshot: next.snapshot() };
-    disposeWorkbook();
-    workbook = next;
-    return result;
+    return replaceHandle(
+      () => {
+        if (format === 'json') {
+          return Workbook.fromBundleJson(
+            typeof msg.data === 'string' ? msg.data : new TextDecoder().decode(toBytes(msg.data)),
+          );
+        }
+        if (format === 'zip') {
+          return Workbook.fromBundleZip(toBytes(msg.data));
+        }
+        if (format === 'jsonBytes') {
+          return Workbook.fromBundleBytes(toBytes(msg.data), 'json');
+        }
+        if (format === 'ndjson') {
+          return Workbook.fromBundleNdjson(msg.entries ?? msg.data);
+        }
+        throw Object.assign(new Error(`unknown bundle import format ${format}`), {
+          code: 'teburu.invalid_argument',
+          details: { format },
+        });
+      },
+      (next) => ({ info: next.info(), snapshot: next.snapshot() }),
+      (next) => {
+        disposeWorkbook();
+        workbook = next;
+      },
+    );
   },
   workbookVbaProject() {
     const project = requireWorkbook().vbaProject();
@@ -445,46 +504,68 @@ const ops: Record<string, (msg: any) => any> = {
         details: {},
       });
     }
-    disposeVbaProject();
-    vbaProject = project;
-    return { summary: project.summary() };
+    return replaceHandle(
+      () => project,
+      (next) => ({ summary: next.summary() }),
+      (next) => {
+        disposeVbaProject();
+        vbaProject = next;
+      },
+    );
   },
   runtimeCreate(msg: any) {
-    const rt = WorkbookRuntime.fromBytes(toBytes(msg.bytes), msg.manifest, msg.options ?? null);
-    if (msg.registerBuiltinWorkflows !== false) registerBuiltinWorkflows(rt);
-    const result = {
-      state: rt.sessionState(),
-      manifestJson: rt.manifestJson(),
-      dateSystem: rt.dateSystem(),
-      workflows: rt.workflows(),
-    };
-    disposeRuntime();
-    runtime = rt;
-    return result;
+    return replaceHandle(
+      () => WorkbookRuntime.fromBytes(toBytes(msg.bytes), msg.manifest, msg.options ?? null),
+      (rt) => {
+        if (msg.registerBuiltinWorkflows !== false) registerBuiltinWorkflows(rt);
+        return {
+          state: rt.sessionState(),
+          manifestJson: rt.manifestJson(),
+          dateSystem: rt.dateSystem(),
+          workflows: rt.workflows(),
+        };
+      },
+      (rt) => {
+        disposeRuntime();
+        runtime = rt;
+      },
+    );
   },
   runtimeFromBundle(msg: any) {
     const manifest = msg.manifest;
     const options = msg.options ?? null;
     const format = msg.format ?? 'json';
-    let rt: WorkbookRuntime;
-    if (format === 'json') {
-      const json = typeof msg.data === 'string' ? msg.data : new TextDecoder().decode(toBytes(msg.data));
-      rt = WorkbookRuntime.fromBundleJson(json, manifest, options);
-    } else if (format === 'zip') {
-      rt = WorkbookRuntime.fromBundleZip(toBytes(msg.data), manifest, options);
-    } else if (format === 'jsonBytes') {
-      rt = WorkbookRuntime.fromBundleBytes(toBytes(msg.data), 'json', manifest, options);
-    } else {
-      throw Object.assign(new Error(`unknown runtime bundle format ${format}`), {
-        code: 'teburu.invalid_argument',
-        details: { format },
-      });
-    }
-    if (msg.registerBuiltinWorkflows !== false) registerBuiltinWorkflows(rt);
-    const result = { state: rt.sessionState(), manifestJson: rt.manifestJson(), workflows: rt.workflows() };
-    disposeRuntime();
-    runtime = rt;
-    return result;
+    return replaceHandle(
+      () => {
+        if (format === 'json') {
+          const json =
+            typeof msg.data === 'string' ? msg.data : new TextDecoder().decode(toBytes(msg.data));
+          return WorkbookRuntime.fromBundleJson(json, manifest, options);
+        }
+        if (format === 'zip') {
+          return WorkbookRuntime.fromBundleZip(toBytes(msg.data), manifest, options);
+        }
+        if (format === 'jsonBytes') {
+          return WorkbookRuntime.fromBundleBytes(toBytes(msg.data), 'json', manifest, options);
+        }
+        throw Object.assign(new Error(`unknown runtime bundle format ${format}`), {
+          code: 'teburu.invalid_argument',
+          details: { format },
+        });
+      },
+      (rt) => {
+        if (msg.registerBuiltinWorkflows !== false) registerBuiltinWorkflows(rt);
+        return {
+          state: rt.sessionState(),
+          manifestJson: rt.manifestJson(),
+          workflows: rt.workflows(),
+        };
+      },
+      (rt) => {
+        disposeRuntime();
+        runtime = rt;
+      },
+    );
   },
   runtimeState() { return requireRuntime().sessionState(); },
   runtimeSnapshot() { return requireRuntime().snapshot(); },
@@ -522,11 +603,14 @@ const ops: Record<string, (msg: any) => any> = {
   runtimeExportSession() { return requireRuntime().exportSession(); },
   runtimeGraph() { return requireRuntime().graph(); },
   vbaLoad(msg: any) {
-    const next = VbaProject.parse(toBytes(msg.bytes));
-    const result = { summary: next.summary() };
-    disposeVbaProject();
-    vbaProject = next;
-    return result;
+    return replaceHandle(
+      () => VbaProject.parse(toBytes(msg.bytes)),
+      (next) => ({ summary: next.summary() }),
+      (next) => {
+        disposeVbaProject();
+        vbaProject = next;
+      },
+    );
   },
   vbaLoadFromWorkbook() {
     const project = requireWorkbook().vbaProject();
@@ -536,9 +620,14 @@ const ops: Record<string, (msg: any) => any> = {
         details: {},
       });
     }
-    disposeVbaProject();
-    vbaProject = project;
-    return { summary: project.summary() };
+    return replaceHandle(
+      () => project,
+      (next) => ({ summary: next.summary() }),
+      (next) => {
+        disposeVbaProject();
+        vbaProject = next;
+      },
+    );
   },
   vbaSummary() { return requireVbaProject().summary(); },
   vbaProcedures() { return requireVbaProject().procedures(); },
@@ -548,11 +637,14 @@ const ops: Record<string, (msg: any) => any> = {
   vbaEventProcedures() { return requireVbaProject().eventProcedures(); },
   vbaWarnings() { return requireVbaProject().warnings(); },
   vbaCreateSession(msg: any) {
-    const next = requireVbaProject().createSession(msg.options ?? null);
-    const result = { state: next.state(), report: next.report() };
-    disposeVbaSession();
-    vbaSession = next;
-    return result;
+    return replaceHandle(
+      () => requireVbaProject().createSession(msg.options ?? null),
+      (next) => ({ state: next.state(), report: next.report() }),
+      (next) => {
+        disposeVbaSession();
+        vbaSession = next;
+      },
+    );
   },
   vbaRunMacro(msg: any) { return requireVbaSession().runMacro(msg.procedure, msg.args ?? null); },
   vbaInvoke(msg: any) { return requireVbaSession().invoke(msg.procedure, msg.args ?? null); },
@@ -580,14 +672,23 @@ async function dispatch(message: any): Promise<any> {
       details: {},
     });
   }
-  const handler = ops[op];
-  if (!handler) {
+  if (!Object.hasOwn(ops, op)) {
     throw Object.assign(new Error(`unknown worker op ${op}`), {
       code: 'teburu.invalid_argument',
       details: { op },
     });
   }
-  return handler(rest);
+  if (op !== 'init' && !initialized) {
+    if (initPromise) {
+      await initPromise;
+    } else {
+      throw Object.assign(new Error('worker not initialized; call op "init" first'), {
+        code: 'teburu.invalid_state',
+        details: { resource: 'wasm' },
+      });
+    }
+  }
+  return ops[op](rest);
 }
 
 async function setupWorkerPort(): Promise<WorkerPort | null> {

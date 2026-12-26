@@ -206,14 +206,30 @@ test('VBA project inspection, macros, resumable input/capabilities/forms, and ef
     project.free();
   }
 
-  // Typed Variant arguments.
+  // Typed Variant arguments and strict MsgBox / numeric boundary validation.
   const typedProject = VbaProject.parse(vbaBytes);
   try {
     const session = typedProject.createSession();
     try {
       assert.equal(session.runMacro('Add', [{ type: 'long', value: 10 }, { type: 'integer', value: 5 }]).result.value, 15);
+      assertTeburuError(
+        () => session.runMacro('Add', [{ type: 'single', value: 1e308 }, 1]),
+        'teburu.invalid_argument',
+      );
+      assertTeburuError(
+        () => session.runMacro('Add', [{ type: 'currency', value: 1e20 }, 1]),
+        'teburu.invalid_argument',
+      );
     } finally {
       session.free();
+    }
+    for (const badButton of [Number.NaN, -1, 1.5, 4294967296]) {
+      const badMsg = typedProject.createSession({ onMessage: () => badButton });
+      try {
+        assertTeburuError(() => badMsg.runMacro('Ping'), 'teburu.invalid_argument');
+      } finally {
+        badMsg.free();
+      }
     }
   } finally {
     typedProject.free();

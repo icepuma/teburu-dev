@@ -4,20 +4,70 @@
 
 use std::collections::BTreeMap;
 
-use super::{WorkbookHandle, cell_output, find_sheet, now_ms, parse_cell_addr};
-use crate::error::{WasmError, map_facade};
-use crate::util::{diagnostics_json, js_to_json, json_to_js, mock_environment_from_json};
-use serde_json::{Value as JsonValue, json};
+use serde::Serialize;
+use serde_json::Value as JsonValue;
 use teburu::teburu_calc::{
-    CalculationProfile, CellKey, EngineOptions, EvalError, WorkbookEvaluation, WorkbookEvaluator,
+    CalculationProfile, CellKey, EngineOptions, WorkbookEvaluation, WorkbookEvaluator,
     WorkbookSession, WorkbookSessionBuilder,
 };
 use teburu::teburu_core::address::{CellAddr, RangeRef};
+use teburu::teburu_core::limits::Limits;
 use teburu::teburu_core::sheet::{Formula as CoreFormula, FormulaKind, Sheet};
 use teburu::teburu_formula::{
     Expr, Limits as FormulaLimits, parse_formula_with_limits, print_expr, translate_ast,
 };
+use teburu::teburu_wire::bundle::DiagnosticDto;
 use wasm_bindgen::JsValue;
+
+use super::{WorkbookHandle, cell_output, find_sheet, now_ms, parse_cell_addr};
+use crate::error::{WasmError, map_eval};
+use crate::util::{
+    WireOutputValue, diagnostics_to_dtos, js_to_json, mock_environment_from_json,
+    to_js_serializable,
+};
+
+/// One row from `readCells(sheet, range, after?)`: `[address, value, formula, styleIndex]`.
+pub(super) type RangeCellRow = (String, WireOutputValue, Option<String>, Option<u32>);
+
+#[cfg_attr(test, derive(Debug))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RecalcSummaryView {
+    pub(super) evaluated_cells: usize,
+    pub(super) spills: usize,
+    pub(super) diagnostics: Vec<DiagnosticDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) profile: Option<CalculationProfileView>,
+}
+
+#[cfg_attr(test, derive(Debug))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CalculationProfileView {
+    pub(super) incremental: bool,
+    pub(super) dirty_cells: usize,
+    pub(super) evaluated_formulas: usize,
+    pub(super) invalidation_ms: f64,
+    pub(super) scheduling_ms: f64,
+    pub(super) evaluation_ms: f64,
+    pub(super) merge_ms: f64,
+    pub(super) formulas: usize,
+    pub(super) dependencies: usize,
+    pub(super) passes: u32,
+    pub(super) prepare_ms: f64,
+    pub(super) total_ms: f64,
+    pub(super) functions: BTreeMap<String, (u64, f64)>,
+    pub(super) parse_ms: f64,
+    pub(super) graph_ms: f64,
+    pub(super) template_hits: usize,
+    pub(super) lookup_hits: u64,
+    pub(super) lookup_builds: u64,
+    pub(super) lookup_refusals: BTreeMap<String, u64>,
+    pub(super) sum_hits: u64,
+    pub(super) array_cells: u64,
+    pub(super) pass_stats: Vec<(f64, usize, bool, bool)>,
+    pub(super) exclusive_ms: BTreeMap<String, f64>,
+}
 
 /// Resolves empty shared-formula follower text by shifting the parsed master AST.
 #[derive(Default)]
@@ -32,6 +82,7 @@ impl SharedFormulaCache {
         sheet: &Sheet,
         addr: CellAddr,
         formula: &CoreFormula,
+        limits: &Limits,
     ) -> String {
         if !formula.is_empty_text() {
             return formula.raw_text().to_owned();
@@ -44,8 +95,9 @@ impl SharedFormulaCache {
         };
         let rows = i64::from(addr.row()) - i64::from(master_addr.row());
         let cols = i64::from(addr.col()) - i64::from(master_addr.col());
+        let formula_limits = formula_limits_from(limits);
         let cached = self.parsed.entry(master_addr).or_insert_with(|| {
-            parse_formula_with_limits(&master_raw, &FormulaLimits::default())
+            parse_formula_with_limits(&master_raw, &formula_limits)
                 .ok()
                 .map(|parsed| parsed.expr().clone())
         });
@@ -89,6 +141,18 @@ impl SharedFormulaCache {
     }
 }
 
+fn formula_limits_from(limits: &Limits) -> FormulaLimits {
+    FormulaLimits {
+        max_nesting_depth: usize::try_from(limits.max_formula_depth)
+            .unwrap_or(usize::MAX)
+            .max(1),
+        max_ast_nodes: usize::try_from(limits.max_formula_ast_nodes)
+            .unwrap_or(usize::MAX)
+            .max(1),
+        ..FormulaLimits::default()
+    }
+}
+
 impl WorkbookHandle {
     pub(super) fn current_evaluation(&self) -> Option<&WorkbookEvaluation> {
         self.evaluation.as_ref().or_else(|| {
@@ -125,12 +189,12 @@ impl WorkbookHandle {
         }
     }
 
-    pub(super) fn read_cells_json(
+    pub(super) fn read_cells_rows(
         &self,
         sheet: &str,
         range: &str,
         after: Option<String>,
-    ) -> Result<JsonValue, WasmError> {
+    ) -> Result<Vec<RangeCellRow>, WasmError> {
         let worksheet = find_sheet(self, sheet)?;
         let mut range = RangeRef::parse_a1(range)
             .map_err(|error| WasmError::invalid_argument(error.to_string()))?;
@@ -160,7 +224,6 @@ impl WorkbookHandle {
             .filter(|addr| wanted(*addr))
             .peekable();
         let mut rows = Vec::new();
-        let mut shared_formulas = SharedFormulaCache::default();
         while rows.len() < 1024 {
             let next = stored.peek().map(|(addr, _)| *addr);
             // A formatted empty cell can also hold a spilled value.
@@ -168,22 +231,19 @@ impl WorkbookHandle {
                 && next != Some(addr)
             {
                 let value = cell_output(self, id, addr, None)?;
-                rows.push(json!([addr.to_a1(), value, null, null]));
+                rows.push((addr.to_a1(), value, None, None));
                 continue;
             }
             let Some((addr, cell)) = stored.next() else {
                 break;
             };
             let value = cell_output(self, id, addr, cell.cached_value())?;
-            rows.push(json!([
-                addr.to_a1(),
-                value,
-                cell.formula()
-                    .map(|formula| shared_formulas.display_formula_text(worksheet, addr, formula)),
-                cell.style_index()
-            ]));
+            let formula = cell
+                .formula()
+                .map(|formula| self.display_formula_text(worksheet, addr, formula));
+            rows.push((addr.to_a1(), value, formula, cell.style_index()));
         }
-        Ok(JsonValue::Array(rows))
+        Ok(rows)
     }
 
     pub(super) fn calculate(
@@ -191,26 +251,27 @@ impl WorkbookHandle {
         options: Option<JsValue>,
         profiled: bool,
     ) -> Result<JsValue, JsValue> {
-        self.calculate_json(options, profiled)
-            .and_then(json_to_js)
-            .map_err(|error| error.to_js())
-    }
-
-    pub(super) fn calculate_json(
-        &mut self,
-        options: Option<JsValue>,
-        profiled: bool,
-    ) -> Result<JsonValue, WasmError> {
         let options = options
             .filter(|v| !v.is_undefined() && !v.is_null())
             .map(js_to_json)
-            .transpose()?;
-        let environment_json = options.as_ref().and_then(|v| v.get("environment"));
+            .transpose()
+            .map_err(|error| error.to_js())?;
+        self.calculate_view(options.as_ref(), profiled, &now_ms)
+            .and_then(|summary| to_js_serializable(&summary))
+            .map_err(|error| error.to_js())
+    }
+
+    pub(super) fn calculate_view(
+        &mut self,
+        options: Option<&JsonValue>,
+        profiled: bool,
+        now: &dyn Fn() -> f64,
+    ) -> Result<RecalcSummaryView, WasmError> {
+        let environment_json = options.and_then(|v| v.get("environment"));
         let mut environment = mock_environment_from_json(environment_json)?;
         let incremental = profiled
             && environment_json.is_none()
             && options
-                .as_ref()
                 .and_then(|v| v.get("incremental"))
                 .and_then(JsonValue::as_bool)
                 == Some(true)
@@ -219,20 +280,24 @@ impl WorkbookHandle {
         // Take ownership before evaluating. After a failure, only cell reads can
         // use the results of this session.
         if let Some(session) = self.session.take() {
-            if incremental && !session.pending_edits_is_empty() {
+            if incremental {
                 // A new environment restarts the random numbers, as in a full calculation.
                 let restarted = mock_environment_from_json(None)?;
                 let mut session = Box::new(session.detach().attach(Box::new(restarted)));
-                let outcome = session.recalculate_profiled(&now_ms);
-                if let Ok(profile) = &outcome
-                    && profile.is_reusable(session.evaluation())
-                {
-                    let result = session_summary(&session, profile)?;
-                    self.session = Some(session);
-                    return Ok(result);
+                match session.recalculate_profiled(now) {
+                    Ok(profile) if profile.is_reusable(session.evaluation()) => {
+                        let result = session_summary(&session, profile);
+                        self.session = Some(session);
+                        return Ok(result);
+                    }
+                    Ok(_) => {
+                        self.previous = Some(session.into_evaluation());
+                    }
+                    Err(error) => {
+                        self.previous = Some(session.into_evaluation());
+                        return Err(map_eval(error));
+                    }
                 }
-                self.previous = Some(session.into_evaluation());
-                outcome.map_err(map_eval)?;
             } else {
                 self.previous = Some(session.into_evaluation());
             }
@@ -244,14 +309,19 @@ impl WorkbookHandle {
             let (session, profile) = WorkbookSessionBuilder::new(workbook.clone(), registry)
                 // Keep the dynamic reference stack. The browser does not expose
                 // per-cell trace records and uses a fixed clock for this session.
-                .with_options(EngineOptions::default().with_fixed_clock(true).with_max_trace_entries(0))
+                .with_options(
+                    EngineOptions::default()
+                        .with_fixed_clock(true)
+                        .with_max_trace_entries(0),
+                )
                 .with_limits(limits)
                 .with_boxed_environment(Box::new(environment))
-                .build_profiled(&now_ms)
+                .build_profiled(now)
                 .map_err(map_eval)?;
-            let result = session_summary(&session, &profile)?;
+            let reusable = profile.is_reusable(session.evaluation());
+            let result = session_summary(&session, profile);
             self.previous = None;
-            if profile.is_reusable(session.evaluation()) {
+            if reusable {
                 self.evaluation = None;
                 self.session = Some(Box::new(session));
             } else {
@@ -261,34 +331,27 @@ impl WorkbookHandle {
         }
         let mut evaluator = WorkbookEvaluator::new(workbook, &registry, &mut environment, limits);
         let (evaluation, profile) = if profiled {
-            let (evaluation, profile) = evaluator.evaluate_profiled(&now_ms).map_err(map_eval)?;
+            let (evaluation, profile) = evaluator.evaluate_profiled(now).map_err(map_eval)?;
             let count = profile.formulas;
-            (
-                evaluation,
-                Some(profile_json(&profile, false, count, count)),
-            )
+            (evaluation, Some(profile_view(profile, false, count, count)))
         } else {
             (evaluator.evaluate_all().map_err(map_eval)?, None)
         };
-        let result = summary(&evaluation, profile)?;
+        let result = summary(&evaluation, profile);
         self.previous = None;
         self.evaluation = Some(evaluation);
         Ok(result)
     }
 }
 
-fn map_eval(error: EvalError) -> WasmError {
-    map_facade(teburu::FacadeError::Evaluation(error))
-}
-
 fn session_summary(
     session: &WorkbookSession<'_>,
-    profile: &CalculationProfile,
-) -> Result<JsonValue, WasmError> {
+    profile: CalculationProfile,
+) -> RecalcSummaryView {
     let stats = session.last_stats();
     summary(
         session.evaluation(),
-        Some(profile_json(
+        Some(profile_view(
             profile,
             !stats.full,
             stats.dirty_cells,
@@ -299,34 +362,45 @@ fn session_summary(
 
 fn summary(
     evaluation: &WorkbookEvaluation,
-    profile: Option<JsonValue>,
-) -> Result<JsonValue, WasmError> {
-    let mut result = json!({
-        "evaluatedCells": evaluation.len(),
-        "spills": evaluation.spills.len(),
-        "diagnostics": diagnostics_json(&evaluation.diagnostics)?,
-    });
-    if let Some(profile) = profile {
-        result["profile"] = profile;
+    profile: Option<CalculationProfileView>,
+) -> RecalcSummaryView {
+    RecalcSummaryView {
+        evaluated_cells: evaluation.len(),
+        spills: evaluation.spills.len(),
+        diagnostics: diagnostics_to_dtos(&evaluation.diagnostics),
+        profile,
     }
-    Ok(result)
 }
 
-fn profile_json(
-    p: &CalculationProfile,
+fn profile_view(
+    p: CalculationProfile,
     incremental: bool,
     dirty: usize,
     evaluated: usize,
-) -> JsonValue {
-    json!({
-        "incremental": incremental, "dirtyCells": dirty, "evaluatedFormulas": evaluated,
-        "invalidationMs":p.invalidation_ms, "schedulingMs":p.scheduling_ms,
-        "evaluationMs":p.evaluation_ms, "mergeMs":p.merge_ms,
-        "formulas":p.formulas,"dependencies":p.dependencies,"passes":p.passes,
-        "prepareMs":p.prepare_ms,"totalMs":p.total_ms,"functions":p.functions,
-        "parseMs":p.parse_ms,"graphMs":p.graph_ms,"templateHits":p.template_hits,
-        "lookupHits":p.lookup_hits,"lookupBuilds":p.lookup_builds,
-        "lookupRefusals":p.lookup_refusals,"sumHits":p.sum_hits,
-        "arrayCells":p.array_cells,"passStats":p.pass_stats,"exclusiveMs":p.exclusive_ms
-    })
+) -> CalculationProfileView {
+    CalculationProfileView {
+        incremental,
+        dirty_cells: dirty,
+        evaluated_formulas: evaluated,
+        invalidation_ms: p.invalidation_ms,
+        scheduling_ms: p.scheduling_ms,
+        evaluation_ms: p.evaluation_ms,
+        merge_ms: p.merge_ms,
+        formulas: p.formulas,
+        dependencies: p.dependencies,
+        passes: p.passes,
+        prepare_ms: p.prepare_ms,
+        total_ms: p.total_ms,
+        functions: p.functions,
+        parse_ms: p.parse_ms,
+        graph_ms: p.graph_ms,
+        template_hits: p.template_hits,
+        lookup_hits: p.lookup_hits,
+        lookup_builds: p.lookup_builds,
+        lookup_refusals: p.lookup_refusals,
+        sum_hits: p.sum_hits,
+        array_cells: p.array_cells,
+        pass_stats: p.pass_stats,
+        exclusive_ms: p.exclusive_ms,
+    }
 }

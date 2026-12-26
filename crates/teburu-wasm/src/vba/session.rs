@@ -3,10 +3,11 @@ use super::{
     Rc, RefCell, Value, VbaBridgeHost, VbaProjectHandle, VbaSession, VbaSessionHandle,
     VbaSessionOptions, WasmError, WorkbookEvent, build_sandbox_host, execution_event_json,
     execution_report_json, extract_callback_options, file_effect_kind, js_to_json, json,
-    json_to_js, map_facade, map_session_error, outcome_json, parse_project_forms,
-    pending_interaction_json, vba_args_from_js, vba_capability_result_from_json, vba_state_name,
-    wasm_bindgen, workbook_event_from_js,
+    json_to_js, map_session_error, outcome_json, parse_project_forms, pending_interaction_json,
+    vba_args_from_js, vba_capability_result_from_json, vba_state_name, wasm_bindgen,
+    workbook_event_from_js,
 };
+use crate::error::{map_vba, map_vba_parse};
 
 #[wasm_bindgen(js_class = "VbaSession")]
 impl VbaSessionHandle {
@@ -370,21 +371,18 @@ impl VbaSessionHandle {
             handle
                 .project
                 .ensure_executable_with_password(Some(password))
-                .map_err(|error| map_facade(teburu::FacadeError::Vba(error)))?;
+                .map_err(map_vba)?;
         } else {
-            handle
-                .project
-                .ensure_executable()
-                .map_err(|error| map_facade(teburu::FacadeError::Vba(error)))?;
+            handle.project.ensure_executable().map_err(map_vba)?;
         }
-        let program = match Program::from_project(
-            &handle.project,
-            &teburu::teburu_vba::ParserLimits::default(),
-        ) {
-            Ok(program) => program,
-            Err(error) => {
-                return Err(map_facade(teburu::FacadeError::VbaParse(error)));
-            }
+        let program = if let Some(program) = &handle.program {
+            program.clone()
+        } else {
+            Program::from_project(
+                &handle.project,
+                &teburu::teburu_vba::ParserLimits::default(),
+            )
+            .map_err(map_vba_parse)?
         };
         let mut limits = ExecutionLimits::default();
         if let Some(overrides) = &options.limits {

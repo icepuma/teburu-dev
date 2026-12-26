@@ -286,6 +286,40 @@ test('worker failed replacements preserve existing state', async () => {
   }
 });
 
+test('worker init guard, pipelined init, prototype safety, and strict byte arrays', async () => {
+  const client = new WorkerClient();
+  try {
+    // Ops before init fail with typed invalid_state, not an untyped crash.
+    await assertWorkerError(client.call('snapshot'), 'teburu.invalid_state');
+    // Prototype properties must never be dispatched as ops.
+    await assertWorkerError(client.call('toString'), 'teburu.invalid_argument');
+    await assertWorkerError(client.call('constructor'), 'teburu.invalid_argument');
+    await assertWorkerError(client.call('valueOf'), 'teburu.invalid_argument');
+
+    // Pipelined init + concurrent init + load resolve cleanly.
+    const wasmCopy = fs.readFileSync(wasmPath);
+    const wasmBuffer1 = transferable(wasmCopy);
+    const wasmBuffer2 = transferable(wasmCopy);
+    const quoteBuffer = transferable(quoteBytes);
+    const [init1, init2, loaded] = await Promise.all([
+      client.call('init', { wasmBytes: wasmBuffer1 }, [wasmBuffer1]),
+      client.call('init', { wasmBytes: wasmBuffer2 }, [wasmBuffer2]),
+      client.call('load', { bytes: quoteBuffer }, [quoteBuffer]),
+    ]);
+    assert.equal(init1.initialized, true);
+    assert.equal(init2.initialized, true);
+    assert.equal(loaded.snapshot.f0Eligible, true);
+
+    // Invalid byte array values are rejected instead of silently wrapped.
+    for (const badBytes of [[256], [-1], [1.5], [Number.NaN], ['x']]) {
+      await assertWorkerError(client.call('load', { bytes: badBytes }), 'teburu.invalid_argument');
+    }
+    await client.call('disposeAll');
+  } finally {
+    await client.close();
+  }
+});
+
 test('worker cancellation via limits and worker termination', async () => {
   const client = new WorkerClient();
   try {

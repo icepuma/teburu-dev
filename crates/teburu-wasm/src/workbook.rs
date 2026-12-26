@@ -2,8 +2,8 @@
 //! lossless bundle export/import, and emission.
 //!
 //! All behavior delegates to the `teburu` facade crates; this module only
-//! adapts JavaScript values to the Rust API and converts results to
-//! JS/JSON-compatible objects.
+//! adapts JavaScript values to the Rust API and converts results directly to
+//! JS objects without unnecessary intermediate `serde_json::Value` trees.
 
 mod calculation;
 mod graph;
@@ -11,12 +11,17 @@ mod metadata;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use metadata::{btree_byte_map_to_js, edge_json, js_byte_map_to_btree, node_json};
-use metadata::{capabilities_json, emission_report_json, fidelity_json, info_json};
+use metadata::{
+    CapabilitiesView, EmitReportView, FidelityView, WorkbookInfoView, btree_byte_map_to_js,
+    js_byte_map_to_btree,
+};
+#[cfg(feature = "runtime")]
+pub(crate) use metadata::{EdgeView, NodeView};
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use serde_json::{Value as JsonValue, json};
+use serde::Serialize;
 use teburu::bundle::{
     export_bundle_json, export_bundle_json_bytes, export_bundle_ndjson, export_bundle_zip_bytes,
     export_graph_only_json, import_bundle_json, import_bundle_zip_bytes,
@@ -26,18 +31,18 @@ use teburu::teburu_core::address::CellAddr;
 use teburu::teburu_core::diagnostic::Diagnostic;
 use teburu::teburu_core::document::{CellEdit, WorkbookDocument};
 use teburu::teburu_core::ids::{NodeId, SheetId};
-use teburu::teburu_graph::{Edge, GraphValue, Node, WorkbookGraph};
+use teburu::teburu_core::sheet::{Formula, Sheet};
+use teburu::teburu_core::value::CellValue;
+use teburu::teburu_graph::WorkbookGraph;
 use teburu::teburu_ooxml::OoxmlInfo;
-use teburu::teburu_ooxml::{NamespaceFlavor, OoxmlWorkbookKind};
-use teburu::teburu_runtime::{OutputValue, raw_output_from_calc, raw_output_from_cell};
 use teburu::workbook::ImportedWorkbook;
 use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::*;
 
-use crate::error::{WasmError, map_facade};
+use crate::error::{WasmError, map_bundle, map_document, map_facade, map_ooxml};
 use crate::util::{
-    diagnostics_json, input_value_from_js, js_to_json, json_to_js, output_value_json,
-    parse_import_limits, scalar_cell_value,
+    WireOutputValue, diagnostics_to_js, parse_import_limits, scalar_cell_value_from_js,
+    to_js_serializable,
 };
 
 // Host timing is opt-in. The Rust calculation and import crates receive only a callback.
@@ -59,9 +64,11 @@ pub struct WorkbookHandle {
     previous: Option<WorkbookEvaluation>,
     session: Option<Box<WorkbookSession<'static>>>,
     import_profile: Option<teburu::teburu_ooxml::ImportProfile>,
+    /// Per-sheet cached shared-formula master lookup tables, cleared on edits.
+    shared_formulas: RefCell<BTreeMap<SheetId, calculation::SharedFormulaCache>>,
     #[cfg(feature = "full-functions")]
     styles: Option<teburu::teburu_ooxml::styles::CellStyles>,
-    last_emit_report: Option<JsonValue>,
+    last_emit_report: Option<EmitReportView>,
 }
 
 impl std::fmt::Debug for WorkbookHandle {
@@ -72,6 +79,54 @@ impl std::fmt::Debug for WorkbookHandle {
             .field("sheets", &self.document.workbook().sheets().len())
             .finish()
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportProfileView<'a> {
+    zip_ms: f64,
+    shared_strings_ms: f64,
+    worksheets_ms: &'a [f64],
+    total_ms: f64,
+    direct_cells: u64,
+    compact_ms: f64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotView<'a> {
+    revision: u64,
+    workbook_id: &'a str,
+    sheet_names: Vec<&'a str>,
+    sheet_count: usize,
+    cell_count: u64,
+    f0_eligible: bool,
+    dirty: bool,
+    readiness: &'a str,
+    has_vba_project: bool,
+    evaluated: bool,
+    evaluated_cells: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CellEditOutcomeView {
+    applied: bool,
+    unchanged: bool,
+    revision: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CellSnapshotView<'a> {
+    sheet: &'a str,
+    cell: String,
+    content: &'static str,
+    style_index: Option<u32>,
+    value: WireOutputValue,
+    formula: Option<String>,
+    formula_kind: Option<&'static str>,
+    cached: Option<WireOutputValue>,
 }
 
 #[wasm_bindgen(js_class = "Workbook")]
@@ -91,7 +146,7 @@ impl WorkbookHandle {
         let limits = parse_import_limits(options).map_err(|e| e.to_js())?;
         let (info, document, profile) =
             teburu::teburu_ooxml::read_document_profiled(bytes.to_vec(), &limits, &now_ms)
-                .map_err(|e| map_facade(teburu::FacadeError::Ooxml(e)).to_js())?;
+                .map_err(|e| map_ooxml(e).to_js())?;
         let mut book = Self::from_document(document, Some(info));
         book.import_profile = Some(profile);
         Ok(book)
@@ -103,10 +158,14 @@ impl WorkbookHandle {
         let Some(p) = &self.import_profile else {
             return Ok(JsValue::UNDEFINED);
         };
-        json_to_js(
-            json!({"zipMs":p.zip_ms,"sharedStringsMs":p.shared_strings_ms,
-            "worksheetsMs":p.worksheets_ms,"totalMs":p.total_ms,"directCells":p.direct_cells,"compactMs":p.compact_ms}),
-        )
+        to_js_serializable(&ImportProfileView {
+            zip_ms: p.zip_ms,
+            shared_strings_ms: p.shared_strings_ms,
+            worksheets_ms: &p.worksheets_ms,
+            total_ms: p.total_ms,
+            direct_cells: p.direct_cells,
+            compact_ms: p.compact_ms,
+        })
         .map_err(|e| e.to_js())
     }
 
@@ -168,9 +227,7 @@ impl WorkbookHandle {
         let result = (|| -> Result<WorkbookHandle, WasmError> {
             let map = js_byte_map_to_btree(&entries)?;
             let restored = teburu::bundle::import_bundle_ndjson(&map).map_err(map_facade)?;
-            let document = restored
-                .into_document()
-                .map_err(|error| map_facade(teburu::FacadeError::Bundle(error)))?;
+            let document = restored.into_document().map_err(map_bundle)?;
             Ok(Self::from_document(document, None))
         })();
         result.map_err(|error| error.to_js())
@@ -179,25 +236,19 @@ impl WorkbookHandle {
     /// Returns the format/capability/fidelity/diagnostics snapshot.
     #[wasm_bindgen(js_name = "info")]
     pub fn info_js(&self) -> Result<JsValue, JsValue> {
-        info_json(self)
-            .and_then(json_to_js)
-            .map_err(|error| error.to_js())
+        to_js_serializable(&WorkbookInfoView::from_handle(self)).map_err(|error| error.to_js())
     }
 
-    /// Returns the OCXML capability report.
+    /// Returns the OOXML capability report.
     #[wasm_bindgen(js_name = "capabilities")]
     pub fn capabilities(&self) -> Result<JsValue, JsValue> {
-        capabilities_json(self)
-            .and_then(json_to_js)
-            .map_err(|error| error.to_js())
+        to_js_serializable(&CapabilitiesView::from_handle(self)).map_err(|error| error.to_js())
     }
 
     /// Returns the fidelity report (opaque features, edit blockers, notes).
     #[wasm_bindgen(js_name = "fidelity")]
     pub fn fidelity(&self) -> Result<JsValue, JsValue> {
-        fidelity_json(self)
-            .and_then(json_to_js)
-            .map_err(|error| error.to_js())
+        to_js_serializable(&FidelityView::from_handle(self)).map_err(|error| error.to_js())
     }
 
     /// Returns import + graph diagnostics/warnings as `DiagnosticDto` objects.
@@ -209,17 +260,13 @@ impl WorkbookHandle {
         }
         diagnostics.sort();
         diagnostics.dedup();
-        diagnostics_json(&diagnostics)
-            .and_then(json_to_js)
-            .map_err(|error| error.to_js())
+        diagnostics_to_js(&diagnostics).map_err(|error| error.to_js())
     }
 
     /// Returns import diagnostics as `DiagnosticDto` objects.
     #[wasm_bindgen(js_name = "diagnostics")]
     pub fn diagnostics(&self) -> Result<JsValue, JsValue> {
-        diagnostics_json(self.document.diagnostics())
-            .and_then(json_to_js)
-            .map_err(|error| error.to_js())
+        diagnostics_to_js(self.document.diagnostics()).map_err(|error| error.to_js())
     }
 
     /// Returns whether the document is eligible for F0 byte-identical emission.
@@ -242,8 +289,8 @@ impl WorkbookHandle {
             self.document.package(),
             self.document.limits(),
         )
-        .map_err(|error| map_facade(teburu::FacadeError::Ooxml(error)).to_js())?;
-        style_tables(&styles)
+        .map_err(|error| map_ooxml(error).to_js())?;
+        metadata::style_tables(&styles)
     }
 
     /// Read up to 1024 format IDs in request order, with local component indices.
@@ -261,10 +308,10 @@ impl WorkbookHandle {
                     self.document.package(),
                     self.document.limits(),
                 )
-                .map_err(|e| map_facade(teburu::FacadeError::Ooxml(e)).to_js())?,
+                .map_err(|e| map_ooxml(e).to_js())?,
             )
         };
-        style_tables(&styles.select(indices))
+        metadata::style_tables(&styles.select(indices))
     }
 
     /// Formats a number using this workbook's date system. Unsupported codes return undefined.
@@ -290,33 +337,41 @@ impl WorkbookHandle {
             .iter()
             .map(|sheet| sheet.name().as_str())
             .collect();
-        crate::util::to_js_serializable(&names).map_err(|error| error.to_js())
+        to_js_serializable(&names).map_err(|error| error.to_js())
     }
 
     /// Returns a compact snapshot summary of the workbook handle.
     #[wasm_bindgen(js_name = "snapshot")]
     pub fn snapshot(&self) -> Result<JsValue, JsValue> {
-        let value = json!({
-            "revision": self.document.revision().get(),
-            "workbookId": self.document.workbook().id().to_text().as_str(),
-            "sheetNames": self.document.workbook().sheets().iter().map(|sheet| sheet.name().as_str()).collect::<Vec<_>>(),
-            "sheetCount": self.document.workbook().sheets().len(),
-            "cellCount": self.document.workbook().cell_count(),
-            "f0Eligible": self.document.is_f0_eligible(),
-            "dirty": self.document.is_dirty(),
-            "readiness": self.document.emission_readiness().as_str(),
-            "hasVbaProject": self.document.package().vba_project_bytes().is_some(),
-            "evaluated": self.current_evaluation().is_some(),
-            "evaluatedCells": self.current_evaluation().map_or(0, teburu::teburu_calc::WorkbookEvaluation::len),
-        });
-        json_to_js(value).map_err(|error| error.to_js())
+        let workbook = self.document.workbook();
+        let workbook_id = workbook.id().to_text();
+        let view = SnapshotView {
+            revision: self.document.revision().get(),
+            workbook_id: workbook_id.as_str(),
+            sheet_names: workbook
+                .sheets()
+                .iter()
+                .map(|sheet| sheet.name().as_str())
+                .collect(),
+            sheet_count: workbook.sheets().len(),
+            cell_count: workbook.cell_count(),
+            f0_eligible: self.document.is_f0_eligible(),
+            dirty: self.document.is_dirty(),
+            readiness: self.document.emission_readiness().as_str(),
+            has_vba_project: self.document.package().vba_project_bytes().is_some(),
+            evaluated: self.current_evaluation().is_some(),
+            evaluated_cells: self
+                .current_evaluation()
+                .map_or(0, teburu::teburu_calc::WorkbookEvaluation::len),
+        };
+        to_js_serializable(&view).map_err(|error| error.to_js())
     }
 
     /// Returns a cell descriptor (`value`, `formula`, `formulaKind`, `cached`).
     #[wasm_bindgen(js_name = "cell")]
     pub fn cell(&self, sheet: &str, cell: &str) -> Result<JsValue, JsValue> {
-        cell_json(self, sheet, cell)
-            .and_then(json_to_js)
+        cell_view(self, sheet, cell)
+            .and_then(|view| to_js_serializable(&view))
             .map_err(|error| error.to_js())
     }
 
@@ -329,8 +384,8 @@ impl WorkbookHandle {
         range: &str,
         after: Option<String>,
     ) -> Result<JsValue, JsValue> {
-        self.read_cells_json(sheet, range, after)
-            .and_then(json_to_js)
+        self.read_cells_rows(sheet, range, after)
+            .and_then(|rows| to_js_serializable(&rows))
             .map_err(|error| error.to_js())
     }
 
@@ -341,21 +396,20 @@ impl WorkbookHandle {
     /// cells keep their last results. `snapshot().evaluated` is then false.
     #[wasm_bindgen(js_name = "getValue")]
     pub fn get_value(&self, sheet: &str, cell: &str) -> Result<JsValue, JsValue> {
-        effective_cell_value_json(self, sheet, cell)
-            .and_then(json_to_js)
+        effective_cell_value(self, sheet, cell)
+            .and_then(|value| to_js_serializable(&value))
             .map_err(|error| error.to_js())
     }
 
-    /// Returns the raw (or translated shared-follower) formula text for a cell, or `null`.
+    /// Returns the raw (or translated shared-follower) formula text for a cell, or `undefined`.
     #[wasm_bindgen(js_name = "getFormula")]
     pub fn get_formula(&self, sheet: &str, cell: &str) -> Result<Option<String>, JsValue> {
         let addr = parse_cell_addr(cell).map_err(|error| error.to_js())?;
         let worksheet = find_sheet(self, sheet).map_err(|error| error.to_js())?;
-        let mut shared_formulas = calculation::SharedFormulaCache::default();
-        Ok(worksheet.cell(addr).and_then(|cell| {
-            cell.formula()
-                .map(|formula| shared_formulas.display_formula_text(worksheet, addr, formula))
-        }))
+        Ok(worksheet
+            .cell(addr)
+            .and_then(|cell| cell.formula())
+            .map(|formula| self.display_formula_text(worksheet, addr, formula)))
     }
 
     /// Sets a scalar cell value (committed edit, advances revision).
@@ -366,31 +420,14 @@ impl WorkbookHandle {
         cell: &str,
         value: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let result = (|| -> Result<JsonValue, WasmError> {
-            let input = input_value_from_js(value)?;
+        let result = (|| -> Result<CellEditOutcomeView, WasmError> {
             let date_system = self.document.workbook().calc_settings().date_system();
-            let cell_value = scalar_cell_value(&input, date_system)?;
-            let sheet_id = self
-                .document
-                .workbook()
-                .sheet_by_name(sheet)
-                .ok_or_else(|| WasmError::not_found(format!("unknown sheet {sheet:?}")))?
-                .id()
-                .clone();
-            let outcome = self
-                .document
-                .apply_a1_edit(&sheet_id, cell, CellEdit::SetValue(cell_value.clone()))
-                .map_err(|error| map_facade(teburu::FacadeError::Document(error)))?;
-            self.mirror_edit(&sheet_id, cell, |session, addr| {
-                session.set_cell_value(&sheet_id, addr, cell_value).is_ok()
-            });
-            Ok(json!({
-                "applied": outcome.is_applied(),
-                "unchanged": outcome.is_unchanged(),
-                "revision": self.document.revision().get(),
-            }))
+            let cell_value = scalar_cell_value_from_js(value, date_system)?;
+            self.set_cell_value_internal(sheet, cell, cell_value)
         })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+        result
+            .and_then(|outcome| to_js_serializable(&outcome))
+            .map_err(|error| error.to_js())
     }
 
     /// Sets a normal formula on a cell (committed edit, advances revision).
@@ -401,45 +438,16 @@ impl WorkbookHandle {
         cell: &str,
         formula: &str,
     ) -> Result<JsValue, JsValue> {
-        let result = (|| -> Result<JsonValue, WasmError> {
-            if formula.trim().is_empty() {
-                return Err(WasmError::invalid_argument("formula text cannot be empty"));
-            }
-            let text = if formula.starts_with('=') {
-                formula.to_owned()
-            } else {
-                format!("={formula}")
-            };
-            let sheet_id = self
-                .document
-                .workbook()
-                .sheet_by_name(sheet)
-                .ok_or_else(|| WasmError::not_found(format!("unknown sheet {sheet:?}")))?
-                .id()
-                .clone();
-            let outcome = self
-                .document
-                .apply_a1_edit(
-                    &sheet_id,
-                    cell,
-                    CellEdit::SetFormula(teburu::teburu_core::sheet::Formula::normal(text)),
-                )
-                .map_err(|error| map_facade(teburu::FacadeError::Document(error)))?;
-            self.mirror_edit(&sheet_id, cell, |_, _| false);
-            Ok(json!({
-                "applied": outcome.is_applied(),
-                "unchanged": outcome.is_unchanged(),
-                "revision": self.document.revision().get(),
-            }))
-        })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+        self.set_formula_internal(sheet, cell, formula)
+            .and_then(|outcome| to_js_serializable(&outcome))
+            .map_err(|error| error.to_js())
     }
 
     /// Clears a cell (committed edit, advances revision).
     #[wasm_bindgen(js_name = "clearCell")]
     pub fn clear_cell(&mut self, sheet: &str, cell: &str) -> Result<JsValue, JsValue> {
-        self.clear_cell_json(sheet, cell)
-            .and_then(json_to_js)
+        self.clear_cell_internal(sheet, cell)
+            .and_then(|outcome| to_js_serializable(&outcome))
             .map_err(|error| error.to_js())
     }
 
@@ -462,8 +470,8 @@ impl WorkbookHandle {
     /// Returns a computed/cached cell value as `OutputValueDto` (or `empty`).
     #[wasm_bindgen(js_name = "computedValue")]
     pub fn computed_value(&self, sheet: &str, cell: &str) -> Result<JsValue, JsValue> {
-        effective_cell_value_json(self, sheet, cell)
-            .and_then(json_to_js)
+        effective_cell_value(self, sheet, cell)
+            .and_then(|value| to_js_serializable(&value))
             .map_err(|error| error.to_js())
     }
 
@@ -527,7 +535,7 @@ impl WorkbookHandle {
     pub fn emit_workbook(&mut self) -> Result<Vec<u8>, JsValue> {
         let emitted = teburu::bundle::emit_document_default(&self.document)
             .map_err(|error| map_facade(error).to_js())?;
-        let report = emission_report_json(&emitted);
+        let report = EmitReportView::from_emitted(&emitted);
         self.last_emit_report = Some(report);
         Ok(emitted.bytes)
     }
@@ -541,8 +549,10 @@ impl WorkbookHandle {
     /// Returns the report from the last `emitWorkbook` call, if any.
     #[wasm_bindgen(js_name = "emissionReport")]
     pub fn emission_report(&self) -> Result<JsValue, JsValue> {
-        json_to_js(self.last_emit_report.clone().unwrap_or(JsonValue::Null))
-            .map_err(|error| error.to_js())
+        match &self.last_emit_report {
+            Some(report) => to_js_serializable(report).map_err(|error| error.to_js()),
+            None => Ok(JsValue::NULL),
+        }
     }
 
     /// Creates a `WorkbookRuntime` from a clone of this workbook document.
@@ -560,7 +570,7 @@ impl WorkbookHandle {
         )
     }
 
-    /// Parses the workbook's read-only `vbaProject.bin`, or returns `null`.
+    /// Parses the workbook's read-only `vbaProject.bin`, or returns `undefined`.
     #[cfg(feature = "vba")]
     #[wasm_bindgen(js_name = "vbaProject")]
     pub fn vba_project(&self) -> Result<Option<crate::vba::VbaProjectHandle>, JsValue> {
@@ -588,17 +598,13 @@ impl WorkbookHandle {
 
     fn from_bundle_json_internal(json: &str) -> Result<Self, WasmError> {
         let restored = import_bundle_json(json).map_err(map_facade)?;
-        let document = restored
-            .into_document()
-            .map_err(|error| map_facade(teburu::FacadeError::Bundle(error)))?;
+        let document = restored.into_document().map_err(map_bundle)?;
         Ok(Self::from_document(document, None))
     }
 
     fn from_bundle_zip_internal(bytes: &[u8]) -> Result<Self, WasmError> {
         let restored = import_bundle_zip_bytes(bytes).map_err(map_facade)?;
-        let document = restored
-            .into_document()
-            .map_err(|error| map_facade(teburu::FacadeError::Bundle(error)))?;
+        let document = restored.into_document().map_err(map_bundle)?;
         Ok(Self::from_document(document, None))
     }
 
@@ -612,6 +618,7 @@ impl WorkbookHandle {
             previous: None,
             session: None,
             import_profile: None,
+            shared_formulas: RefCell::new(BTreeMap::new()),
             #[cfg(feature = "full-functions")]
             styles: None,
             last_emit_report: None,
@@ -624,7 +631,17 @@ impl WorkbookHandle {
         self.evaluation = None;
         self.previous = None;
         self.session = None;
+        self.shared_formulas.get_mut().clear();
         self.last_emit_report = None;
+    }
+
+    fn display_formula_text(&self, sheet: &Sheet, addr: CellAddr, formula: &Formula) -> String {
+        if !formula.is_empty_text() {
+            return formula.raw_text().to_owned();
+        }
+        let mut caches = self.shared_formulas.borrow_mut();
+        let cache = caches.entry(sheet.id().clone()).or_default();
+        cache.display_formula_text(sheet, addr, formula, self.document.limits())
     }
 
     /// Drops derived state after a committed edit. Keeps the session if the
@@ -652,20 +669,78 @@ impl WorkbookHandle {
         self.forget_result(&(sheet.clone(), addr));
     }
 
-    fn clear_cell_json(&mut self, sheet: &str, cell: &str) -> Result<JsonValue, WasmError> {
+    fn set_cell_value_internal(
+        &mut self,
+        sheet: &str,
+        cell: &str,
+        cell_value: CellValue,
+    ) -> Result<CellEditOutcomeView, WasmError> {
+        let sheet_id = find_sheet(self, sheet)?.id().clone();
+        let outcome = self
+            .document
+            .apply_a1_edit(&sheet_id, cell, CellEdit::SetValue(cell_value.clone()))
+            .map_err(map_document)?;
+        if outcome.is_applied() {
+            self.mirror_edit(&sheet_id, cell, |session, addr| {
+                session.set_cell_value(&sheet_id, addr, cell_value).is_ok()
+            });
+        }
+        Ok(CellEditOutcomeView {
+            applied: outcome.is_applied(),
+            unchanged: outcome.is_unchanged(),
+            revision: self.document.revision().get(),
+        })
+    }
+
+    fn set_formula_internal(
+        &mut self,
+        sheet: &str,
+        cell: &str,
+        formula: &str,
+    ) -> Result<CellEditOutcomeView, WasmError> {
+        if formula.trim().is_empty() {
+            return Err(WasmError::invalid_argument("formula text cannot be empty"));
+        }
+        let text = if formula.starts_with('=') {
+            formula.to_owned()
+        } else {
+            format!("={formula}")
+        };
+        let sheet_id = find_sheet(self, sheet)?.id().clone();
+        let outcome = self
+            .document
+            .apply_a1_edit(&sheet_id, cell, CellEdit::SetFormula(Formula::normal(text)))
+            .map_err(map_document)?;
+        if outcome.is_applied() {
+            self.mirror_edit(&sheet_id, cell, |_, _| false);
+        }
+        Ok(CellEditOutcomeView {
+            applied: outcome.is_applied(),
+            unchanged: outcome.is_unchanged(),
+            revision: self.document.revision().get(),
+        })
+    }
+
+    fn clear_cell_internal(
+        &mut self,
+        sheet: &str,
+        cell: &str,
+    ) -> Result<CellEditOutcomeView, WasmError> {
         let sheet_id = find_sheet(self, sheet)?.id().clone();
         let outcome = self
             .document
             .apply_a1_edit(&sheet_id, cell, CellEdit::Clear)
-            .map_err(|error| map_facade(teburu::FacadeError::Document(error)))?;
-        self.mirror_edit(&sheet_id, cell, |session, addr| {
-            session.clear_cell(&sheet_id, addr).is_ok()
-        });
-        Ok(json!({
-            "applied": outcome.is_applied(),
-            "unchanged": outcome.is_unchanged(),
-            "revision": self.document.revision().get(),
-        }))
+            .map_err(map_document)?;
+        if outcome.is_applied() {
+            self.mirror_edit(&sheet_id, cell, |session, addr| {
+                session.clear_cell(&sheet_id, addr).is_ok()
+            });
+        }
+        Ok(CellEditOutcomeView {
+            applied: outcome.is_applied(),
+            unchanged: outcome.is_unchanged(),
+            revision: self.document.revision().get(),
+        })
     }
 
     fn ensure_graph(&mut self) -> Vec<Diagnostic> {
@@ -677,11 +752,11 @@ impl WorkbookHandle {
         self.graph_diagnostics.clone()
     }
 
-    fn node_traversal_json<F>(&mut self, id: &str, query: F) -> Result<JsValue, JsValue>
+    fn node_traversal_js<F>(&mut self, id: &str, query: F) -> Result<JsValue, JsValue>
     where
         F: FnOnce(&WorkbookGraph, &NodeId) -> Vec<NodeId>,
     {
-        let result = (|| -> Result<JsonValue, WasmError> {
+        let result = (|| -> Result<Vec<String>, WasmError> {
             let node_id = NodeId::parse(id).map_err(|error| {
                 WasmError::invalid_argument(format!("invalid node id: {error}"))
             })?;
@@ -691,11 +766,11 @@ impl WorkbookHandle {
                 .as_ref()
                 .ok_or_else(|| WasmError::invalid_state("graph is unavailable"))?;
             let nodes = query(graph, &node_id);
-            Ok(json!(
-                nodes.iter().map(ToString::to_string).collect::<Vec<_>>()
-            ))
+            Ok(nodes.iter().map(ToString::to_string).collect())
         })();
-        result.and_then(json_to_js).map_err(|error| error.to_js())
+        result
+            .and_then(|nodes| to_js_serializable(&nodes))
+            .map_err(|error| error.to_js())
     }
 }
 
@@ -705,10 +780,7 @@ fn parse_cell_addr(cell: &str) -> Result<CellAddr, WasmError> {
     })
 }
 
-fn find_sheet<'a>(
-    workbook: &'a WorkbookHandle,
-    sheet: &str,
-) -> Result<&'a teburu::teburu_core::sheet::Sheet, WasmError> {
+fn find_sheet<'a>(workbook: &'a WorkbookHandle, sheet: &str) -> Result<&'a Sheet, WasmError> {
     workbook
         .document
         .workbook()
@@ -716,102 +788,55 @@ fn find_sheet<'a>(
         .ok_or_else(|| WasmError::not_found(format!("unknown sheet {sheet:?}")))
 }
 
-#[cfg(feature = "full-functions")]
-fn style_tables(styles: &teburu::teburu_ooxml::styles::CellStyles) -> Result<JsValue, JsValue> {
-    use teburu::teburu_ooxml::styles::Color;
-    fn color(c: &Option<Color>) -> JsonValue {
-        c.as_ref().map_or(
-            JsonValue::Null,
-            |c| json!({"rgb":c.rgb,"theme":c.theme,"indexed":c.indexed,"tint":c.tint}),
-        )
-    }
-    let fonts: Vec<_> = styles
-        .fonts
-        .iter()
-        .map(|f| {
-            json!({
-                "name":f.name,"size":f.size,"bold":f.bold,"italic":f.italic,
-                "underline":f.underline,"strike":f.strike,"color":color(&f.color)
-            })
-        })
-        .collect();
-    let borders: Vec<_> = styles
-        .borders
-        .iter()
-        .map(|b| {
-            b.each_ref()
-                .map(|edge| json!({"style":edge.style,"color":color(&edge.color)}))
-        })
-        .collect();
-    let formats: Vec<_> = styles
-        .formats
-        .iter()
-        .map(|f| {
-            json!({
-                "font":f.font,"fill":f.fill,"border":f.border,"number":f.number,
-                "horizontal":f.horizontal,"vertical":f.vertical,"wrap":f.wrap
-            })
-        })
-        .collect();
-    json_to_js(json!({"fonts":fonts,"borders":borders,"formats":formats,
-            "fills":styles.fills.iter().map(color).collect::<Vec<_>>(),
-            "numbers":styles.numbers,"theme":styles.theme}))
-    .map_err(|error| error.to_js())
-}
-
-fn cell_json(workbook: &WorkbookHandle, sheet: &str, cell: &str) -> Result<JsonValue, WasmError> {
+fn cell_view<'a>(
+    workbook: &'a WorkbookHandle,
+    sheet: &'a str,
+    cell: &str,
+) -> Result<CellSnapshotView<'a>, WasmError> {
     let addr = parse_cell_addr(cell)?;
     let worksheet = find_sheet(workbook, sheet)?;
     let Some(cell_ref) = worksheet.data().get_compact(addr) else {
-        return Ok(json!({
-            "sheet": sheet,
-            "cell": addr.to_a1(),
-            "content": "empty",
-            "styleIndex": null,
-            "cached": null,
-            "value": output_value_json(&OutputValue::Empty)?,
-            "formula": null,
-            "formulaKind": null,
-        }));
+        return Ok(CellSnapshotView {
+            sheet,
+            cell: addr.to_a1(),
+            content: "empty",
+            style_index: None,
+            value: WireOutputValue::Empty,
+            formula: None,
+            formula_kind: None,
+            cached: None,
+        });
     };
     let (content, formula, formula_kind, cached) = match cell_ref.content() {
-        teburu::teburu_core::sheet::CellContent::Value(value) => (
-            "value",
-            None,
-            None,
-            Some(output_value_json(&raw_output_from_cell(value))?),
-        ),
-        teburu::teburu_core::sheet::CellContent::Formula(formula) => {
-            let mut shared_formulas = calculation::SharedFormulaCache::default();
-            (
-                "formula",
-                Some(shared_formulas.display_formula_text(worksheet, addr, formula)),
-                Some(formula.kind().name().to_owned()),
-                formula.cached_value().map(|value| {
-                    output_value_json(&raw_output_from_cell(value)).unwrap_or(JsonValue::Null)
-                }),
-            )
+        teburu::teburu_core::sheet::CellContent::Value(value) => {
+            ("value", None, None, Some(WireOutputValue::from_cell(value)))
         }
+        teburu::teburu_core::sheet::CellContent::Formula(formula) => (
+            "formula",
+            Some(workbook.display_formula_text(worksheet, addr, formula)),
+            Some(formula.kind().name()),
+            formula.cached_value().map(WireOutputValue::from_cell),
+        ),
     };
     let effective = cell_output(workbook, worksheet.id(), addr, cell_ref.cached_value())?;
-    Ok(json!({
-        "sheet": sheet,
-        "cell": addr.to_a1(),
-        "content": content,
-        "styleIndex": cell_ref.style_index(),
-        "value": effective,
-        "formula": formula,
-        "formulaKind": formula_kind,
-        "cached": cached,
-    }))
+    Ok(CellSnapshotView {
+        sheet,
+        cell: addr.to_a1(),
+        content,
+        style_index: cell_ref.style_index(),
+        value: effective,
+        formula,
+        formula_kind,
+        cached,
+    })
 }
 
 fn cell_output(
     workbook: &WorkbookHandle,
-    sheet_id: &teburu::teburu_core::ids::SheetId,
+    sheet_id: &SheetId,
     addr: CellAddr,
-    cached: Option<&teburu::teburu_core::value::CellValue>,
-) -> Result<JsonValue, WasmError> {
+    cached: Option<&CellValue>,
+) -> Result<WireOutputValue, WasmError> {
     // A value typed into a spilled cell replaces the last result there.
     let typed = cached.is_some_and(|value| !value.is_empty());
     if let Some(evaluation) = workbook.shown_evaluation()
@@ -821,18 +846,16 @@ fn cell_output(
                 .contains_key(&(sheet_id.clone(), addr)))
         && let Some(value) = evaluation.cell_value(sheet_id, addr)
     {
-        let output = raw_output_from_calc(value)
-            .map_err(|error| WasmError::invalid_argument(error.to_string()))?;
-        return output_value_json(&output);
+        return WireOutputValue::from_calc(value);
     }
-    output_value_json(&cached.map_or(OutputValue::Empty, raw_output_from_cell))
+    Ok(cached.map_or(WireOutputValue::Empty, WireOutputValue::from_cell))
 }
 
-fn effective_cell_value_json(
+fn effective_cell_value(
     workbook: &WorkbookHandle,
     sheet: &str,
     cell: &str,
-) -> Result<JsonValue, WasmError> {
+) -> Result<WireOutputValue, WasmError> {
     let addr = parse_cell_addr(cell)?;
     let worksheet = find_sheet(workbook, sheet)?;
     let cell = worksheet.data().get_compact(addr);

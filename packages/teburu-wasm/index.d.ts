@@ -589,7 +589,7 @@ export declare class Workbook {
   static fromBundleJson(json: string): Workbook;
   static fromBundleZip(bytes: Uint8Array): Workbook;
   static fromBundleBytes(bytes: Uint8Array, format?: 'json' | 'zip' | null): Workbook;
-  static fromBundleNdjson(entries: Record<string, Uint8Array | number[] | string>): Workbook;
+  static fromBundleNdjson(entries: Record<string, Uint8Array | ArrayBuffer | ArrayBufferView | number[] | string>): Workbook;
   free(): void;
   [Symbol.dispose](): void;
   info(): WorkbookInfo;
@@ -660,7 +660,7 @@ export declare class WorkbookRuntime {
   manifestDiagnostics(): DiagnosticDto[];
   dateSystem(): '1900' | '1904';
   setInput(name: string, value: HostInput): BatchOutcome;
-  setInputs(inputs: Record<string, HostInput>): BatchOutcome;
+  setInputs(inputs: Record<string, HostInput> | Array<[string, HostInput]>): BatchOutcome;
   setCellInputs(inputs: Array<{ sheet: string; cell: string; value: HostInput }>): BatchOutcome;
   setCellInput(sheet: string, cell: string, value: HostInput): BatchOutcome;
   applyInputDefaults(): BatchOutcome;
@@ -809,7 +809,7 @@ export declare class VbaSession {
   timeout(): VbaExecutionReport;
   cancel(): void;
   reset(): void;
-  state(): string;
+  state(): 'ready' | 'input_required' | 'completed' | 'failed' | 'cancelled';
   pending(): Record<string, unknown> | null;
   report(): VbaExecutionReport;
   events(): Array<Record<string, unknown>>;

@@ -69,6 +69,7 @@ async function main(): Promise<void> {
       void report;
     }
     const output: Record<string, OutputValueDto> = runtime.readOutputs();
+    runtime.setInputs([['quantity', 2], ['price', 3]]);
     const capability: CapabilityResultDto = { kind: 'environment_lookup', value: 'prod' };
     runtime.provideCapabilityResults({ cap: capability });
     const bytesOut: Uint8Array = workbook.emitWorkbook();
@@ -83,6 +84,11 @@ async function main(): Promise<void> {
     workbook.setValue('Sheet1', 'A1', { kind: 'form', fields: {} });
     // @ts-expect-error Workbook.setValue rejects blob envelopes at runtime
     workbook.setValue('Sheet1', 'A1', { kind: 'blob', name: 'a', media_type: null, data_base64: '' });
+    const ndjsonFromViews: Workbook = Workbook.fromBundleNdjson({
+      'manifest.json': new DataView(new ArrayBuffer(2)),
+      'nodes.ndjson': new ArrayBuffer(0),
+    });
+    ndjsonFromViews.free();
     const bundle: string = workbook.exportBundleJson();
     const restored: Workbook = Workbook.fromBundleJson(bundle);
     using _scopedWorkbook = restored;
@@ -104,8 +110,10 @@ async function main(): Promise<void> {
     onInput: () => 'Ada',
   });
   const vbaReport: VbaExecutionReport = session.runMacro('Ask', [1, 'x']);
+  const vbaState: VbaExecutionReport['state'] = session.state();
   const vbaVersion: number = Number(version) + schemaVersion;
   void vbaReport;
+  void vbaState;
   void vbaVersion;
   session.free();
   project.free();

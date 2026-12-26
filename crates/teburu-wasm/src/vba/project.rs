@@ -3,6 +3,7 @@ use super::{
     VbaSessionHandle, WasmError, json, json_to_js, map_facade, parse_project_forms,
     vba_args_from_js, wasm_bindgen, workbook_event_from_js,
 };
+use crate::error::{map_vba, map_vba_parse};
 
 #[wasm_bindgen(js_class = "VbaProject")]
 impl VbaProjectHandle {
@@ -234,7 +235,7 @@ impl VbaProjectHandle {
     pub fn verify_password(&self, password: &str) -> Result<bool, JsValue> {
         self.project
             .verify_password(password)
-            .map_err(|error| map_facade(teburu::FacadeError::Vba(error)).to_js())
+            .map_err(|error| map_vba(error).to_js())
     }
 
     /// Reads decoded VBA text after checking project access.
@@ -250,7 +251,7 @@ impl VbaProjectHandle {
     pub fn module_source(&self, name: &str, password: Option<String>) -> Result<String, JsValue> {
         self.project
             .ensure_executable_with_password(password.as_deref())
-            .map_err(|error| map_facade(teburu::FacadeError::Vba(error)).to_js())?;
+            .map_err(|error| map_vba(error).to_js())?;
         self.project
             .module(name)
             .map(|module| module.source.clone())
@@ -273,19 +274,8 @@ impl VbaProjectHandle {
         source: String,
         password: Option<String>,
     ) -> Result<VbaProjectHandle, JsValue> {
-        let project = self
-            .project
-            .with_module_source(name, source, password.as_deref())
-            .map_err(|error| map_facade(teburu::FacadeError::Vba(error)).to_js())?;
-        let program = Program::from_project(&project, &teburu::teburu_vba::ParserLimits::default())
-            .map_err(|error| map_facade(teburu::FacadeError::VbaParse(error)).to_js())?;
-        // Use the same sandbox as imported projects. A diagnostic in one
-        // procedure does not prevent inspecting or invoking other procedures.
-        Ok(Self {
-            project,
-            program: Some(program),
-            program_error: None,
-        })
+        self.with_module_source_internal(name, source, password.as_deref())
+            .map_err(|error| error.to_js())
     }
 
     /// Creates a resumable macro session for this project.
@@ -337,30 +327,72 @@ impl VbaProjectHandle {
         bytes: &[u8],
         limits: &teburu::teburu_core::Limits,
     ) -> Result<Self, WasmError> {
-        let project = VbaProject::parse_with_limits(bytes, limits)
-            .map_err(|error| map_facade(teburu::FacadeError::Vba(error)))?;
-        let parser_limits = teburu::teburu_vba::ParserLimits::default();
-        let (program, program_error) = match Program::from_project(&project, &parser_limits) {
-            Ok(program) => (Some(program), None),
-            Err(first_error) => {
-                // Keep readable modules inspectable when one module uses unsupported syntax
-                // (for example `AddressOf`). `parse_project_modules` disables structured
-                // file statements, so the error summary records every skipped module.
-                let partial = teburu::teburu_vba::parse_project_modules(&project, &parser_limits);
-                if partial.modules.is_empty() {
-                    (None, Some(first_error.to_string()))
-                } else {
-                    let program = Program::from_parsed(partial.modules);
-                    let summary = format_skipped_modules(&partial.diagnostics, &first_error);
-                    (Some(program), Some(summary))
-                }
-            }
-        };
+        let project = VbaProject::parse_with_limits(bytes, limits).map_err(map_vba)?;
+        let (program, program_error) = compile_project_partial(&project);
         Ok(Self {
             project,
             program,
             program_error,
         })
+    }
+
+    pub(crate) fn with_module_source_internal(
+        &self,
+        name: &str,
+        source: String,
+        password: Option<&str>,
+    ) -> Result<Self, WasmError> {
+        let project = self
+            .project
+            .with_module_source(name, source, password)
+            .map_err(map_vba)?;
+        let parser_limits = teburu::teburu_vba::ParserLimits::default();
+        match Program::from_project(&project, &parser_limits) {
+            Ok(program) => Ok(Self {
+                project,
+                program: Some(program),
+                program_error: None,
+            }),
+            Err(first_error) => {
+                // Keep unrelated broken modules from blocking edits to a valid
+                // module, while still rejecting syntax errors in the edited module.
+                let mut partial =
+                    teburu::teburu_vba::parse_project_modules(&project, &parser_limits);
+                let edited_parsed = partial
+                    .modules
+                    .iter()
+                    .any(|module| module.name.eq_ignore_ascii_case(name));
+                if !edited_parsed {
+                    let Some(edited_meta) = project.module(name) else {
+                        return Err(map_vba_parse(first_error));
+                    };
+                    match teburu::teburu_vba::parser::parse_module_named_structured(
+                        &edited_meta.source,
+                        Some(&edited_meta.name),
+                        &parser_limits,
+                    ) {
+                        Ok(module) => {
+                            partial.modules.push(teburu::teburu_vba::ParsedModule {
+                                name: edited_meta.name.clone(),
+                                kind: edited_meta.kind,
+                                module,
+                            });
+                            partial
+                                .diagnostics
+                                .retain(|diag| !diag.module.eq_ignore_ascii_case(name));
+                        }
+                        Err(parse_error) => return Err(map_vba_parse(parse_error)),
+                    }
+                }
+                let program = Program::from_parsed(partial.modules);
+                let summary = format_skipped_modules(&partial.diagnostics, &first_error);
+                Ok(Self {
+                    project,
+                    program: Some(program),
+                    program_error: Some(summary),
+                })
+            }
+        }
     }
 
     fn program_ref(&self) -> Result<&Program, WasmError> {
@@ -372,6 +404,26 @@ impl VbaProjectHandle {
                     .clone()
                     .unwrap_or_else(|| "VBA project could not be compiled".to_owned()),
             )),
+        }
+    }
+}
+
+fn compile_project_partial(project: &VbaProject) -> (Option<Program>, Option<String>) {
+    let parser_limits = teburu::teburu_vba::ParserLimits::default();
+    match Program::from_project(project, &parser_limits) {
+        Ok(program) => (Some(program), None),
+        Err(first_error) => {
+            // Keep readable modules inspectable and runnable when one module uses
+            // unsupported syntax. `parse_project_modules` disables structured file
+            // statements, so the error summary records every skipped module.
+            let partial = teburu::teburu_vba::parse_project_modules(project, &parser_limits);
+            if partial.modules.is_empty() {
+                (None, Some(first_error.to_string()))
+            } else {
+                let program = Program::from_parsed(partial.modules);
+                let summary = format_skipped_modules(&partial.diagnostics, &first_error);
+                (Some(program), Some(summary))
+            }
         }
     }
 }

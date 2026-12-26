@@ -422,8 +422,17 @@ impl HostServices for VbaBridgeHost {
                         if result.is_null() || result.is_undefined() {
                             // Fall through.
                         } else if let Some(button) = result.as_f64() {
-                            if button.is_finite() && button >= 0.0 {
-                                return HostReply::Ready(button as u32);
+                            match message_button_from_f64(button) {
+                                Ok(code) => return HostReply::Ready(code),
+                                Err(error) => {
+                                    self.record_error(error);
+                                    return HostReply::Denied {
+                                        code: "vba.host.callback_error".to_owned(),
+                                        detail:
+                                            "onMessage callback returned an invalid button number"
+                                                .to_owned(),
+                                    };
+                                }
                             }
                         } else {
                             self.record_error(WasmError::invalid_argument(
@@ -494,6 +503,22 @@ impl HostServices for VbaBridgeHost {
         }
         self.base.resolve_capability(request)
     }
+}
+
+fn message_button_from_f64(button: f64) -> Result<u32, WasmError> {
+    if !button.is_finite() || button.fract() != 0.0 || button < 0.0 || button > f64::from(u32::MAX)
+    {
+        return Err(WasmError::invalid_argument(format!(
+            "onMessage callback button {button} must be an integer in 0..={}",
+            u32::MAX
+        )));
+    }
+    u32::try_from(button as i64).map_err(|_| {
+        WasmError::invalid_argument(format!(
+            "onMessage callback button {button} must be an integer in 0..={}",
+            u32::MAX
+        ))
+    })
 }
 
 /// JS `VbaProject` handle (read-only `vbaProject.bin` inspection).
@@ -630,5 +655,77 @@ mod tests {
                 .iter()
                 .any(|proc| proc.module == "HookMod" && proc.name == "Hook")
         );
+    }
+
+    #[test]
+    fn partial_project_runs_valid_macros_and_allows_editing_valid_modules() {
+        use teburu::teburu_vba::{FixtureModule, VbaProjectBuilder};
+
+        let bytes = VbaProjectBuilder::new()
+            .with_module(FixtureModule::standard(
+                "GoodMod",
+                "Attribute VB_Name = \"GoodMod\"\r\nPublic Function Hello() As Long\r\n    Hello = 42\r\nEnd Function\r\n",
+            ))
+            .with_module(FixtureModule::standard(
+                "BadMod",
+                "Attribute VB_Name = \"BadMod\"\r\nPublic Sub Broken(\r\nEnd Sub\r\n",
+            ))
+            .build()
+            .expect("build fixture project");
+        let handle = VbaProjectHandle::parse_internal(&bytes).expect("partial parse");
+        let mut session =
+            VbaSessionHandle::from_project_handle(&handle, None).expect("session from partial");
+        let report = session.start_with_args("GoodMod.Hello", &[]).expect("run");
+        assert_eq!(report["state"], "completed");
+        assert_eq!(report["result"]["value"], 42);
+
+        // Editing a valid module in a partial project succeeds while keeping BadMod reported.
+        let edited = handle
+            .with_module_source_internal(
+                "GoodMod",
+                "Attribute VB_Name = \"GoodMod\"\r\nPublic Function Hello() As Long\r\n    Hello = 99\r\nEnd Function\r\n"
+                    .to_owned(),
+                None,
+            )
+            .expect("edit valid module");
+        assert!(
+            edited
+                .program_error
+                .as_deref()
+                .is_some_and(|msg| msg.contains("BadMod"))
+        );
+        let mut edited_session =
+            VbaSessionHandle::from_project_handle(&edited, None).expect("edited session");
+        let edited_report = edited_session
+            .start_with_args("GoodMod.Hello", &[])
+            .expect("run edited");
+        assert_eq!(edited_report["result"]["value"], 99);
+
+        // Introducing a syntax error in the edited module itself must still fail.
+        let broken = handle
+            .with_module_source_internal("GoodMod", "Public Sub Bad(\r\n".to_owned(), None)
+            .expect_err("syntax error in edited module must fail");
+        assert_eq!(broken.code, "teburu.vba_parse");
+    }
+
+    #[test]
+    fn message_button_validates_exact_u32_range() {
+        assert_eq!(message_button_from_f64(0.0).expect("0"), 0);
+        assert_eq!(message_button_from_f64(1.0).expect("1"), 1);
+        assert_eq!(
+            message_button_from_f64(f64::from(u32::MAX)).expect("u32::MAX"),
+            u32::MAX
+        );
+        for invalid in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            -1.0,
+            1.5,
+            f64::from(u32::MAX) + 1.0,
+        ] {
+            let err = message_button_from_f64(invalid).expect_err("invalid button must fail");
+            assert_eq!(err.code, "teburu.invalid_argument");
+        }
     }
 }

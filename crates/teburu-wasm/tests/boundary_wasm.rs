@@ -329,4 +329,14 @@ fn ndjson_byte_map_slices_views_and_rejects_invalid_bytes() {
     let error = WorkbookHandle::from_bundle_ndjson(bad.into()).expect_err("byte 256 must fail");
     let (_, code, _) = error_parts(error);
     assert_eq!(code, "teburu.invalid_argument");
+
+    // Sparse huge JS array must fail with invalid_argument instead of OOM-trapping WASM.
+    let sparse_map = js_sys::Object::new();
+    let sparse = js_sys::Array::new_with_length(1_000_000_000);
+    js_sys::Reflect::set(&sparse_map, &JsValue::from_str("manifest.json"), &sparse)
+        .expect("set sparse");
+    let sparse_err =
+        WorkbookHandle::from_bundle_ndjson(sparse_map.into()).expect_err("sparse array must fail");
+    let (_, sparse_code, _) = error_parts(sparse_err);
+    assert_eq!(sparse_code, "teburu.invalid_argument");
 }

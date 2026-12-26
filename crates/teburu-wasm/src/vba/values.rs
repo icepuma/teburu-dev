@@ -150,11 +150,23 @@ fn typed_vba_value(kind: &str, value: &JsonValue) -> Result<Value, WasmError> {
         }
         "longlong" => Ok(Value::LongLong(as_int()?)),
         "longptr" => Ok(Value::LongPtr(as_int()?)),
-        "single" => Ok(Value::Single(as_number()? as f32)),
+        "single" => {
+            let single = as_number()? as f32;
+            if !single.is_finite() {
+                return Err(WasmError::invalid_argument("VBA Single out of range"));
+            }
+            Ok(Value::Single(single))
+        }
         "double" => Ok(Value::Double(as_number()?)),
         "currency" => {
+            const MIN_SCALED: f64 = -9_223_372_036_854_775_808.0;
+            const MAX_SCALED_EXCL: f64 = 9_223_372_036_854_775_808.0;
             let number = as_number()?;
-            Ok(Value::Currency((number * 10_000.0).round() as i64))
+            let scaled = (number * 10_000.0).round();
+            if !scaled.is_finite() || !(MIN_SCALED..MAX_SCALED_EXCL).contains(&scaled) {
+                return Err(WasmError::invalid_argument("VBA Currency out of range"));
+            }
+            Ok(Value::Currency(scaled as i64))
         }
         "decimal" => {
             let text = as_text()?;
@@ -266,5 +278,31 @@ pub(super) fn vba_args_from_js(args: Option<JsValue>) -> Result<Vec<Value>, Wasm
     match json {
         JsonValue::Array(items) => items.iter().map(vba_value_from_json).collect(),
         other => Ok(vec![vba_value_from_json(&other)?]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_single_and_currency_reject_overflow() {
+        assert!(matches!(
+            typed_vba_value("single", &json!(1.5)).expect("valid single"),
+            Value::Single(_)
+        ));
+        assert!(matches!(
+            typed_vba_value("currency", &json!(123.4567)).expect("valid currency"),
+            Value::Currency(1_234_567)
+        ));
+        for (kind, value) in [
+            ("single", json!(1e308)),
+            ("single", json!(-1e308)),
+            ("currency", json!(1e20)),
+            ("currency", json!(-1e20)),
+        ] {
+            let err = typed_vba_value(kind, &value).expect_err("overflow must fail");
+            assert_eq!(err.code, "teburu.invalid_argument");
+        }
     }
 }

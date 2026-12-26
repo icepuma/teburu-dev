@@ -90,57 +90,149 @@ impl std::fmt::Display for WasmError {
 
 impl std::error::Error for WasmError {}
 
+/// Maps an OOXML error directly without routing through `FacadeError::Display`.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as Result::map_err callback"
+)]
+pub(crate) fn map_ooxml(source: teburu::teburu_ooxml::OoxmlError) -> WasmError {
+    let message = format!("OOXML error: {source}");
+    let variant = ooxml_variant(&source);
+    WasmError::new("teburu.ooxml", message)
+        .with_details(json!({"kind": "ooxml", "variant": variant}))
+}
+
+/// Maps a bundle error directly without routing through `FacadeError::Display`.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as Result::map_err callback"
+)]
+pub(crate) fn map_bundle(source: teburu::teburu_wire::bundle::BundleError) -> WasmError {
+    let message = format!("bundle error: {source}");
+    let variant = bundle_variant(&source);
+    WasmError::new("teburu.bundle", message)
+        .with_details(json!({"kind": "bundle", "variant": variant}))
+}
+
+/// Maps a workbook error directly without routing through `FacadeError::Display`.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as Result::map_err callback"
+)]
+pub(crate) fn map_workbook(source: teburu::teburu_core::workbook::WorkbookError) -> WasmError {
+    let message = format!("workbook error: {source}");
+    let variant = workbook_variant(&source);
+    WasmError::new("teburu.workbook", message)
+        .with_details(json!({"kind": "workbook", "variant": variant}))
+}
+
+/// Maps a document error directly without routing through `FacadeError::Display`.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as Result::map_err callback"
+)]
+pub(crate) fn map_document(source: teburu::teburu_core::document::DocumentError) -> WasmError {
+    let message = format!("document error: {source}");
+    let variant = document_variant(&source);
+    WasmError::new("teburu.document", message)
+        .with_details(json!({"kind": "document", "variant": variant}))
+}
+
+/// Maps a calculation evaluation error directly without routing through `FacadeError::Display`.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as Result::map_err callback"
+)]
+pub(crate) fn map_eval(source: teburu::teburu_calc::EvalError) -> WasmError {
+    let message = format!("evaluation error: {source}");
+    WasmError::new("teburu.evaluation", message)
+        .with_details(json!({"kind": "evaluation", "causeCode": source.code()}))
+}
+
+/// Maps a runtime wire error directly.
+#[cfg(feature = "runtime")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as Result::map_err callback"
+)]
+pub(crate) fn map_runtime_wire(
+    source: teburu::teburu_wire::runtime::RuntimeWireError,
+) -> WasmError {
+    let message = format!("runtime wire error: {source}");
+    let variant = runtime_wire_variant(&source);
+    WasmError::new("teburu.runtime_wire", message)
+        .with_details(json!({"kind": "runtime_wire", "variant": variant}))
+}
+
+/// Maps a VBA container/access error directly.
+#[cfg(feature = "vba")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as Result::map_err callback"
+)]
+pub(crate) fn map_vba(source: teburu::teburu_vba::VbaError) -> WasmError {
+    let message = format!("VBA error: {source}");
+    let variant = vba_variant(&source);
+    WasmError::new("teburu.vba", message).with_details(json!({"kind": "vba", "variant": variant}))
+}
+
+/// Maps a VBA parse error directly.
+#[cfg(feature = "vba")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as Result::map_err callback"
+)]
+pub(crate) fn map_vba_parse(source: teburu::teburu_vba::ParseError) -> WasmError {
+    let message = format!("VBA parse error: {source}");
+    WasmError::new("teburu.vba_parse", message)
+        .with_details(json!({"kind": "vba_parse", "causeCode": format!("{:?}", source.kind)}))
+}
+
+/// Maps a VBA runtime error directly.
+#[cfg(feature = "vba")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "used directly as Result::map_err callback"
+)]
+pub(crate) fn map_vba_runtime(source: teburu::teburu_vba::RuntimeError) -> WasmError {
+    let message = format!("VBA runtime error: {source}");
+    let code = source.code();
+    let number = source.vba_number();
+    WasmError::new("teburu.vba_runtime", message)
+        .with_details(json!({"kind": "vba_runtime", "causeCode": code, "vbaNumber": number}))
+}
+
 /// Maps a facade error to a stable JS error code and structured details.
+///
+/// Matches variants before formatting so core WASM builds (`--no-default-features`)
+/// do not pull `Display`/`Debug` code for disabled `runtime`/`vba` error types.
 pub(crate) fn map_facade(error: FacadeError) -> WasmError {
-    let message = error.to_string();
     match error {
-        FacadeError::Ooxml(source) => {
-            let variant = ooxml_variant(&source);
-            WasmError::new("teburu.ooxml", message)
-                .with_details(json!({"kind": "ooxml", "variant": variant}))
+        FacadeError::Ooxml(source) => map_ooxml(source),
+        FacadeError::Bundle(source) => map_bundle(source),
+        #[cfg(feature = "runtime")]
+        FacadeError::RuntimeWire(source) => map_runtime_wire(source),
+        #[cfg(feature = "runtime")]
+        FacadeError::Runtime(source) => {
+            let message = format!("runtime error: {source}");
+            map_runtime_error(&source, message)
         }
-        FacadeError::Bundle(source) => {
-            let variant = bundle_variant(&source);
-            WasmError::new("teburu.bundle", message)
-                .with_details(json!({"kind": "bundle", "variant": variant}))
-        }
-        FacadeError::RuntimeWire(source) => {
-            let variant = runtime_wire_variant(&source);
-            WasmError::new("teburu.runtime_wire", message)
-                .with_details(json!({"kind": "runtime_wire", "variant": variant}))
-        }
-        FacadeError::Runtime(source) => map_runtime_error(&source, message),
-        FacadeError::Workbook(source) => {
-            let variant = workbook_variant(&source);
-            WasmError::new("teburu.workbook", message)
-                .with_details(json!({"kind": "workbook", "variant": variant}))
-        }
-        FacadeError::Document(source) => {
-            let variant = document_variant(&source);
-            WasmError::new("teburu.document", message)
-                .with_details(json!({"kind": "document", "variant": variant}))
-        }
-        FacadeError::Evaluation(source) => WasmError::new("teburu.evaluation", message)
-            .with_details(json!({"kind": "evaluation", "causeCode": source.code()})),
-        FacadeError::Vba(source) => {
-            let variant = vba_variant(&source);
-            WasmError::new("teburu.vba", message)
-                .with_details(json!({"kind": "vba", "variant": variant}))
-        }
-        FacadeError::VbaParse(source) => WasmError::new("teburu.vba_parse", message)
-            .with_details(json!({"kind": "vba_parse", "causeCode": format!("{:?}", source.kind)})),
-        FacadeError::VbaRuntime(source) => {
-            let code = source.code();
-            let number = source.vba_number();
-            WasmError::new("teburu.vba_runtime", message).with_details(
-                json!({"kind": "vba_runtime", "causeCode": code, "vbaNumber": number}),
-            )
-        }
-        _ => WasmError::new("teburu.unknown", message).with_details(json!({"kind": "unknown"})),
+        FacadeError::Workbook(source) => map_workbook(source),
+        FacadeError::Document(source) => map_document(source),
+        FacadeError::Evaluation(source) => map_eval(source),
+        #[cfg(feature = "vba")]
+        FacadeError::Vba(source) => map_vba(source),
+        #[cfg(feature = "vba")]
+        FacadeError::VbaParse(source) => map_vba_parse(source),
+        #[cfg(feature = "vba")]
+        FacadeError::VbaRuntime(source) => map_vba_runtime(source),
+        _ => WasmError::new("teburu.unknown", "unknown facade error")
+            .with_details(json!({"kind": "unknown"})),
     }
 }
 
 /// Maps a runtime domain error to a stable code and details.
+#[cfg(feature = "runtime")]
 pub(crate) fn map_runtime_error(
     error: &teburu::teburu_runtime::RuntimeError,
     message: String,
@@ -200,12 +292,8 @@ pub(crate) fn map_runtime_error(
     };
     let details = match error {
         R::InvalidManifest { diagnostics } => {
-            let encoded =
-                teburu::teburu_wire::runtime::DiagnosticsDocumentDto::from_diagnostics(diagnostics)
-                    .ok()
-                    .and_then(|document| serde_json::to_value(document).ok())
-                    .and_then(|value| value.get("diagnostics").cloned())
-                    .unwrap_or_else(|| json!([]));
+            let encoded = serde_json::to_value(crate::util::diagnostics_to_dtos(diagnostics))
+                .unwrap_or_else(|_| json!([]));
             json!({"kind": "runtime", "variant": variant, "diagnostics": encoded})
         }
         R::LimitExceeded {
@@ -290,6 +378,7 @@ fn bundle_variant(error: &teburu::teburu_wire::bundle::BundleError) -> &'static 
     }
 }
 
+#[cfg(feature = "runtime")]
 fn runtime_wire_variant(error: &teburu::teburu_wire::runtime::RuntimeWireError) -> &'static str {
     use teburu::teburu_wire::runtime::RuntimeWireError as E;
     match error {
@@ -346,6 +435,7 @@ fn document_variant(error: &teburu::teburu_core::document::DocumentError) -> &'s
     }
 }
 
+#[cfg(feature = "vba")]
 fn vba_variant(error: &teburu::teburu_vba::VbaError) -> &'static str {
     use teburu::teburu_vba::VbaError as E;
     match error {

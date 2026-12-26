@@ -84,8 +84,8 @@ pub fn init_panic_hook() {
 pub fn parse_manifest(manifest: JsValue) -> Result<JsValue, JsValue> {
     let result = (|| -> Result<JsValue, WasmError> {
         let parsed = util::manifest_from_js(manifest)?;
-        let json = util::manifest_dto_json(&parsed)?;
-        util::json_to_js(json)
+        let dto = util::manifest_dto(&parsed)?;
+        util::to_js_serializable(&dto)
     })();
     result.map_err(|error| error.to_js())
 }
@@ -98,8 +98,7 @@ pub fn parse_manifest(manifest: JsValue) -> Result<JsValue, JsValue> {
 pub fn encode_manifest_json(manifest: JsValue) -> Result<String, JsValue> {
     let result = (|| -> Result<String, WasmError> {
         let parsed = util::manifest_from_js(manifest)?;
-        let json = util::manifest_dto_json(&parsed)?;
-        serde_json::to_string(&json).map_err(|error| WasmError::serialization(error.to_string()))
+        teburu::runtime::manifest_to_json(&parsed).map_err(error::map_facade)
     })();
     result.map_err(|error| error.to_js())
 }
@@ -107,13 +106,23 @@ pub fn encode_manifest_json(manifest: JsValue) -> Result<String, JsValue> {
 /// Returns the versioned bundle/schema summary for diagnostics.
 #[wasm_bindgen(js_name = "schemaInfo")]
 pub fn schema_info() -> Result<JsValue, JsValue> {
-    let value = serde_json::json!({
-        "version": env!("CARGO_PKG_VERSION"),
-        "manifestSchema": teburu::teburu_wire::runtime::MANIFEST_SCHEMA_ID,
-        "runtimeSchemaVersion": teburu::teburu_wire::runtime::RUNTIME_SCHEMA_VERSION,
-        "bundleSchema": teburu::teburu_wire::bundle::SCHEMA_ID,
-        "bundleSchemaVersion": teburu::teburu_wire::bundle::SCHEMA_VERSION,
-        "requestProtocolVersion": teburu::teburu_runtime::REQUEST_PROTOCOL_VERSION,
-    });
-    util::json_to_js(value).map_err(|error| error.to_js())
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct SchemaInfo<'a> {
+        version: &'a str,
+        manifest_schema: &'a str,
+        runtime_schema_version: u32,
+        bundle_schema: &'a str,
+        bundle_schema_version: u32,
+        request_protocol_version: u32,
+    }
+    let value = SchemaInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        manifest_schema: teburu::teburu_wire::runtime::MANIFEST_SCHEMA_ID,
+        runtime_schema_version: teburu::teburu_wire::runtime::RUNTIME_SCHEMA_VERSION,
+        bundle_schema: teburu::teburu_wire::bundle::SCHEMA_ID,
+        bundle_schema_version: teburu::teburu_wire::bundle::SCHEMA_VERSION,
+        request_protocol_version: teburu::teburu_runtime::REQUEST_PROTOCOL_VERSION,
+    };
+    util::to_js_serializable(&value).map_err(|error| error.to_js())
 }

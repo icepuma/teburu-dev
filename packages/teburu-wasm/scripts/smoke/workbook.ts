@@ -156,10 +156,28 @@ test('Workbook import, info, graph, recalc, edit, emit, and bundle parity', () =
       assert.equal(editWorkbook.getFormula('Sheet1', 'D1'), '=A1+1');
       editWorkbook.recalculate();
       assert.equal(editWorkbook.getValue('Sheet1', 'D1').value, 3);
+      // Unchanged edits must preserve cached evaluation and session state.
+      assert.deepEqual(
+        {
+          applied: editWorkbook.setFormula('Sheet1', 'D1', '=A1+1').applied,
+          unchanged: editWorkbook.setFormula('Sheet1', 'D1', '=A1+1').unchanged,
+          evaluated: editWorkbook.snapshot().evaluated,
+        },
+        { applied: false, unchanged: true, evaluated: true },
+      );
       assert.equal(editWorkbook.clearCell('Sheet1', 'D1').applied, true);
       assert.equal(editWorkbook.cell('Sheet1', 'D1').content, 'empty');
+      editWorkbook.recalculate();
+      assert.equal(editWorkbook.clearCell('Sheet1', 'D1').applied, false);
+      assert.equal(editWorkbook.snapshot().evaluated, true);
       assertTeburuError(() => editWorkbook.setFormula('Sheet1', 'D1', '   '), 'teburu.invalid_argument');
       assertTeburuError(() => editWorkbook.setValue('Missing', 'A1', 1), 'teburu.not_found');
+      const sparse: number[] = [];
+      sparse.length = 0x7fffffff;
+      assertTeburuError(
+        () => Workbook.fromBundleNdjson({ 'manifest.json': sparse }),
+        'teburu.invalid_argument',
+      );
     } finally {
       editWorkbook.free();
     }
@@ -318,6 +336,11 @@ test('profiled scalar edits preserve full results and reset after structural cha
       b.setValue('Sheet1', 'A2', 7);
     }
     compare(true);
+    // Repeated incremental recalc with no pending edits reuses the warm session.
+    const noop = book.recalculateProfiled({ incremental: true });
+    assert.equal(noop.profile.incremental, true);
+    assert.equal(noop.profile.dirtyCells, 0);
+    assert.equal(noop.profile.evaluatedFormulas, 0);
     for (const b of [book, reference]) b.setFormula('Sheet1', 'D1', '=A3+1');
     compare(false);
     for (const b of [book, reference]) b.setValue('Sheet1', 'D1', 22);
