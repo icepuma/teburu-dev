@@ -1,8 +1,9 @@
 use super::{
-    BindResult, BoundName, BoundReference, BoundStructuredReference, DIAG_CYCLE, DIAG_NAME_OPAQUE,
-    DIAG_UNSUPPORTED, DefinedNameDefinition, DefinedNameScope, DefinedNameTarget, EvalError,
-    Evaluator, ExcelError, FormulaContext, NameKey, NameResolution, Reference, ReferenceResolution,
-    Severity, SheetTarget, StructuredStatus, Value, normalize_range,
+    BindResult, BoundName, BoundReference, BoundStructuredReference, CellAddr, DIAG_CYCLE,
+    DIAG_NAME_OPAQUE, DIAG_UNSUPPORTED, DefinedNameDefinition, DefinedNameScope, DefinedNameTarget,
+    EvalError, Evaluator, ExcelError, FormulaContext, NameKey, NameResolution, Reference,
+    ReferenceResolution, Severity, SheetId, SheetTarget, StructuredStatus, Value,
+    is_reference_like_root, normalize_range,
 };
 
 impl Evaluator<'_> {
@@ -238,5 +239,110 @@ impl Evaluator<'_> {
         };
         self.name_stack.pop();
         result
+    }
+
+    pub(crate) fn evaluate_cycle_member(
+        &mut self,
+        sheet_id: &SheetId,
+        addr: CellAddr,
+    ) -> Result<Value, EvalError> {
+        let key = (sheet_id.clone(), addr);
+        if let Some(value) = self.overlays.get(&key) {
+            return Ok(value.clone());
+        }
+        if self.compiled.is_some()
+            && let Some(&index) = self.compiled_nodes.and_then(|nodes| nodes.get(&key))
+        {
+            return self.eval_compiled_cycle_index(index, sheet_id, addr);
+        }
+        let raw = self
+            .workbook
+            .sheet(sheet_id)
+            .and_then(|sheet| sheet.data().get_compact(addr))
+            .as_deref()
+            .and_then(|cell| cell.formula())
+            .map(|formula| formula.raw_text().to_owned());
+        let Some(raw) = raw else {
+            return Ok(Value::Empty);
+        };
+        let result = self.bind_runtime(sheet_id, &raw, Some(addr));
+        let BindResult {
+            bound, diagnostics, ..
+        } = result;
+        self.diagnostics.extend(diagnostics);
+        let Some(bound) = bound else {
+            return Ok(Value::Error(ExcelError::Value));
+        };
+        if self.track_evaluated {
+            self.evaluated_formula_cells.insert(key.clone());
+        }
+        let saved = self.replace_context(
+            &bound.sheet_id,
+            &bound.sheet_name,
+            bound.anchor.or(Some(addr)),
+            bound.context,
+            Vec::new(),
+        );
+        if self.trace_enabled {
+            self.trace_stack.push(key.clone());
+        }
+        let raw_result = self.eval_bound_root(&bound);
+        let processed = match raw_result {
+            Ok(value) => match self.deref_final(value) {
+                Ok(Value::Array(array)) => Ok(array
+                    .get(0, 0)
+                    .cloned()
+                    .unwrap_or(Value::Error(ExcelError::Calc))),
+                Ok(value) => Ok(value),
+                Err(error) => Err(error),
+            },
+            Err(error) => Err(error),
+        };
+        if self.trace_enabled {
+            self.trace_stack.pop();
+        }
+        self.restore_context(saved);
+        processed
+    }
+
+    pub(super) fn resolve_reference_text_inner(&mut self, text: &str) -> Result<Value, EvalError> {
+        self.reference_resolution_depth = self.reference_resolution_depth.saturating_add(1);
+        if self.reference_resolution_depth > self.limits.max_formula_depth {
+            self.reference_resolution_depth = self.reference_resolution_depth.saturating_sub(1);
+            return Err(EvalError::RecursionLimitExceeded {
+                limit: self.limits.max_formula_depth,
+            });
+        }
+        let result = self.resolve_reference_text_depth(text);
+        self.reference_resolution_depth = self.reference_resolution_depth.saturating_sub(1);
+        result
+    }
+
+    fn resolve_reference_text_depth(&mut self, text: &str) -> Result<Value, EvalError> {
+        self.fuel.consume(1)?;
+        let sheet_id = self.current_sheet_id.clone();
+        let anchor = self.current_anchor;
+        let raw = format!("={text}");
+        let result = self.bind_runtime(&sheet_id, &raw, anchor);
+        let Some(bound) = result.bound else {
+            return Ok(Value::Error(ExcelError::Ref));
+        };
+        if !is_reference_like_root(&bound.root) {
+            return Ok(Value::Error(ExcelError::Ref));
+        }
+        let saved = self.replace_context(
+            &bound.sheet_id,
+            &bound.sheet_name,
+            bound.anchor.or(anchor),
+            bound.context,
+            Vec::new(),
+        );
+        let eval_result = self.eval_expr(&bound.root);
+        self.restore_context(saved);
+        match eval_result {
+            Ok(Value::Reference(reference)) => Ok(Value::Reference(reference)),
+            Ok(Value::Error(_) | _) => Ok(Value::Error(ExcelError::Ref)),
+            Err(error) => Err(error),
+        }
     }
 }

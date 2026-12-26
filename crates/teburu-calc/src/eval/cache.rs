@@ -195,25 +195,39 @@ impl Evaluator<'_> {
         }
     }
 
-    fn spill_obstruction(&self, sheet_id: &SheetId, addr: CellAddr) -> Option<CellAddr> {
-        let key = (sheet_id.clone(), addr);
+    fn spill_obstruction(&self, anchor: &CellKey, addr: CellAddr) -> Option<CellAddr> {
+        let key = (anchor.0.clone(), addr);
         if self.overlays.contains_key(&key) {
             return Some(addr);
         }
         if self.spill_child_owner.contains_key(&key) {
             return Some(addr);
         }
-        if let Some(cell) = self
-            .workbook
-            .sheet(sheet_id)
-            .and_then(|sheet| sheet.data().get_compact(addr))
+        if let Some(sheet) = self.workbook.sheet(&anchor.0)
+            && let Some(cell) = sheet.data().get_compact(addr)
         {
             match cell.content() {
                 CellContent::Formula(_) => return Some(addr),
                 CellContent::Value(value)
                     if !matches!(value, teburu_core::value::CellValue::Empty) =>
                 {
-                    return Some(addr);
+                    let owns_cached_spill = anchor.1 != addr
+                        && sheet
+                            .data()
+                            .get_compact(anchor.1)
+                            .as_deref()
+                            .and_then(|c| c.formula())
+                            .is_some_and(|f| {
+                                matches!(
+                                    f.kind(),
+                                    teburu_core::sheet::FormulaKind::DynamicArray {
+                                        range: Some(imported)
+                                    } if imported.contains(addr)
+                                )
+                            });
+                    if !owns_cached_spill {
+                        return Some(addr);
+                    }
                 }
                 _ => {}
             }
@@ -282,7 +296,7 @@ impl Evaluator<'_> {
                     obstruction = Some(anchor);
                     break 'outer;
                 };
-                if let Some(obs) = self.spill_obstruction(&key.0, addr) {
+                if let Some(obs) = self.spill_obstruction(key, addr) {
                     obstruction = Some(obs);
                     break 'outer;
                 }

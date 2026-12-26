@@ -17,7 +17,7 @@ pub(crate) fn run_full_evaluation(
     mut profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
 ) -> Result<FullEvaluationOutput, EvalError> {
     let start = profile.as_ref().map_or(0., |p| (p.now)());
-    let (bound, prebound, mut graph) = prepare(workbook, registry, limits, profile.as_deref_mut());
+    let (compiled, mut graph) = prepare(workbook, registry, limits, profile.as_deref_mut());
     if let Some(p) = profile.as_mut() {
         p.data.prepare_ms = (p.now)() - start;
         p.data.formulas = graph.node_count();
@@ -37,7 +37,7 @@ pub(crate) fn run_full_evaluation(
     } else {
         Vec::new()
     };
-    let base_diagnostics = bound.diagnostics.clone();
+    let base_diagnostics = compiled.diagnostics.clone();
     let mut previous_state = SpillState::default();
     let mut dynamic_change_count = 0u32;
     let mut stabilization_change_count = 0u32;
@@ -75,7 +75,7 @@ pub(crate) fn run_full_evaluation(
             iterative_reports,
         ) = {
             let mut evaluator = Evaluator::new(workbook, registry, environment, limits)
-                .with_prebound(&prebound, &bound);
+                .with_compiled(&compiled, graph.node_by_cell_map());
             evaluator.profile = profile.as_mut().map(|p| (p.now, &mut p.data));
             evaluator.set_track_evaluated(false);
             evaluator.set_overlays(overlays.clone());
@@ -113,7 +113,7 @@ pub(crate) fn run_full_evaluation(
                                 reused += 1;
                                 value
                             } else {
-                                evaluator.evaluate_prebound_formula(
+                                evaluator.evaluate_compiled_formula(
                                     node_id,
                                     &node.sheet_id,
                                     node.address,
@@ -309,8 +309,7 @@ pub(crate) fn run_full_evaluation(
             return Ok(FullEvaluationOutput {
                 evaluation: current_evaluation,
                 graph,
-                bound,
-                prebound,
+                compiled,
             });
         }
         previous.clear();
@@ -322,23 +321,8 @@ pub(crate) fn run_full_evaluation(
             && !dynamic_truncated
             && current_evaluation.spills.is_empty()
         {
-            let seeds = graph
-                .nodes()
-                .iter()
-                .enumerate()
-                .filter_map(|(id, node)| {
-                    let unsafe_input = node.volatile
-                        || node.opaque
-                        || graph.dependencies_of(id).iter().any(|d| {
-                            !d.is_static()
-                                || matches!(
-                                    d,
-                                    crate::deps::Dependency::Name { .. }
-                                        | crate::deps::Dependency::External { .. }
-                                )
-                        });
-                    unsafe_input.then_some(id)
-                })
+            let seeds = (0..graph.node_count())
+                .filter(|&id| graph.has_unsafe_seed(id))
                 // Keep circular groups and their consumers on the normal path.
                 // New cycles require a changed dynamic edge. Its source is already a seed.
                 .chain(graph.dynamic_nodes())
@@ -347,7 +331,9 @@ pub(crate) fn run_full_evaluation(
             for id in graph.dependent_closure(&seeds) {
                 costs[id] = 0;
             }
-            previous = current_evaluation.values;
+            if costs.iter().any(|&c| c != 0) {
+                previous = current_evaluation.values;
+            }
         }
         previous_state = SpillState {
             anchors: current_evaluation.spills.clone(),

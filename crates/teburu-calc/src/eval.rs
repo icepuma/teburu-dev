@@ -31,6 +31,7 @@
 mod cache;
 mod calls;
 mod column;
+mod compiled;
 mod context;
 mod dereference;
 mod expression;
@@ -55,8 +56,8 @@ use teburu_core::workbook::{DefinedNameScope, Workbook};
 use teburu_formula::{BinaryOp, Expr};
 
 use crate::binder::{
-    BindOptions, BindResult, BoundWorkbook, DIAG_FUNCTION_UNKNOWN, DIAG_NAME_OPAQUE,
-    DIAG_SPILL_INVALID, ModelIndex, bind_formula_ast, bind_formula_in_index,
+    BindOptions, BindResult, DIAG_FUNCTION_UNKNOWN, DIAG_NAME_OPAQUE, DIAG_SPILL_INVALID,
+    ModelIndex, bind_formula_ast, bind_formula_in_index,
 };
 use crate::coerce::Locale;
 use crate::env::{CalcEnvironment, Fuel};
@@ -79,15 +80,6 @@ use crate::value::{
 
 /// Key identifying one cell in a workbook.
 pub type CellKey = (SheetId, CellAddr);
-
-/// Pre-bound formula cached by a workbook evaluation pass.
-#[derive(Debug, Clone)]
-pub(crate) enum PreboundCell {
-    /// Index into the paired [`BoundWorkbook::formulas`] vector.
-    Bound(usize),
-    /// Binder classified the formula as opaque.
-    Opaque,
-}
 
 /// Result of evaluating one formula or cell.
 #[derive(Debug, Clone, PartialEq)]
@@ -153,8 +145,8 @@ pub struct Evaluator<'a> {
     child_ms: f64,
     arrays: Vec<dereference::CachedArray>,
     sums: Vec<(crate::value::Area, f64, u64)>,
-    prebound: Option<&'a BTreeMap<CellKey, PreboundCell>>,
-    bound_workbook: Option<&'a BoundWorkbook>,
+    compiled: Option<&'a crate::compiled::CompiledWorkbook>,
+    compiled_nodes: Option<&'a BTreeMap<CellKey, usize>>,
     diagnostics: Vec<Diagnostic>,
     spill_enabled: bool,
     spill_budget: u64,
@@ -239,8 +231,8 @@ impl<'a> Evaluator<'a> {
             child_ms: 0.,
             arrays: Vec::new(),
             sums: Vec::new(),
-            prebound: None,
-            bound_workbook: None,
+            compiled: None,
+            compiled_nodes: None,
             diagnostics: Vec::new(),
             spill_enabled: false,
             spill_budget: limits.max_array_cells,
@@ -407,16 +399,15 @@ impl<'a> Evaluator<'a> {
         ));
     }
 
-    /// Installs pre-bound formulas for cell evaluation (used by workbook
-    /// evaluation to avoid rebinding on demand).
+    /// Installs compiled flat-arena formulas for workbook evaluation.
     #[must_use]
-    pub(crate) fn with_prebound(
+    pub(crate) fn with_compiled(
         mut self,
-        prebound: &'a BTreeMap<CellKey, PreboundCell>,
-        bound_workbook: &'a BoundWorkbook,
+        compiled: &'a crate::compiled::CompiledWorkbook,
+        nodes: &'a BTreeMap<CellKey, usize>,
     ) -> Self {
-        self.prebound = Some(prebound);
-        self.bound_workbook = Some(bound_workbook);
+        self.compiled = Some(compiled);
+        self.compiled_nodes = Some(nodes);
         self
     }
 
@@ -677,57 +668,10 @@ impl<'a> Evaluator<'a> {
         raw: &str,
     ) -> Result<Value, EvalError> {
         let key = (sheet_id.clone(), addr);
-        let prebound_entry: Option<&'a PreboundCell> =
-            self.prebound.and_then(|prebound| prebound.get(&key));
-        if let Some(entry) = prebound_entry {
-            return match entry {
-                PreboundCell::Bound(index) => {
-                    let Some(bound) = self
-                        .bound_workbook
-                        .and_then(|workbook| workbook.formulas.get(*index))
-                        .and_then(|entry| entry.result.bound.as_ref())
-                    else {
-                        if self.track_evaluated {
-                            self.evaluated_formula_cells.insert(key);
-                        }
-                        return Ok(Value::Error(ExcelError::Value));
-                    };
-                    if self.track_evaluated {
-                        self.evaluated_formula_cells.insert(key.clone());
-                    }
-                    if self.spill_enabled {
-                        self.clear_spill_for_anchor(&key);
-                    }
-                    let saved = self.replace_context(
-                        &bound.sheet_id,
-                        &bound.sheet_name,
-                        bound.anchor.or(Some(addr)),
-                        bound.context,
-                        Vec::new(),
-                    );
-                    if self.trace_enabled {
-                        self.trace_stack.push(key.clone());
-                    }
-                    let raw_result = self.eval_bound_root(bound);
-                    let processed = self.finish_formula_value(
-                        &key,
-                        bound.context,
-                        bound.sheet_name.as_str(),
-                        raw_result,
-                    );
-                    if self.trace_enabled {
-                        self.trace_stack.pop();
-                    }
-                    self.restore_context(saved);
-                    processed
-                }
-                PreboundCell::Opaque => {
-                    if self.track_evaluated {
-                        self.evaluated_formula_cells.insert(key);
-                    }
-                    Ok(Value::Error(ExcelError::Value))
-                }
-            };
+        if self.compiled.is_some()
+            && let Some(&index) = self.compiled_nodes.and_then(|nodes| nodes.get(&key))
+        {
+            return self.eval_compiled_cell_entry(index, &key, addr);
         }
         let result = self.bind_runtime(sheet_id, raw, Some(addr));
         let BindResult {
@@ -778,125 +722,6 @@ impl<'a> Evaluator<'a> {
         let result = self.eval_expr_inner(expr);
         self.expr_depth -= 1;
         result
-    }
-
-    pub(crate) fn evaluate_cycle_member(
-        &mut self,
-        sheet_id: &SheetId,
-        addr: CellAddr,
-    ) -> Result<Value, EvalError> {
-        let key = (sheet_id.clone(), addr);
-        if let Some(value) = self.overlays.get(&key) {
-            return Ok(value.clone());
-        }
-        let bound: BoundFormula = {
-            let prebound_entry = self.prebound.and_then(|prebound| prebound.get(&key));
-            match prebound_entry {
-                Some(PreboundCell::Bound(index)) => {
-                    if let Some(bound) = self
-                        .bound_workbook
-                        .and_then(|workbook| workbook.formulas.get(*index))
-                        .and_then(|entry| entry.result.bound.as_ref())
-                    {
-                        bound.clone()
-                    } else {
-                        return Ok(Value::Error(ExcelError::Value));
-                    }
-                }
-                Some(PreboundCell::Opaque) | None => {
-                    let raw = self
-                        .workbook
-                        .sheet(sheet_id)
-                        .and_then(|sheet| sheet.data().get_compact(addr))
-                        .as_deref()
-                        .and_then(|cell| cell.formula())
-                        .map(|formula| formula.raw_text().to_owned());
-                    let Some(raw) = raw else {
-                        return Ok(Value::Empty);
-                    };
-                    let result = self.bind_runtime(sheet_id, &raw, Some(addr));
-                    let BindResult {
-                        bound, diagnostics, ..
-                    } = result;
-                    self.diagnostics.extend(diagnostics);
-                    match bound {
-                        Some(bound) => bound,
-                        None => return Ok(Value::Error(ExcelError::Value)),
-                    }
-                }
-            }
-        };
-        if self.track_evaluated {
-            self.evaluated_formula_cells.insert(key.clone());
-        }
-        let saved = self.replace_context(
-            &bound.sheet_id,
-            &bound.sheet_name,
-            bound.anchor.or(Some(addr)),
-            bound.context,
-            Vec::new(),
-        );
-        if self.trace_enabled {
-            self.trace_stack.push(key.clone());
-        }
-        let raw_result = self.eval_bound_root(&bound);
-        let processed = match raw_result {
-            Ok(value) => match self.deref_final(value) {
-                Ok(Value::Array(array)) => Ok(array
-                    .get(0, 0)
-                    .cloned()
-                    .unwrap_or(Value::Error(ExcelError::Calc))),
-                Ok(value) => Ok(value),
-                Err(error) => Err(error),
-            },
-            Err(error) => Err(error),
-        };
-        if self.trace_enabled {
-            self.trace_stack.pop();
-        }
-        self.restore_context(saved);
-        processed
-    }
-
-    fn resolve_reference_text_inner(&mut self, text: &str) -> Result<Value, EvalError> {
-        self.reference_resolution_depth = self.reference_resolution_depth.saturating_add(1);
-        if self.reference_resolution_depth > self.limits.max_formula_depth {
-            self.reference_resolution_depth = self.reference_resolution_depth.saturating_sub(1);
-            return Err(EvalError::RecursionLimitExceeded {
-                limit: self.limits.max_formula_depth,
-            });
-        }
-        let result = self.resolve_reference_text_depth(text);
-        self.reference_resolution_depth = self.reference_resolution_depth.saturating_sub(1);
-        result
-    }
-
-    fn resolve_reference_text_depth(&mut self, text: &str) -> Result<Value, EvalError> {
-        self.fuel.consume(1)?;
-        let sheet_id = self.current_sheet_id.clone();
-        let anchor = self.current_anchor;
-        let raw = format!("={text}");
-        let result = self.bind_runtime(&sheet_id, &raw, anchor);
-        let Some(bound) = result.bound else {
-            return Ok(Value::Error(ExcelError::Ref));
-        };
-        if !is_reference_like_root(&bound.root) {
-            return Ok(Value::Error(ExcelError::Ref));
-        }
-        let saved = self.replace_context(
-            &bound.sheet_id,
-            &bound.sheet_name,
-            bound.anchor.or(anchor),
-            bound.context,
-            Vec::new(),
-        );
-        let eval_result = self.eval_expr(&bound.root);
-        self.restore_context(saved);
-        match eval_result {
-            Ok(Value::Reference(reference)) => Ok(Value::Reference(reference)),
-            Ok(Value::Error(_) | _) => Ok(Value::Error(ExcelError::Ref)),
-            Err(error) => Err(error),
-        }
     }
 }
 

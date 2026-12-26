@@ -16,6 +16,15 @@ fn matrix_from_arg(
     args: &[CallArg<'_>],
     index: usize,
 ) -> FunctionResult<(usize, usize, Vec<Vec<f64>>)> {
+    matrix_from_arg_checked(ctx, args, index, true)
+}
+
+fn matrix_from_arg_checked(
+    ctx: &mut dyn FunctionContext,
+    args: &[CallArg<'_>],
+    index: usize,
+    enforce_dim: bool,
+) -> FunctionResult<(usize, usize, Vec<Vec<f64>>)> {
     let raw = arg_raw(ctx, args, index)?;
     if let Value::Error(error) = raw {
         return Err(error.into());
@@ -23,7 +32,7 @@ fn matrix_from_arg(
     let array = value_to_array(ctx, &raw)?;
     let rows = array.rows();
     let cols = array.cols();
-    if rows > MAX_MATRIX_DIM || cols > MAX_MATRIX_DIM {
+    if enforce_dim && (rows > MAX_MATRIX_DIM || cols > MAX_MATRIX_DIM) {
         return Err(matrix_dimension_exceeded());
     }
     let mut matrix = Vec::with_capacity(rows);
@@ -181,12 +190,28 @@ pub(super) fn fn_mmult(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
 ) -> FunctionResult<Value> {
-    let (rows_a, cols_a, a) = matrix_from_arg(ctx, args, 0)?;
-    let (rows_b, cols_b, b) = matrix_from_arg(ctx, args, 1)?;
+    const MAX_MMULT_OPS: usize = 4_000_000;
+    let (rows_a, cols_a, a) = matrix_from_arg_checked(ctx, args, 0, false)?;
+    let (rows_b, cols_b, b) = matrix_from_arg_checked(ctx, args, 1, false)?;
     if cols_a != rows_b {
         return Err(ExcelError::Value.into());
     }
-    consume_matrix_fuel(ctx, rows_a.saturating_mul(cols_a).saturating_mul(cols_b))?;
+    let out_cells = (rows_a as u64).saturating_mul(cols_b as u64);
+    if out_cells > ctx.max_array_cells() {
+        return Err(EvalError::ArrayLimitExceeded {
+            cells: out_cells,
+            limit: ctx.max_array_cells(),
+        }
+        .into());
+    }
+    let ops = rows_a.saturating_mul(cols_a).saturating_mul(cols_b);
+    if ops > MAX_MMULT_OPS {
+        return Err(FunctionError::Eval(EvalError::ResourceLimitExceeded {
+            resource: "matrix_ops",
+            limit: MAX_MMULT_OPS as u64,
+        }));
+    }
+    consume_matrix_fuel(ctx, ops)?;
     let mut values = Vec::with_capacity(rows_a.saturating_mul(cols_b));
     for row in 0..rows_a {
         for col in 0..cols_b {

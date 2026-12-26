@@ -67,6 +67,11 @@ pub static FUNCTION_METADATA: &[FunctionMetadata] = &[
         aliases: &[],
     },
     FunctionMetadata {
+        name: "ANCHORARRAY",
+        future_prefixes: &[FunctionPrefix::Xlfn],
+        aliases: &[],
+    },
+    FunctionMetadata {
         name: "LET",
         future_prefixes: &[FunctionPrefix::Xlfn],
         aliases: &[],

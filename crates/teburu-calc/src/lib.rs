@@ -235,6 +235,7 @@
 
 pub mod binder;
 pub mod coerce;
+pub(crate) mod compiled;
 pub mod criteria;
 pub mod deps;
 pub mod engine;

@@ -49,6 +49,7 @@ use trace::{attach_spill_trace, build_trace};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::OnceLock;
 
 use teburu_core::address::CellAddr;
 use teburu_core::diagnostic::{Diagnostic, DiagnosticCategory, DiagnosticLocation, Severity};
@@ -58,14 +59,15 @@ use teburu_core::sheet::{Cell, Formula as CoreFormula};
 use teburu_core::value::{CellValue, ExcelError};
 use teburu_core::workbook::{CalcSettings, Workbook};
 
-use crate::binder::{BoundWorkbook, bind_measured_workbook};
+use crate::binder::{BoundWorkbook, bind_measured_workbook, stream_bind_workbook};
+use crate::compiled::CompiledWorkbook;
 use crate::env::{CalcEnvironment, MockEnvironment};
 use crate::error::{
     DIAG_DYNAMIC_PASS_LIMIT, DIAG_ITERATIVE_MAX_ITERATIONS, DIAG_ITERATIVE_OSCILLATION,
     DIAG_STABILIZATION_LIMIT, EvalError,
 };
-use crate::eval::{CellKey, Evaluator, PreboundCell, bind_options_for};
-use crate::graph::{CalcGraph, CalcNodeId, build_calc_graph};
+use crate::eval::{CellKey, Evaluator, bind_options_for};
+use crate::graph::{CalcGraph, CalcGraphBuilder, CalcNodeId};
 use crate::registry::FunctionRegistry;
 use crate::spill::{SpillInfo, SpillState};
 use crate::trace::{CellTrace, CycleTrace, DynamicEdge, DynamicReferenceTrace, EvaluationTrace};
@@ -402,6 +404,24 @@ impl RecalcResult {
     }
 }
 
+#[derive(Default)]
+struct LazyBound(OnceLock<BoundWorkbook>);
+
+impl Clone for LazyBound {
+    fn clone(&self) -> Self {
+        Self(OnceLock::new())
+    }
+}
+
+impl fmt::Debug for LazyBound {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("LazyBound")
+            .field("cached", &self.0.get().is_some())
+            .finish()
+    }
+}
+
 /// Incremental workbook calculation session.
 ///
 /// See the [module documentation](self) for behavior, determinism, and limits.
@@ -411,8 +431,8 @@ pub struct WorkbookSession<'a> {
     environment: Box<dyn CalcEnvironment + 'a>,
     limits: Limits,
     options: EngineOptions,
-    bound: BoundWorkbook,
-    prebound: BTreeMap<CellKey, PreboundCell>,
+    compiled: CompiledWorkbook,
+    bound: LazyBound,
     graph: CalcGraph,
     overlays: BTreeMap<CellKey, Value>,
     evaluation: WorkbookEvaluation,
@@ -537,7 +557,10 @@ impl<'a> WorkbookSession<'a> {
     /// Returns the bound workbook formulas for this session.
     #[must_use]
     pub fn bound_workbook(&self) -> &BoundWorkbook {
-        &self.bound
+        self.bound.0.get_or_init(|| {
+            let options = bind_options_for(&self.registry, &self.limits, None);
+            bind_measured_workbook(&self.workbook, &options, None)
+        })
     }
 
     /// Returns whether there are un-recalculated pending edits/overlays.
@@ -683,8 +706,8 @@ impl<'a> WorkbookSession<'a> {
             &self.options,
             profile,
         )?;
-        self.bound = output.bound;
-        self.prebound = output.prebound;
+        self.compiled = output.compiled;
+        self.bound = LazyBound::default();
         self.graph = output.graph;
         self.evaluation = output.evaluation;
         self.has_calculated = true;
@@ -737,19 +760,18 @@ struct RoundOutput {
 }
 
 /// Output of a full workbook evaluation, including the updated graph and
-/// prebound formula cache used by sessions.
+/// compact compiled formula IR used by sessions.
 pub(crate) struct FullEvaluationOutput {
     pub(crate) evaluation: WorkbookEvaluation,
     pub(crate) graph: CalcGraph,
-    pub(crate) bound: BoundWorkbook,
-    pub(crate) prebound: BTreeMap<CellKey, PreboundCell>,
+    pub(crate) compiled: CompiledWorkbook,
 }
 
 pub(crate) fn bind_state(
     workbook: &Workbook,
     registry: &FunctionRegistry,
     limits: &Limits,
-) -> (BoundWorkbook, BTreeMap<CellKey, PreboundCell>, CalcGraph) {
+) -> (CompiledWorkbook, CalcGraph) {
     prepare(workbook, registry, limits, None)
 }
 
@@ -758,24 +780,21 @@ fn prepare(
     registry: &FunctionRegistry,
     limits: &Limits,
     mut profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
-) -> (BoundWorkbook, BTreeMap<CellKey, PreboundCell>, CalcGraph) {
+) -> (CompiledWorkbook, CalcGraph) {
     let options = bind_options_for(registry, limits, None);
-    let bound = bind_measured_workbook(workbook, &options, profile.as_deref_mut());
-    let mut prebound = BTreeMap::new();
-    for (index, entry) in bound.formulas.iter().enumerate() {
-        let key = (entry.sheet_id.clone(), entry.address);
-        if entry.result.bound.is_some() {
-            prebound.insert(key, PreboundCell::Bound(index));
-        } else {
-            prebound.insert(key, PreboundCell::Opaque);
-        }
-    }
+    let mut compiled = CompiledWorkbook::new();
+    let mut builder = CalcGraphBuilder::new();
+    let diagnostics = stream_bind_workbook(workbook, &options, profile.as_deref_mut(), |entry| {
+        compiled.push_bound_cell(entry, registry);
+        builder.push_cell(entry);
+    });
+    compiled.finish(diagnostics);
     let start = profile.as_ref().map_or(0., |p| (p.now)());
-    let graph = build_calc_graph(workbook, &bound);
+    let graph = builder.finish();
     if let Some(p) = profile {
         p.data.graph_ms = (p.now)() - start;
     }
-    (bound, prebound, graph)
+    (compiled, graph)
 }
 
 fn engine_diagnostic(

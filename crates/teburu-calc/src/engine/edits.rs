@@ -143,6 +143,51 @@ impl WorkbookSession<'_> {
             }
         };
         if changed || old_was_formula || new_is_formula {
+            // Once a cell inside an imported dynamic spill range is edited,
+            // clear that anchor's imported range so recalculation sees the
+            // new value as an obstruction instead of a cached spill child.
+            let stale_anchors: Vec<CellAddr> = self
+                .evaluation
+                .spills
+                .iter()
+                .filter(|((s, a), info)| s == sheet_id && *a != addr && info.bounds.contains(addr))
+                .map(|((_, a), _)| *a)
+                .collect();
+            if !stale_anchors.is_empty()
+                && let Some(sheet) = self.workbook.sheet_mut(sheet_id)
+            {
+                for anchor in stale_anchors {
+                    let cleared = sheet.data().get_compact(anchor).and_then(|cell| {
+                        let formula = cell.formula()?;
+                        matches!(
+                            formula.kind(),
+                            teburu_core::sheet::FormulaKind::DynamicArray { range: Some(r) }
+                                if r.contains(addr)
+                        )
+                        .then(|| {
+                            let updated = CoreFormula::new(
+                                formula.raw_text().to_owned(),
+                                teburu_core::sheet::FormulaKind::dynamic_array(None),
+                            )
+                            .with_cached(formula.cached_value().cloned());
+                            let mut next = Cell::from_formula(updated);
+                            if let Some(style) = cell.style_index() {
+                                next = next.with_style_index(style);
+                            }
+                            if let Some(cm) = cell.metadata_cm() {
+                                next = next.with_metadata_cm(cm);
+                            }
+                            if let Some(vm) = cell.metadata_vm() {
+                                next = next.with_metadata_vm(vm);
+                            }
+                            next
+                        })
+                    });
+                    if let Some(next) = cleared {
+                        sheet.data_mut().insert(anchor, next);
+                    }
+                }
+            }
             self.pending_edits.insert(key);
             if old_was_formula || new_is_formula {
                 self.pending_formula_change = true;

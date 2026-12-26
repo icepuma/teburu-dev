@@ -198,8 +198,18 @@ impl Runs {
         rectangles: impl Iterator<Item = BTreeSet<(SheetId, Rect)>>,
     ) -> Self {
         let mut result = Self::default();
+        let all_refs: Vec<BTreeSet<(SheetId, Rect)>> = rectangles.collect();
+        // Count how many distinct nodes read each rectangle. Repeated rectangles
+        // must stay in fixed runs so `connect_all` routes them through one node
+        // instead of merging them into moving runs that blow up edge counts.
+        let mut freq: HashMap<(SheetId, Rect), u32> = HashMap::new();
+        for refs in &all_refs {
+            for entry in refs {
+                *freq.entry(entry.clone()).or_default() += 1;
+            }
+        }
         let mut above = BTreeMap::<u32, usize>::new();
-        for (id, (node, refs)) in nodes.iter().zip(rectangles).enumerate() {
+        for (id, (node, refs)) in nodes.iter().zip(all_refs).enumerate() {
             let addr = node.address;
             let left = id.checked_sub(1).filter(|&p| {
                 let prev = &nodes[p];
@@ -211,6 +221,7 @@ impl Runs {
                 nodes[p].sheet_id == node.sheet_id && nodes[p].address.row() + 1 == addr.row()
             });
             for (sheet, rect) in refs {
+                let is_repeated = freq.get(&(sheet.clone(), rect)).copied().unwrap_or(0) >= 2;
                 let mut matched = None;
                 'neighbors: for (neighbor, horizontal) in [(up, false), (left, true)] {
                     let Some(prev) = neighbor else { continue };
@@ -218,7 +229,19 @@ impl Runs {
                     for k in 0..result.ids_for(prev).len().min(32) {
                         let index = result.ids_for(prev)[k];
                         let run = &mut result.runs[index];
-                        if run.sheet == sheet && run.extend(prev, id, horizontal, rect) {
+                        if run.sheet != sheet {
+                            continue;
+                        }
+                        let base_repeated = run.end == 0
+                            && freq
+                                .get(&(run.sheet.clone(), run.base))
+                                .copied()
+                                .unwrap_or(0)
+                                >= 2;
+                        if (is_repeated || base_repeated) && rect != run.base {
+                            continue;
+                        }
+                        if run.extend(prev, id, horizontal, rect) {
                             matched = Some(index);
                             break 'neighbors;
                         }
@@ -241,11 +264,98 @@ impl Runs {
             }
             result.ends.push(result.ids.len());
         }
+        drop(freq);
         result.next = vec![usize::MAX; result.runs.len()];
         let mut last = HashMap::new();
         for (id, run) in result.runs.iter_mut().enumerate() {
             if run.is_fixed()
                 && let Some(previous) = last.insert((run.sheet.clone(), run.base), id)
+            {
+                result.next[previous] = id;
+                run.repeated = true;
+                continue;
+            }
+            result
+                .reverse
+                .entry(run.sheet.clone())
+                .or_default()
+                .insert(id, run.envelope());
+        }
+        result
+    }
+
+    pub(super) fn build_compact(
+        nodes: &[CalcNode],
+        sheets: &[(SheetId, Box<str>)],
+        offsets: &[u32],
+        flat_rects: &[(u32, Rect)],
+    ) -> Self {
+        let mut result = Self::default();
+        let mut freq: HashMap<(u32, Rect), u32> = HashMap::new();
+        for &entry in flat_rects {
+            *freq.entry(entry).or_default() += 1;
+        }
+        let mut run_sheet: Vec<u32> = Vec::new();
+        let mut above = BTreeMap::<u32, usize>::new();
+        for (id, node) in nodes.iter().enumerate() {
+            let start = offsets[id] as usize;
+            let end = offsets[id + 1] as usize;
+            let addr = node.address;
+            let left = id.checked_sub(1).filter(|&p| {
+                let prev = &nodes[p];
+                prev.sheet_id == node.sheet_id
+                    && prev.address.row() == addr.row()
+                    && prev.address.col() + 1 == addr.col()
+            });
+            let up = above.insert(addr.col(), id).filter(|&p| {
+                nodes[p].sheet_id == node.sheet_id && nodes[p].address.row() + 1 == addr.row()
+            });
+            for &(sheet_idx, rect) in &flat_rects[start..end] {
+                let is_repeated = freq.get(&(sheet_idx, rect)).copied().unwrap_or(0) >= 2;
+                let mut matched = None;
+                'neighbors: for (neighbor, horizontal) in [(up, false), (left, true)] {
+                    let Some(prev) = neighbor else { continue };
+                    for k in 0..result.ids_for(prev).len().min(32) {
+                        let index = result.ids_for(prev)[k];
+                        if run_sheet[index] != sheet_idx {
+                            continue;
+                        }
+                        let run = &mut result.runs[index];
+                        let base_repeated = run.end == 0
+                            && freq.get(&(sheet_idx, run.base)).copied().unwrap_or(0) >= 2;
+                        if (is_repeated || base_repeated) && rect != run.base {
+                            continue;
+                        }
+                        if run.extend(prev, id, horizontal, rect) {
+                            matched = Some(index);
+                            break 'neighbors;
+                        }
+                    }
+                }
+                result.ids.push(matched.unwrap_or_else(|| {
+                    run_sheet.push(sheet_idx);
+                    result.runs.push(Run {
+                        sheet: sheets[sheet_idx as usize].0.clone(),
+                        base: rect,
+                        first: id,
+                        stride: 1,
+                        end: 0,
+                        horizontal: false,
+                        head: false,
+                        tail: false,
+                        repeated: false,
+                    });
+                    result.runs.len() - 1
+                }));
+            }
+            result.ends.push(result.ids.len());
+        }
+        drop(freq);
+        result.next = vec![usize::MAX; result.runs.len()];
+        let mut last: HashMap<(u32, Rect), usize> = HashMap::new();
+        for (id, run) in result.runs.iter_mut().enumerate() {
+            if run.is_fixed()
+                && let Some(previous) = last.insert((run_sheet[id], run.base), id)
             {
                 result.next[previous] = id;
                 run.repeated = true;
@@ -513,5 +623,66 @@ mod tests {
         assert_eq!(graph.consumers(&sheet, rect).len(), 1_000);
         let closure = graph.dependent_closure(&BTreeSet::from([1, 3]));
         assert_eq!(closure.len(), 1_002);
+    }
+
+    #[test]
+    fn repeated_fixed_rectangles_stay_linear_on_grid() {
+        let sheet = SheetId::derive_str(&["S"]);
+        let rows = 500u32;
+        let cols = 20u32;
+        let mut nodes = Vec::with_capacity((rows * cols) as usize);
+        let mut refs = Vec::with_capacity((rows * cols) as usize);
+        for row in 1..=rows {
+            for col in 1..=cols {
+                nodes.push(CalcNode {
+                    sheet_id: sheet.clone(),
+                    sheet_name: "S".into(),
+                    address: CellAddr::new(row, col).expect("address"),
+                    opaque: false,
+                    volatile: false,
+                    dynamic: false,
+                });
+                // Every column shares a fixed column rectangle, plus a growing prefix in col 1.
+                let fixed = Rect {
+                    top_row: 11,
+                    bottom_row: 867,
+                    left_col: col,
+                    right_col: col,
+                };
+                let mut node_refs = BTreeSet::new();
+                node_refs.insert((sheet.clone(), fixed));
+                if col == 1 {
+                    node_refs.insert((
+                        sheet.clone(),
+                        Rect {
+                            top_row: 1,
+                            bottom_row: row,
+                            left_col: 1,
+                            right_col: 1,
+                        },
+                    ));
+                }
+                refs.push(node_refs);
+            }
+        }
+        let total = nodes.len();
+        let index = Runs::build(&nodes, refs.into_iter());
+        assert!(index.distinct().count() <= cols as usize + 5);
+        let workbook = Workbook::new(WorkbookId::derive(&[b"grid"]));
+        let bound = crate::bind_workbook(&workbook, &crate::BindOptions::default());
+        let mut graph = CalcGraph::from_bound_workbook(&workbook, &bound);
+        for (id, node) in nodes.iter().enumerate() {
+            graph
+                .anchor_index
+                .insert(node.sheet_id.clone(), node.address, id);
+        }
+        graph.nodes = nodes;
+        graph.static_index = index;
+        let routing = graph.route(total);
+        let edge_count: usize = routing.providers.iter().map(Vec::len).sum();
+        assert!(
+            edge_count <= 4 * total,
+            "expected linear edges, got {edge_count} for {total} nodes"
+        );
     }
 }

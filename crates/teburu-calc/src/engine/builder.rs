@@ -80,11 +80,10 @@ impl<'a> WorkbookSessionBuilder<'a> {
     /// Builds the session.
     #[must_use]
     pub fn build(self) -> WorkbookSession<'a> {
-        let (bound, prebound, graph) = bind_state(&self.workbook, &self.registry, &self.limits);
+        let (compiled, graph) = bind_state(&self.workbook, &self.registry, &self.limits);
         self.finish(
             super::FullEvaluationOutput {
-                bound,
-                prebound,
+                compiled,
                 graph,
                 evaluation: WorkbookEvaluation::default(),
             },
@@ -121,8 +120,7 @@ impl<'a> WorkbookSessionBuilder<'a> {
 
     fn finish(self, output: super::FullEvaluationOutput, calculated: bool) -> WorkbookSession<'a> {
         let super::FullEvaluationOutput {
-            bound,
-            prebound,
+            compiled,
             graph,
             evaluation,
         } = output;
@@ -139,8 +137,8 @@ impl<'a> WorkbookSessionBuilder<'a> {
             environment,
             limits: self.limits,
             options: self.options,
-            bound,
-            prebound,
+            compiled,
+            bound: super::LazyBound::default(),
             graph,
             overlays: self.overlays,
             evaluation,

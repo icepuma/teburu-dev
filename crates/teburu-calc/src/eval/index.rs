@@ -9,6 +9,7 @@ use std::hash::{BuildHasherDefault, DefaultHasher};
 
 const MAX_KEYS: usize = 65_536;
 const MAX_TABLES: usize = 8;
+const MAX_SUM_TABLES: usize = 64;
 const MAX_TEXT: usize = 1024 * 1024;
 /// Steps for one search, enough for a binary search of `MAX_KEYS` keys.
 const SEARCH_STEPS: u64 = 16;
@@ -54,6 +55,23 @@ impl Key {
             _ => None,
         }
     }
+
+    fn for_criteria(value: &Value) -> Option<Self> {
+        match value {
+            Value::Text(s) if s.is_empty() => Some(Self::Blank),
+            other => Self::new(other),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct SumTable {
+    criteria: Area,
+    sum: Area,
+    sums: HashMap<Key, f64, BuildHasherDefault<DefaultHasher>>,
+    text: usize,
+    has_numeric_text: bool,
+    formulas: bool,
 }
 
 #[derive(Debug)]
@@ -79,6 +97,8 @@ impl Table {
 #[derive(Debug)]
 pub(super) struct Indexes {
     tables: VecDeque<Table>,
+    sum_tables: VecDeque<SumTable>,
+    sum_refused: VecDeque<(Area, Area)>,
     remaining: u64,
     // Cells and completed results do not change during a pass. These notes stay valid.
     refused: VecDeque<(Area, bool, &'static str)>,
@@ -104,6 +124,8 @@ impl Indexes {
     pub(super) fn new(steps: u64) -> Self {
         Self {
             tables: VecDeque::new(),
+            sum_tables: VecDeque::new(),
+            sum_refused: VecDeque::new(),
             remaining: steps.min((MAX_TABLES * MAX_KEYS) as u64),
             refused: VecDeque::new(),
             complete: VecDeque::new(),
@@ -371,5 +393,175 @@ impl Evaluator<'_> {
         // The index budget covers the build. If this fails, the scan fails too.
         self.fuel.consume(SEARCH_STEPS).ok()?;
         Some(result.unwrap_or(len))
+    }
+
+    fn build_sum_table(&self, criteria: &Area, sum: &Area) -> Result<SumTable, &'static str> {
+        let criteria_sheet = self
+            .workbook
+            .sheet(&criteria.sheet_id)
+            .ok_or("missing_sheet")?;
+        let sum_sheet = self.workbook.sheet(&sum.sheet_id).ok_or("missing_sheet")?;
+        let rows = criteria.bounds.row_count();
+        let cols = criteria.bounds.col_count();
+        let mut table = SumTable {
+            criteria: criteria.clone(),
+            sum: sum.clone(),
+            sums: HashMap::default(),
+            text: 0,
+            has_numeric_text: false,
+            formulas: false,
+        };
+        for area in [criteria, sum] {
+            let sheet = self.workbook.sheet(&area.sheet_id).ok_or("missing_sheet")?;
+            for (addr, cell) in sheet.data().iter_range_compact(area.bounds) {
+                if matches!(cell.content(), CellContent::Formula(_)) {
+                    self.scheduled_value(&(area.sheet_id.clone(), addr))
+                        .ok_or(PENDING)?;
+                    table.formulas = true;
+                }
+            }
+        }
+        let c_top = criteria.bounds.top_left();
+        let s_top = sum.bounds.top_left();
+        let locale = self.environment.locale();
+        for r in 0..rows {
+            for c in 0..cols {
+                let c_addr =
+                    CellAddr::new(c_top.row() + r, c_top.col() + c).map_err(|_| "too_large")?;
+                let s_addr =
+                    CellAddr::new(s_top.row() + r, s_top.col() + c).map_err(|_| "too_large")?;
+                let c_val = match criteria_sheet
+                    .data()
+                    .get_compact(c_addr)
+                    .as_deref()
+                    .map(teburu_core::Cell::content)
+                {
+                    Some(CellContent::Value(v)) => Value::from(v.clone()),
+                    Some(CellContent::Formula(_)) => self
+                        .scheduled_value(&(criteria.sheet_id.clone(), c_addr))
+                        .ok_or(PENDING)?
+                        .clone(),
+                    None => Value::Empty,
+                };
+                if matches!(c_val, Value::Error(_)) {
+                    continue;
+                }
+                if let Value::Text(ref text) = c_val
+                    && crate::coerce::parse_number_text(text, locale).is_ok()
+                {
+                    table.has_numeric_text = true;
+                }
+                let s_val = match sum_sheet
+                    .data()
+                    .get_compact(s_addr)
+                    .as_deref()
+                    .map(teburu_core::Cell::content)
+                {
+                    Some(CellContent::Value(v)) => Value::from(v.clone()),
+                    Some(CellContent::Formula(_)) => self
+                        .scheduled_value(&(sum.sheet_id.clone(), s_addr))
+                        .ok_or(PENDING)?
+                        .clone(),
+                    None => Value::Empty,
+                };
+                if matches!(s_val, Value::Error(_)) {
+                    return Err("sum_error");
+                }
+                let Some(key) = Key::for_criteria(&c_val) else {
+                    return Err("unsupported_key");
+                };
+                if let Key::Text(ref s) = key
+                    && !table.sums.contains_key(&key)
+                {
+                    table.text += s.len();
+                    if table.text > MAX_TEXT {
+                        return Err("too_much_text");
+                    }
+                }
+                let entry = table.sums.entry(key).or_insert(0.0);
+                if let Value::Number(n) = s_val {
+                    *entry += n;
+                }
+            }
+        }
+        Ok(table)
+    }
+
+    pub(super) fn sum_if_indexed(
+        &mut self,
+        criteria: &Area,
+        sum: &Area,
+        value: &Value,
+    ) -> Option<f64> {
+        let cells = criteria.bounds.cell_count();
+        if cells < 16
+            || cells > MAX_KEYS as u64
+            || cells > self.limits.max_array_cells
+            || criteria.bounds.row_count() != sum.bounds.row_count()
+            || criteria.bounds.col_count() != sum.bounds.col_count()
+            || !self.is_stable(criteria)
+            || !self.is_stable(sum)
+        {
+            return None;
+        }
+        let key = Key::for_criteria(value)?;
+        let pos = if let Some(pos) = self
+            .indexes
+            .sum_tables
+            .iter()
+            .position(|t| t.criteria == *criteria && t.sum == *sum)
+        {
+            if let Some((_, profile)) = &mut self.profile {
+                profile.sum_hits += 1;
+            }
+            pos
+        } else if self
+            .indexes
+            .sum_refused
+            .iter()
+            .any(|(c, s)| c == criteria && s == sum)
+        {
+            return None;
+        } else {
+            let remaining = self
+                .indexes
+                .remaining
+                .checked_sub(cells.saturating_mul(2))?;
+            self.indexes.remaining = remaining;
+            let table = match self.build_sum_table(criteria, sum) {
+                Ok(table) => table,
+                Err(reason) => {
+                    if reason != PENDING {
+                        remember(
+                            &mut self.indexes.sum_refused,
+                            (criteria.clone(), sum.clone()),
+                        );
+                    }
+                    return None;
+                }
+            };
+            let tables = &mut self.indexes.sum_tables;
+            while tables.len() >= MAX_SUM_TABLES
+                || tables.iter().map(|t| t.text).sum::<usize>() + table.text > MAX_TEXT
+                || tables.iter().map(|t| t.sums.len()).sum::<usize>() + table.sums.len() > MAX_KEYS
+            {
+                tables.pop_front()?;
+            }
+            tables.push_back(table);
+            tables.len() - 1
+        };
+        let table = &self.indexes.sum_tables[pos];
+        if table.has_numeric_text && matches!(key, Key::Number(_)) {
+            return None;
+        }
+        if table.formulas && (!self.trace_covers(criteria) || !self.trace_covers(sum)) {
+            return None;
+        }
+        let total = table.sums.get(&key).copied().unwrap_or(0.0);
+        if !total.is_finite() {
+            return None;
+        }
+        self.fuel.consume(SEARCH_STEPS).ok()?;
+        Some(total)
     }
 }

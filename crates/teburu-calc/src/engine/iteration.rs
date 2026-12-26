@@ -110,13 +110,18 @@ pub(super) fn run_iterative_scc(
                 ),
             );
         } else if !converged {
+            let detail = if last_max_change.is_finite() {
+                format!("max change {last_max_change:.6}")
+            } else {
+                "non-numeric value changed".to_owned()
+            };
             evaluator.add_diagnostic_at(
                 DIAG_ITERATIVE_MAX_ITERATIONS,
                 Severity::Warning,
                 sheet_name.clone(),
                 Some(*addr),
                 format!(
-                    "iterative calculation reached iterateCount={iterate_count} without converging (max change {last_max_change:.6})"
+                    "iterative calculation reached iterateCount={iterate_count} without converging ({detail})"
                 ),
             );
         }

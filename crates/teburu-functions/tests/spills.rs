@@ -307,3 +307,260 @@ fn trim_reference_includes_spill_children_and_preserves_blank_edges() {
         );
     }
 }
+
+#[test]
+fn imported_dynamic_array_cached_children_spill_and_edit_blocks() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    let sheet = f.sheet_id("Sheet1");
+    let range = teburu_core::address::RangeRef::parse_a1("A1:A3").unwrap();
+    f.workbook.sheet_mut(&sheet).unwrap().data_mut().insert(
+        addr("A1"),
+        teburu_core::sheet::Cell::from_formula(teburu_core::sheet::Formula::new(
+            "=SEQUENCE(3)",
+            teburu_core::sheet::FormulaKind::dynamic_array(Some(range)),
+        )),
+    );
+    f.set_number("Sheet1", "A2", 2.0);
+    f.set_number("Sheet1", "A3", 3.0);
+    let registry = teburu_functions::builtin_registry();
+    let limits = Limits::default();
+    let mut env = MockEnvironment::default();
+    let mut session = teburu_calc::workbook_session_builder(f.workbook, registry)
+        .with_environment(&mut env)
+        .with_limits(&limits)
+        .build();
+    let first = session.recalculate().expect("recalc");
+    assert_eq!(first.value(&sheet, addr("A1")), Some(&Value::Number(1.0)));
+    assert_eq!(first.value(&sheet, addr("A2")), Some(&Value::Number(2.0)));
+    assert_eq!(first.value(&sheet, addr("A3")), Some(&Value::Number(3.0)));
+    session
+        .set_cell_value(&sheet, addr("A2"), CellValue::Number(99.0))
+        .expect("edit child");
+    let blocked = session.recalculate().expect("recalc after edit");
+    assert_eq!(
+        blocked.value(&sheet, addr("A1")),
+        Some(&Value::Error(ExcelError::Spill))
+    );
+    let full = session.recalculate_full().expect("full recalc");
+    assert_eq!(blocked.evaluation.values, full.evaluation.values);
+}
+
+#[test]
+fn anchorarray_and_xleta_eta_lambdas_evaluate() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_formula("Sheet1", "A1", "=SEQUENCE(2,3,1,1)");
+    f.set_formula("Sheet1", "E1", "=SUM(_xlfn.ANCHORARRAY(A1))");
+    f.set_formula("Sheet1", "E2", "=_xlfn.BYROW(A1:C2,_xleta.AVERAGE)");
+    f.set_formula("Sheet1", "E4", "=_xlfn.BYROW(A1:C2,_xleta.STDEV.S)");
+    f.set_formula("Sheet1", "E6", "=_xlfn.REDUCE(0,A1:C2,_xleta.SUM)");
+    let result = eval(&f);
+    let sheet = f.sheet_id("Sheet1");
+    assert_eq!(
+        result.cell_value(&sheet, addr("E1")),
+        Some(&Value::Number(21.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("E2")),
+        Some(&Value::Number(2.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("E3")),
+        Some(&Value::Number(5.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("E4")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("E5")),
+        Some(&Value::Number(1.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("E6")),
+        Some(&Value::Number(21.0))
+    );
+}
+
+#[test]
+fn array_lifted_if_and_countif_extract_unique_values() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    for (row, text) in [(1, "Alpha"), (2, "Beta"), (3, "Alpha"), (4, "Gamma")] {
+        f.set_text("Sheet1", &format!("A{row}"), text);
+    }
+    f.set_text("Sheet1", "C1", "Header");
+    for row in 2..=5 {
+        let prev = row - 1;
+        f.set_formula(
+            "Sheet1",
+            &format!("C{row}"),
+            &format!(
+                "=IFERROR(INDEX($A$1:$A$4,MATCH(0,IF($A$1:$A$4<>\"\",COUNTIF($C$1:C{prev},$A$1:$A$4),1),0)),\"\")"
+            ),
+        );
+    }
+    let result = eval(&f);
+    let sheet = f.sheet_id("Sheet1");
+    assert_eq!(
+        result.cell_value(&sheet, addr("C2")),
+        Some(&Value::Text("Alpha".to_owned()))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("C3")),
+        Some(&Value::Text("Beta".to_owned()))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("C4")),
+        Some(&Value::Text("Gamma".to_owned()))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("C5")),
+        Some(&Value::Text(String::new()))
+    );
+}
+
+#[test]
+fn sumif_index_matches_scan_on_blanks_numeric_text_and_errors() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_text("Sheet1", "A1", "apple");
+    f.set_text("Sheet1", "A2", "");
+    // A3 left blank
+    f.set_text("Sheet1", "A4", "10");
+    f.set_number("Sheet1", "A5", 10.0);
+    f.set_text("Sheet1", "A6", "APPLE");
+    f.set_number("Sheet1", "B1", 1.0);
+    f.set_number("Sheet1", "B2", 2.0);
+    f.set_number("Sheet1", "B3", 4.0);
+    f.set_number("Sheet1", "B4", 8.0);
+    f.set_number("Sheet1", "B5", 16.0);
+    f.set_number("Sheet1", "B6", 32.0);
+    // Repeated queries trigger the bounded SUMIF/SUMIFS index.
+    f.set_formula("Sheet1", "D1", "=SUMIF(A1:A6,\"apple\",B1:B6)");
+    f.set_formula("Sheet1", "D2", "=SUMIF(A1:A6,\"apple\",B1:B6)");
+    f.set_formula("Sheet1", "D3", "=SUMIF(A1:A6,\"\",B1:B6)");
+    f.set_formula("Sheet1", "D4", "=SUMIF(A1:A6,\"\",B1:B6)");
+    f.set_formula("Sheet1", "D5", "=SUMIF(A1:A6,10,B1:B6)");
+    f.set_formula("Sheet1", "D6", "=SUMIFS(B1:B6,A1:A6,\"apple\")");
+    f.set_formula("Sheet1", "D7", "=SUMIFS(B1:B6,A1:A6,10)");
+    let result = eval(&f);
+    let sheet = f.sheet_id("Sheet1");
+    assert_eq!(
+        result.cell_value(&sheet, addr("D1")),
+        Some(&Value::Number(33.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("D2")),
+        Some(&Value::Number(33.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("D3")),
+        Some(&Value::Number(6.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("D4")),
+        Some(&Value::Number(6.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("D5")),
+        Some(&Value::Number(24.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("D6")),
+        Some(&Value::Number(33.0))
+    );
+    assert_eq!(
+        result.cell_value(&sheet, addr("D7")),
+        Some(&Value::Number(24.0))
+    );
+
+    // Error in sum range propagates even through indexed queries.
+    f.set_formula("Sheet1", "B6", "=1/0");
+    let err_result = eval(&f);
+    assert_eq!(
+        err_result.cell_value(&sheet, addr("D2")),
+        Some(&Value::Error(ExcelError::Div0))
+    );
+}
+
+#[test]
+fn compiled_session_incremental_matches_full_evaluation() {
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_number("Sheet1", "A1", 10.0);
+    f.set_number("Sheet1", "A2", 20.0);
+    f.set_formula("Sheet1", "B1", "=IF(A1>5,A1+A2,0)");
+    f.set_formula("Sheet1", "B2", "=IFERROR(1/(A1-10),B1*2)");
+    f.set_formula("Sheet1", "B3", "=IFS(A1=10,\"ten\",TRUE,\"other\")");
+    f.set_formula("Sheet1", "B4", "=SWITCH(A1,10,100,20,200,0)");
+    let registry = teburu_functions::builtin_registry();
+    let limits = Limits::default();
+    let mut env = MockEnvironment::default();
+    let sheet = f.sheet_id("Sheet1");
+    let mut session = teburu_calc::workbook_session_builder(f.workbook, registry)
+        .with_environment(&mut env)
+        .with_limits(&limits)
+        .build();
+    let first = session.recalculate().expect("first");
+    assert_eq!(first.value(&sheet, addr("B1")), Some(&Value::Number(30.0)));
+    assert_eq!(first.value(&sheet, addr("B2")), Some(&Value::Number(60.0)));
+    assert_eq!(
+        first.value(&sheet, addr("B3")),
+        Some(&Value::Text("ten".to_owned()))
+    );
+    assert_eq!(first.value(&sheet, addr("B4")), Some(&Value::Number(100.0)));
+    // Lazily materialize bound_workbook() to verify API compatibility.
+    assert_eq!(session.bound_workbook().formulas.len(), 4);
+    session
+        .set_cell_value(&sheet, addr("A1"), CellValue::Number(20.0))
+        .expect("edit");
+    let inc = session.recalculate().expect("incremental");
+    let full = session.recalculate_full().expect("full");
+    assert_eq!(inc.evaluation.values, full.evaluation.values);
+    assert_eq!(inc.evaluation.diagnostics, full.evaluation.diagnostics);
+}
+
+#[test]
+fn compiled_session_evaluates_builtin_and_custom_lazy_functions() {
+    use teburu_calc::functions::FunctionOrigin;
+    use teburu_calc::registry::{ArgMode, FunctionCategory, FunctionMetadata};
+
+    let mut f = Fixture::new(&["Sheet1"]);
+    f.set_number("Sheet1", "A1", 10.0);
+    f.set_number("Sheet1", "A2", 20.0);
+    f.set_number("Sheet1", "A3", 30.0);
+    f.set_text("Sheet1", "B1", "x");
+    f.set_text("Sheet1", "B2", "y");
+    f.set_text("Sheet1", "B3", "z");
+    f.set_formula("Sheet1", "C1", "=CHOOSE(2,1/0,A2,1/0)");
+    f.set_formula("Sheet1", "C2", "=XLOOKUP(\"y\",B1:B3,A1:A3,\"miss\")");
+    f.set_formula("Sheet1", "C3", "=SUM(FILTER(A1:A3,A1:A3>=20))");
+    f.set_formula("Sheet1", "C4", "=MYLAZY(1,A3,1/0)");
+
+    let mut registry = teburu_functions::builtin_registry();
+    registry
+        .register_closure(
+            FunctionMetadata::new("MYLAZY", 3, Some(3), FunctionCategory::UserDefined)
+                .with_origin(FunctionOrigin::Custom)
+                .with_arg_mode(ArgMode::Lazy),
+            |ctx, args| {
+                let pick = ctx.evaluate_value(&args[0])?;
+                if matches!(pick, Value::Number(n) if n == 1.0) {
+                    Ok(ctx.evaluate_value(&args[1])?)
+                } else {
+                    Ok(ctx.evaluate_value(&args[2])?)
+                }
+            },
+        )
+        .expect("register MYLAZY");
+
+    let limits = Limits::default();
+    let mut env = MockEnvironment::default();
+    let sheet = f.sheet_id("Sheet1");
+    let mut session = teburu_calc::workbook_session_builder(f.workbook, registry)
+        .with_environment(&mut env)
+        .with_limits(&limits)
+        .build();
+    let result = session.recalculate().expect("recalc");
+    assert_eq!(result.value(&sheet, addr("C1")), Some(&Value::Number(20.0)));
+    assert_eq!(result.value(&sheet, addr("C2")), Some(&Value::Number(20.0)));
+    assert_eq!(result.value(&sheet, addr("C3")), Some(&Value::Number(50.0)));
+    assert_eq!(result.value(&sheet, addr("C4")), Some(&Value::Number(30.0)));
+}

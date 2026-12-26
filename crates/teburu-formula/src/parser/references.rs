@@ -348,7 +348,8 @@ pub(super) fn is_reference_like(expr: &Expr) -> bool {
         | ExprKind::StructuredRef(_)
         | ExprKind::Spill(_)
         | ExprKind::ImplicitIntersection(_)
-        | ExprKind::Call { .. } => true,
+        | ExprKind::Call { .. }
+        | ExprKind::Error(super::ErrorLiteral::Ref) => true,
         ExprKind::Binary { op, .. } => {
             matches!(op, BinaryOp::Range | BinaryOp::Intersect | BinaryOp::Union)
         }

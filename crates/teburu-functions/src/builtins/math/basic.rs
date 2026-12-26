@@ -308,6 +308,28 @@ pub(super) fn fn_sumproduct(
     Ok(number_value(total))
 }
 
+fn trim_area(
+    area: &teburu_calc::value::Area,
+    rows: u32,
+    cols: u32,
+) -> Option<teburu_calc::value::Area> {
+    if rows == 0 || cols == 0 {
+        return None;
+    }
+    let top = area.bounds.top_left();
+    let end = teburu_core::address::CellAddr::new(
+        top.row().checked_add(rows - 1)?,
+        top.col().checked_add(cols - 1)?,
+    )
+    .ok()?;
+    let bounds = teburu_core::address::RangeRef::from_addrs(top, end).ok()?;
+    Some(teburu_calc::value::Area::new(
+        area.sheet_id.clone(),
+        area.sheet_name.clone(),
+        bounds,
+    ))
+}
+
 fn single_reference_area(value: &Value) -> Option<&teburu_calc::value::Area> {
     match value {
         Value::Reference(reference) => reference.single_area(),
@@ -363,6 +385,15 @@ pub(super) fn fn_sumif(
         }
         // The rest of both ranges is blank and adds nothing.
         let (rows, cols) = common_extent(ctx, [criteria_area, sum_area]);
+        if let Some(exact) = criteria.exact_value()
+            && let (Some(c_trim), Some(s_trim)) = (
+                trim_area(criteria_area, rows, cols),
+                trim_area(sum_area, rows, cols),
+            )
+            && let Some(total) = ctx.indexed_sum_if(&c_trim, &s_trim, &exact)
+        {
+            return Ok(number_value(total));
+        }
         let (rows, cols) = (rows as usize, cols as usize);
         let cells = (rows as u64).saturating_mul(cols as u64);
         if cells <= ctx.max_array_cells() {
@@ -475,6 +506,17 @@ pub(super) fn fn_sumifs(
                 .filter_map(|(raw, _)| single_reference_area(raw))
                 .chain([sum_area]);
             let (rows, cols) = common_extent(ctx, areas);
+            if raw_pairs.len() == 1
+                && let Some(criteria_area) = single_reference_area(&raw_pairs[0].0)
+                && let Some(exact) = raw_pairs[0].1.exact_value()
+                && let (Some(c_trim), Some(s_trim)) = (
+                    trim_area(criteria_area, rows, cols),
+                    trim_area(sum_area, rows, cols),
+                )
+                && let Some(total) = ctx.indexed_sum_if(&c_trim, &s_trim, &exact)
+            {
+                return Ok(number_value(total));
+            }
             (rows as usize, cols as usize)
         } else {
             (rows, cols)

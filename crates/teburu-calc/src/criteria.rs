@@ -142,6 +142,24 @@ impl Criteria {
         }
     }
 
+    /// Returns the scalar key when this criterion tests exact non-wildcard equality.
+    #[must_use]
+    pub fn exact_value(&self) -> Option<Value> {
+        if self.op != CriteriaOp::Eq {
+            return None;
+        }
+        match &self.target {
+            CriteriaTarget::Number(number) => Some(Value::Number(*number)),
+            CriteriaTarget::Bool(boolean) => Some(Value::Bool(*boolean)),
+            CriteriaTarget::Blank => Some(Value::Empty),
+            CriteriaTarget::Text {
+                text,
+                wildcard: false,
+            } => Some(Value::Text(text.clone())),
+            CriteriaTarget::Text { wildcard: true, .. } | CriteriaTarget::NonBlank => None,
+        }
+    }
+
     fn matches_equal(&self, value: &Value, locale: &Locale) -> bool {
         match &self.target {
             CriteriaTarget::Blank => {

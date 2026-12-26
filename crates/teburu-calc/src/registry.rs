@@ -259,6 +259,17 @@ pub trait FunctionContext {
         None
     }
 
+    /// Returns the exact-match sum across `sum_area` where `criteria_area` equals
+    /// `key` using a bounded index. Returns `None` to fall back to a scan.
+    fn indexed_sum_if(
+        &mut self,
+        _criteria_area: &crate::value::Area,
+        _sum_area: &crate::value::Area,
+        _key: &Value,
+    ) -> Option<f64> {
+        None
+    }
+
     /// Sum pairwise products of two dense numeric ranges in row-major order.
     /// Return None when the caller must use ordinary array evaluation.
     fn stored_dot_product(&mut self, _left: &Reference, _right: &Reference) -> Option<f64> {
@@ -369,6 +380,10 @@ impl RegisteredFunction {
     #[must_use]
     pub fn function(&self) -> Arc<dyn Function> {
         Arc::clone(&self.function)
+    }
+
+    pub(crate) fn function_ref(&self) -> &dyn Function {
+        &*self.function
     }
 }
 

@@ -11,8 +11,8 @@ mod references;
 use references::{convert_range_operands, is_reference_like, row_from_token};
 
 use crate::ast::{
-    ArrayConstant, BinaryOp, CellRef, ColumnRef, Expr, ExprKind, Formula, MAX_COLUMN, MAX_ROW,
-    Name, ReferenceQualifier, RowRef, SheetRange, UnaryOp,
+    ArrayConstant, BinaryOp, CellRef, ColumnRef, ErrorLiteral, Expr, ExprKind, Formula, MAX_COLUMN,
+    MAX_ROW, Name, ReferenceQualifier, RowRef, SheetRange, UnaryOp,
 };
 use crate::error::{ParseError, ParseErrorKind};
 use crate::lexer::{Token, TokenKind, lex_with_limits};
@@ -469,6 +469,9 @@ impl Parser<'_> {
                         }),
                         span,
                     )
+                }
+                TokenKind::Error(ErrorLiteral::Ref) => {
+                    Expr::new(ExprKind::Error(ErrorLiteral::Ref), span)
                 }
                 other => {
                     return Err(ParseError::new(

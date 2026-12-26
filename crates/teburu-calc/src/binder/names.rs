@@ -111,6 +111,9 @@ impl Binder<'_> {
                     span,
                 );
             }
+            if let Some(lambda) = self.try_bind_eta_lambda(&name.text, 1, span) {
+                return lambda;
+            }
             if is_hidden_local_syntax(&name.text) {
                 let reason = "hidden local name is not bound in this scope".to_owned();
                 self.push_diag_with_note(

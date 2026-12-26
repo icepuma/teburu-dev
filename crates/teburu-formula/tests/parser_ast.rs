@@ -698,3 +698,18 @@ fn malformed_inputs_report_categories_and_spans() {
     assert_eq!(error.code(), "formula.too_long");
     assert!(!error.to_string().is_empty());
 }
+
+#[test]
+fn sheet_qualified_ref_error_parses_in_expressions_and_ranges() {
+    let mul = parse_formula("='Solar - Utility PV - R&D'!#REF! * 2").unwrap();
+    let (op, left, right) = binary_parts(mul.expr());
+    assert_eq!(op, BinaryOp::Mul);
+    assert!(matches!(&left.kind, ExprKind::Error(ErrorLiteral::Ref)));
+    assert_eq!(right.kind, ExprKind::Number(2.0));
+
+    let range = parse_formula("=Sheet1!#REF!:A1").unwrap();
+    let (op, left, right) = binary_parts(range.expr());
+    assert_eq!(op, BinaryOp::Range);
+    assert!(matches!(&left.kind, ExprKind::Error(ErrorLiteral::Ref)));
+    assert!(matches!(&right.kind, ExprKind::CellRef(_)));
+}

@@ -140,7 +140,7 @@ impl WorkbookSession<'_> {
                     self.environment.as_mut(),
                     &self.limits,
                 )
-                .with_prebound(&self.prebound, &self.bound);
+                .with_compiled(&self.compiled, self.graph.node_by_cell_map());
                 evaluator.profile = profile.as_mut().map(|p| (p.now, &mut p.data));
                 evaluator.set_overlays(self.overlays.clone());
                 evaluator.set_spill_enabled(true);
@@ -430,7 +430,7 @@ impl WorkbookSession<'_> {
         self.evaluation.trace = trace;
         self.evaluation.iterative = merged_iterative;
         self.evaluation.dynamic_edges = self.graph.dynamic_edges();
-        current_diagnostics.extend(self.bound.diagnostics.iter().cloned());
+        current_diagnostics.extend(self.compiled.diagnostics.iter().cloned());
         current_diagnostics.extend(limit_diagnostics);
         current_diagnostics.sort();
         current_diagnostics.dedup();
@@ -492,9 +492,9 @@ impl WorkbookSession<'_> {
                 }
                 old_dirty_keys.extend(self.graph.dependents_of_cell(&key.0, key.1));
             }
-            let (bound, prebound, graph) = bind_state(&self.workbook, &self.registry, &self.limits);
-            self.bound = bound;
-            self.prebound = prebound;
+            let (compiled, graph) = bind_state(&self.workbook, &self.registry, &self.limits);
+            self.compiled = compiled;
+            self.bound = super::LazyBound::default();
             self.graph = graph;
             // Preserve clean spill provider edges in the new graph.
             let _ = self.graph.update_spill_layout(&self.evaluation.spills);
@@ -522,7 +522,7 @@ impl WorkbookSession<'_> {
             .evaluation
             .diagnostics
             .iter()
-            .any(|d| is_unplaced(d) && !self.bound.diagnostics.contains(d))
+            .any(|d| is_unplaced(d) && !self.compiled.diagnostics.contains(d))
         {
             seed_nodes.extend(&self.graph.name_nodes);
         }

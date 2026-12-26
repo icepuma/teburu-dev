@@ -28,6 +28,23 @@ impl Binder<'_> {
                 );
             }
             let canonical = canonical_function_name(&raw_name);
+            if canonical == "ANCHORARRAY" && args.len() == 1 {
+                let operand = self.bind_expr(&args[0]);
+                let (anchor, valid, reason) = match spill_anchor(&operand) {
+                    Ok(anchor) => (Some(anchor), true, None),
+                    Err(reason) => (None, false, Some(reason)),
+                };
+                self.uses_spill = true;
+                return BoundExpr::new(
+                    BoundExprKind::Spill {
+                        operand: Box::new(operand),
+                        anchor,
+                        valid,
+                        reason,
+                    },
+                    span,
+                );
+            }
             if canonical == "LET" {
                 if args.len() >= 3 && args.len() % 2 == 1 {
                     return self.bind_let(args, span);
@@ -76,12 +93,12 @@ impl Binder<'_> {
                     "unknown functions remain unresolved and evaluate to #NAME?",
                 );
             }
+            let args = self.bind_call_args(&canonical, args);
             let symbol = FunctionSymbol {
                 canonical_name: canonical,
                 raw_name,
                 origin,
             };
-            let args = args.iter().map(|arg| self.bind_expr(arg)).collect();
             return BoundExpr::new(
                 BoundExprKind::Call {
                     callee: None,
@@ -116,6 +133,92 @@ impl Binder<'_> {
                 .defined_name(&DefinedNameScope::Workbook, name_text),
             NameLookup::Found(_) | NameLookup::Ambiguous
         )
+    }
+
+    fn bind_call_args(&mut self, canonical: &str, args: &[Expr]) -> Vec<BoundExpr> {
+        let eta_target = match canonical {
+            "BYROW" | "BYCOL" if args.len() == 2 => Some((1usize, 1usize)),
+            "REDUCE" | "SCAN" if args.len() == 3 => Some((2usize, 2usize)),
+            "MAP" if args.len() >= 2 => Some((args.len() - 1, args.len() - 1)),
+            _ => None,
+        };
+        args.iter()
+            .enumerate()
+            .map(|(index, arg)| {
+                if let Some((target_index, arity)) = eta_target
+                    && index == target_index
+                    && let ExprKind::Name(name) = &arg.kind
+                    && name.qualifier.is_none()
+                    && let Some(lambda) = self.try_bind_eta_lambda(&name.text, arity, arg.span)
+                {
+                    return lambda;
+                }
+                self.bind_expr(arg)
+            })
+            .collect()
+    }
+
+    /// Desugars Excel eta-reduced lambdas (for example `_xleta.AVERAGE`) into
+    /// a synthetic `LAMBDA` wrapping the resolved target function.
+    pub(super) fn try_bind_eta_lambda(
+        &mut self,
+        raw_name: &str,
+        arity: usize,
+        span: Span,
+    ) -> Option<BoundExpr> {
+        let prefix_len = "_xleta.".len();
+        let (prefix, fn_name) = raw_name.split_at_checked(prefix_len)?;
+        if !prefix.eq_ignore_ascii_case("_xleta.") || fn_name.is_empty() {
+            return None;
+        }
+        let origin = resolve_function_symbol(
+            fn_name,
+            &self.options.extra_functions,
+            self.options.function_resolver.as_ref(),
+        );
+        if origin == FunctionOrigin::Unresolved {
+            return None;
+        }
+        let canonical = canonical_function_name(fn_name);
+        let mut params = Vec::with_capacity(arity);
+        let mut call_args = Vec::with_capacity(arity);
+        for index in 0..arity {
+            let id = self.alloc_local();
+            let name = format!("_xlpm.__eta{index}");
+            let normalized_name = format!("__eta{index}");
+            call_args.push(BoundExpr::new(
+                BoundExprKind::LocalRef(LocalRef {
+                    id,
+                    name: name.clone(),
+                }),
+                span,
+            ));
+            params.push(LambdaParam {
+                id,
+                name,
+                normalized_name,
+                span,
+            });
+        }
+        let body = BoundExpr::new(
+            BoundExprKind::Call {
+                callee: None,
+                target: CallTarget::Function(FunctionSymbol {
+                    canonical_name: canonical,
+                    raw_name: fn_name.to_owned(),
+                    origin,
+                }),
+                args: call_args,
+            },
+            span,
+        );
+        Some(BoundExpr::new(
+            BoundExprKind::Lambda {
+                params,
+                body: Box::new(body),
+            },
+            span,
+        ))
     }
 
     fn bind_let(&mut self, args: &[Expr], span: Span) -> BoundExpr {

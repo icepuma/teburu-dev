@@ -12,7 +12,7 @@ use teburu_calc::registry::{
     ArgMode, ArrayBehavior, CallArg, FunctionCategory, FunctionContext, FunctionRegistry,
     RegistryError,
 };
-use teburu_calc::value::Value;
+use teburu_calc::value::{Array, Value};
 
 use super::{meta, register_native, volatile_metadata};
 use teburu_calc::helpers::{
@@ -227,8 +227,100 @@ fn eval_branch(
     Ok(branch_value(value))
 }
 
+fn eval_if_array(
+    ctx: &mut dyn FunctionContext,
+    cond_arr: &Array,
+    args: &[CallArg<'_>],
+) -> FunctionResult<Value> {
+    let mut need_true = false;
+    let mut need_false = false;
+    for item in cond_arr.values() {
+        match coerce_to_bool(item) {
+            Ok(true) => need_true = true,
+            Ok(false) => need_false = true,
+            Err(_) => {}
+        }
+        if need_true && need_false {
+            break;
+        }
+    }
+    let then_val = if need_true {
+        if is_missing_slot(args, 1) {
+            Some(Value::Number(0.0))
+        } else {
+            Some(branch_value(arg_value(ctx, args, 1)?))
+        }
+    } else {
+        None
+    };
+    let else_val = if need_false {
+        if is_missing_slot(args, 2) {
+            Some(Value::Bool(false))
+        } else {
+            Some(branch_value(arg_value(ctx, args, 2)?))
+        }
+    } else {
+        None
+    };
+    let then_arr = then_val.as_ref().and_then(Value::as_array);
+    let else_arr = else_val.as_ref().and_then(Value::as_array);
+    let rows = cond_arr
+        .rows()
+        .max(then_arr.map_or(1, Array::rows))
+        .max(else_arr.map_or(1, Array::rows));
+    let cols = cond_arr
+        .cols()
+        .max(then_arr.map_or(1, Array::cols))
+        .max(else_arr.map_or(1, Array::cols));
+    let cells = (rows as u64).saturating_mul(cols as u64);
+    if cells > ctx.max_array_cells() {
+        return Err(teburu_calc::error::EvalError::ArrayLimitExceeded {
+            cells,
+            limit: ctx.max_array_cells(),
+        }
+        .into());
+    }
+    ctx.consume_fuel(cells)?;
+    let pick = |val: Option<&Value>, arr: Option<&Array>, row: usize, col: usize| -> Value {
+        let Some(val) = val else {
+            return Value::Error(ExcelError::Na);
+        };
+        match arr {
+            None => val.clone(),
+            Some(array) => {
+                let r = if array.rows() == 1 { 0 } else { row };
+                let c = if array.cols() == 1 { 0 } else { col };
+                array
+                    .get(r, c)
+                    .cloned()
+                    .unwrap_or(Value::Error(ExcelError::Na))
+            }
+        }
+    };
+    let mut out = Vec::with_capacity(rows.saturating_mul(cols));
+    for row in 0..rows {
+        for col in 0..cols {
+            let cr = if cond_arr.rows() == 1 { 0 } else { row };
+            let cc = if cond_arr.cols() == 1 { 0 } else { col };
+            let Some(cond_item) = cond_arr.get(cr, cc) else {
+                out.push(Value::Error(ExcelError::Na));
+                continue;
+            };
+            match coerce_to_bool(cond_item) {
+                Ok(true) => out.push(pick(then_val.as_ref(), then_arr, row, col)),
+                Ok(false) => out.push(pick(else_val.as_ref(), else_arr, row, col)),
+                Err(error) => out.push(Value::Error(error)),
+            }
+        }
+    }
+    Ok(Value::Array(ctx.make_array(rows, cols, out)?))
+}
+
 fn fn_if(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
     let condition_value = arg_value(ctx, args, 0)?;
+    if let Value::Array(cond_arr) = condition_value {
+        return eval_if_array(ctx, &cond_arr, args);
+    }
     let condition = coerce_to_bool(&condition_value)?;
     if condition {
         eval_branch(ctx, args, 1)
@@ -297,11 +389,13 @@ fn fn_switch(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRes
     }
 }
 
-fn collect_logicals(
+fn fold_logicals(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
-) -> FunctionResult<Vec<bool>> {
-    let mut logicals = Vec::new();
+    mut acc: bool,
+    step: impl Fn(bool, bool) -> bool,
+) -> FunctionResult<bool> {
+    let mut seen = false;
     for index in 0..args.len() {
         if is_missing_slot(args, index) {
             continue;
@@ -313,8 +407,14 @@ fn collect_logicals(
                 for cell in values {
                     match cell {
                         Value::Error(error) => return Err(error.into()),
-                        Value::Bool(boolean) => logicals.push(boolean),
-                        Value::Number(number) => logicals.push(number != 0.0),
+                        Value::Bool(boolean) => {
+                            seen = true;
+                            acc = step(acc, boolean);
+                        }
+                        Value::Number(number) => {
+                            seen = true;
+                            acc = step(acc, number != 0.0);
+                        }
                         _ => {}
                     }
                 }
@@ -323,39 +423,50 @@ fn collect_logicals(
                 for cell in array.values() {
                     match cell {
                         Value::Error(error) => return Err((*error).into()),
-                        Value::Bool(boolean) => logicals.push(*boolean),
-                        Value::Number(number) => logicals.push(*number != 0.0),
+                        Value::Bool(boolean) => {
+                            seen = true;
+                            acc = step(acc, *boolean);
+                        }
+                        Value::Number(number) => {
+                            seen = true;
+                            acc = step(acc, *number != 0.0);
+                        }
                         _ => {}
                     }
                 }
             }
             Value::Empty | Value::Missing | Value::Lambda(_) => {}
-            Value::Bool(boolean) => logicals.push(*boolean),
-            Value::Number(number) => logicals.push(*number != 0.0),
-            Value::Text(_) => logicals.push(coerce_to_bool(&value)?),
+            Value::Bool(boolean) => {
+                seen = true;
+                acc = step(acc, *boolean);
+            }
+            Value::Number(number) => {
+                seen = true;
+                acc = step(acc, *number != 0.0);
+            }
+            Value::Text(_) => {
+                seen = true;
+                acc = step(acc, coerce_to_bool(&value)?);
+            }
             Value::Error(error) => return Err((*error).into()),
         }
     }
-    if logicals.is_empty() {
+    if !seen {
         return Err(ExcelError::Value.into());
     }
-    Ok(logicals)
+    Ok(acc)
 }
 
 fn fn_and(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let logicals = collect_logicals(ctx, args)?;
-    Ok(Value::Bool(logicals.into_iter().all(|value| value)))
+    fold_logicals(ctx, args, true, |acc, v| acc && v).map(Value::Bool)
 }
 
 fn fn_or(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let logicals = collect_logicals(ctx, args)?;
-    Ok(Value::Bool(logicals.into_iter().any(|value| value)))
+    fold_logicals(ctx, args, false, |acc, v| acc || v).map(Value::Bool)
 }
 
 fn fn_xor(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let logicals = collect_logicals(ctx, args)?;
-    let true_count = logicals.into_iter().filter(|value| *value).count();
-    Ok(Value::Bool(true_count % 2 == 1))
+    fold_logicals(ctx, args, false, |acc, v| acc ^ v).map(Value::Bool)
 }
 
 fn fn_not(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {

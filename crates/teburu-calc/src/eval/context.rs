@@ -179,6 +179,15 @@ impl FunctionContext for Evaluator<'_> {
         self.find_key(area, horizontal, key, approximate, table_read)
     }
 
+    fn indexed_sum_if(
+        &mut self,
+        criteria_area: &crate::value::Area,
+        sum_area: &crate::value::Area,
+        key: &Value,
+    ) -> Option<f64> {
+        self.sum_if_indexed(criteria_area, sum_area, key)
+    }
+
     fn stored_dot_product(&mut self, left: &Reference, right: &Reference) -> Option<f64> {
         let (a, b) = (left.single_area()?, right.single_area()?);
         let n = a.bounds.cell_count();

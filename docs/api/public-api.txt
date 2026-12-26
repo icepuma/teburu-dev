@@ -10501,6 +10501,7 @@ pub fn teburu_calc::coerce::to_halfwidth(&str) -> alloc::string::String
 pub mod teburu_calc::criteria
 pub struct teburu_calc::criteria::Criteria
 impl teburu_calc::criteria::Criteria
+pub fn teburu_calc::criteria::Criteria::exact_value(&self) -> core::option::Option<teburu_calc::value::Value>
 pub fn teburu_calc::criteria::Criteria::from_value(&teburu_calc::value::Value, &teburu_calc::coerce::Locale) -> core::result::Result<Self, teburu_core::value::ExcelError>
 pub fn teburu_calc::criteria::Criteria::matches(&self, &teburu_calc::value::Value, &teburu_calc::coerce::Locale) -> bool
 impl core::clone::Clone for teburu_calc::criteria::Criteria
@@ -11234,6 +11235,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::evaluate(&mut self, &teburu_calc::regis
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
 pub fn teburu_calc::eval::Evaluator<'_>::indexed_position(&mut self, &teburu_calc::value::Area, bool, &teburu_calc::value::Value, bool, bool) -> core::option::Option<usize>
+pub fn teburu_calc::eval::Evaluator<'_>::indexed_sum_if(&mut self, &teburu_calc::value::Area, &teburu_calc::value::Area, &teburu_calc::value::Value) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::is_formula_cell(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::locale(&self) -> &teburu_calc::coerce::Locale
 pub fn teburu_calc::eval::Evaluator<'_>::make_array(&self, usize, usize, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Array, teburu_calc::error::EvalError>
@@ -11378,7 +11380,7 @@ pub fn teburu_calc::graph::CalcGraph::clone(&self) -> Self
 impl core::fmt::Debug for teburu_calc::graph::CalcGraph
 pub fn teburu_calc::graph::CalcGraph::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_calc::graph::CalcGraph
-impl core::marker::Freeze for teburu_calc::graph::CalcGraph
+impl !core::marker::Freeze for teburu_calc::graph::CalcGraph
 impl core::marker::Move for teburu_calc::graph::CalcGraph
 impl core::marker::Send for teburu_calc::graph::CalcGraph
 impl core::marker::Sync for teburu_calc::graph::CalcGraph
@@ -12577,6 +12579,7 @@ pub fn teburu_calc::registry::FunctionContext::evaluate(&mut self, &teburu_calc:
 pub fn teburu_calc::registry::FunctionContext::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::registry::FunctionContext::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
 pub fn teburu_calc::registry::FunctionContext::indexed_position(&mut self, &teburu_calc::value::Area, bool, &teburu_calc::value::Value, bool, bool) -> core::option::Option<usize>
+pub fn teburu_calc::registry::FunctionContext::indexed_sum_if(&mut self, &teburu_calc::value::Area, &teburu_calc::value::Area, &teburu_calc::value::Value) -> core::option::Option<f64>
 pub fn teburu_calc::registry::FunctionContext::is_formula_cell(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> bool
 pub fn teburu_calc::registry::FunctionContext::locale(&self) -> &teburu_calc::coerce::Locale
 pub fn teburu_calc::registry::FunctionContext::make_array(&self, usize, usize, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Array, teburu_calc::error::EvalError>
@@ -12608,6 +12611,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::evaluate(&mut self, &teburu_calc::regis
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
 pub fn teburu_calc::eval::Evaluator<'_>::indexed_position(&mut self, &teburu_calc::value::Area, bool, &teburu_calc::value::Value, bool, bool) -> core::option::Option<usize>
+pub fn teburu_calc::eval::Evaluator<'_>::indexed_sum_if(&mut self, &teburu_calc::value::Area, &teburu_calc::value::Area, &teburu_calc::value::Value) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::is_formula_cell(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::locale(&self) -> &teburu_calc::coerce::Locale
 pub fn teburu_calc::eval::Evaluator<'_>::make_array(&self, usize, usize, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Array, teburu_calc::error::EvalError>
@@ -14765,7 +14769,7 @@ pub fn teburu_calc::graph::CalcGraph::clone(&self) -> Self
 impl core::fmt::Debug for teburu_calc::graph::CalcGraph
 pub fn teburu_calc::graph::CalcGraph::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Forget for teburu_calc::graph::CalcGraph
-impl core::marker::Freeze for teburu_calc::graph::CalcGraph
+impl !core::marker::Freeze for teburu_calc::graph::CalcGraph
 impl core::marker::Move for teburu_calc::graph::CalcGraph
 impl core::marker::Send for teburu_calc::graph::CalcGraph
 impl core::marker::Sync for teburu_calc::graph::CalcGraph
@@ -14895,6 +14899,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::trace::CellTrace
 impl core::panic::unwind_safe::UnwindSafe for teburu_calc::trace::CellTrace
 pub struct teburu_calc::Criteria
 impl teburu_calc::criteria::Criteria
+pub fn teburu_calc::criteria::Criteria::exact_value(&self) -> core::option::Option<teburu_calc::value::Value>
 pub fn teburu_calc::criteria::Criteria::from_value(&teburu_calc::value::Value, &teburu_calc::coerce::Locale) -> core::result::Result<Self, teburu_core::value::ExcelError>
 pub fn teburu_calc::criteria::Criteria::matches(&self, &teburu_calc::value::Value, &teburu_calc::coerce::Locale) -> bool
 impl core::clone::Clone for teburu_calc::criteria::Criteria
@@ -15169,6 +15174,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::evaluate(&mut self, &teburu_calc::regis
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
 pub fn teburu_calc::eval::Evaluator<'_>::indexed_position(&mut self, &teburu_calc::value::Area, bool, &teburu_calc::value::Value, bool, bool) -> core::option::Option<usize>
+pub fn teburu_calc::eval::Evaluator<'_>::indexed_sum_if(&mut self, &teburu_calc::value::Area, &teburu_calc::value::Area, &teburu_calc::value::Value) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::is_formula_cell(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::locale(&self) -> &teburu_calc::coerce::Locale
 pub fn teburu_calc::eval::Evaluator<'_>::make_array(&self, usize, usize, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Array, teburu_calc::error::EvalError>
@@ -16065,6 +16071,7 @@ pub fn teburu_calc::FunctionContext::evaluate(&mut self, &teburu_calc::registry:
 pub fn teburu_calc::FunctionContext::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::FunctionContext::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
 pub fn teburu_calc::FunctionContext::indexed_position(&mut self, &teburu_calc::value::Area, bool, &teburu_calc::value::Value, bool, bool) -> core::option::Option<usize>
+pub fn teburu_calc::FunctionContext::indexed_sum_if(&mut self, &teburu_calc::value::Area, &teburu_calc::value::Area, &teburu_calc::value::Value) -> core::option::Option<f64>
 pub fn teburu_calc::FunctionContext::is_formula_cell(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> bool
 pub fn teburu_calc::FunctionContext::locale(&self) -> &teburu_calc::coerce::Locale
 pub fn teburu_calc::FunctionContext::make_array(&self, usize, usize, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Array, teburu_calc::error::EvalError>
@@ -16096,6 +16103,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::evaluate(&mut self, &teburu_calc::regis
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
 pub fn teburu_calc::eval::Evaluator<'_>::indexed_position(&mut self, &teburu_calc::value::Area, bool, &teburu_calc::value::Value, bool, bool) -> core::option::Option<usize>
+pub fn teburu_calc::eval::Evaluator<'_>::indexed_sum_if(&mut self, &teburu_calc::value::Area, &teburu_calc::value::Area, &teburu_calc::value::Value) -> core::option::Option<f64>
 pub fn teburu_calc::eval::Evaluator<'_>::is_formula_cell(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> bool
 pub fn teburu_calc::eval::Evaluator<'_>::locale(&self) -> &teburu_calc::coerce::Locale
 pub fn teburu_calc::eval::Evaluator<'_>::make_array(&self, usize, usize, alloc::vec::Vec<teburu_calc::value::Value>) -> core::result::Result<teburu_calc::value::Array, teburu_calc::error::EvalError>

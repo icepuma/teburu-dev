@@ -1,8 +1,8 @@
 //! Keep a calculation session between edits without its environment.
 
 use super::{
-    BTreeMap, BTreeSet, BoundWorkbook, CalcEnvironment, CalcGraph, CellKey, EngineOptions,
-    FunctionRegistry, Limits, PreboundCell, RecalcStats, Value, Workbook, WorkbookEvaluation,
+    BTreeMap, BTreeSet, CalcEnvironment, CalcGraph, CellKey, CompiledWorkbook, EngineOptions,
+    FunctionRegistry, LazyBound, Limits, RecalcStats, Value, Workbook, WorkbookEvaluation,
     WorkbookSession,
 };
 
@@ -16,8 +16,7 @@ pub struct DetachedSession {
     registry: FunctionRegistry,
     limits: Limits,
     options: EngineOptions,
-    bound: BoundWorkbook,
-    prebound: BTreeMap<CellKey, PreboundCell>,
+    compiled: CompiledWorkbook,
     graph: CalcGraph,
     overlays: BTreeMap<CellKey, Value>,
     evaluation: WorkbookEvaluation,
@@ -43,8 +42,8 @@ impl DetachedSession {
             environment,
             limits: self.limits,
             options: self.options,
-            bound: self.bound,
-            prebound: self.prebound,
+            compiled: self.compiled,
+            bound: LazyBound::default(),
             graph: self.graph,
             overlays: self.overlays,
             evaluation: self.evaluation,
@@ -73,8 +72,7 @@ impl WorkbookSession<'_> {
             registry: self.registry,
             limits: self.limits,
             options: self.options,
-            bound: self.bound,
-            prebound: self.prebound,
+            compiled: self.compiled,
             graph: self.graph,
             overlays: self.overlays,
             evaluation: self.evaluation,

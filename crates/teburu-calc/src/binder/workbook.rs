@@ -126,17 +126,36 @@ fn patch_operand(expr: &mut BoundExpr, old: &str, raw: &str, cursor: &mut usize)
 pub(crate) fn bind_measured_workbook(
     workbook: &Workbook,
     options: &BindOptions,
-    mut profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
+    profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
 ) -> BoundWorkbook {
+    let mut formulas = Vec::new();
+    let diagnostics = stream_bind_workbook(workbook, options, profile, |entry| {
+        formulas.push(entry.clone());
+    });
+    BoundWorkbook {
+        formulas,
+        diagnostics,
+    }
+}
+
+/// Binds every formula cell in `workbook` in deterministic tab/row-major order,
+/// invoking `on_formula` immediately while keeping only neighbouring templates
+/// in memory (`O(columns)` instead of `O(formulas)`).
+pub(crate) fn stream_bind_workbook(
+    workbook: &Workbook,
+    options: &BindOptions,
+    mut profile: Option<&mut crate::workbook_eval::Profiler<'_>>,
+    mut on_formula: impl FnMut(&BoundCellFormula),
+) -> Vec<Diagnostic> {
     let index = ModelIndex::new(workbook);
-    let mut formulas: Vec<BoundCellFormula> = Vec::new();
     let mut all_diagnostics = Vec::new();
     let mut cell_options = options.clone();
     for sheet in workbook.sheets() {
         let sheet_id = sheet.id().clone();
         let sheet_name = sheet.name().as_str().to_owned();
         let mut masters = SharedMasters::default();
-        let mut columns = BTreeMap::<u32, usize>::new();
+        let mut columns = BTreeMap::<u32, BoundCellFormula>::new();
+        let mut left: Option<BoundCellFormula> = None;
         for (address, cell) in sheet.data().iter_compact() {
             let Some(formula) = cell.formula() else {
                 continue;
@@ -151,18 +170,18 @@ pub(crate) fn bind_measured_workbook(
                 // A table's current row and diagnostic locations depend on the anchor.
                 // Never reuse them, or skip a host resolver invocation.
                 let above = columns
-                    .insert(address.col(), formulas.len())
-                    .and_then(|id| formulas.get(id));
-                let left = formulas
-                    .last()
+                    .get(&address.col())
+                    .or_else(|| left.as_ref().filter(|f| f.address.col() == address.col()));
+                let prev_left = left
+                    .as_ref()
                     .filter(|f| f.sheet_id == sheet_id && f.address.row() == address.row());
                 // Members of a horizontal group usually differ only in column letters.
-                let candidates = if matches!((formula_kind, left.map(|f| f.formula_kind)),
+                let candidates = if matches!((formula_kind, prev_left.map(|f| f.formula_kind)),
                     (FormulaKind::Shared {index: a, ..}, Some(FormulaKind::Shared {index: b, ..})) if a == b)
                 {
-                    [left, above]
+                    [prev_left, above]
                 } else {
-                    [above, left]
+                    [above, prev_left]
                 };
                 if options.function_resolver.is_none()
                     && index.table_by_folded.is_empty()
@@ -294,7 +313,7 @@ pub(crate) fn bind_measured_workbook(
                 }
             };
             all_diagnostics.extend(result.diagnostics.iter().cloned());
-            formulas.push(BoundCellFormula {
+            let entry = BoundCellFormula {
                 sheet_id: sheet_id.clone(),
                 sheet_name: sheet_name.clone(),
                 address,
@@ -302,15 +321,16 @@ pub(crate) fn bind_measured_workbook(
                 raw_formula,
                 effective_formula,
                 result,
-            });
+            };
+            on_formula(&entry);
+            if let Some(old_left) = left.replace(entry) {
+                columns.insert(old_left.address.col(), old_left);
+            }
         }
     }
     all_diagnostics.sort();
     all_diagnostics.dedup();
-    BoundWorkbook {
-        formulas,
-        diagnostics: all_diagnostics,
-    }
+    all_diagnostics
 }
 
 /// Binds every formula in a [`WorkbookDocument`]'s semantic workbook.

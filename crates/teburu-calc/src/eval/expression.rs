@@ -1,9 +1,8 @@
 use super::{
-    BinaryOp, BoundExpr, BoundExprKind, CalcEnvironment, CallTarget, CellAddr, CellKey,
-    DIAG_SPILL_INVALID, DIAG_SPILL_NOT_SPILLED, EvalError, Evaluator, ExcelError, PrecedentTrace,
-    Reference, ReferenceResolution, Severity, SheetId, SheetTarget, SpillStatus, Value,
-    apply_percent, apply_reference_operator, apply_unary, excel_error_from_literal,
-    normalize_range,
+    BinaryOp, BoundExpr, BoundExprKind, CalcEnvironment, CallTarget, CellKey, DIAG_SPILL_INVALID,
+    DIAG_SPILL_NOT_SPILLED, EvalError, Evaluator, ExcelError, PrecedentTrace, Reference,
+    ReferenceResolution, Severity, SheetTarget, SpillStatus, Value, apply_percent,
+    apply_reference_operator, apply_unary, excel_error_from_literal, normalize_range,
 };
 use crate::registry::FunctionContext;
 use crate::value::Area;
@@ -83,63 +82,6 @@ impl Evaluator<'_> {
         }
         self.fuel.consume(cost)?;
         Ok(true)
-    }
-
-    pub(crate) fn evaluate_prebound_formula(
-        &mut self,
-        formula_index: usize,
-        sheet_id: &SheetId,
-        addr: CellAddr,
-    ) -> Result<Value, EvalError> {
-        let key = (sheet_id.clone(), addr);
-        // A dynamic reference can request a provider before its scheduled turn.
-        if let Some(value) = self
-            .overlays
-            .get(&key)
-            .or_else(|| self.cell_cache.get(&key))
-        {
-            return Ok(value.clone());
-        }
-        let Some(bound) = self
-            .bound_workbook
-            .and_then(|workbook| workbook.formulas.get(formula_index))
-            .and_then(|entry| entry.result.bound.as_ref())
-        else {
-            if self.track_evaluated {
-                self.evaluated_formula_cells.insert(key);
-            }
-            return Ok(Value::Error(ExcelError::Value));
-        };
-        if self.track_evaluated {
-            self.evaluated_formula_cells.insert(key.clone());
-        }
-        if self.spill_enabled {
-            self.clear_spill_for_anchor(&key);
-        }
-        let saved = self.replace_context(
-            &bound.sheet_id,
-            &bound.sheet_name,
-            bound.anchor.or(Some(addr)),
-            bound.context,
-            Vec::new(),
-        );
-        if self.trace_enabled {
-            self.trace_stack.push(key.clone());
-        }
-        // Detect a self-reference here, not after a second evaluation of this cell.
-        // A returned reference is read when the value is finished.
-        self.cell_stack.push(key.clone());
-        self.cell_stack_set.insert(key.clone());
-        let raw_result = self.eval_bound_root(bound);
-        let processed =
-            self.finish_formula_value(&key, bound.context, bound.sheet_name.as_str(), raw_result);
-        self.cell_stack.pop();
-        self.cell_stack_set.remove(&key);
-        if self.trace_enabled {
-            self.trace_stack.pop();
-        }
-        self.restore_context(saved);
-        processed
     }
 
     // `A1+A2+...` nests once per operator on the left. Follow that side in a

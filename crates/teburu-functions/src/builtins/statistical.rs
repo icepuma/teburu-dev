@@ -500,13 +500,15 @@ fn fn_countblank(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> Functio
     finite_or_num(count as f64)
 }
 
-fn fn_countif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
-    let criteria = criteria_arg(ctx, args, 1)?;
-    let raw = teburu_calc::helpers::arg_raw(ctx, args, 0)?;
-    let locale = ctx.locale().clone();
+fn countif_single(
+    ctx: &mut dyn FunctionContext,
+    raw: &Value,
+    criteria: &teburu_calc::criteria::Criteria,
+    locale: &teburu_calc::coerce::Locale,
+) -> FunctionResult<Value> {
     let mut count = 0u64;
     match raw {
-        Value::Error(error) => return Err(error.into()),
+        Value::Error(error) => return Err((*error).into()),
         Value::Reference(reference) => {
             if let Some(area) = reference.single_area() {
                 let rows = area.bounds.row_count() as usize;
@@ -531,7 +533,7 @@ fn fn_countif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
                                 return Err(ExcelError::Value.into());
                             };
                             let cell = ctx.cell_value(&sheet_id, addr)?;
-                            if criteria.matches(&cell, &locale) {
+                            if criteria.matches(&cell, locale) {
                                 count = count.saturating_add(1);
                             }
                         }
@@ -539,12 +541,12 @@ fn fn_countif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
                     return finite_or_num(count as f64);
                 }
             }
-            let matches_blank = criteria.matches(&Value::Empty, &locale);
+            let matches_blank = criteria.matches(&Value::Empty, locale);
             let mut total_cells = 0u64;
             for area in reference.areas() {
                 total_cells = total_cells.saturating_add(area.cell_count());
             }
-            let targets = ctx.populated_cells_in_reference(&reference);
+            let targets = ctx.populated_cells_in_reference(reference);
             let populated = u64::try_from(targets.len()).unwrap_or(u64::MAX);
             if matches_blank {
                 count = count.saturating_add(total_cells.saturating_sub(populated));
@@ -552,7 +554,7 @@ fn fn_countif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
             for (sheet_id, addr) in targets {
                 ctx.consume_fuel(1)?;
                 let cell = ctx.cell_value(&sheet_id, addr)?;
-                if criteria.matches(&cell, &locale) {
+                if criteria.matches(&cell, locale) {
                     count = count.saturating_add(1);
                 }
             }
@@ -560,19 +562,175 @@ fn fn_countif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionRe
         Value::Array(array) => {
             for cell in array.values() {
                 ctx.consume_fuel(1)?;
-                if criteria.matches(cell, &locale) {
+                if criteria.matches(cell, locale) {
                     count = count.saturating_add(1);
                 }
             }
         }
         Value::Lambda(_) => return Err(ExcelError::Value.into()),
         scalar => {
-            if criteria.matches(&scalar, &locale) {
+            if criteria.matches(scalar, locale) {
                 count = 1;
             }
         }
     }
     finite_or_num(count as f64)
+}
+
+#[derive(PartialEq, Eq, Hash)]
+enum CountKey {
+    Number(u64),
+    Text(String),
+    Bool(bool),
+    Blank,
+}
+
+impl CountKey {
+    fn from_value(value: &Value) -> Option<Self> {
+        match value {
+            Value::Number(n) if n.is_finite() => {
+                let bits = if *n == 0.0 { 0 } else { n.to_bits() };
+                Some(Self::Number(bits))
+            }
+            Value::Text(s) if s.is_empty() => Some(Self::Blank),
+            Value::Text(s) => Some(Self::Text(s.to_lowercase())),
+            Value::Bool(b) => Some(Self::Bool(*b)),
+            Value::Empty | Value::Missing => Some(Self::Blank),
+            _ => None,
+        }
+    }
+}
+
+fn countif_array(
+    ctx: &mut dyn FunctionContext,
+    raw: &Value,
+    criteria_array: &Array,
+    locale: &teburu_calc::coerce::Locale,
+) -> FunctionResult<Value> {
+    let rows = criteria_array.rows();
+    let cols = criteria_array.cols();
+    let out_cells = (rows as u64).saturating_mul(cols as u64);
+    if out_cells > ctx.max_array_cells() {
+        return Err(teburu_calc::error::EvalError::ArrayLimitExceeded {
+            cells: out_cells,
+            limit: ctx.max_array_cells(),
+        }
+        .into());
+    }
+    let Value::Reference(reference) = raw else {
+        let mut results = Vec::with_capacity(criteria_array.len());
+        for crit_value in criteria_array.values() {
+            ctx.consume_fuel(1)?;
+            let value = match teburu_calc::criteria::Criteria::from_value(crit_value, locale) {
+                Ok(criteria) => match countif_single(ctx, raw, &criteria, locale) {
+                    Ok(v) => v,
+                    Err(teburu_calc::error::FunctionError::Excel(e)) => Value::Error(e),
+                    Err(other) => return Err(other),
+                },
+                Err(e) => Value::Error(e),
+            };
+            results.push(value);
+        }
+        return Ok(Value::Array(ctx.make_array(rows, cols, results)?));
+    };
+    let mut total_cells = 0u64;
+    for area in reference.areas() {
+        total_cells = total_cells.saturating_add(area.cell_count());
+    }
+    let targets = ctx.populated_cells_in_reference(reference);
+    let populated_count = u64::try_from(targets.len()).unwrap_or(u64::MAX);
+    let blank_slots = total_cells.saturating_sub(populated_count);
+    let mut values = Vec::with_capacity(targets.len());
+    let mut freq: std::collections::HashMap<CountKey, u64> = std::collections::HashMap::new();
+    let mut has_numeric_text = false;
+    for (sheet_id, addr) in targets {
+        ctx.consume_fuel(1)?;
+        let cell = ctx.cell_value(&sheet_id, addr)?;
+        if let Value::Text(ref text) = cell
+            && teburu_calc::coerce::parse_number_text(text, locale).is_ok()
+        {
+            has_numeric_text = true;
+        }
+        if let Some(key) = CountKey::from_value(&cell) {
+            *freq.entry(key).or_default() += 1;
+        }
+        values.push(cell);
+    }
+    if blank_slots > 0 {
+        *freq.entry(CountKey::Blank).or_default() += blank_slots;
+    }
+    let mut results = Vec::with_capacity(criteria_array.len());
+    for crit_value in criteria_array.values() {
+        ctx.consume_fuel(1)?;
+        let criteria = match teburu_calc::criteria::Criteria::from_value(crit_value, locale) {
+            Ok(criteria) => criteria,
+            Err(error) => {
+                results.push(Value::Error(error));
+                continue;
+            }
+        };
+        let count = if let Some(exact) = criteria.exact_value()
+            && !(has_numeric_text && matches!(exact, Value::Number(_)))
+            && let Some(key) = CountKey::from_value(&exact)
+        {
+            freq.get(&key).copied().unwrap_or(0)
+        } else {
+            let mut count = if blank_slots > 0 && criteria.matches(&Value::Empty, locale) {
+                blank_slots
+            } else {
+                0
+            };
+            for cell in &values {
+                ctx.consume_fuel(1)?;
+                if criteria.matches(cell, locale) {
+                    count = count.saturating_add(1);
+                }
+            }
+            count
+        };
+        results.push(match finite_or_num(count as f64) {
+            Ok(v) => v,
+            Err(teburu_calc::error::FunctionError::Excel(e)) => Value::Error(e),
+            Err(other) => return Err(other),
+        });
+    }
+    Ok(Value::Array(ctx.make_array(rows, cols, results)?))
+}
+
+fn fn_countif(ctx: &mut dyn FunctionContext, args: &[CallArg<'_>]) -> FunctionResult<Value> {
+    let raw = teburu_calc::helpers::arg_raw(ctx, args, 0)?;
+    if let Value::Error(error) = raw {
+        return Err(error.into());
+    }
+    let crit_raw = teburu_calc::helpers::arg_raw(ctx, args, 1)?;
+    let locale = ctx.locale().clone();
+    let crit_multi = match &crit_raw {
+        Value::Reference(reference) => {
+            reference
+                .single_area()
+                .is_some_and(|area| !area.is_single_cell())
+                || reference.areas().len() > 1
+        }
+        Value::Array(array) => array.len() > 1,
+        _ => false,
+    };
+    if crit_multi {
+        let criteria_array = teburu_calc::helpers::value_to_array(ctx, &crit_raw)?;
+        return countif_array(ctx, &raw, &criteria_array, &locale);
+    }
+    let criteria_value = match crit_raw {
+        Value::Reference(reference) => {
+            let array = if reference.single_area().is_some() {
+                ctx.reference_to_array(&reference)?
+            } else {
+                return Err(ExcelError::Value.into());
+            };
+            array.get(0, 0).cloned().unwrap_or(Value::Empty)
+        }
+        other => other,
+    };
+    let criteria = teburu_calc::criteria::Criteria::from_value(&criteria_value, &locale)?;
+    countif_single(ctx, &raw, &criteria, &locale)
 }
 
 struct CriteriaRanges {

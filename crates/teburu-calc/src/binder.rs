@@ -55,8 +55,8 @@ pub(crate) use calls::spill_anchor;
 use ranges::{simple_range_from_ast, simple_reference_from_ast};
 pub use shared::bind_shared_formula_member;
 use structured::resolve_structured_reference;
-pub(crate) use workbook::bind_measured_workbook;
 pub use workbook::{bind_document, bind_workbook};
+pub(crate) use workbook::{bind_measured_workbook, stream_bind_workbook};
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
