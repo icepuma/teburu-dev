@@ -3,7 +3,8 @@ use super::{
     arg_number_or, arg_raw, arg_value, coerce_to_number, criteria_arg, is_missing_slot,
     lift_unary_with_fuel, number_value, reference_populated_values,
 };
-use crate::builtins::extent::{aligned_arrays, common_extent};
+use crate::builtins::extent::{aligned_arrays, aligned_reference_areas, reference_offset_addr};
+use teburu_calc::registry::CriteriaAggregateOp;
 
 pub(super) fn collect_aggregate_numbers(
     ctx: &mut dyn FunctionContext,
@@ -311,51 +312,6 @@ pub(super) fn fn_sumproduct(
     Ok(number_value(total))
 }
 
-fn trim_area(
-    area: &teburu_calc::value::Area,
-    rows: u32,
-    cols: u32,
-) -> Option<teburu_calc::value::Area> {
-    if rows == 0 || cols == 0 {
-        return None;
-    }
-    let top = area.bounds.top_left();
-    let end = teburu_core::address::CellAddr::new(
-        top.row().checked_add(rows - 1)?,
-        top.col().checked_add(cols - 1)?,
-    )
-    .ok()?;
-    let bounds = teburu_core::address::RangeRef::from_addrs(top, end).ok()?;
-    Some(teburu_calc::value::Area::new(
-        area.sheet_id.clone(),
-        area.sheet_name.clone(),
-        bounds,
-    ))
-}
-
-fn single_reference_area(value: &Value) -> Option<&teburu_calc::value::Area> {
-    match value {
-        Value::Reference(reference) => reference.single_area(),
-        _ => None,
-    }
-}
-
-fn reference_offset_addr(
-    top: teburu_core::address::CellAddr,
-    row: usize,
-    col: usize,
-) -> FunctionResult<teburu_core::address::CellAddr> {
-    let row = u32::try_from(row)
-        .ok()
-        .and_then(|row| top.row().checked_add(row))
-        .ok_or(ExcelError::Value)?;
-    let col = u32::try_from(col)
-        .ok()
-        .and_then(|col| top.col().checked_add(col))
-        .ok_or(ExcelError::Value)?;
-    teburu_core::address::CellAddr::new(row, col).map_err(|_| ExcelError::Value.into())
-}
-
 pub(super) fn fn_sumif(
     ctx: &mut dyn FunctionContext,
     args: &[CallArg<'_>],
@@ -366,46 +322,36 @@ pub(super) fn fn_sumif(
     }
     let criteria = criteria_arg(ctx, args, 1)?;
     let sum_missing = is_missing_slot(args, 2);
-    let sum_raw = if sum_missing {
-        criteria_raw.clone()
-    } else {
+    let mut values = Vec::with_capacity(if sum_missing { 1 } else { 2 });
+    values.push(criteria_raw);
+    if !sum_missing {
         let sum_raw = arg_raw(ctx, args, 2)?;
         if let Value::Error(error) = sum_raw {
             return Err(error.into());
         }
-        sum_raw
-    };
-    if let (Some(criteria_area), Some(sum_area)) = (
-        single_reference_area(&criteria_raw),
-        single_reference_area(&sum_raw),
-    ) {
-        let rows = criteria_area.bounds.row_count() as usize;
-        let cols = criteria_area.bounds.col_count() as usize;
-        if sum_area.bounds.row_count() as usize != rows
-            || sum_area.bounds.col_count() as usize != cols
-        {
-            return Err(ExcelError::Value.into());
+        values.push(sum_raw);
+    }
+    if let Some((areas, _)) = aligned_reference_areas(ctx, &values)? {
+        let c_area = &areas[0];
+        let s_area = if sum_missing { c_area } else { &areas[1] };
+        if let Some(value) = ctx.eval_criteria_aggregate(
+            CriteriaAggregateOp::Sum,
+            Some(s_area),
+            &[(c_area, &criteria)],
+            0,
+        )? {
+            return Ok(value);
         }
-        // The rest of both ranges is blank and adds nothing.
-        let (rows, cols) = common_extent(ctx, [criteria_area, sum_area]);
-        if let Some(exact) = criteria.exact_value()
-            && let (Some(c_trim), Some(s_trim)) = (
-                trim_area(criteria_area, rows, cols),
-                trim_area(sum_area, rows, cols),
-            )
-            && let Some(total) = ctx.indexed_sum_if(&c_trim, &s_trim, &exact)
-        {
-            return Ok(number_value(total));
-        }
-        let (rows, cols) = (rows as usize, cols as usize);
-        let cells = (rows as u64).saturating_mul(cols as u64);
+        let rows = c_area.bounds.row_count() as usize;
+        let cols = c_area.bounds.col_count() as usize;
+        let cells = c_area.cell_count();
         if cells <= ctx.max_array_cells() {
             ctx.consume_fuel(cells.saturating_mul(if sum_missing { 1 } else { 2 }))?;
             let locale = ctx.locale().clone();
-            let criteria_top = criteria_area.bounds.top_left();
-            let sum_top = sum_area.bounds.top_left();
-            let criteria_sheet = criteria_area.sheet_id.clone();
-            let sum_sheet = sum_area.sheet_id.clone();
+            let criteria_top = c_area.bounds.top_left();
+            let sum_top = s_area.bounds.top_left();
+            let criteria_sheet = c_area.sheet_id.clone();
+            let sum_sheet = s_area.sheet_id.clone();
             let mut total = 0.0;
             for row in 0..rows {
                 for col in 0..cols {
@@ -431,10 +377,13 @@ pub(super) fn fn_sumif(
             return Ok(number_value(total));
         }
     }
+    let mut iter = values.into_iter();
+    let criteria_raw = iter.next().ok_or(ExcelError::Value)?;
     let criteria_array = teburu_calc::helpers::value_into_array(ctx, criteria_raw)?;
     let sum_array = if sum_missing {
         criteria_array.clone()
     } else {
+        let sum_raw = iter.next().ok_or(ExcelError::Value)?;
         teburu_calc::helpers::value_into_array(ctx, sum_raw)?
     };
     if criteria_array.rows() != sum_array.rows() || criteria_array.cols() != sum_array.cols() {
@@ -475,83 +424,43 @@ pub(super) fn fn_sumifs(
     if let Value::Error(error) = sum_raw {
         return Err(error.into());
     }
-    let mut raw_pairs: Vec<(Value, teburu_calc::criteria::Criteria)> = Vec::new();
+    let mut values = Vec::with_capacity(1 + (args.len() - 1) / 2);
+    values.push(sum_raw);
+    let mut criteria_list = Vec::with_capacity((args.len() - 1) / 2);
     let mut index = 1usize;
     while index + 1 < args.len() {
         let range_raw = arg_raw(ctx, args, index)?;
         if let Value::Error(error) = range_raw {
             return Err(error.into());
         }
-        let criteria = criteria_arg(ctx, args, index + 1)?;
-        raw_pairs.push((range_raw, criteria));
+        criteria_list.push(criteria_arg(ctx, args, index + 1)?);
+        values.push(range_raw);
         index += 2;
     }
-    if let Some(sum_area) = single_reference_area(&sum_raw) {
+    if let Some((areas, _)) = aligned_reference_areas(ctx, &values)? {
+        let sum_area = &areas[0];
+        let pair_slices: Vec<_> = areas[1..].iter().zip(&criteria_list).collect();
+        if let Some(value) =
+            ctx.eval_criteria_aggregate(CriteriaAggregateOp::Sum, Some(sum_area), &pair_slices, 0)?
+        {
+            return Ok(value);
+        }
         let rows = sum_area.bounds.row_count() as usize;
         let cols = sum_area.bounds.col_count() as usize;
-        let mut all_references = true;
-        for (range_raw, _) in &raw_pairs {
-            if let Some(area) = single_reference_area(range_raw) {
-                if area.bounds.row_count() as usize != rows
-                    || area.bounds.col_count() as usize != cols
-                {
-                    return Err(ExcelError::Value.into());
-                }
-            } else {
-                all_references = false;
-                break;
-            }
-        }
-        let (rows, cols) = if all_references {
-            // The rest of every range is blank and adds nothing.
-            let areas = raw_pairs
-                .iter()
-                .filter_map(|(raw, _)| single_reference_area(raw))
-                .chain([sum_area]);
-            let (rows, cols) = common_extent(ctx, areas);
-            if raw_pairs.len() == 1
-                && let Some(criteria_area) = single_reference_area(&raw_pairs[0].0)
-                && let Some(exact) = raw_pairs[0].1.exact_value()
-                && let (Some(c_trim), Some(s_trim)) = (
-                    trim_area(criteria_area, rows, cols),
-                    trim_area(sum_area, rows, cols),
-                )
-                && let Some(total) = ctx.indexed_sum_if(&c_trim, &s_trim, &exact)
-            {
-                return Ok(number_value(total));
-            }
-            (rows as usize, cols as usize)
-        } else {
-            (rows, cols)
-        };
-        let cells = (rows as u64).saturating_mul(cols as u64);
-        if all_references && cells <= ctx.max_array_cells() {
-            ctx.consume_fuel(
-                cells.saturating_mul(u64::try_from(raw_pairs.len() + 1).unwrap_or(u64::MAX)),
-            )?;
+        let cells = sum_area.cell_count();
+        if cells <= ctx.max_array_cells() {
+            ctx.consume_fuel(cells.saturating_mul(u64::try_from(areas.len()).unwrap_or(u64::MAX)))?;
             let locale = ctx.locale().clone();
             let sum_top = sum_area.bounds.top_left();
             let sum_sheet = sum_area.sheet_id.clone();
-            let pair_refs: Vec<_> = raw_pairs
-                .iter()
-                .filter_map(|(raw, criteria)| {
-                    single_reference_area(raw).map(|area| {
-                        (
-                            area.sheet_id.clone(),
-                            area.bounds.top_left(),
-                            criteria.clone(),
-                        )
-                    })
-                })
-                .collect();
             let mut total = 0.0;
             for row in 0..rows {
                 for col in 0..cols {
                     ctx.consume_fuel(1)?;
                     let mut matched = true;
-                    for (sheet_id, top, criteria) in &pair_refs {
-                        let addr = reference_offset_addr(*top, row, col)?;
-                        let cell = ctx.cell_value(sheet_id, addr)?;
+                    for (area, criteria) in areas[1..].iter().zip(&criteria_list) {
+                        let addr = reference_offset_addr(area.bounds.top_left(), row, col)?;
+                        let cell = ctx.cell_value(&area.sheet_id, addr)?;
                         if !criteria.matches(&cell, &locale) {
                             matched = false;
                             break;
@@ -571,11 +480,13 @@ pub(super) fn fn_sumifs(
             return Ok(number_value(total));
         }
     }
+    let mut iter = values.into_iter();
+    let sum_raw = iter.next().ok_or(ExcelError::Value)?;
     let sum_array = teburu_calc::helpers::value_into_array(ctx, sum_raw)?;
     let rows = sum_array.rows();
     let cols = sum_array.cols();
     let mut pairs: Vec<(Array, teburu_calc::criteria::Criteria)> = Vec::new();
-    for (range_raw, criteria) in raw_pairs {
+    for (range_raw, criteria) in iter.zip(criteria_list) {
         let range_array = teburu_calc::helpers::value_into_array(ctx, range_raw)?;
         if range_array.rows() != rows || range_array.cols() != cols {
             return Err(ExcelError::Value.into());

@@ -55,6 +55,21 @@ use crate::functions::{FunctionOrigin, canonical_function_name};
 use crate::ir::BoundExpr;
 use crate::value::{Array, Reference, Value};
 
+/// Aggregate operation supported by [`FunctionContext::eval_criteria_aggregate`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CriteriaAggregateOp {
+    /// Count matching cells (`COUNTIF`/`COUNTIFS`).
+    Count,
+    /// Sum numeric target cells where criteria match (`SUMIF`/`SUMIFS`).
+    Sum,
+    /// Average numeric target cells where criteria match (`AVERAGEIF`/`AVERAGEIFS`).
+    Average,
+    /// Minimum numeric target cell where criteria match (`MINIFS`).
+    Min,
+    /// Maximum numeric target cell where criteria match (`MAXIFS`).
+    Max,
+}
+
 /// An evaluated or lazily deferred function argument.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CallArg<'a> {
@@ -268,6 +283,25 @@ pub trait FunctionContext {
         _key: &Value,
     ) -> Option<f64> {
         None
+    }
+
+    /// Evaluates a conditional aggregate (`COUNTIF`/`COUNTIFS`/`SUMIF`/`SUMIFS`/
+    /// `AVERAGEIF`/`AVERAGEIFS`/`MINIFS`/`MAXIFS`) over equally shaped single-area
+    /// references using bounded repeat-query indexing or direct cell streaming.
+    ///
+    /// Returns `Ok(None)` when the caller should use ordinary evaluation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EvalError`] when fuel or resource limits are exhausted.
+    fn eval_criteria_aggregate(
+        &mut self,
+        _op: CriteriaAggregateOp,
+        _target: Option<&crate::value::Area>,
+        _pairs: &[(&crate::value::Area, &crate::criteria::Criteria)],
+        _omitted_blanks: u64,
+    ) -> Result<Option<Value>, EvalError> {
+        Ok(None)
     }
 
     /// Sum pairwise products of two dense numeric ranges in row-major order.

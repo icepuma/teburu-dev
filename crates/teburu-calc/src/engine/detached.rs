@@ -2,8 +2,8 @@
 
 use super::{
     BTreeMap, BTreeSet, CalcEnvironment, CalcGraph, CellKey, CompiledWorkbook, EngineOptions,
-    FunctionRegistry, LazyBound, Limits, RecalcStats, Value, Workbook, WorkbookEvaluation,
-    WorkbookSession,
+    FunctionRegistry, LazyBound, Limits, PersistentIndexes, RecalcStats, Value, Workbook,
+    WorkbookEvaluation, WorkbookSession,
 };
 
 /// A [`WorkbookSession`] without its calculation environment.
@@ -18,6 +18,7 @@ pub struct DetachedSession {
     options: EngineOptions,
     compiled: CompiledWorkbook,
     graph: CalcGraph,
+    indexes: PersistentIndexes,
     overlays: BTreeMap<CellKey, Value>,
     evaluation: WorkbookEvaluation,
     revision: u64,
@@ -45,6 +46,7 @@ impl DetachedSession {
             compiled: self.compiled,
             bound: LazyBound::default(),
             graph: self.graph,
+            indexes: self.indexes,
             overlays: self.overlays,
             evaluation: self.evaluation,
             revision: self.revision,
@@ -74,6 +76,7 @@ impl WorkbookSession<'_> {
             options: self.options,
             compiled: self.compiled,
             graph: self.graph,
+            indexes: self.indexes,
             overlays: self.overlays,
             evaluation: self.evaluation,
             revision: self.revision,

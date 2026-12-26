@@ -297,10 +297,32 @@ impl CalcSchedule {
     }
 }
 
+/// Cached schedule along with topological-order fast-path metadata.
+#[derive(Debug)]
+pub(crate) struct CachedSchedule {
+    pub(crate) schedule: Arc<CalcSchedule>,
+    pub(crate) in_order: bool,
+    rank: OnceLock<Vec<usize>>,
+}
+
+impl CachedSchedule {
+    pub(crate) fn rank(&self) -> &[usize] {
+        self.rank.get_or_init(|| {
+            let mut rank = vec![0usize; self.schedule.order.len()];
+            for (pos, &node_id) in self.schedule.order.iter().enumerate() {
+                if let Some(slot) = rank.get_mut(node_id) {
+                    *slot = pos;
+                }
+            }
+            rank
+        })
+    }
+}
+
 /// Deterministic calculation dependency graph over bound workbook formulas.
 #[derive(Debug, Clone)]
 pub struct CalcGraph {
-    schedule_cache: Option<Arc<CalcSchedule>>,
+    schedule_cache: Option<Arc<CachedSchedule>>,
     pub(crate) dependency_count: usize,
     pub(crate) name_nodes: Vec<CalcNodeId>,
     pub(crate) fixed_edit_seeds: Vec<CalcNodeId>,
@@ -739,10 +761,10 @@ impl CalcGraph {
     }
 
     // Retained edges still count against the session budget.
-    pub(crate) fn clean_edge_count(&self, dirty: &[bool]) -> usize {
+    pub(crate) fn clean_edge_count_set(&self, dirty: &BTreeSet<CalcNodeId>) -> usize {
         self.dynamic_nodes
             .iter()
-            .filter(|&&id| !dirty[id])
+            .filter(|id| !dirty.contains(id))
             .map(|&id| self.dynamic_refs[id].len())
             .sum()
     }
@@ -783,37 +805,60 @@ impl CalcGraph {
     }
 
     // A changed dynamic rectangle or spill layout invalidates this order.
-    pub(crate) fn shared_schedule(&mut self) -> Arc<CalcSchedule> {
-        if let Some(schedule) = &self.schedule_cache {
-            return Arc::clone(schedule);
+    pub(crate) fn shared_schedule_info(&mut self) -> Arc<CachedSchedule> {
+        if let Some(cached) = &self.schedule_cache {
+            return Arc::clone(cached);
         }
-        let schedule = Arc::new(self.schedule());
-        self.schedule_cache = Some(Arc::clone(&schedule));
-        schedule
+        let (schedule, in_order) = self.compute_schedule_with_order();
+        let cached = Arc::new(CachedSchedule {
+            schedule: Arc::new(schedule),
+            in_order,
+            rank: OnceLock::new(),
+        });
+        self.schedule_cache = Some(Arc::clone(&cached));
+        cached
+    }
+
+    pub(crate) fn shared_schedule(&mut self) -> Arc<CalcSchedule> {
+        Arc::clone(&self.shared_schedule_info().schedule)
     }
 
     /// Computes a deterministic topological schedule with SCC/cycle detection.
     #[must_use]
     pub fn schedule(&self) -> CalcSchedule {
+        self.compute_schedule_with_order().0
+    }
+
+    fn compute_schedule_with_order(&self) -> (CalcSchedule, bool) {
         let count = self.nodes.len();
         if count == 0 {
-            return CalcSchedule::default();
+            return (CalcSchedule::default(), true);
         }
         // When each provider precedes its consumer, stable Kahn order is node order.
         if self.in_order() {
-            return CalcSchedule {
-                order: (0..count).collect(),
-                groups: (0..count)
-                    .map(|id| ScheduleGroup {
-                        nodes: vec![id],
-                        cyclic: false,
-                    })
-                    .collect(),
-                cycles: Vec::new(),
-            };
+            return (
+                CalcSchedule {
+                    order: (0..count).collect(),
+                    groups: (0..count)
+                        .map(|id| ScheduleGroup {
+                            nodes: vec![id],
+                            cyclic: false,
+                        })
+                        .collect(),
+                    cycles: Vec::new(),
+                },
+                true,
+            );
         }
         let routing = self.route(count);
-        schedule_from_routing(count, &routing.providers, &routing.dependents)
+        let schedule = schedule_from_routing(count, &routing.providers, &routing.dependents);
+        let in_order = schedule.cycles.is_empty()
+            && schedule
+                .order
+                .iter()
+                .enumerate()
+                .all(|(pos, &id)| pos == id);
+        (schedule, in_order)
     }
 
     fn rebuild_dynamic_index(&mut self) {

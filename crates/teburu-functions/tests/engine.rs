@@ -8,6 +8,8 @@ mod environment;
 mod incremental;
 #[path = "engine/index_references.rs"]
 mod index_references;
+#[path = "engine/indexing.rs"]
+mod indexing;
 #[path = "engine/ranges.rs"]
 mod ranges;
 #[path = "engine/registry.rs"]

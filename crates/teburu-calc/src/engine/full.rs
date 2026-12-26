@@ -1,9 +1,9 @@
 use super::{
     BTreeMap, BTreeSet, CalcEnvironment, CalcNodeId, CellKey, DIAG_DYNAMIC_PASS_LIMIT,
     DIAG_STABILIZATION_LIMIT, Diagnostic, EngineOptions, EvalError, Evaluator,
-    FullEvaluationOutput, FunctionRegistry, Limits, Severity, SpillState, Value, Workbook,
-    WorkbookEvaluation, attach_spill_trace, build_trace, engine_diagnostic, learn_references,
-    prepare, run_iterative_scc, settled_first,
+    FullEvaluationOutput, FunctionRegistry, Limits, PersistentIndexes, Severity, SpillState, Value,
+    Workbook, WorkbookEvaluation, attach_spill_trace, build_trace, engine_diagnostic,
+    learn_references, prepare, run_iterative_scc, settled_first,
 };
 
 /// Runs a complete workbook evaluation from scratch.
@@ -56,8 +56,9 @@ pub(crate) fn run_full_evaluation(
         let mut reused = 0;
         let schedule = graph.shared_schedule();
         let settings = workbook.calc_settings();
-        let (settled, deferred) = if resolved {
-            (schedule.groups.iter().collect(), Vec::new())
+        let use_direct_order = resolved || unresolved.is_empty();
+        let (settled, deferred) = if use_direct_order {
+            (Vec::new(), Vec::new())
         } else {
             settled_first(&graph, &schedule, &unresolved)
         };
@@ -73,6 +74,7 @@ pub(crate) fn run_full_evaluation(
             trace_cells,
             trace_truncated,
             iterative_reports,
+            pass_indexes,
         ) = {
             let mut evaluator = Evaluator::new(workbook, registry, environment, limits)
                 .with_compiled(&compiled, graph.node_by_cell_map());
@@ -87,49 +89,60 @@ pub(crate) fn run_full_evaluation(
             let mut iterative_values = BTreeMap::new();
             let mut iterative_reports = Vec::new();
             let evaluate = || -> Result<(), EvalError> {
-                for group in settled.into_iter().chain(deferred) {
-                    if group.cyclic && settings.iterate() {
-                        let report = run_iterative_scc(
-                            &mut evaluator,
-                            &graph,
-                            &group.nodes,
-                            settings,
-                            &mut iterative_values,
-                        )?;
-                        iterative_reports.push(report);
-                    } else {
-                        for &node_id in &group.nodes {
-                            let Some(node) = graph.node(node_id) else {
-                                continue;
-                            };
-                            let key = node.cell_key();
-                            let before = evaluator.remaining_fuel();
-                            let diagnostic_count = evaluator.diagnostic_count();
-                            let value = if !previous.is_empty()
-                                && costs[node_id] != 0
-                                && let Some(value) = previous.remove(&key)
-                                && evaluator.replay(&key, costs[node_id])?
-                            {
-                                reused += 1;
-                                value
-                            } else {
-                                evaluator.evaluate_compiled_formula(
-                                    node_id,
-                                    &node.sheet_id,
-                                    node.address,
-                                )?
-                            };
-                            if !resolved
+                let mut eval_group =
+                    |group: &crate::graph::ScheduleGroup| -> Result<(), EvalError> {
+                        if group.cyclic && settings.iterate() {
+                            let report = run_iterative_scc(
+                                &mut evaluator,
+                                &graph,
+                                &group.nodes,
+                                settings,
+                                &mut iterative_values,
+                            )?;
+                            iterative_reports.push(report);
+                        } else {
+                            for &node_id in &group.nodes {
+                                let Some(node) = graph.node(node_id) else {
+                                    continue;
+                                };
+                                let key = node.cell_key();
+                                let before = evaluator.remaining_fuel();
+                                let diagnostic_count = evaluator.diagnostic_count();
+                                let value = if !previous.is_empty()
+                                    && costs[node_id] != 0
+                                    && let Some(value) = previous.remove(&key)
+                                    && evaluator.replay(&key, costs[node_id])?
+                                {
+                                    reused += 1;
+                                    value
+                                } else {
+                                    evaluator.evaluate_compiled_formula(
+                                        node_id,
+                                        &node.sheet_id,
+                                        node.address,
+                                    )?
+                                };
+                                if !resolved
                             && !costs.is_empty()
                             // Binding diagnostics are copied every pass. Re-run any
                             // formula that produced a runtime diagnostic, even inside IFERROR.
                             && evaluator.diagnostic_count() == diagnostic_count
                             && matches!(value, Value::Number(_) | Value::Bool(_) | Value::Empty | Value::Text(_))
-                            {
-                                costs[node_id] = before - evaluator.remaining_fuel();
+                                {
+                                    costs[node_id] = before - evaluator.remaining_fuel();
+                                }
+                                evaluator.scheduled_values.insert(key, value);
                             }
-                            evaluator.scheduled_values.insert(key, value);
                         }
+                        Ok(())
+                    };
+                if use_direct_order {
+                    for group in &schedule.groups {
+                        eval_group(group)?;
+                    }
+                } else {
+                    for group in settled.into_iter().chain(deferred) {
+                        eval_group(group)?;
                     }
                 }
                 Ok(())
@@ -168,6 +181,7 @@ pub(crate) fn run_full_evaluation(
             let diagnostics = evaluator.take_all_diagnostics();
             let trace_cells = evaluator.take_trace_cells();
             let trace_truncated = evaluator.trace_truncated();
+            let pass_indexes = evaluator.take_indexes();
             (
                 node_values,
                 anchors,
@@ -178,6 +192,7 @@ pub(crate) fn run_full_evaluation(
                 trace_cells,
                 trace_truncated,
                 iterative_reports,
+                pass_indexes,
             )
         };
 
@@ -306,10 +321,22 @@ pub(crate) fn run_full_evaluation(
                 p.data.passes = pass_count;
                 p.data.total_ms = (p.now)() - start;
             }
+            let indexes = if workbook.calc_settings().iterate() {
+                PersistentIndexes::default()
+            } else {
+                let mut persistent = PersistentIndexes::from_indexes(pass_indexes);
+                for (anchor, info) in &current_evaluation.spills {
+                    if info.is_spilled() {
+                        persistent.invalidate_bounds(&anchor.0, info.bounds);
+                    }
+                }
+                persistent
+            };
             return Ok(FullEvaluationOutput {
                 evaluation: current_evaluation,
                 graph,
                 compiled,
+                indexes,
             });
         }
         previous.clear();

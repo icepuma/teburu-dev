@@ -1,50 +1,8 @@
 use super::{
     CallArg, ExcelError, FunctionContext, FunctionResult, NumberMode, Value, arg_number,
-    arg_number_or, array_arg, array_numbers, collect_numbers, criteria_ranges, finite_or_num,
+    arg_number_or, array_arg, array_numbers, collect_numbers, conditional_extremum, finite_or_num,
     for_each_number, trunc_i64,
 };
-
-fn conditional_extremum(
-    ctx: &mut dyn FunctionContext,
-    args: &[CallArg<'_>],
-    maximum: bool,
-) -> FunctionResult<Value> {
-    if args.len() < 3 || args.len().is_multiple_of(2) {
-        return Err(ExcelError::Value.into());
-    }
-    let (target, pairs) = criteria_ranges(ctx, args, Some(0), 1)?;
-    let target = target.ok_or(ExcelError::Value)?;
-    let locale = ctx.locale().clone();
-    let mut best: Option<f64> = None;
-    for row in 0..target.rows() {
-        for col in 0..target.cols() {
-            ctx.consume_fuel(1)?;
-            if !pairs.matches(row, col, &locale) {
-                continue;
-            }
-            let Some(cell) = target.get(row, col) else {
-                return Err(ExcelError::Value.into());
-            };
-            match cell {
-                Value::Error(error) => return Err((*error).into()),
-                Value::Number(number) => {
-                    best = Some(match best {
-                        Some(current) => {
-                            if maximum {
-                                current.max(*number)
-                            } else {
-                                current.min(*number)
-                            }
-                        }
-                        None => *number,
-                    });
-                }
-                _ => {}
-            }
-        }
-    }
-    finite_or_num(best.unwrap_or(0.0))
-}
 
 pub(super) fn fn_maxifs(
     ctx: &mut dyn FunctionContext,

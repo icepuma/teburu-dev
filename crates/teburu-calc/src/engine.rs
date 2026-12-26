@@ -66,7 +66,7 @@ use crate::error::{
     DIAG_DYNAMIC_PASS_LIMIT, DIAG_ITERATIVE_MAX_ITERATIONS, DIAG_ITERATIVE_OSCILLATION,
     DIAG_STABILIZATION_LIMIT, EvalError,
 };
-use crate::eval::{CellKey, Evaluator, bind_options_for};
+use crate::eval::{CellKey, Evaluator, PersistentIndexes, bind_options_for};
 use crate::graph::{CalcGraph, CalcGraphBuilder, CalcNodeId};
 use crate::registry::FunctionRegistry;
 use crate::spill::{SpillInfo, SpillState};
@@ -434,6 +434,7 @@ pub struct WorkbookSession<'a> {
     compiled: CompiledWorkbook,
     bound: LazyBound,
     graph: CalcGraph,
+    indexes: PersistentIndexes,
     overlays: BTreeMap<CellKey, Value>,
     evaluation: WorkbookEvaluation,
     revision: u64,
@@ -644,14 +645,7 @@ impl<'a> WorkbookSession<'a> {
     /// Returns [`EvalError`] when a resource limit (fuel, array cells, recursion
     /// depth) is exhausted.
     pub fn recalculate(&mut self) -> Result<RecalcResult, EvalError> {
-        if !self.has_calculated {
-            let changed_cells = self.pending_edits.len();
-            self.run_full_internal(false, changed_cells, None)?;
-            self.pending_edits.clear();
-            self.pending_formula_change = false;
-        } else {
-            self.run_incremental(None)?;
-        }
+        let _ = self.recalculate_in_place()?;
         Ok(self.snapshot())
     }
 
@@ -709,6 +703,7 @@ impl<'a> WorkbookSession<'a> {
         self.compiled = output.compiled;
         self.bound = LazyBound::default();
         self.graph = output.graph;
+        self.indexes = output.indexes;
         self.evaluation = output.evaluation;
         self.has_calculated = true;
         self.epoch = self.epoch.saturating_add(1);
@@ -757,6 +752,7 @@ struct RoundOutput {
     trace_cells: BTreeMap<CellKey, CellTrace>,
     trace_truncated: bool,
     evaluated_cells: BTreeSet<CellKey>,
+    indexes: PersistentIndexes,
 }
 
 /// Output of a full workbook evaluation, including the updated graph and
@@ -765,6 +761,7 @@ pub(crate) struct FullEvaluationOutput {
     pub(crate) evaluation: WorkbookEvaluation,
     pub(crate) graph: CalcGraph,
     pub(crate) compiled: CompiledWorkbook,
+    pub(crate) indexes: PersistentIndexes,
 }
 
 pub(crate) fn bind_state(

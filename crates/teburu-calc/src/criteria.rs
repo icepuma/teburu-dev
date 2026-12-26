@@ -7,7 +7,9 @@
 //! documented Excel criteria behavior; wildcard and error-cell corners are
 //! tracked as unverified parity where ambiguous.
 
-use teburu_core::value::ExcelError;
+use std::cmp::Ordering;
+
+use teburu_core::value::{CellValue, ExcelError};
 
 use crate::coerce::{Locale, parse_number_text};
 use crate::value::Value;
@@ -25,10 +27,22 @@ enum CriteriaOp {
 #[derive(Debug, Clone)]
 enum CriteriaTarget {
     Number(f64),
-    Text { text: String, wildcard: bool },
+    Text {
+        text: String,
+        wildcard: Option<WildcardPattern>,
+    },
     Bool(bool),
     Blank,
     NonBlank,
+}
+
+#[derive(Clone, Copy)]
+enum CellValRef<'a> {
+    Empty,
+    Number(f64),
+    Text(&'a str),
+    Bool(bool),
+    Error,
 }
 
 /// Parsed criteria matcher reusable across `SUMIF`/`SUMIFS` and future `*IFS`
@@ -111,7 +125,8 @@ impl Criteria {
                 target: CriteriaTarget::Number(number),
             });
         }
-        let wildcard = operand.contains('*') || operand.contains('?') || operand.contains('~');
+        let wildcard = (operand.contains('*') || operand.contains('?') || operand.contains('~'))
+            .then(|| WildcardPattern::new(operand, false));
         Ok(Self {
             op,
             target: CriteriaTarget::Text {
@@ -121,18 +136,40 @@ impl Criteria {
         })
     }
 
-    /// Returns whether a cell value matches the criteria.
+    /// Returns whether a runtime [`Value`] matches the criteria.
     #[must_use]
     pub fn matches(&self, value: &Value, locale: &Locale) -> bool {
+        let val = match value {
+            Value::Error(_) => CellValRef::Error,
+            Value::Empty | Value::Missing => CellValRef::Empty,
+            Value::Number(n) => CellValRef::Number(*n),
+            Value::Text(s) => CellValRef::Text(s.as_str()),
+            Value::Bool(b) => CellValRef::Bool(*b),
+            Value::Array(_) | Value::Reference(_) | Value::Lambda(_) => return false,
+        };
+        self.matches_ref(val, locale)
+    }
+
+    /// Returns whether a stored [`CellValue`] matches the criteria without
+    /// allocating a runtime [`Value`].
+    #[must_use]
+    pub fn matches_cell_value(&self, value: &CellValue, locale: &Locale) -> bool {
+        let val = match value {
+            CellValue::Error(_) => CellValRef::Error,
+            CellValue::Empty => CellValRef::Empty,
+            CellValue::Number(n) => CellValRef::Number(*n),
+            CellValue::Text(s) => CellValRef::Text(s.as_str()),
+            CellValue::Bool(b) => CellValRef::Bool(*b),
+        };
+        self.matches_ref(val, locale)
+    }
+
+    fn matches_ref(&self, value: CellValRef<'_>, locale: &Locale) -> bool {
         // Error cells never satisfy ordinary equality/ordering criteria; they
         // do not match text wildcards either.
-        if matches!(value, Value::Error(_)) {
+        if matches!(value, CellValRef::Error) {
             return false;
         }
-        let value = match value {
-            Value::Missing => &Value::Empty,
-            other => other,
-        };
         match self.op {
             CriteriaOp::Eq => self.matches_equal(value, locale),
             CriteriaOp::Ne => !self.matches_equal(value, locale),
@@ -154,34 +191,39 @@ impl Criteria {
             CriteriaTarget::Blank => Some(Value::Empty),
             CriteriaTarget::Text {
                 text,
-                wildcard: false,
+                wildcard: None,
             } => Some(Value::Text(text.clone())),
-            CriteriaTarget::Text { wildcard: true, .. } | CriteriaTarget::NonBlank => None,
+            CriteriaTarget::Text {
+                wildcard: Some(_), ..
+            }
+            | CriteriaTarget::NonBlank => None,
         }
     }
 
-    fn matches_equal(&self, value: &Value, locale: &Locale) -> bool {
+    fn matches_equal(&self, value: CellValRef<'_>, locale: &Locale) -> bool {
         match &self.target {
             CriteriaTarget::Blank => {
-                matches!(value, Value::Empty)
-                    || matches!(value, Value::Text(text) if text.is_empty())
+                matches!(value, CellValRef::Empty)
+                    || matches!(value, CellValRef::Text(text) if text.is_empty())
             }
             CriteriaTarget::NonBlank => {
-                !matches!(value, Value::Empty)
-                    && !matches!(value, Value::Text(text) if text.is_empty())
+                !matches!(value, CellValRef::Empty)
+                    && !matches!(value, CellValRef::Text(text) if text.is_empty())
             }
             CriteriaTarget::Number(number) => match value {
-                Value::Number(cell) => cell == number,
-                Value::Text(text) => {
+                CellValRef::Number(cell) => cell == *number,
+                CellValRef::Text(text) => {
                     parse_number_text(text, locale).is_ok_and(|parsed| parsed == *number)
                 }
                 _ => false,
             },
-            CriteriaTarget::Bool(boolean) => matches!(value, Value::Bool(cell) if cell == boolean),
+            CriteriaTarget::Bool(boolean) => {
+                matches!(value, CellValRef::Bool(cell) if cell == *boolean)
+            }
             CriteriaTarget::Text { text, wildcard } => match value {
-                Value::Text(cell) => {
-                    if *wildcard {
-                        wildcard_match(text, cell)
+                CellValRef::Text(cell) => {
+                    if let Some(pattern) = wildcard {
+                        pattern.matches(cell)
                     } else if cell.is_ascii() && text.is_ascii() {
                         cell.eq_ignore_ascii_case(text)
                     } else {
@@ -193,11 +235,11 @@ impl Criteria {
         }
     }
 
-    fn matches_ordered(&self, value: &Value, locale: &Locale) -> bool {
+    fn matches_ordered(&self, value: CellValRef<'_>, locale: &Locale) -> bool {
         let cell_number = match value {
-            Value::Number(number) => Some(*number),
-            Value::Text(text) => parse_number_text(text, locale).ok(),
-            Value::Bool(boolean) => Some(if *boolean { 1.0 } else { 0.0 }),
+            CellValRef::Number(number) => Some(number),
+            CellValRef::Text(text) => parse_number_text(text, locale).ok(),
+            CellValRef::Bool(boolean) => Some(if boolean { 1.0 } else { 0.0 }),
             _ => None,
         };
         match (&self.target, cell_number) {
@@ -206,11 +248,11 @@ impl Criteria {
             }
             (CriteriaTarget::Blank, Some(cell)) => compare_ordering(self.op, cell, 0.0),
             _ => match (&self.target, value) {
-                (CriteriaTarget::Text { text, .. }, Value::Text(cell)) => {
-                    compare_text_ordering(self.op, &cell.to_lowercase(), &text.to_lowercase())
+                (CriteriaTarget::Text { text, .. }, CellValRef::Text(cell)) => {
+                    compare_text_ordering(self.op, cell, text)
                 }
-                (CriteriaTarget::Bool(target), Value::Bool(cell)) => {
-                    let numeric = if *cell { 1.0 } else { 0.0 };
+                (CriteriaTarget::Bool(target), CellValRef::Bool(cell)) => {
+                    let numeric = if cell { 1.0 } else { 0.0 };
                     let target_numeric = if *target { 1.0 } else { 0.0 };
                     compare_ordering(self.op, numeric, target_numeric)
                 }
@@ -232,13 +274,20 @@ fn compare_ordering(op: CriteriaOp, left: f64, right: f64) -> bool {
 }
 
 fn compare_text_ordering(op: CriteriaOp, left: &str, right: &str) -> bool {
+    let ord = if left.is_ascii() && right.is_ascii() {
+        left.bytes()
+            .map(|b| b.to_ascii_lowercase())
+            .cmp(right.bytes().map(|b| b.to_ascii_lowercase()))
+    } else {
+        left.to_lowercase().cmp(&right.to_lowercase())
+    };
     match op {
-        CriteriaOp::Eq => left == right,
-        CriteriaOp::Ne => left != right,
-        CriteriaOp::Lt => left < right,
-        CriteriaOp::Gt => left > right,
-        CriteriaOp::Le => left <= right,
-        CriteriaOp::Ge => left >= right,
+        CriteriaOp::Eq => ord == Ordering::Equal,
+        CriteriaOp::Ne => ord != Ordering::Equal,
+        CriteriaOp::Lt => ord == Ordering::Less,
+        CriteriaOp::Gt => ord == Ordering::Greater,
+        CriteriaOp::Le => ord != Ordering::Greater,
+        CriteriaOp::Ge => ord != Ordering::Less,
     }
 }
 

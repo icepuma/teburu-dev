@@ -188,6 +188,16 @@ impl FunctionContext for Evaluator<'_> {
         self.sum_if_indexed(criteria_area, sum_area, key)
     }
 
+    fn eval_criteria_aggregate(
+        &mut self,
+        op: crate::registry::CriteriaAggregateOp,
+        target: Option<&crate::value::Area>,
+        pairs: &[(&crate::value::Area, &crate::criteria::Criteria)],
+        omitted_blanks: u64,
+    ) -> Result<Option<Value>, EvalError> {
+        self.eval_criteria_aggregate_inner(op, target, pairs, omitted_blanks)
+    }
+
     fn stored_dot_product(&mut self, left: &Reference, right: &Reference) -> Option<f64> {
         let (a, b) = (left.single_area()?, right.single_area()?);
         let n = a.bounds.cell_count();

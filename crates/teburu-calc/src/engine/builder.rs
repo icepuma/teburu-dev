@@ -86,6 +86,7 @@ impl<'a> WorkbookSessionBuilder<'a> {
                 compiled,
                 graph,
                 evaluation: WorkbookEvaluation::default(),
+                indexes: super::PersistentIndexes::default(),
             },
             false,
         )
@@ -123,6 +124,7 @@ impl<'a> WorkbookSessionBuilder<'a> {
             compiled,
             graph,
             evaluation,
+            indexes,
         } = output;
         let environment = self
             .environment
@@ -140,6 +142,7 @@ impl<'a> WorkbookSessionBuilder<'a> {
             compiled,
             bound: super::LazyBound::default(),
             graph,
+            indexes,
             overlays: self.overlays,
             evaluation,
             revision: 0,

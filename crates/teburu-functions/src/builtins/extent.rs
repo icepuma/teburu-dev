@@ -77,6 +77,70 @@ pub(super) fn common_extent<'a>(
     })
 }
 
+#[cfg(any(feature = "math", feature = "statistical"))]
+pub(super) fn reference_offset_addr(
+    top: CellAddr,
+    row: usize,
+    col: usize,
+) -> FunctionResult<CellAddr> {
+    let row = u32::try_from(row)
+        .ok()
+        .and_then(|row| top.row().checked_add(row))
+        .ok_or(ExcelError::Value)?;
+    let col = u32::try_from(col)
+        .ok()
+        .and_then(|col| top.col().checked_add(col))
+        .ok_or(ExcelError::Value)?;
+    CellAddr::new(row, col).map_err(|_| ExcelError::Value.into())
+}
+
+/// Validates equal shapes across `values`. When every value is a single-area
+/// reference, clips all areas to their shared populated extent and returns
+/// `(clipped_areas, omitted_blanks)`.
+#[cfg(any(feature = "math", feature = "statistical"))]
+pub(super) fn aligned_reference_areas(
+    ctx: &dyn FunctionContext,
+    values: &[Value],
+) -> FunctionResult<Option<(Vec<Area>, u64)>> {
+    let mut shape = None;
+    let mut all_refs = true;
+    let mut areas = Vec::with_capacity(values.len());
+    for value in values {
+        let size = match value {
+            Value::Reference(reference) => {
+                let area = reference.single_area().ok_or(ExcelError::Value)?;
+                areas.push(area);
+                (
+                    area.bounds.row_count() as usize,
+                    area.bounds.col_count() as usize,
+                )
+            }
+            Value::Array(array) => {
+                all_refs = false;
+                (array.rows(), array.cols())
+            }
+            Value::Error(error) => return Err((*error).into()),
+            _ => {
+                all_refs = false;
+                (1, 1)
+            }
+        };
+        if *shape.get_or_insert(size) != size {
+            return Err(ExcelError::Value.into());
+        }
+    }
+    if !all_refs {
+        return Ok(None);
+    }
+    let Some(first) = areas.first() else {
+        return Ok(None);
+    };
+    let size = common_extent(ctx, areas.iter().copied());
+    let omitted = first.cell_count() - u64::from(size.0) * u64::from(size.1);
+    let clipped = areas.into_iter().map(|area| clip(area, size)).collect();
+    Ok(Some((clipped, omitted)))
+}
+
 /// Copies equally shaped arguments. Returns the arrays and the number of
 /// omitted positions, which are blank in every argument.
 ///

@@ -312,9 +312,9 @@ pub use ir::{
 };
 pub use operators::{apply_binary, apply_percent, apply_unary, compare_text, compare_values};
 pub use registry::{
-    ArgMode, ArrayBehavior, CallArg, Function, FunctionCategory, FunctionContext,
-    FunctionDefinition, FunctionFactory, FunctionMetadata, FunctionRegistry, RegisteredFunction,
-    RegistryError, Volatility,
+    ArgMode, ArrayBehavior, CallArg, CriteriaAggregateOp, Function, FunctionCategory,
+    FunctionContext, FunctionDefinition, FunctionFactory, FunctionMetadata, FunctionRegistry,
+    RegisteredFunction, RegistryError, Volatility,
 };
 pub use spill::{SpillInfo, SpillStatus};
 pub use teburu_core::limits::Limits;

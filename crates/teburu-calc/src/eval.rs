@@ -40,6 +40,8 @@ mod locals;
 mod operators;
 mod references;
 
+pub(crate) use index::PersistentIndexes;
+
 use operators::{apply_reference_operator, is_reference_like_root};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -409,6 +411,19 @@ impl<'a> Evaluator<'a> {
         self.compiled = Some(compiled);
         self.compiled_nodes = Some(nodes);
         self
+    }
+
+    /// Installs warm persistent lookup/criteria indexes for this evaluation pass.
+    #[must_use]
+    pub(crate) fn with_indexes(mut self, indexes: index::Indexes) -> Self {
+        self.indexes = indexes;
+        self
+    }
+
+    /// Extracts the evaluator's lookup/criteria indexes for persistence across
+    /// clean incremental passes.
+    pub(crate) fn take_indexes(&mut self) -> index::Indexes {
+        std::mem::replace(&mut self.indexes, index::Indexes::new(0))
     }
 
     /// Replaces the runtime cell overlay map (inputs/what-if values).

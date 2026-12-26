@@ -1,11 +1,20 @@
-//! Bounded indexes for the first row or column of a stable lookup table.
+//! Bounded indexes for the first row or column of a stable lookup table, plus
+//! repeat-query criteria aggregate indexes that persist across clean
+//! incremental passes.
 //! Positions always refer to the original range, including duplicate keys.
 
+mod criteria;
+mod scan;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::hash::{BuildHasherDefault, DefaultHasher};
+
+use criteria::CriteriaTable;
+
 use super::{CellAddr, CellContent, CellKey, Evaluator, RangeRef, SheetId, Value};
+use crate::coerce::Locale;
 use crate::spill::SpillStatus;
 use crate::value::Area;
-use std::collections::{HashMap, VecDeque};
-use std::hash::{BuildHasherDefault, DefaultHasher};
 
 const MAX_KEYS: usize = 65_536;
 const MAX_TABLES: usize = 8;
@@ -38,21 +47,50 @@ impl Key {
         }
     }
 
+    fn number_bits(n: f64) -> Option<u64> {
+        if !n.is_finite() {
+            return None;
+        }
+        // Map IEEE sign/magnitude to increasing integers. Both zeros compare equal.
+        let bits = if n == 0. { 0 } else { n.to_bits() };
+        Some(if bits >> 63 == 1 {
+            !bits
+        } else {
+            bits ^ (1 << 63)
+        })
+    }
+
+    fn lowercase_string(s: &str) -> String {
+        if s.is_ascii() {
+            if s.bytes().any(|b| b.is_ascii_uppercase()) {
+                s.to_ascii_lowercase()
+            } else {
+                s.to_owned()
+            }
+        } else {
+            s.to_lowercase()
+        }
+    }
+
     fn new(value: &Value) -> Option<Self> {
         match value {
-            Value::Number(n) if n.is_finite() => {
-                // Map IEEE sign/magnitude to increasing integers. Both zeros compare equal.
-                let bits = if *n == 0. { 0 } else { n.to_bits() };
-                Some(Self::Number(if bits >> 63 == 1 {
-                    !bits
-                } else {
-                    bits ^ (1 << 63)
-                }))
-            }
-            Value::Text(s) if s.len() <= MAX_TEXT => Some(Self::Text(s.to_lowercase())),
+            Value::Number(n) => Self::number_bits(*n).map(Self::Number),
+            Value::Text(s) if s.len() <= MAX_TEXT => Some(Self::Text(Self::lowercase_string(s))),
             Value::Bool(v) => Some(Self::Bool(*v)),
             Value::Empty => Some(Self::Blank),
             _ => None,
+        }
+    }
+
+    fn from_cell_value(value: &teburu_core::CellValue) -> Option<Self> {
+        match value {
+            teburu_core::CellValue::Number(n) => Self::number_bits(*n).map(Self::Number),
+            teburu_core::CellValue::Text(s) if s.len() <= MAX_TEXT => {
+                Some(Self::Text(Self::lowercase_string(s)))
+            }
+            teburu_core::CellValue::Bool(v) => Some(Self::Bool(*v)),
+            teburu_core::CellValue::Empty => Some(Self::Blank),
+            teburu_core::CellValue::Text(_) | teburu_core::CellValue::Error(_) => None,
         }
     }
 
@@ -65,21 +103,11 @@ impl Key {
 }
 
 #[derive(Debug)]
-struct SumTable {
-    criteria: Area,
-    sum: Area,
-    sums: HashMap<Key, f64, BuildHasherDefault<DefaultHasher>>,
-    text: usize,
-    has_numeric_text: bool,
-    formulas: bool,
-}
-
-#[derive(Debug)]
 struct Table {
     area: Area,
     horizontal: bool,
     exact: HashMap<Key, usize, BuildHasherDefault<DefaultHasher>>,
-    ordered: [Vec<(Key, usize)>; 3],
+    ordered: Option<[Vec<(Key, usize)>; 3]>,
     text: usize,
     formulas: bool,
 }
@@ -95,16 +123,59 @@ impl Table {
 }
 
 #[derive(Debug)]
-pub(super) struct Indexes {
+pub(crate) struct Indexes {
     tables: VecDeque<Table>,
-    sum_tables: VecDeque<SumTable>,
-    sum_refused: VecDeque<(Area, Area)>,
+    criteria_tables: VecDeque<CriteriaTable>,
+    seen_criteria: VecDeque<(Area, Option<Area>)>,
+    criteria_refused: VecDeque<(Area, Option<Area>)>,
     remaining: u64,
     // Cells and completed results do not change during a pass. These notes stay valid.
     refused: VecDeque<(Area, bool, &'static str)>,
     complete: VecDeque<Area>,
     // Areas owned by spills of the previous pass. None means too many to compare.
     known_spills: Option<Option<Vec<(SheetId, RangeRef)>>>,
+}
+
+/// Session-owned wrapper around [`Indexes`] that resets to empty on [`Clone`]
+/// so [`crate::DetachedSession::clone`] never deep-copies lookup tables while
+/// move/attach/detach retain warm indexes at zero cost.
+#[derive(Debug)]
+pub(crate) struct PersistentIndexes(Indexes);
+
+impl Default for PersistentIndexes {
+    fn default() -> Self {
+        Self(Indexes::new(0))
+    }
+}
+
+impl Clone for PersistentIndexes {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl PersistentIndexes {
+    pub(crate) fn from_indexes(indexes: Indexes) -> Self {
+        Self(indexes)
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    pub(crate) fn invalidate_cells(&mut self, keys: &BTreeSet<CellKey>) {
+        self.0.invalidate_cells(keys);
+    }
+
+    pub(crate) fn invalidate_bounds(&mut self, sheet_id: &SheetId, bounds: RangeRef) {
+        self.0.invalidate_bounds(sheet_id, bounds);
+    }
+
+    pub(crate) fn take_for_pass(&mut self, steps: u64, locale: &Locale) -> Indexes {
+        let mut indexes = std::mem::replace(&mut self.0, Indexes::new(0));
+        indexes.begin_pass(steps, locale);
+        indexes
+    }
 }
 
 fn remember<T>(notes: &mut VecDeque<T>, note: T) {
@@ -120,17 +191,132 @@ fn overlaps(left: RangeRef, right: RangeRef) -> bool {
     a.row() <= d.row() && c.row() <= b.row() && a.col() <= d.col() && c.col() <= b.col()
 }
 
+fn key_strip_and_rest(
+    area: &Area,
+    horizontal: bool,
+) -> Result<(RangeRef, Option<RangeRef>), &'static str> {
+    let top = area.top_left();
+    let bottom = area.bottom_right();
+    if horizontal {
+        let key_end = CellAddr::new(top.row(), bottom.col()).map_err(|_| "too_large")?;
+        let key_bounds = RangeRef::from_addrs(top, key_end).map_err(|_| "too_large")?;
+        let rest = if bottom.row() > top.row() {
+            let start = CellAddr::new(top.row() + 1, top.col()).map_err(|_| "too_large")?;
+            Some(RangeRef::from_addrs(start, bottom).map_err(|_| "too_large")?)
+        } else {
+            None
+        };
+        Ok((key_bounds, rest))
+    } else {
+        let key_end = CellAddr::new(bottom.row(), top.col()).map_err(|_| "too_large")?;
+        let key_bounds = RangeRef::from_addrs(top, key_end).map_err(|_| "too_large")?;
+        let rest = if bottom.col() > top.col() {
+            let start = CellAddr::new(top.row(), top.col() + 1).map_err(|_| "too_large")?;
+            Some(RangeRef::from_addrs(start, bottom).map_err(|_| "too_large")?)
+        } else {
+            None
+        };
+        Ok((key_bounds, rest))
+    }
+}
+
 impl Indexes {
-    pub(super) fn new(steps: u64) -> Self {
+    pub(crate) fn new(steps: u64) -> Self {
         Self {
             tables: VecDeque::new(),
-            sum_tables: VecDeque::new(),
-            sum_refused: VecDeque::new(),
+            criteria_tables: VecDeque::new(),
+            seen_criteria: VecDeque::new(),
+            criteria_refused: VecDeque::new(),
             remaining: steps.min((MAX_TABLES * MAX_KEYS) as u64),
             refused: VecDeque::new(),
             complete: VecDeque::new(),
             known_spills: None,
         }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.tables.clear();
+        self.criteria_tables.clear();
+        self.seen_criteria.clear();
+        self.criteria_refused.clear();
+        self.refused.clear();
+        self.complete.clear();
+        self.known_spills = None;
+    }
+
+    pub(crate) fn begin_pass(&mut self, steps: u64, locale: &Locale) {
+        self.remaining = steps.min((MAX_TABLES * MAX_KEYS) as u64);
+        self.refused.clear();
+        self.complete.clear();
+        self.criteria_refused.clear();
+        self.known_spills = None;
+        self.criteria_tables.retain(|t| t.locale == *locale);
+    }
+
+    pub(crate) fn invalidate_bounds(&mut self, sheet_id: &SheetId, bounds: RangeRef) {
+        let hits = |area: &Area| area.sheet_id == *sheet_id && overlaps(area.bounds, bounds);
+        self.tables.retain(|t| !hits(&t.area));
+        self.criteria_tables
+            .retain(|t| !hits(&t.criteria) && t.target.as_ref().is_none_or(|ta| !hits(ta)));
+        self.seen_criteria
+            .retain(|(c, t)| !hits(c) && t.as_ref().is_none_or(|ta| !hits(ta)));
+    }
+
+    pub(crate) fn invalidate_cells(&mut self, keys: &BTreeSet<CellKey>) {
+        if keys.is_empty()
+            || (self.tables.is_empty()
+                && self.criteria_tables.is_empty()
+                && self.seen_criteria.is_empty())
+        {
+            return;
+        }
+        if keys.len() <= 64 {
+            let hits = |area: &Area| {
+                keys.iter()
+                    .any(|(sheet, addr)| *sheet == area.sheet_id && area.bounds.contains(*addr))
+            };
+            self.tables.retain(|t| !hits(&t.area));
+            self.criteria_tables
+                .retain(|t| !hits(&t.criteria) && t.target.as_ref().is_none_or(|ta| !hits(ta)));
+            self.seen_criteria
+                .retain(|(c, t)| !hits(c) && t.as_ref().is_none_or(|ta| !hits(ta)));
+            return;
+        }
+        // Compute a per-sheet bounding rectangle so disjoint columns (e.g.
+        // dirty lookup outputs in column D vs table in B:C) skip range scans.
+        let mut sheet_bounds: BTreeMap<&SheetId, (u32, u32, u32, u32)> = BTreeMap::new();
+        for (sheet, addr) in keys {
+            sheet_bounds
+                .entry(sheet)
+                .and_modify(|(r0, c0, r1, c1)| {
+                    *r0 = (*r0).min(addr.row());
+                    *c0 = (*c0).min(addr.col());
+                    *r1 = (*r1).max(addr.row());
+                    *c1 = (*c1).max(addr.col());
+                })
+                .or_insert((addr.row(), addr.col(), addr.row(), addr.col()));
+        }
+        let hits = |area: &Area| {
+            let Some(&(r0, c0, r1, c1)) = sheet_bounds.get(&area.sheet_id) else {
+                return false;
+            };
+            let (start, end) = (area.top_left(), area.bottom_right());
+            if start > end
+                || end.row() < r0
+                || start.row() > r1
+                || end.col() < c0
+                || start.col() > c1
+            {
+                return false;
+            }
+            keys.range((area.sheet_id.clone(), start)..=(area.sheet_id.clone(), end))
+                .any(|(_, addr)| area.bounds.contains(*addr))
+        };
+        self.tables.retain(|t| !hits(&t.area));
+        self.criteria_tables
+            .retain(|t| !hits(&t.criteria) && t.target.as_ref().is_none_or(|ta| !hits(ta)));
+        self.seen_criteria
+            .retain(|(c, t)| !hits(c) && t.as_ref().is_none_or(|ta| !hits(ta)));
     }
 }
 
@@ -178,7 +364,7 @@ impl Evaluator<'_> {
         self.indexes
             .known_spills
             .get_or_insert_with(|| {
-                let mut spills = std::collections::BTreeMap::<&CellKey, CellAddr>::new();
+                let mut spills = BTreeMap::<&CellKey, CellAddr>::new();
                 for ((_, addr), owner) in owners {
                     let end = spills.entry(owner).or_insert(owner.1);
                     let (row, col) = (end.row().max(addr.row()), end.col().max(addr.col()));
@@ -233,50 +419,57 @@ impl Evaluator<'_> {
         area: &Area,
         horizontal: bool,
         len: usize,
+        approximate: bool,
     ) -> Result<Table, &'static str> {
         let sheet = self.workbook.sheet(&area.sheet_id).ok_or("missing_sheet")?;
         let top = area.top_left();
+        let (key_bounds, rest_bounds) = key_strip_and_rest(area, horizontal)?;
+        let mut formulas = false;
+        // A table with formulas is eligible only once every producer has finished.
+        // Never consult cached results from the input file.
+        if let Some(rest) = rest_bounds {
+            for (addr, cell) in sheet.data().iter_range_compact(rest) {
+                if matches!(cell.content(), CellContent::Formula(_)) {
+                    self.scheduled_value(&(area.sheet_id.clone(), addr))
+                        .ok_or(PENDING)?;
+                    formulas = true;
+                }
+            }
+        }
         let mut table = Table {
             area: area.clone(),
             horizontal,
-            exact: HashMap::default(),
-            ordered: Default::default(),
+            exact: HashMap::with_capacity_and_hasher(len, BuildHasherDefault::default()),
+            ordered: None,
             text: 0,
-            formulas: false,
+            formulas,
         };
-        // A table with formulas is eligible only once every producer has finished.
-        // Never consult cached results from the input file.
-        for (addr, cell) in sheet.data().iter_range_compact(area.bounds) {
-            if matches!(cell.content(), CellContent::Formula(_)) {
-                self.scheduled_value(&(area.sheet_id.clone(), addr))
-                    .ok_or(PENDING)?;
-                table.formulas = true;
-            }
-        }
-        for i in 0..len {
-            let addr = CellAddr::new(
-                top.row() + if horizontal { 0 } else { i as u32 },
-                top.col() + if horizontal { i as u32 } else { 0 },
-            )
-            .map_err(|_| "too_large")?;
-            let value = match sheet
-                .data()
-                .get_compact(addr)
-                .as_deref()
-                .map(teburu_core::Cell::content)
-            {
-                Some(CellContent::Value(v)) => Value::from(v.clone()),
-                Some(CellContent::Formula(_)) => self
-                    .scheduled_value(&(area.sheet_id.clone(), addr))
-                    .ok_or(PENDING)?
-                    .clone(),
-                None => Value::Empty,
+        let mut ordered = approximate.then(<[Vec<(Key, usize)>; 3]>::default);
+        let mut expected_i = 0usize;
+        for (addr, cell) in sheet.data().iter_range_compact(key_bounds) {
+            let i = if horizontal {
+                (addr.col() - top.col()) as usize
+            } else {
+                (addr.row() - top.row()) as usize
             };
-            let key = match Key::new(&value) {
-                Some(key) => key,
-                // No search matches an error.
-                None if matches!(value, Value::Error(_)) => continue,
-                None => return Err("unsupported_key"),
+            if i > expected_i {
+                table.exact.entry(Key::Blank).or_insert(expected_i);
+            }
+            expected_i = i + 1;
+            let key = match cell.content() {
+                CellContent::Value(teburu_core::CellValue::Error(_)) => continue,
+                CellContent::Value(v) => Key::from_cell_value(v).ok_or("unsupported_key")?,
+                CellContent::Formula(_) => {
+                    table.formulas = true;
+                    let val = self
+                        .scheduled_value(&(area.sheet_id.clone(), addr))
+                        .ok_or(PENDING)?;
+                    match Key::new(val) {
+                        Some(key) => key,
+                        None if matches!(val, Value::Error(_)) => continue,
+                        None => return Err("unsupported_key"),
+                    }
+                }
             };
             if let Key::Text(s) = &key {
                 table.text += s.len();
@@ -284,18 +477,64 @@ impl Evaluator<'_> {
                     return Err("too_much_text");
                 }
             }
-            if let Some(lane) = key.lane() {
+            if let Some(ref mut lanes) = ordered
+                && let Some(lane) = key.lane()
+            {
                 // A later key <= an earlier one wins every search that could
                 // select the earlier key. Each position is pushed and popped at most once.
-                let ordered = &mut table.ordered[lane];
-                while ordered.last().is_some_and(|(last, _)| last >= &key) {
-                    ordered.pop();
+                let lane_vec = &mut lanes[lane];
+                while lane_vec.last().is_some_and(|(last, _)| last >= &key) {
+                    lane_vec.pop();
                 }
-                ordered.push((key.clone(), i));
+                lane_vec.push((key.clone(), i));
             }
             table.exact.entry(key).or_insert(i);
         }
+        if expected_i < len {
+            table.exact.entry(Key::Blank).or_insert(expected_i);
+        }
+        table.ordered = ordered;
         Ok(table)
+    }
+
+    fn build_ordered(
+        &self,
+        area: &Area,
+        horizontal: bool,
+    ) -> Result<[Vec<(Key, usize)>; 3], &'static str> {
+        let sheet = self.workbook.sheet(&area.sheet_id).ok_or("missing_sheet")?;
+        let top = area.top_left();
+        let (key_bounds, _) = key_strip_and_rest(area, horizontal)?;
+        let mut lanes: [Vec<(Key, usize)>; 3] = Default::default();
+        for (addr, cell) in sheet.data().iter_range_compact(key_bounds) {
+            let i = if horizontal {
+                (addr.col() - top.col()) as usize
+            } else {
+                (addr.row() - top.row()) as usize
+            };
+            let key = match cell.content() {
+                CellContent::Value(teburu_core::CellValue::Error(_)) => continue,
+                CellContent::Value(v) => Key::from_cell_value(v).ok_or("unsupported_key")?,
+                CellContent::Formula(_) => {
+                    let val = self
+                        .scheduled_value(&(area.sheet_id.clone(), addr))
+                        .ok_or(PENDING)?;
+                    match Key::new(val) {
+                        Some(key) => key,
+                        None if matches!(val, Value::Error(_)) => continue,
+                        None => return Err("unsupported_key"),
+                    }
+                }
+            };
+            if let Some(lane) = key.lane() {
+                let lane_vec = &mut lanes[lane];
+                while lane_vec.last().is_some_and(|(last, _)| last >= &key) {
+                    lane_vec.pop();
+                }
+                lane_vec.push((key, i));
+            }
+        }
+        Ok(lanes)
     }
 
     pub(super) fn find_key(
@@ -349,7 +588,7 @@ impl Evaluator<'_> {
                 return self.refuse("build_budget");
             };
             self.indexes.remaining = remaining;
-            let table = match self.build_table(area, horizontal, len) {
+            let table = match self.build_table(area, horizontal, len, approximate) {
                 Ok(table) => table,
                 Err(reason) => {
                     // The range cannot change in this pass, except for pending
@@ -376,192 +615,33 @@ impl Evaluator<'_> {
             tables.push_back(table);
             tables.len() - 1
         };
-        let table = &self.indexes.tables[pos];
-        if table.formulas && !self.trace_covers(area) {
+        let table_formulas = self.indexes.tables[pos].formulas;
+        if table_formulas && !self.trace_covers(area) {
             return self.refuse("untraced_formulas");
         }
         let result = if approximate {
             let Some(lane) = key.lane() else {
                 return self.refuse("blank_approximate");
             };
-            let ordered = &table.ordered[lane];
+            if self.indexes.tables[pos].ordered.is_none() {
+                let table_area = self.indexes.tables[pos].area.clone();
+                let ordered = match self.build_ordered(&table_area, horizontal) {
+                    Ok(ordered) => ordered,
+                    Err(reason) => return self.refuse(reason),
+                };
+                self.indexes.tables[pos].ordered = Some(ordered);
+            }
+            let ordered = &self.indexes.tables[pos]
+                .ordered
+                .as_ref()
+                .expect("ordered lane populated")[lane];
             let end = ordered.partition_point(|(candidate, _)| candidate <= &key);
             ordered[..end].last().map(|(_, i)| *i)
         } else {
-            table.exact.get(&key).copied()
+            self.indexes.tables[pos].exact.get(&key).copied()
         };
         // The index budget covers the build. If this fails, the scan fails too.
         self.fuel.consume(SEARCH_STEPS).ok()?;
         Some(result.unwrap_or(len))
-    }
-
-    fn build_sum_table(&self, criteria: &Area, sum: &Area) -> Result<SumTable, &'static str> {
-        let criteria_sheet = self
-            .workbook
-            .sheet(&criteria.sheet_id)
-            .ok_or("missing_sheet")?;
-        let sum_sheet = self.workbook.sheet(&sum.sheet_id).ok_or("missing_sheet")?;
-        let rows = criteria.bounds.row_count();
-        let cols = criteria.bounds.col_count();
-        let mut table = SumTable {
-            criteria: criteria.clone(),
-            sum: sum.clone(),
-            sums: HashMap::default(),
-            text: 0,
-            has_numeric_text: false,
-            formulas: false,
-        };
-        for area in [criteria, sum] {
-            let sheet = self.workbook.sheet(&area.sheet_id).ok_or("missing_sheet")?;
-            for (addr, cell) in sheet.data().iter_range_compact(area.bounds) {
-                if matches!(cell.content(), CellContent::Formula(_)) {
-                    self.scheduled_value(&(area.sheet_id.clone(), addr))
-                        .ok_or(PENDING)?;
-                    table.formulas = true;
-                }
-            }
-        }
-        let c_top = criteria.bounds.top_left();
-        let s_top = sum.bounds.top_left();
-        let locale = self.environment.locale();
-        for r in 0..rows {
-            for c in 0..cols {
-                let c_addr =
-                    CellAddr::new(c_top.row() + r, c_top.col() + c).map_err(|_| "too_large")?;
-                let s_addr =
-                    CellAddr::new(s_top.row() + r, s_top.col() + c).map_err(|_| "too_large")?;
-                let c_val = match criteria_sheet
-                    .data()
-                    .get_compact(c_addr)
-                    .as_deref()
-                    .map(teburu_core::Cell::content)
-                {
-                    Some(CellContent::Value(v)) => Value::from(v.clone()),
-                    Some(CellContent::Formula(_)) => self
-                        .scheduled_value(&(criteria.sheet_id.clone(), c_addr))
-                        .ok_or(PENDING)?
-                        .clone(),
-                    None => Value::Empty,
-                };
-                if matches!(c_val, Value::Error(_)) {
-                    continue;
-                }
-                if let Value::Text(ref text) = c_val
-                    && crate::coerce::parse_number_text(text, locale).is_ok()
-                {
-                    table.has_numeric_text = true;
-                }
-                let s_val = match sum_sheet
-                    .data()
-                    .get_compact(s_addr)
-                    .as_deref()
-                    .map(teburu_core::Cell::content)
-                {
-                    Some(CellContent::Value(v)) => Value::from(v.clone()),
-                    Some(CellContent::Formula(_)) => self
-                        .scheduled_value(&(sum.sheet_id.clone(), s_addr))
-                        .ok_or(PENDING)?
-                        .clone(),
-                    None => Value::Empty,
-                };
-                if matches!(s_val, Value::Error(_)) {
-                    return Err("sum_error");
-                }
-                let Some(key) = Key::for_criteria(&c_val) else {
-                    return Err("unsupported_key");
-                };
-                if let Key::Text(ref s) = key
-                    && !table.sums.contains_key(&key)
-                {
-                    table.text += s.len();
-                    if table.text > MAX_TEXT {
-                        return Err("too_much_text");
-                    }
-                }
-                let entry = table.sums.entry(key).or_insert(0.0);
-                if let Value::Number(n) = s_val {
-                    *entry += n;
-                }
-            }
-        }
-        Ok(table)
-    }
-
-    pub(super) fn sum_if_indexed(
-        &mut self,
-        criteria: &Area,
-        sum: &Area,
-        value: &Value,
-    ) -> Option<f64> {
-        let cells = criteria.bounds.cell_count();
-        if cells < 16
-            || cells > MAX_KEYS as u64
-            || cells > self.limits.max_array_cells
-            || criteria.bounds.row_count() != sum.bounds.row_count()
-            || criteria.bounds.col_count() != sum.bounds.col_count()
-            || !self.is_stable(criteria)
-            || !self.is_stable(sum)
-        {
-            return None;
-        }
-        let key = Key::for_criteria(value)?;
-        let pos = if let Some(pos) = self
-            .indexes
-            .sum_tables
-            .iter()
-            .position(|t| t.criteria == *criteria && t.sum == *sum)
-        {
-            if let Some((_, profile)) = &mut self.profile {
-                profile.sum_hits += 1;
-            }
-            pos
-        } else if self
-            .indexes
-            .sum_refused
-            .iter()
-            .any(|(c, s)| c == criteria && s == sum)
-        {
-            return None;
-        } else {
-            let remaining = self
-                .indexes
-                .remaining
-                .checked_sub(cells.saturating_mul(2))?;
-            self.indexes.remaining = remaining;
-            let table = match self.build_sum_table(criteria, sum) {
-                Ok(table) => table,
-                Err(reason) => {
-                    if reason != PENDING {
-                        remember(
-                            &mut self.indexes.sum_refused,
-                            (criteria.clone(), sum.clone()),
-                        );
-                    }
-                    return None;
-                }
-            };
-            let tables = &mut self.indexes.sum_tables;
-            while tables.len() >= MAX_SUM_TABLES
-                || tables.iter().map(|t| t.text).sum::<usize>() + table.text > MAX_TEXT
-                || tables.iter().map(|t| t.sums.len()).sum::<usize>() + table.sums.len() > MAX_KEYS
-            {
-                tables.pop_front()?;
-            }
-            tables.push_back(table);
-            tables.len() - 1
-        };
-        let table = &self.indexes.sum_tables[pos];
-        if table.has_numeric_text && matches!(key, Key::Number(_)) {
-            return None;
-        }
-        if table.formulas && (!self.trace_covers(criteria) || !self.trace_covers(sum)) {
-            return None;
-        }
-        let total = table.sums.get(&key).copied().unwrap_or(0.0);
-        if !total.is_finite() {
-            return None;
-        }
-        self.fuel.consume(SEARCH_STEPS).ok()?;
-        Some(total)
     }
 }
