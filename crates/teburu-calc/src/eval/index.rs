@@ -624,6 +624,10 @@ impl Evaluator<'_> {
                 return self.refuse("blank_approximate");
             };
             if self.indexes.tables[pos].ordered.is_none() {
+                let Some(remaining) = self.indexes.remaining.checked_sub(len as u64) else {
+                    return self.refuse("build_budget");
+                };
+                self.indexes.remaining = remaining;
                 let table_area = self.indexes.tables[pos].area.clone();
                 let ordered = match self.build_ordered(&table_area, horizontal) {
                     Ok(ordered) => ordered,

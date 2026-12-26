@@ -112,7 +112,7 @@ impl Evaluator<'_> {
         {
             let t_col = t_area.bounds.top_left().col();
             let c_col = c_area.bounds.top_left().col();
-            if t_col != c_col && t_col.abs_diff(c_col) <= 16 {
+            if t_col.abs_diff(c_col) == 1 {
                 return self.direct_same_sheet_column_pair_scan(
                     op,
                     t_area,
@@ -227,6 +227,10 @@ impl Evaluator<'_> {
                 continue;
             }
             for (p_addr, p_cell) in stream.iter.by_ref() {
+                steps += 1;
+                if steps > budget {
+                    return Err(self.fuel.consume(steps).unwrap_err());
+                }
                 if matches!(p_cell.content(), CellContent::Formula(_))
                     && self
                         .scheduled_value(&(stream.sheet_id.clone(), p_addr))

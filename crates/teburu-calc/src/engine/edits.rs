@@ -167,6 +167,7 @@ impl WorkbookSession<'_> {
                         .collect();
                     for sibling in siblings {
                         sheet.data_mut().remove(sibling);
+                        self.pending_edits.insert((sheet_id.clone(), sibling));
                     }
                     self.pending_edits.insert((sheet_id.clone(), *anchor));
                 }
