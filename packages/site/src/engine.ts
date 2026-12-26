@@ -1,4 +1,5 @@
 import { isFatal } from './fatal'
+import { formatGeneralFast, parseMessageButton } from './helpers'
 import { importLimits } from './limits'
 import { viewport } from './viewport'
 import { gridStyles } from './styles'
@@ -101,6 +102,15 @@ function scalarDisplay(value: RangeCell[1]): string | number | boolean {
     }
 }
 
+function formatCellNumber(raw: number, code: string | undefined): string | undefined {
+    if (!code) return undefined
+    if (code === 'General') {
+        const fast = formatGeneralFast(raw)
+        if (fast !== undefined) return fast
+    }
+    return book.formatNumber(raw, code)
+}
+
 function display([address, value, rawFormula, styleIndex]: RangeCell) {
     const style = styleIndex ?? 0
     const code = styles.get(style)?.code
@@ -111,7 +121,7 @@ function display([address, value, rawFormula, styleIndex]: RangeCell) {
         value: String(raw),
         numeric: typeof raw === 'number',
         type: rawFormula != null ? 'formula' : value.kind,
-        display: code && typeof raw === 'number' ? book.formatNumber(raw, code) : undefined,
+        display: typeof raw === 'number' ? formatCellNumber(raw, code) : undefined,
         formula: rawFormula == null ? '' : '=' + rawFormula.replace(/^=/, ''),
     }
 }
@@ -194,13 +204,20 @@ function search(request: Search) {
             for (const row of batch) {
                 if (formulas && row[2] == null) continue
                 if (term) {
-                    const cell = display(row)
-                    if (
-                        ![cell.address, cell.value, cell.display, cell.formula].some((v) =>
-                            v?.toLowerCase().includes(term),
-                        )
-                    )
-                        continue
+                    const [address, value, rawFormula, styleIndex] = row
+                    const raw = scalarDisplay(value)
+                    const text = String(raw)
+                    const formula = rawFormula == null ? '' : '=' + rawFormula.replace(/^=/, '')
+                    const matched =
+                        address.toLowerCase().includes(term) ||
+                        text.toLowerCase().includes(term) ||
+                        formula.toLowerCase().includes(term) ||
+                        (typeof raw === 'number' &&
+                            (formatCellNumber(raw, styles.get(styleIndex ?? 0)?.code)
+                                ?.toLowerCase()
+                                .includes(term) ??
+                                false))
+                    if (!matched) continue
                 }
                 addresses.push(row[0])
             }
@@ -267,7 +284,7 @@ function execute(command: MacroCommand) {
     if (!request) throw Error('No pending request.')
     const id = String(request.id)
     if (request.kind === 'input') return session.provideInput(id, command.value)
-    if (request.kind === 'message') return session.provideMessage(id, Number(command.value))
+    if (request.kind === 'message') return session.provideMessage(id, parseMessageButton(command.value))
     return session.provideCapability(id, JSON.parse(command.value))
 }
 

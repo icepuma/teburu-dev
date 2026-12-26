@@ -52,6 +52,18 @@ const filteredUnlisted = computed(() => {
 const useOptgroups = computed(
     () => groupedProcedures.value.length > 1 || filteredUnlisted.value.length > 0,
 )
+const filterMatchCount = computed(() => {
+    const query = normalizedFilter.value
+    if (!query) return totalOptions.value
+    let count = 0
+    for (const p of props.vba.procedures) {
+        if (`${p.module}.${p.name}`.toLowerCase().includes(query)) count += 1
+    }
+    for (const m of unlistedModules.value) {
+        if (`${m.name} (module)`.toLowerCase().includes(query)) count += 1
+    }
+    return count
+})
 watch(
     () => props.vba,
     () => {
@@ -239,6 +251,18 @@ defineExpose({ accept, dirty, changed, compile })
                 placeholder="Filter macros…"
                 :disabled="locked || dirty"
             />
+            <span
+                v-if="showFilter && normalizedFilter"
+                class="filter-status"
+                role="status"
+                aria-live="polite"
+            >
+                {{
+                    filterMatchCount
+                        ? filterMatchCount + (filterMatchCount === 1 ? ' match' : ' matches')
+                        : 'No matches'
+                }}
+            </span>
             <button v-if="!current && !busy" :disabled="busy || !name" @click="load">
                 Load source
             </button>

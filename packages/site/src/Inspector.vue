@@ -14,6 +14,7 @@ import {
     Play,
 } from '@lucide/vue'
 import PerformancePanel, { type Timings } from './PerformancePanel.vue'
+import { resolveCompiledMacroIndex } from './helpers'
 import { maxWorkbookBytes, maxWorkbookMiB, openTimeoutMs } from './limits'
 import { viewport } from './viewport'
 import wasm from '../../teburu-wasm/pkg/teburu_wasm_bg.wasm?url'
@@ -57,7 +58,19 @@ const showCells = ref(false)
 const macroIndex = ref(0)
 const selected = computed(() => book.value?.vba?.procedures[macroIndex.value])
 const diagnosticCount = computed(() => book.value?.calculation?.diagnostics.length ?? 0)
+const detailsOpen = ref(false)
+watch(
+    [tab, diagnosticCount],
+    ([currentTab, count]) => {
+        if (currentTab === 'Details') {
+            detailsOpen.value = count > 0 && count <= 50
+        } else {
+            detailsOpen.value = false
+        }
+    },
+)
 const detailsJson = computed(() => {
+    if (!detailsOpen.value) return ''
     const calc = book.value?.calculation
     const total = calc?.diagnostics.length ?? 0
     const calculation =
@@ -359,8 +372,12 @@ function receive({ data }: MessageEvent) {
             const index = procedures.findIndex(
                 (p) => p.module === old?.module && p.name === old.name && p.kind === old.kind,
             )
-            const sameModule = procedures.findIndex((p) => p.module === data.module)
-            macroIndex.value = index >= 0 ? index : Math.max(0, sameModule)
+            macroIndex.value = resolveCompiledMacroIndex(
+                procedures,
+                book.value.vba!.summary.modules,
+                old,
+                data.module,
+            )
             if (requested) {
                 if (
                     index < 0 ||
@@ -660,9 +677,12 @@ async function sample() {
                             : `${diagnosticCount} calculation diagnostics.`
                     }}
                 </p>
-                <details :open="diagnosticCount > 0 && diagnosticCount <= 50">
+                <details
+                    :open="detailsOpen"
+                    @toggle="detailsOpen = ($event.target as HTMLDetailsElement).open"
+                >
                     <summary>Workbook and calculation data (JSON)</summary>
-                    <pre>{{ detailsJson }}</pre>
+                    <pre v-if="detailsOpen">{{ detailsJson }}</pre>
                 </details>
             </div>
             <div class="workspace" :class="{ split: macros }">

@@ -229,7 +229,12 @@ function run() {
                           ? 'Button number (1 for OK, 2 for Cancel)'
                           : 'Your reply'
                 }}
-                <input v-model="reply" :type="pending.kind === 'message' ? 'number' : 'text'" />
+                <input
+                    v-model="reply"
+                    :type="pending.kind === 'message' ? 'number' : 'text'"
+                    :min="pending.kind === 'message' ? 1 : undefined"
+                    :step="pending.kind === 'message' ? 1 : undefined"
+                />
             </label>
             <div class="spread">
                 <button class="primary" :disabled="busy">Resume</button>

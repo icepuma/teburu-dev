@@ -27,6 +27,27 @@ const columns = computed(() =>
 const rows = computed(() =>
     Array.from({ length: Math.min(pageRows, 1048577 - row.value) }, (_, i) => i + row.value),
 )
+const gridRows = computed(() => {
+    const sheetStyles = props.book.styles
+    const plainFormula = !sheetStyles[0]
+    return rows.value.map((r) => ({
+        row: r,
+        cells: columns.value.map((c) => {
+            const key = c + r
+            const cell = cells.value.get(key)
+            const label = cell?.display ?? cell?.value ?? ''
+            return {
+                key,
+                label,
+                ariaLabel: label ? key + ', ' + label : key,
+                title: cell?.formula || cell?.value || undefined,
+                style: sheetStyles[cell?.style ?? 0],
+                formula: Boolean(cell?.formula && plainFormula),
+                numeric: Boolean(cell?.numeric),
+            }
+        }),
+    }))
+})
 function select(key: string) {
     emit('interact')
     inline.value = false
@@ -82,10 +103,6 @@ const directions: Record<string, [number, number]> = {
     ArrowRight: [1, 0],
     ArrowUp: [0, -1],
     ArrowDown: [0, 1],
-}
-function shown(key: string) {
-    const cell = cells.value.get(key)
-    return cell?.display ?? cell?.value
 }
 function copyCell(event: ClipboardEvent) {
     if (!event.clipboardData || window.getSelection()?.toString()) return
@@ -201,30 +218,30 @@ function apply(focus = true) {
                 </tr>
             </thead>
             <tbody>
-                <tr v-for="r in rows" :key="r">
-                    <th :class="{ active: r === position.y }">{{ r }}</th>
-                    <td v-for="c in columns" :key="c">
+                <tr v-for="entry in gridRows" :key="entry.row">
+                    <th :class="{ active: entry.row === position.y }">{{ entry.row }}</th>
+                    <td v-for="cell in entry.cells" :key="cell.key">
                         <button
-                            :data-cell="c + r"
-                            :aria-label="shown(c + r) ? c + r + ', ' + shown(c + r) : c + r"
-                            :tabindex="address === c + r ? 0 : -1"
-                            :aria-pressed="address === c + r"
-                            :title="cells.get(c + r)?.formula || cells.get(c + r)?.value"
-                            :style="book.styles[cells.get(c + r)?.style ?? 0]"
+                            :data-cell="cell.key"
+                            :aria-label="cell.ariaLabel"
+                            :tabindex="address === cell.key ? 0 : -1"
+                            :aria-pressed="address === cell.key"
+                            :title="cell.title"
+                            :style="cell.style"
                             :class="{
-                                formula: cells.get(c + r)?.formula && !book.styles[0],
-                                number: cells.get(c + r)?.numeric,
+                                formula: cell.formula,
+                                number: cell.numeric,
                             }"
-                            @focus="select(c + r)"
+                            @focus="select(cell.key)"
                             @keydown="typeInCell"
                             @copy="copyCell"
-                            @click="select(c + r)"
+                            @click="select(cell.key)"
                             @dblclick="editHere()"
                         >
-                            {{ shown(c + r) }}
+                            {{ cell.label }}
                         </button>
                         <input
-                            v-if="inline && address === c + r"
+                            v-if="inline && address === cell.key"
                             class="cell-editor"
                             :aria-label="'Edit ' + address"
                             v-model="text"
