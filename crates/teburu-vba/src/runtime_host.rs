@@ -278,29 +278,31 @@ impl RuntimeWorkbookHost {
         &mut self,
         sheet: &str,
         sheet_id: &SheetId,
-        edits: &[(CellAddr, DocumentEdit)],
+        edits: Vec<DocumentEdit>,
         effect_kind: &str,
         effect_target: String,
     ) -> Result<(), HostError> {
         if edits.is_empty() {
             return Ok(());
         }
-        let document_edits: Vec<DocumentEdit> = edits
-            .iter()
-            .map(|(_, edit)| DocumentEdit {
-                sheet: sheet_id.clone(),
-                addr: edit.addr,
-                edit: edit.edit.clone(),
-            })
-            .collect();
+        let single_addr = (edits.len() == 1).then(|| edits[0].addr);
+        let multi_addrs = if single_addr.is_some() {
+            Vec::new()
+        } else {
+            edits.iter().map(|edit| edit.addr).collect()
+        };
         let applied = self
             .document
-            .apply_edits(document_edits)
+            .apply_edits(edits)
             .map_err(Self::document_error)?;
         if applied.applied > 0 {
-            let addresses: Vec<CellAddr> = edits.iter().map(|(addr, _)| *addr).collect();
+            let single_slice = single_addr.as_slice();
+            let addresses = if single_addr.is_some() {
+                single_slice
+            } else {
+                &multi_addrs
+            };
             self.mark_cells_edited(sheet_id, addresses.iter());
-            self.mirror_edits(sheet_id, &addresses);
             self.revision = self.revision.saturating_add(1);
             self.record_effect(
                 effect_kind,
@@ -311,9 +313,10 @@ impl RuntimeWorkbookHost {
                 ),
             );
             if self.calculation_mode == "manual" {
-                self.calculate_entered(sheet_id, &addresses)?;
+                self.mirror_edits(sheet_id, addresses);
+                self.calculate_entered(sheet_id, addresses)?;
             } else {
-                self.recalculate_internal()?;
+                self.mirror_and_recalculate(sheet_id, addresses)?;
             }
         }
         let _ = sheet;
@@ -403,7 +406,7 @@ impl WorkbookHost for RuntimeWorkbookHost {
         values: &[Vec<CellValue>],
     ) -> Result<(), HostError> {
         let (sheet_id, sheet_name) = self.sheet_id_and_name(sheet)?;
-        let mut edits = Vec::new();
+        let mut edits = Vec::with_capacity(values.len());
         let mut count: u64 = 0;
         let mut last = start;
         for (row_offset, row) in values.iter().enumerate() {
@@ -438,19 +441,16 @@ impl WorkbookHost for RuntimeWorkbookHost {
                 } else {
                     CellEdit::SetValue(value.clone())
                 };
-                edits.push((
+                edits.push(DocumentEdit {
+                    sheet: sheet_id.clone(),
                     addr,
-                    DocumentEdit {
-                        sheet: sheet_id.clone(),
-                        addr,
-                        edit,
-                    },
-                ));
+                    edit,
+                });
                 last = addr;
             }
         }
         let target = format!("{sheet_name}!{}:{last}", start.to_a1());
-        self.apply_atomic_edits(sheet, &sheet_id, &edits, "cells.set", target)
+        self.apply_atomic_edits(sheet, &sheet_id, edits, "cells.set", target)
     }
 
     fn set_range_formulas(
@@ -460,7 +460,7 @@ impl WorkbookHost for RuntimeWorkbookHost {
         formulas: &[Vec<String>],
     ) -> Result<(), HostError> {
         let (sheet_id, sheet_name) = self.sheet_id_and_name(sheet)?;
-        let mut edits = Vec::new();
+        let mut edits = Vec::with_capacity(formulas.len());
         let mut count: u64 = 0;
         let mut last = start;
         for (row_offset, row) in formulas.iter().enumerate() {
@@ -500,19 +500,16 @@ impl WorkbookHost for RuntimeWorkbookHost {
                     };
                     CellEdit::SetFormula(Formula::normal(text))
                 };
-                edits.push((
+                edits.push(DocumentEdit {
+                    sheet: sheet_id.clone(),
                     addr,
-                    DocumentEdit {
-                        sheet: sheet_id.clone(),
-                        addr,
-                        edit,
-                    },
-                ));
+                    edit,
+                });
                 last = addr;
             }
         }
         let target = format!("{sheet_name}!{}:{last}", start.to_a1());
-        self.apply_atomic_edits(sheet, &sheet_id, &edits, "cells.formula", target)
+        self.apply_atomic_edits(sheet, &sheet_id, edits, "cells.formula", target)
     }
 
     fn clear_range(
@@ -536,25 +533,22 @@ impl WorkbookHost for RuntimeWorkbookHost {
                 limit: MAX_BRIDGE_RANGE_CELLS,
             });
         }
-        let mut edits = Vec::new();
+        let mut edits = Vec::with_capacity(range.cell_count() as usize);
         for row in range.top_left().row()..=range.bottom_right().row() {
             for col in range.top_left().col()..=range.bottom_right().col() {
                 let addr = CellAddr::new(row, col)
                     .map_err(|err| HostError::InvalidReference(err.to_string()))?;
-                edits.push((
+                edits.push(DocumentEdit {
+                    sheet: sheet_id.clone(),
                     addr,
-                    DocumentEdit {
-                        sheet: sheet_id.clone(),
-                        addr,
-                        edit: CellEdit::Clear,
-                    },
-                ));
+                    edit: CellEdit::Clear,
+                });
             }
         }
         self.apply_atomic_edits(
             sheet,
             &sheet_id,
-            &edits,
+            edits,
             "cells.clear",
             format!("{sheet_name}!{range}"),
         )

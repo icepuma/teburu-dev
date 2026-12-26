@@ -4,6 +4,25 @@ use super::{
     module_global_type, select_procedure_from_group,
 };
 
+#[inline]
+pub(super) fn with_ascii_lower<R>(name: &str, f: impl FnOnce(&str) -> R) -> R {
+    let bytes = name.as_bytes();
+    if !bytes.iter().any(u8::is_ascii_uppercase) {
+        return f(name);
+    }
+    if bytes.len() <= 64 && bytes.is_ascii() {
+        let mut buf = [0u8; 64];
+        for (dst, &src) in buf.iter_mut().zip(bytes) {
+            *dst = src.to_ascii_lowercase();
+        }
+        if let Ok(lower) = std::str::from_utf8(&buf[..bytes.len()]) {
+            return f(lower);
+        }
+    }
+    let owned = name.to_ascii_lowercase();
+    f(&owned)
+}
+
 impl Interpreter {
     pub(super) fn find_variable_cell(
         &self,
@@ -91,14 +110,31 @@ impl Interpreter {
         suffix: Option<char>,
         create_if_implicit: bool,
     ) -> Result<Rc<RefCell<Value>>, RuntimeError> {
-        let lower = name.to_ascii_lowercase();
-        if self.is_constant_name(frame, &lower) {
+        with_ascii_lower(name, |lower| {
+            self.resolve_variable_cell_lower(frame, name, lower, suffix, create_if_implicit)
+        })
+    }
+
+    pub(super) fn resolve_variable_cell_lower(
+        &self,
+        frame: &mut Frame,
+        name: &str,
+        lower: &str,
+        suffix: Option<char>,
+        create_if_implicit: bool,
+    ) -> Result<Rc<RefCell<Value>>, RuntimeError> {
+        if frame.const_names.is_empty()
+            && let Some(cell) = frame.locals.get(lower)
+        {
+            return Ok(Rc::clone(cell));
+        }
+        if self.is_constant_name(frame, lower) {
             return Err(RuntimeError::vba(
                 error_number::INVALID_CALL,
                 format!("cannot assign to constant '{name}'"),
             ));
         }
-        if let Some(cell) = self.find_variable_cell(frame, &lower) {
+        if let Some(cell) = self.find_variable_cell(frame, lower) {
             return Ok(cell);
         }
         let module = &self.program.modules[frame.module_idx];
@@ -111,8 +147,9 @@ impl Interpreter {
             .unwrap_or(VbaType::Variant);
         let cell = Rc::new(RefCell::new(ty.default_value()));
         self.memory.add_local(&cell);
-        frame.locals.insert(lower.clone(), Rc::clone(&cell));
-        frame.local_types.insert(lower, ty);
+        let key = lower.to_string();
+        frame.locals.insert(key.clone(), Rc::clone(&cell));
+        frame.local_types.insert(key, ty);
         Ok(cell)
     }
 
@@ -135,20 +172,21 @@ impl Interpreter {
         let ExprKind::Name { name, .. } = &expr.kind else {
             return None;
         };
-        let lower = name.to_ascii_lowercase();
-        if self.model.form(&lower).is_some() {
-            return None;
-        }
-        if frame.locals.contains_key(&lower)
-            || frame.const_names.contains(&lower)
-            || self.find_variable_cell(frame, &lower).is_some()
-            || self.is_constant_name(frame, &lower)
-            || crate::stdlib::is_builtin_name(&lower)
-            || crate::stdlib::intrinsic_constant(&lower).is_some()
-        {
-            return None;
-        }
-        self.program.module_index(name)
+        with_ascii_lower(name, |lower| {
+            if self.model.form(lower).is_some() {
+                return None;
+            }
+            if frame.locals.contains_key(lower)
+                || frame.const_names.contains(lower)
+                || self.find_variable_cell(frame, lower).is_some()
+                || self.is_constant_name(frame, lower)
+                || crate::stdlib::is_builtin_name(lower)
+                || crate::stdlib::intrinsic_constant(lower).is_some()
+            {
+                return None;
+            }
+            self.program.module_index(name)
+        })
     }
 
     // Instantiate on read, never on a Set target. Setting Nothing re-arms the declaration.
@@ -199,107 +237,109 @@ impl Interpreter {
         suffix: Option<char>,
         span: Span,
     ) -> Result<Value, RuntimeError> {
-        let lower = name.to_ascii_lowercase();
-        if let Some(cell) = self.find_variable_cell(frame, &lower) {
-            return self.read_binding(frame, &cell, &lower, None);
-        }
-        if let Some(value) = frame.consts.get(&lower) {
-            return Ok(value.clone());
-        }
-        if let Some((value, _)) = self.program.modules[frame.module_idx].constants.get(&lower) {
-            return Ok(value.clone());
-        }
-        if let Some(value) = self.program.modules[frame.module_idx]
-            .enum_members
-            .get(&lower)
-        {
-            return Ok(Value::Long(*value as i32));
-        }
-        for (module_idx, module) in self.program.modules.iter().enumerate() {
-            if module_idx == frame.module_idx {
-                continue;
+        with_ascii_lower(name, |lower| {
+            if let Some(cell) = self.find_variable_cell(frame, lower) {
+                return self.read_binding(frame, &cell, lower, None);
             }
-            if let Some((value, visibility)) = module.constants.get(&lower)
-                && *visibility != Visibility::Private
-            {
+            if let Some(value) = frame.consts.get(lower) {
                 return Ok(value.clone());
             }
-            if let Some(value) = module.enum_members.get(&lower) {
+            if let Some((value, _)) = self.program.modules[frame.module_idx].constants.get(lower) {
+                return Ok(value.clone());
+            }
+            if let Some(value) = self.program.modules[frame.module_idx]
+                .enum_members
+                .get(lower)
+            {
                 return Ok(Value::Long(*value as i32));
             }
-            if module.kind != ModuleKind::Class
-                && let Some(global) = module
-                    .globals
-                    .iter()
-                    .find(|global| global.name_lower == lower)
-                && global.visibility != Visibility::Private
-                && let Some(cell) = self
-                    .module_state
-                    .get(module_idx)
-                    .and_then(|state| state.vars.get(&lower))
-            {
-                return Ok(cell.borrow().clone());
+            for (module_idx, module) in self.program.modules.iter().enumerate() {
+                if module_idx == frame.module_idx {
+                    continue;
+                }
+                if let Some((value, visibility)) = module.constants.get(lower)
+                    && *visibility != Visibility::Private
+                {
+                    return Ok(value.clone());
+                }
+                if let Some(value) = module.enum_members.get(lower) {
+                    return Ok(Value::Long(*value as i32));
+                }
+                if module.kind != ModuleKind::Class
+                    && let Some(global) = module
+                        .globals
+                        .iter()
+                        .find(|global| global.name_lower == lower)
+                    && global.visibility != Visibility::Private
+                    && let Some(cell) = self
+                        .module_state
+                        .get(module_idx)
+                        .and_then(|state| state.vars.get(lower))
+                {
+                    return Ok(cell.borrow().clone());
+                }
             }
-        }
-        if let Some(value) = crate::stdlib::intrinsic_constant(&lower) {
-            return Ok(value);
-        }
-        if lower == "err" {
-            return Ok(Value::Object(Some(ObjectRef::Err)));
-        }
-        if self.model.form(&lower).is_some()
-            && let Some(value) = self.allocate_builtin_object(&lower)
-        {
-            return Ok(value);
-        }
-        if self.model.is_enabled()
-            && let Some(sheet) = self.model.resolve_sheet(name)
-        {
-            let index = self
-                .model
-                .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
-            return Ok(Value::Object(Some(ObjectRef::HostObject(index))));
-        }
-        if denied_builtin(&lower).is_some() {
-            let (code, description) = denied_builtin(&lower).expect("checked");
-            return Err(RuntimeError::Denied {
-                code,
-                construct: name.to_string(),
-                detail: format!("{description} is blocked by the VBA sandbox"),
-            });
-        }
-        // Zero-argument user procedure in scope.
-        if let Some(proc_index) = self.find_unqualified_procedure(frame, &lower, false)? {
-            let proc = self.program.procedures[proc_index].clone();
-            if proc.kind == ProcedureKind::Function || proc.kind == ProcedureKind::PropertyGet {
-                return self.invoke_procedure(proc_index, &[], None);
-            }
-        }
-        if crate::stdlib::is_builtin_function(&lower) {
-            return self.dispatch_builtin(frame, name, &lower, Vec::new(), span);
-        }
-        if let Some((proc_index, this_obj)) = self.find_class_own_member_procedure(frame, &lower) {
-            let proc = self.program.procedures[proc_index].clone();
-            if matches!(
-                proc.kind,
-                ProcedureKind::Function | ProcedureKind::PropertyGet
-            ) {
-                return self.invoke_procedure(proc_index, &[], this_obj);
-            }
-        }
-        if crate::symbols::is_host_placeholder(&lower) {
-            if let Some(value) = self.allocate_builtin_object(&lower) {
+            if let Some(value) = crate::stdlib::intrinsic_constant(lower) {
                 return Ok(value);
             }
-            return Ok(Value::Object(Some(ObjectRef::Host(name.to_string()))));
-        }
-        if self.program.modules[frame.module_idx].options.explicit {
-            return Err(RuntimeError::UndefinedName {
-                name: name.to_string(),
-            });
-        }
-        let cell = self.resolve_variable_cell(frame, &lower, suffix, true)?;
-        Ok(cell.borrow().clone())
+            if lower == "err" {
+                return Ok(Value::Object(Some(ObjectRef::Err)));
+            }
+            if self.model.form(lower).is_some()
+                && let Some(value) = self.allocate_builtin_object(lower)
+            {
+                return Ok(value);
+            }
+            if self.model.is_enabled()
+                && let Some(sheet) = self.model.resolve_sheet(name)
+            {
+                let index = self
+                    .model
+                    .alloc(crate::object_model::HostObject::Worksheet { name: sheet });
+                return Ok(Value::Object(Some(ObjectRef::HostObject(index))));
+            }
+            if denied_builtin(lower).is_some() {
+                let (code, description) = denied_builtin(lower).expect("checked");
+                return Err(RuntimeError::Denied {
+                    code,
+                    construct: name.to_string(),
+                    detail: format!("{description} is blocked by the VBA sandbox"),
+                });
+            }
+            // Zero-argument user procedure in scope.
+            if let Some(proc_index) = self.find_unqualified_procedure(frame, lower, false)? {
+                let proc = self.program.procedures[proc_index].clone();
+                if proc.kind == ProcedureKind::Function || proc.kind == ProcedureKind::PropertyGet {
+                    return self.invoke_procedure(proc_index, &[], None);
+                }
+            }
+            if crate::stdlib::is_builtin_function(lower) {
+                return self.dispatch_builtin(frame, name, lower, Vec::new(), span);
+            }
+            if let Some((proc_index, this_obj)) = self.find_class_own_member_procedure(frame, lower)
+            {
+                let proc = self.program.procedures[proc_index].clone();
+                if matches!(
+                    proc.kind,
+                    ProcedureKind::Function | ProcedureKind::PropertyGet
+                ) {
+                    return self.invoke_procedure(proc_index, &[], this_obj);
+                }
+            }
+            if crate::symbols::is_host_placeholder(lower) {
+                if let Some(value) = self.allocate_builtin_object(lower) {
+                    return Ok(value);
+                }
+                return Ok(Value::Object(Some(ObjectRef::Host(name.to_string()))));
+            }
+            if self.program.modules[frame.module_idx].options.explicit {
+                return Err(RuntimeError::UndefinedName {
+                    name: name.to_string(),
+                });
+            }
+            let cell = self.resolve_variable_cell_lower(frame, name, lower, suffix, true)?;
+            Ok(cell.borrow().clone())
+        })
     }
 
     pub(crate) fn allocate_builtin_object(&mut self, lower: &str) -> Option<Value> {

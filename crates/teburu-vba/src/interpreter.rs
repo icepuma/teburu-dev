@@ -406,9 +406,11 @@ enum ErrorMode {
 #[derive(Debug, Clone)]
 enum LoopState {
     For {
-        variable: String,
+        cell: Rc<RefCell<Value>>,
+        ty: VbaType,
         end: Value,
         step: Value,
+        step_sign: i8,
     },
     ForEach {
         variable: String,

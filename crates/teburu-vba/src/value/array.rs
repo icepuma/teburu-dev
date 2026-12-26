@@ -10,14 +10,22 @@ pub struct ArrayDim {
 }
 
 impl ArrayDim {
-    /// Number of elements in this dimension (0 for an empty range).
+    /// Checked number of elements in this dimension (`Some(0)` when inverted,
+    /// `None` if the extent does not fit in `usize`).
+    #[must_use]
+    pub(crate) fn checked_len(&self) -> Option<usize> {
+        if self.upper < self.lower {
+            Some(0)
+        } else {
+            usize::try_from(i64::from(self.upper) - i64::from(self.lower) + 1).ok()
+        }
+    }
+
+    /// Number of elements in this dimension (0 for an empty range, saturating
+    /// to `usize::MAX` if the extent exceeds `usize`).
     #[must_use]
     pub fn len(&self) -> usize {
-        if self.upper < self.lower {
-            0
-        } else {
-            usize::try_from(i64::from(self.upper) - i64::from(self.lower) + 1).unwrap_or(0)
-        }
+        self.checked_len().unwrap_or(usize::MAX)
     }
 
     /// Whether the dimension has no elements.
@@ -69,7 +77,9 @@ impl VbaArray {
                     dim.upper
                 )));
             }
-            let length = dim.len();
+            let length = dim
+                .checked_len()
+                .ok_or_else(|| ValueError::subscript("array size overflow"))?;
             total = total
                 .checked_mul(length)
                 .ok_or_else(|| ValueError::subscript("array size overflow"))?;
@@ -281,12 +291,18 @@ impl VbaArray {
                 upper: -1,
             });
             let new_last = new_bounds.last().copied().unwrap_or(old_last);
-            let prefix_count: usize = self.dims[..self.dims.len() - 1]
+            let prefix_count = self.dims[..self.dims.len() - 1]
                 .iter()
-                .map(ArrayDim::len)
-                .product();
-            let old_last_len = old_last.len();
-            let new_last_len = new_last.len();
+                .try_fold(1usize, |acc, dim| {
+                    dim.checked_len().and_then(|len| acc.checked_mul(len))
+                })
+                .ok_or_else(|| ValueError::subscript("array size overflow"))?;
+            let old_last_len = old_last
+                .checked_len()
+                .ok_or_else(|| ValueError::subscript("array size overflow"))?;
+            let new_last_len = new_last
+                .checked_len()
+                .ok_or_else(|| ValueError::subscript("array size overflow"))?;
             let mut merged = new_array;
             for prefix in 0..prefix_count {
                 for new_index in 0..new_last_len {

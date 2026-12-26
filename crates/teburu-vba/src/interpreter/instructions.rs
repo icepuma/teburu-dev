@@ -225,13 +225,11 @@ impl Interpreter {
             None => Value::Integer(1),
         };
         drop(pin);
-        let variable_lower = variable.to_ascii_lowercase();
-        let cell = self.resolve_variable_cell(frame, variable, None, true)?;
-        let ty = frame
-            .local_types
-            .get(&variable_lower)
-            .cloned()
-            .unwrap_or(VbaType::Variant);
+        let (cell, ty) = super::bindings::with_ascii_lower(variable, |lower| {
+            let cell = self.resolve_variable_cell_lower(frame, variable, lower, None, true)?;
+            let ty = self.variable_type(frame, lower);
+            Ok::<_, RuntimeError>((cell, ty))
+        })?;
         let start_converted = convert_for_slot(start_value, &ty)?;
         *cell.borrow_mut() = start_converted;
         let end_value = if matches!(ty, VbaType::Variant) {
@@ -244,10 +242,17 @@ impl Interpreter {
         } else {
             convert_for_slot(step_value, &ty)?
         };
+        let step_sign = match step_value.to_f64() {
+            Ok(0.0) => 0,
+            Ok(v) if v < 0.0 => -1,
+            _ => 1,
+        };
         frame.for_stack.push(LoopState::For {
-            variable: variable_lower,
+            cell,
+            ty,
             end: end_value,
             step: step_value,
+            step_sign,
         });
         Ok(OpOutcome::Next)
     }
@@ -258,32 +263,52 @@ impl Interpreter {
         frame: &mut Frame,
         exit_target: usize,
     ) -> Result<OpOutcome, RuntimeError> {
-        let Some(state) = frame.for_stack.last() else {
-            return Err(RuntimeError::vba_error(error_number::FOR_NOT_INITIALIZED));
-        };
-        let LoopState::For {
-            variable,
+        let Some(LoopState::For {
+            cell,
             end,
-            step,
-        } = state
+            step_sign,
+            ..
+        }) = frame.for_stack.last()
         else {
             return Err(RuntimeError::vba_error(error_number::FOR_NOT_INITIALIZED));
         };
-        let variable = variable.clone();
-        let end = end.clone();
-        let step = step.clone();
-        let cell = self.resolve_variable_cell(frame, &variable, None, true)?;
-        let current = cell.borrow().clone();
-        let step_zero = step.to_f64().is_ok_and(|v| v == 0.0);
-        let gt = current.binary(&crate::ast::BinaryOp::Gt, &end, self.compare_mode(frame))?;
-        let lt = current.binary(&crate::ast::BinaryOp::Lt, &end, self.compare_mode(frame))?;
-        let step_negative = step.to_f64().is_ok_and(|v| v < 0.0);
-        let finished = if step_zero {
-            false
-        } else if step_negative {
-            matches!(lt, Value::Bool(true))
-        } else {
-            matches!(gt, Value::Bool(true))
+        if *step_sign == 0 {
+            return Ok(OpOutcome::Next);
+        }
+        let finished = {
+            let current = cell.borrow();
+            match (&*current, end) {
+                (Value::Long(c), Value::Long(e)) => {
+                    if *step_sign < 0 {
+                        c < e
+                    } else {
+                        c > e
+                    }
+                }
+                (Value::Integer(c), Value::Integer(e)) => {
+                    if *step_sign < 0 {
+                        c < e
+                    } else {
+                        c > e
+                    }
+                }
+                (Value::Double(c), Value::Double(e)) => {
+                    if *step_sign < 0 {
+                        c < e
+                    } else {
+                        c > e
+                    }
+                }
+                _ => {
+                    let op = if *step_sign < 0 {
+                        crate::ast::BinaryOp::Lt
+                    } else {
+                        crate::ast::BinaryOp::Gt
+                    };
+                    let cmp = current.binary(&op, end, self.compare_mode(frame))?;
+                    matches!(cmp, Value::Bool(true))
+                }
+            }
         };
         if finished {
             Ok(OpOutcome::Jump(exit_target))
@@ -298,20 +323,37 @@ impl Interpreter {
         frame: &mut Frame,
         test_target: usize,
     ) -> Result<OpOutcome, RuntimeError> {
-        let Some(LoopState::For { variable, step, .. }) = frame.for_stack.last() else {
+        let Some(LoopState::For { cell, ty, step, .. }) = frame.for_stack.last() else {
             return Err(RuntimeError::vba_error(error_number::FOR_NOT_INITIALIZED));
         };
-        let variable = variable.clone();
-        let step = step.clone();
-        let cell = self.resolve_variable_cell(frame, &variable, None, false)?;
+        {
+            let mut current = cell.borrow_mut();
+            match (&mut *current, step, ty) {
+                (Value::Long(c), Value::Long(s), VbaType::Long | VbaType::Variant) => {
+                    if let Some(next) = c.checked_add(*s) {
+                        *c = next;
+                        return Ok(OpOutcome::Jump(test_target));
+                    }
+                }
+                (Value::Integer(c), Value::Integer(s), VbaType::Integer | VbaType::Variant) => {
+                    if let Some(next) = c.checked_add(*s) {
+                        *c = next;
+                        return Ok(OpOutcome::Jump(test_target));
+                    }
+                }
+                (Value::Double(c), Value::Double(s), VbaType::Double | VbaType::Variant) => {
+                    let next = *c + *s;
+                    if next.is_finite() {
+                        *c = next;
+                        return Ok(OpOutcome::Jump(test_target));
+                    }
+                }
+                _ => {}
+            }
+        }
         let current = cell.borrow().clone();
-        let next = current.binary(&crate::ast::BinaryOp::Add, &step, self.compare_mode(frame))?;
-        let ty = frame
-            .local_types
-            .get(&variable)
-            .cloned()
-            .unwrap_or(VbaType::Variant);
-        let converted = convert_for_slot(next, &ty)?;
+        let next = current.binary(&crate::ast::BinaryOp::Add, step, self.compare_mode(frame))?;
+        let converted = convert_for_slot(next, ty)?;
         *cell.borrow_mut() = converted;
         Ok(OpOutcome::Jump(test_target))
     }
@@ -354,12 +396,8 @@ impl Interpreter {
         }
         let variable = variable.clone();
         let item = items[*index].clone();
-        let cell = self.resolve_variable_cell(frame, &variable, None, true)?;
-        let ty = frame
-            .local_types
-            .get(&variable)
-            .cloned()
-            .unwrap_or(VbaType::Variant);
+        let cell = self.resolve_variable_cell_lower(frame, &variable, &variable, None, true)?;
+        let ty = self.variable_type(frame, &variable);
         let item = self.own_value(item, 1)?;
         *cell.borrow_mut() = convert_for_slot(item, &ty)?;
         Ok(OpOutcome::Next)

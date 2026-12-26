@@ -396,6 +396,15 @@ impl Interpreter {
             Value::Object(Some(ObjectRef::HostObject(id))) => {
                 // Property-object default indexed assignment: `obj.Prop(args) = value`
                 let id = *id;
+                if name.eq_ignore_ascii_case("item")
+                    && matches!(
+                        self.model.object(id),
+                        Some(crate::object_model::HostObject::Dictionary(_))
+                    )
+                {
+                    let call_args = self.eval_call_args(frame, args)?;
+                    return self.assign_host_default_indexed(base, &call_args, value, set);
+                }
                 let Some(base_object) = self.model.take_object(id) else {
                     return Err(RuntimeError::vba_error(error_number::OBJECT_REQUIRED));
                 };

@@ -1,7 +1,7 @@
 use super::{
-    ArrayDim, BTreeMap, BTreeSet, CompiledProcedure, ErrorMode, Frame, Interpreter, ObjectRef,
-    OpOutcome, PassMode, PipeArray, PreparedArg, ProcedureKind, Rc, RefCell, RuntimeError, Span,
-    Value, VbaArray, VbaType, convert_for_slot, error_number, stack,
+    BTreeMap, BTreeSet, CompiledProcedure, ErrorMode, Frame, Interpreter, ObjectRef, OpOutcome,
+    PassMode, PipeArray, PreparedArg, ProcedureKind, Rc, RefCell, RuntimeError, Span, Value,
+    VbaArray, VbaType, convert_for_slot, error_number, stack,
 };
 
 impl Interpreter {
@@ -166,7 +166,7 @@ impl Interpreter {
             let value = if local.is_array {
                 match &local.fixed_bounds {
                     Some(bounds) => {
-                        let cells: usize = bounds.iter().map(ArrayDim::len).product();
+                        let cells = super::fixed_bounds_cells(bounds);
                         self.check_array_cells(cells)?;
                         VbaArray::new(bounds.clone(), local.ty.clone())?.pipe_array()
                     }

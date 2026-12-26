@@ -1,6 +1,6 @@
 use super::{
-    ArrayDim, BTreeMap, ClassInstance, CollectionInstance, Expr, ExprKind, Frame, Interpreter,
-    Literal, ModuleKind, ObjectRef, ObjectSlot, PipeArray, PreparedArg, ProcedureKind, Rc, RefCell,
+    BTreeMap, ClassInstance, CollectionInstance, Expr, ExprKind, Frame, Interpreter, Literal,
+    ModuleKind, ObjectRef, ObjectSlot, PipeArray, PreparedArg, ProcedureKind, Rc, RefCell,
     RuntimeError, Span, Value, VbaArray, VbaType, Visibility, datetime, denied_builtin,
     error_number, number_literal_to_value, stack,
 };
@@ -249,6 +249,16 @@ impl Interpreter {
     /// needs no native recursion.
     #[inline(never)]
     fn eval_binary(&mut self, frame: &mut Frame, expr: &Expr) -> Result<Value, RuntimeError> {
+        if let ExprKind::Binary { op, left, right } = &expr.kind
+            && !matches!(left.kind, ExprKind::Binary { .. })
+        {
+            let value = self.eval_expr(frame, left)?;
+            let _pin = self.memory.pin_value(&value);
+            let value = self.apply_binary(frame, &value, op, right)?;
+            drop(_pin);
+            self.check_string_value(&value)?;
+            return Ok(value);
+        }
         let mut pending = Vec::new();
         let mut first = expr;
         while let ExprKind::Binary { op, left, right } = &first.kind {
@@ -444,7 +454,7 @@ impl Interpreter {
             let value = if global.is_array {
                 match &global.fixed_bounds {
                     Some(bounds) => {
-                        let cells: usize = bounds.iter().map(ArrayDim::len).product();
+                        let cells = super::fixed_bounds_cells(bounds);
                         self.check_array_cells(cells)?;
                         VbaArray::new(bounds.clone(), global.ty.clone()).map_or_else(
                             |_| VbaArray::unallocated(global.ty.clone()).pipe_array(),

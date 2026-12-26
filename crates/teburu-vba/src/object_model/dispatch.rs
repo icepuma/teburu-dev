@@ -599,7 +599,7 @@ pub fn set_default_indexed(
                 number: error_number::INVALID_CALL,
                 description: "Dictionary key omitted".to_string(),
             })?)?;
-            if let Some(index) = dictionary.position(&key) {
+            if let Some(index) = state.dict_position(dictionary, &key) {
                 dictionary.entries[index].1 = value;
             } else {
                 if dictionary.entries.len() >= dictionary.max_entries {
@@ -611,7 +611,9 @@ pub fn set_default_indexed(
                         ),
                     });
                 }
-                dictionary.entries.push((key, value));
+                let pos = dictionary.entries.len();
+                dictionary.entries.push((key.clone(), value));
+                state.dict_record_insert(dictionary, &key, pos);
             }
             Ok(())
         }

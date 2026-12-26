@@ -121,7 +121,14 @@ impl Parser {
     }
 
     pub(super) fn parse_postfix(&mut self) -> Result<Expr, ParseError> {
+        self.parse_postfix_with_call_pos().map(|(expr, _)| expr)
+    }
+
+    pub(super) fn parse_postfix_with_call_pos(
+        &mut self,
+    ) -> Result<(Expr, Option<usize>), ParseError> {
         let mut expr = self.parse_primary()?;
+        let mut last_call_lparen = None;
         loop {
             if self.consume_kind(&TokenKind::Dot) {
                 self.bump_operator()?;
@@ -135,6 +142,7 @@ impl Parser {
                     },
                     combined,
                 );
+                last_call_lparen = None;
             } else if self.consume_kind(&TokenKind::Bang) {
                 self.bump_operator()?;
                 let (name, span) = self.parse_member_name()?;
@@ -147,7 +155,9 @@ impl Parser {
                     },
                     combined,
                 );
+                last_call_lparen = None;
             } else if self.check_at(&TokenKind::LParen) {
+                let lparen_pos = self.pos;
                 self.bump_operator()?;
                 let args = self.parse_call_arguments(true)?;
                 let end = self.prev_span();
@@ -159,11 +169,12 @@ impl Parser {
                     },
                     span,
                 );
+                last_call_lparen = Some(lparen_pos);
             } else {
                 break;
             }
         }
-        Ok(expr)
+        Ok((expr, last_call_lparen))
     }
 
     fn parse_member_name(&mut self) -> Result<(String, Span), ParseError> {
@@ -250,7 +261,15 @@ impl Parser {
             {
                 None
             } else {
-                Some(self.parse_expr()?)
+                let by_val = self.consume_keyword(Keyword::ByVal);
+                let expr = self.parse_expr()?;
+                let value = if by_val {
+                    let span = expr.span;
+                    Expr::new(ExprKind::Paren(Box::new(expr)), span)
+                } else {
+                    expr
+                };
+                Some(value)
             };
             let span = merge(token.span, self.prev_span());
             return Ok(Arg {

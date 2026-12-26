@@ -41,8 +41,12 @@ impl Interpreter {
                         error_number::SUBSCRIPT_OUT_OF_RANGE,
                     ));
                 }
+                let dim_len = dim.checked_len().ok_or(RuntimeError::ArrayLimitExceeded {
+                    cells: usize::MAX,
+                    limit: self.limits.max_array_cells,
+                })?;
                 cells = cells
-                    .checked_mul(dim.len())
+                    .checked_mul(dim_len)
                     .ok_or(RuntimeError::ArrayLimitExceeded {
                         cells: usize::MAX,
                         limit: self.limits.max_array_cells,

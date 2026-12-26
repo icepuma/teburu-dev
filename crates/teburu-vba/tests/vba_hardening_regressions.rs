@@ -467,3 +467,196 @@ fn network_redirect_rechecks_method_and_ipv6_origin_brackets() {
         Some(format!("https://[{ipv6}]:8443/next").as_str())
     );
 }
+
+#[test]
+fn for_loop_honors_module_and_class_counter_types_and_step_semantics() {
+    let class_mod = parse_module(concat!(
+        "Public Cnt As Integer\n",
+        "Public Function RunLoop() As String\n",
+        "    Dim acc As Long\n",
+        "    For Cnt = 1 To 3\n",
+        "        acc = acc + Cnt\n",
+        "    Next Cnt\n",
+        "    RunLoop = TypeName(Cnt) & \":\" & CStr(acc)\n",
+        "End Function\n",
+    ))
+    .expect("class parses");
+    let main_mod = parse_module(concat!(
+        "Dim ModCnt As Integer\n",
+        "Function Main() As String\n",
+        "    Dim sumMod As Long\n",
+        "    For ModCnt = 5 To 1 Step -2\n",
+        "        sumMod = sumMod + ModCnt\n",
+        "    Next ModCnt\n",
+        "    Dim dSum As Double, x As Double\n",
+        "    For x = 0.5 To 2 Step 0.5\n",
+        "        dSum = dSum + x\n",
+        "    Next x\n",
+        "    Dim zRuns As Long, z As Long\n",
+        "    For z = 1 To 5 Step 0\n",
+        "        zRuns = zRuns + 1\n",
+        "        If zRuns = 3 Then Exit For\n",
+        "    Next z\n",
+        "    On Error Resume Next\n",
+        "    Dim ov As Integer\n",
+        "    For ov = 32766 To 32767\n",
+        "    Next ov\n",
+        "    Dim ovErr As Long: ovErr = Err.Number\n",
+        "    Err.Clear\n",
+        "    On Error GoTo 0\n",
+        "    Dim c As New Counter\n",
+        "    Main = TypeName(ModCnt) & \":\" & CStr(sumMod) & \"|\" & c.RunLoop() & \"|\" & CStr(dSum) & \"|\" & CStr(zRuns) & \"|\" & CStr(ovErr)\n",
+        "End Function\n",
+    ))
+    .expect("main parses");
+    let program = Program::from_parsed(vec![
+        ParsedModule {
+            name: "MainMod".to_string(),
+            kind: ModuleKind::Standard,
+            module: main_mod,
+        },
+        ParsedModule {
+            name: "Counter".to_string(),
+            kind: ModuleKind::Class,
+            module: class_mod,
+        },
+    ]);
+    let mut interp = Interpreter::new(program);
+    assert_eq!(
+        interp.run("Main", &[]).expect("runs"),
+        Value::String("Integer:9|Integer:6|5|3|6".to_string())
+    );
+}
+
+#[test]
+fn dictionary_default_and_item_indexed_assignment_works_and_stays_indexed() {
+    let source = concat!(
+        "Function Main() As String\n",
+        "    Dim d As Object\n",
+        "    Set d = CreateObject(\"Scripting.Dictionary\")\n",
+        "    d.CompareMode = 1\n",
+        "    Dim i As Long, total As Long\n",
+        "    For i = 1 To 2000\n",
+        "        Dim k As String\n",
+        "        k = \"K\" & CStr(i)\n",
+        "        d(k) = i\n",
+        "        If d.Exists(\"k\" & CStr(i)) Then\n",
+        "            d.Item(\"k\" & CStr(i)) = i * 2\n",
+        "        End If\n",
+        "    Next i\n",
+        "    Dim inner As Object\n",
+        "    Set inner = CreateObject(\"Scripting.Dictionary\")\n",
+        "    inner.Item(\"nested\") = \"yes\"\n",
+        "    Set d.Item(\"child\") = inner\n",
+        "    total = d(\"K1\") + d.Item(\"k2000\")\n",
+        "    Main = CStr(d.Count) & \":\" & CStr(total) & \":\" & d(\"child\")(\"nested\")\n",
+        "End Function\n",
+    );
+    let program = Program::from_source(source).expect("parses");
+    let mut interp = Interpreter::with_limits(
+        program,
+        ExecutionLimits {
+            max_steps: 5_000_000,
+            ..ExecutionLimits::default()
+        },
+    );
+    interp.enable_object_model();
+    interp.enable_default_object_factories();
+    assert_eq!(
+        interp.run("Main", &[]).expect("runs"),
+        Value::String("2001:4002:yes".to_string())
+    );
+}
+
+#[test]
+fn parse_assign_or_call_supports_parenthesized_first_arg_and_named_byval() {
+    let class_mod = parse_module(concat!(
+        "Public Log As String\n",
+        "Public Sub Record(ByVal msg As Variant, ByRef bump As Long)\n",
+        "    If Len(Log) > 0 Then Log = Log & \";\"\n",
+        "    Log = Log & CStr(msg)\n",
+        "    bump = bump + 1\n",
+        "End Sub\n",
+    ))
+    .expect("class parses");
+    let main_mod = parse_module(concat!(
+        "Public Out As String\n",
+        "Sub Swap(ByRef a As Long, ByRef b As Long)\n",
+        "    Dim t As Long: t = a: a = b: b = t\n",
+        "End Sub\n",
+        "Sub Capture(ByVal text As String)\n",
+        "    Out = text\n",
+        "End Sub\n",
+        "Sub Mutate(ByRef target As Long, ByRef other As Long)\n",
+        "    target = 100\n",
+        "    other = 200\n",
+        "End Sub\n",
+        "Function Main() As String\n",
+        "    Dim x As Long, y As Long\n",
+        "    x = 1: y = 2\n",
+        "    Swap (x), y\n",
+        "    Dim a As Long, b As Long\n",
+        "    a = 3: b = 4\n",
+        "    Capture (a + b) & \"!\"\n",
+        "    Dim c As Long: c = 10\n",
+        "    Dim rec As New Recorder\n",
+        "    rec.Record (a + b) * 2, c\n",
+        "    With rec\n",
+        "        .Record (a + b) + 1, c\n",
+        "    End With\n",
+        "    Dim m1 As Long, m2 As Long\n",
+        "    m1 = 5: m2 = 6\n",
+        "    Mutate target:=ByVal m1, other:=m2\n",
+        "    Dim arr(1 To 2) As Long\n",
+        "    arr(1) = 42\n",
+        "    Main = CStr(x) & \",\" & CStr(y) & \"|\" & Out & \"|\" & rec.Log & \"|\" & CStr(c) & \"|\" & CStr(m1) & \",\" & CStr(m2) & \"|\" & CStr(arr(1))\n",
+        "End Function\n",
+    ))
+    .expect("main parses");
+    let program = Program::from_parsed(vec![
+        ParsedModule {
+            name: "MainMod".to_string(),
+            kind: ModuleKind::Standard,
+            module: main_mod,
+        },
+        ParsedModule {
+            name: "Recorder".to_string(),
+            kind: ModuleKind::Class,
+            module: class_mod,
+        },
+    ]);
+    let mut interp = Interpreter::new(program);
+    assert_eq!(
+        interp.run("Main", &[]).expect("runs"),
+        Value::String("1,1|7!|14;8|12|5,200|42".to_string())
+    );
+}
+
+#[test]
+fn array_dim_full_i32_range_never_truncates_to_zero_and_redim_overflow_fails_closed() {
+    let full = teburu_vba::ArrayDim {
+        lower: i32::MIN,
+        upper: i32::MAX,
+    };
+    assert_ne!(full.len(), 0);
+    assert_eq!(
+        full.len(),
+        usize::try_from(4_294_967_296u64).unwrap_or(usize::MAX)
+    );
+    let empty = teburu_vba::ArrayDim { lower: 5, upper: 4 };
+    assert_eq!(empty.len(), 0);
+
+    let source = concat!(
+        "Sub Main()\n",
+        "    Dim a() As Long\n",
+        "    ReDim a(0 To 1000000, 0 To 1000000, 0 To 1000000)\n",
+        "End Sub\n",
+    );
+    let program = Program::from_source(source).expect("parses");
+    let mut interp = Interpreter::new(program);
+    let err = interp.run("Main", &[]).expect_err("must reject overflow");
+    assert!(
+        matches!(err, RuntimeError::ArrayLimitExceeded { .. }),
+        "expected ArrayLimitExceeded, got {err:?}"
+    );
+}

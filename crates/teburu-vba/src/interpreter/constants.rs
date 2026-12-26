@@ -11,7 +11,10 @@ pub(super) fn fixed_bounds_cells(bounds: &[ArrayDim]) -> usize {
         if dim.upper < dim.lower {
             return 0;
         }
-        total = total.saturating_mul(dim.len());
+        let Some(len) = dim.checked_len() else {
+            return usize::MAX;
+        };
+        total = total.saturating_mul(len);
     }
     total
 }

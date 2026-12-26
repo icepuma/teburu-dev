@@ -39,30 +39,42 @@ impl Interpreter {
         value: Value,
         set: bool,
     ) -> Result<(), RuntimeError> {
-        let lower = name.to_ascii_lowercase();
-        let cell = self.resolve_variable_cell(frame, name, suffix, true)?;
-        let ty = self.variable_type(frame, &lower);
-        if set {
-            self.check_class(self.declared_class(frame, &lower), &value)?;
-        }
-        let old = cell.borrow().clone();
-        let stored = self.convert_assignment_value(value, &ty, set)?;
-        self.check_string_value(&stored)?;
-        if set && !frame.locals.contains_key(&lower) {
-            let owner = match frame.this_obj {
-                Some(ObjectRef::Class(id)) => Some(id),
+        super::bindings::with_ascii_lower(name, |lower| {
+            let cell = self.resolve_variable_cell_lower(frame, name, lower, suffix, true)?;
+            if set {
+                self.check_class(self.declared_class(frame, lower), &value)?;
+            }
+            let stored = if let Some(ty) = frame.local_types.get(lower) {
+                self.convert_assignment_value(value, ty, set)?
+            } else {
+                let ty = self.variable_type(frame, lower);
+                self.convert_assignment_value(value, &ty, set)?
+            };
+            self.check_string_value(&stored)?;
+            if !set {
+                *cell.borrow_mut() = stored;
+                return Ok(());
+            }
+            let old = cell.borrow().clone();
+            if !frame.locals.contains_key(lower) {
+                let owner = match frame.this_obj {
+                    Some(ObjectRef::Class(id)) => Some(id),
+                    _ => None,
+                };
+                self.update_event_sink_for_variable(owner, frame.module_idx, lower, &stored)?;
+            }
+            let changed_class = match &old {
+                Value::Object(Some(old_ref @ ObjectRef::Class(_))) if !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref) => {
+                    Some(old_ref.clone())
+                }
                 _ => None,
             };
-            self.update_event_sink_for_variable(owner, frame.module_idx, &lower, &stored)?;
-        }
-        *cell.borrow_mut() = stored.clone();
-        if set
-            && let Value::Object(Some(old_ref @ ObjectRef::Class(_))) = &old
-            && !matches!(&stored, Value::Object(Some(new_ref)) if new_ref == old_ref)
-        {
-            self.maybe_terminate_object(old_ref, frame)?;
-        }
-        Ok(())
+            *cell.borrow_mut() = stored;
+            if let Some(old_ref) = changed_class {
+                self.maybe_terminate_object(&old_ref, frame)?;
+            }
+            Ok(())
+        })
     }
 
     #[expect(

@@ -532,7 +532,7 @@ impl Parser {
 
     pub(super) fn parse_assign_or_call(&mut self) -> Result<Stmt, ParseError> {
         let start = self.current_span();
-        let target = self.parse_postfix()?;
+        let (target, last_call_lparen) = self.parse_postfix_with_call_pos()?;
         if self.consume_kind(&TokenKind::Eq) {
             let value = self.parse_expr()?;
             return Ok(Stmt {
@@ -552,27 +552,42 @@ impl Parser {
                 span,
             });
         }
-        // Parenthesis-free call statement: `Foo a, b` / `Foo -5, -5` / `obj.Method a`.
-        if !matches!(
-            target.kind,
-            ExprKind::Name { .. } | ExprKind::Member { .. } | ExprKind::WithMember { .. }
-        ) {
-            let token = self.peek().cloned();
-            return Err(ParseError::new(
-                ParseErrorKind::UnexpectedToken,
-                format!(
-                    "unexpected token '{}' after expression",
-                    token.as_ref().map_or("", |t| t.text.as_str())
-                ),
-                token.map_or(self.eof_span, |t| t.span),
-            ));
-        }
+        // Parenthesis-free call statement whose first argument starts with `(`
+        // (for example `Swap (x), y` or `MsgBox (a + b) & "!"`).
+        let callee = match (last_call_lparen, target.kind) {
+            (Some(lparen_pos), ExprKind::Call { callee, .. })
+                if matches!(
+                    callee.kind,
+                    ExprKind::Name { .. } | ExprKind::Member { .. } | ExprKind::WithMember { .. }
+                ) =>
+            {
+                self.pos = lparen_pos;
+                *callee
+            }
+            (
+                _,
+                kind @ (ExprKind::Name { .. }
+                | ExprKind::Member { .. }
+                | ExprKind::WithMember { .. }),
+            ) => Expr::new(kind, target.span),
+            _ => {
+                let token = self.peek().cloned();
+                return Err(ParseError::new(
+                    ParseErrorKind::UnexpectedToken,
+                    format!(
+                        "unexpected token '{}' after expression",
+                        token.as_ref().map_or("", |t| t.text.as_str())
+                    ),
+                    token.map_or(self.eof_span, |t| t.span),
+                ));
+            }
+        };
         let args = self.parse_call_arguments(false)?;
-        let span = merge(target.span, self.prev_span());
+        let span = merge(callee.span, self.prev_span());
         Ok(Stmt {
             kind: StmtKind::Call(Expr::new(
                 ExprKind::Call {
-                    callee: Box::new(target),
+                    callee: Box::new(callee),
                     args,
                 },
                 span,

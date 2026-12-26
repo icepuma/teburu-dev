@@ -48,14 +48,13 @@ impl RuntimeWorkbookHost {
             .or(self.evaluation.as_ref())
     }
 
-    /// Repeats committed document edits in the calculation session.
-    pub(super) fn mirror_edits(&mut self, sheet_id: &SheetId, cells: &[CellAddr]) {
-        let Some(session) = self.session.take() else {
-            return;
-        };
-        let mut session = session.attach(Box::new(MockEnvironment::default()));
-        let edits = cells.iter().map(|&addr| {
-            let cell = self.document.cell(sheet_id, addr);
+    fn build_session_edits<'a>(
+        document: &'a WorkbookDocument,
+        sheet_id: &'a SheetId,
+        cells: &'a [CellAddr],
+    ) -> impl Iterator<Item = SessionEdit> + 'a {
+        cells.iter().map(move |&addr| {
+            let cell = document.cell(sheet_id, addr);
             if let Some(formula) = cell.and_then(|cell| cell.formula()) {
                 SessionEdit::set_formula(sheet_id.clone(), addr, formula.raw_text())
             } else if let Some(value) = cell.and_then(|cell| cell.value()) {
@@ -63,12 +62,62 @@ impl RuntimeWorkbookHost {
             } else {
                 SessionEdit::clear(sheet_id.clone(), addr)
             }
-        });
+        })
+    }
+
+    /// Repeats committed document edits in the calculation session.
+    pub(super) fn mirror_edits(&mut self, sheet_id: &SheetId, cells: &[CellAddr]) {
+        let Some(session) = self.session.take() else {
+            return;
+        };
+        let mut session = session.attach(Box::new(MockEnvironment::default()));
+        let edits = Self::build_session_edits(&self.document, sheet_id, cells);
         if session.apply_edits(edits).is_ok() {
             self.session = Some(Box::new(session.detach()));
         } else {
             self.evaluation = Some(session.into_evaluation());
         }
+    }
+
+    /// Mirrors committed edits into the active calculation session and
+    /// recalculates in a single attach/detach cycle.
+    pub(super) fn mirror_and_recalculate(
+        &mut self,
+        sheet_id: &SheetId,
+        cells: &[CellAddr],
+    ) -> Result<u64, HostError> {
+        let reused = if let Some(session) = self.session.take() {
+            let mut session = session.attach(Box::new(MockEnvironment::default()));
+            let edits = Self::build_session_edits(&self.document, sheet_id, cells);
+            if session.apply_edits(edits).is_ok() {
+                session.set_overlays(self.overlays.clone());
+                if session
+                    .recalculate_profiled(&|| 0.0)
+                    .is_ok_and(|profile| profile.is_reusable(session.evaluation()))
+                {
+                    self.evaluation = None;
+                    self.session = Some(Box::new(session.detach()));
+                    true
+                } else {
+                    self.evaluation = Some(session.into_evaluation());
+                    self.calculate_fully = true;
+                    false
+                }
+            } else {
+                self.evaluation = Some(session.into_evaluation());
+                false
+            }
+        } else {
+            false
+        };
+        if !reused {
+            self.calculate_all()?;
+        }
+        self.cached_values.clear();
+        self.uncalculated.clear();
+        self.recalc_generation = self.recalc_generation.saturating_add(1);
+        self.revision = self.revision.saturating_add(1);
+        Ok(self.recalc_generation)
     }
 
     /// Calculates the formulas entered in `cells`, as Excel does in manual
