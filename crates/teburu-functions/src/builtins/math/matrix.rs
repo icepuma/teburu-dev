@@ -2,8 +2,7 @@ use super::{
     CallArg, EvalError, ExcelError, FunctionContext, FunctionError, FunctionResult, Value,
     arg_number, arg_raw, trunc_i64, value_to_array,
 };
-
-pub(crate) const MAX_MATRIX_DIM: usize = 128;
+use crate::builtins::MAX_MATRIX_DIM;
 
 fn matrix_dimension_exceeded() -> FunctionError {
     FunctionError::Eval(EvalError::ResourceLimitExceeded {

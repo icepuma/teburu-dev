@@ -20,7 +20,6 @@ use combinatorics::{
     fn_permut, fn_permutationa,
 };
 use dimensions::{fn_column, fn_columns, fn_pi, fn_rand, fn_randbetween, fn_row, fn_rows};
-pub(crate) use matrix::MAX_MATRIX_DIM;
 use matrix::{fn_mdeterm, fn_minverse, fn_mmult, fn_munit};
 use numerals::{fn_arabic, fn_base, fn_decimal, fn_roman};
 use rounding::{
