@@ -1,8 +1,8 @@
 use super::{
     BTreeSet, BytesStart, CellAddr, CellValue, Event, Formula, FormulaCellForm, FormulaEditClass,
     FormulaFormKind, FormulaMetadataInfo, Limits, NamespaceScope, OoxmlError, OoxmlPackage,
-    OoxmlResult, Package, PartName, PartRole, RelationshipTarget, attribute_local_value,
-    is_spreadsheet_namespace, split_qname, visit_xml_events,
+    OoxmlResult, Package, PartName, PartRole, RelationshipTarget, append_xml_text,
+    attribute_local_value, is_spreadsheet_namespace, split_qname, visit_xml_events,
 };
 
 fn parse_optional_bool_attr(
@@ -46,6 +46,7 @@ pub(super) fn scan_worksheet_formulas(
     part: &PartName,
     xml: &[u8],
     limits: &Limits,
+    dynamic_cm: &BTreeSet<u32>,
     out: &mut Vec<FormulaCellForm>,
     referenced_cm: &mut BTreeSet<u32>,
     referenced_vm: &mut BTreeSet<u32>,
@@ -56,6 +57,8 @@ pub(super) fn scan_worksheet_formulas(
     let mut current_row: Option<u32> = None;
     let mut previous_col: u32 = 0;
     let mut current_cell: Option<(CellAddr, Option<u32>, Option<u32>)> = None;
+    let mut pending_shared: Option<(usize, u32)> = None;
+    let mut shared_text = String::new();
     let part_str = part.as_str();
     visit_xml_events(part_str, xml, limits, |event, depth, span| match event {
         Event::Start(element) | Event::Empty(element) => {
@@ -191,33 +194,32 @@ pub(super) fn scan_worksheet_formulas(
                 let r1 = attribute_local_value(part_str, element, "r1", span.raw_start as u64)?;
                 let r2 = attribute_local_value(part_str, element, "r2", span.raw_start as u64)?;
                 let type_text = formula_type.as_deref().map(str::trim);
+                let mut track_shared_text = false;
                 let form = match type_text {
                     None | Some("normal") => FormulaFormKind::Normal,
                     Some("shared") => {
-                        if reference.is_some() || !is_empty {
-                            // A shared master normally carries ref/formula text;
-                            // empty `<f t="shared" si=".."/>` members are
-                            // classified below when they carry neither.
-                            let is_member_shape = is_empty && reference.is_none();
-                            if is_member_shape {
-                                FormulaFormKind::SharedMember
-                            } else {
-                                FormulaFormKind::SharedMaster
-                            }
+                        if reference.is_some() {
+                            FormulaFormKind::SharedMaster
+                        } else if is_empty {
+                            FormulaFormKind::SharedMember
                         } else {
+                            // Open `<f t="shared" si="..">...</f>` without `ref` is a
+                            // master only if it carries non-whitespace formula text.
+                            track_shared_text = true;
                             FormulaFormKind::SharedMember
                         }
                     }
-                    Some("array") => FormulaFormKind::Array,
+                    Some("array") => {
+                        if cm.is_some_and(|index| dynamic_cm.contains(&index)) {
+                            FormulaFormKind::DynamicArray
+                        } else {
+                            FormulaFormKind::Array
+                        }
+                    }
                     Some("dataTable") => FormulaFormKind::DataTable,
                     Some("dynamic" | "dynamicArray") => FormulaFormKind::DynamicArray,
                     Some(other) => FormulaFormKind::Unknown(other.to_owned()),
                 };
-                // Shared master can also be non-empty without ref; shared
-                // member can be empty with si. Reclassify using formula text
-                // presence when possible via a second lightweight pass is not
-                // available here; `SharedMaster` without ref still carries a
-                // master-like text if non-empty (handled in caller checks).
                 out.push(FormulaCellForm {
                     part: part.clone(),
                     addr,
@@ -235,13 +237,32 @@ pub(super) fn scan_worksheet_formulas(
                     edit_class: FormulaEditClass::ReadOnly,
                     reason: None,
                 });
+                if track_shared_text {
+                    pending_shared = Some((out.len() - 1, depth));
+                    shared_text.clear();
+                }
             }
             if is_empty {
                 scope.pop_frame();
             }
             Ok(())
         }
+        Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) => {
+            if pending_shared.is_some() {
+                append_xml_text(part_str, event, span.raw_start as u64, &mut shared_text)?;
+            }
+            Ok(())
+        }
         Event::End(_) => {
+            if let Some((index, formula_depth)) = pending_shared
+                && depth == formula_depth
+            {
+                pending_shared = None;
+                if !shared_text.trim().is_empty() {
+                    out[index].form = FormulaFormKind::SharedMaster;
+                }
+                shared_text.clear();
+            }
             if depth == 2 && in_sheet_data_depth == Some(2) {
                 in_sheet_data_depth = None;
             }

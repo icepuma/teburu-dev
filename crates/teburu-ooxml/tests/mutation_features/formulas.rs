@@ -686,3 +686,116 @@ fn inspect_formulas_infers_omitted_r_checks_shared_ranges_and_merges_metadata() 
         inspection.metadata.issues
     );
 }
+
+#[test]
+fn inspect_formulas_recognizes_xldapr_dynamic_arrays_and_empty_tag_shared_members() {
+    let sheet_body = concat!(
+        r#"<row r="1">"#,
+        r#"<c r="A1" cm="1"><f t="array" ref="A1:A3">_xlfn.SEQUENCE(3)</f><v>1</v></c>"#,
+        r#"<c r="B1"><f t="shared" ref="B1:B3" si="0">A1*2</f><v>2</v></c>"#,
+        r#"</row>"#,
+        r#"<row r="2">"#,
+        r#"<c r="A2"><f>1+1</f><v>2</v></c>"#,
+        r#"<c r="B2"><f t="shared" si="0"></f><v>4</v></c>"#,
+        r#"</row>"#,
+        r#"<row r="3">"#,
+        r#"<c r="A3"><v>3</v></c>"#,
+        r#"<c r="B3"><f t="shared" si="0"> </f><v>6</v></c>"#,
+        r#"</row>"#,
+    );
+    let metadata_xml = format!(
+        concat!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+            r#"<metadata xmlns="{ns}" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray">"#,
+            r#"<metadataTypes count="1"><metadataType name="XLDAPR"/></metadataTypes>"#,
+            r#"<futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{{BDBED569-4797-4DF1-A0F4-6AAB3CD982D8}}"><xda:dynamicArrayProperties fDynamic="1"/></ext></extLst></bk></futureMetadata>"#,
+            r#"<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata>"#,
+            r#"</metadata>"#,
+        ),
+        ns = MAIN_NS,
+    );
+    let mut builder =
+        WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional);
+    builder
+        .sheet_mut(0)
+        .expect("sheet")
+        .set_value("Z99", val(0.0))
+        .expect("anchor");
+    builder.override_part(
+        "xl/worksheets/sheet1.xml",
+        sheet_xml(sheet_body).into_bytes(),
+    );
+    builder.add_opaque_part(
+        "xl/metadata.xml",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml",
+        metadata_xml.into_bytes(),
+    );
+    let bytes = builder.build().expect("build");
+    let package = read_package(&bytes, &Limits::default()).expect("package");
+    let inspection = inspect_formula_cells(&package, &Limits::default()).expect("inspect");
+    let part = teburu_core::PartName::new("xl/worksheets/sheet1.xml").expect("part");
+
+    let a1 = inspection.get(&part, addr("A1")).expect("A1");
+    assert_eq!(a1.form, FormulaFormKind::DynamicArray);
+    assert_eq!(a1.edit_class, FormulaEditClass::ReadOnly);
+    assert_eq!(a1.cm, Some(1));
+
+    let a2 = inspection.get(&part, addr("A2")).expect("A2");
+    assert_eq!(a2.edit_class, FormulaEditClass::ReadOnly);
+    assert_eq!(
+        a2.reason,
+        Some("spill-owned cell inside a dynamic-array range is read-only")
+    );
+
+    for cell_ref in ["B2", "B3"] {
+        let member = inspection.get(&part, addr(cell_ref)).expect(cell_ref);
+        assert_eq!(member.form, FormulaFormKind::SharedMember);
+        assert_eq!(
+            member.edit_class,
+            FormulaEditClass::ConvertibleSharedMember,
+            "{cell_ref} should not be treated as a duplicate master: {member:?}"
+        );
+    }
+
+    // Zero limits must be rejected by validate_formula_metadata.
+    let zero_limits = Limits {
+        max_xml_depth: 0,
+        ..Limits::default()
+    };
+    let err = validate_formula_metadata(&package, &zero_limits).expect_err("zero limits");
+    assert!(matches!(err, OoxmlError::InvalidLimits { .. }), "{err:?}");
+}
+
+#[test]
+fn import_workbook_fails_closed_on_malformed_or_dtd_metadata_xml() {
+    for (label, xml, expect_dtd) in [
+        ("dtd", br#"<!DOCTYPE metadata><metadata/>"#.as_slice(), true),
+        (
+            "malformed",
+            br#"<metadata><cellMetadata></metadata>"#.as_slice(),
+            false,
+        ),
+    ] {
+        let mut builder =
+            WorkbookFixtureBuilder::new(OoxmlWorkbookKind::Xlsx, NamespaceFlavor::Transitional);
+        builder
+            .sheet_mut(0)
+            .expect("sheet")
+            .set_value("A1", val(1.0))
+            .expect("cell");
+        builder.add_opaque_part(
+            "xl/metadata.xml",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml",
+            xml.to_vec(),
+        );
+        let bytes = builder.build().expect("build");
+        let package = read_package(&bytes, &Limits::default()).expect("package");
+        let err = teburu_ooxml::import_workbook(&package, &Limits::default())
+            .expect_err(&format!("{label} metadata must fail closed"));
+        if expect_dtd {
+            assert!(matches!(err, OoxmlError::DtdForbidden { .. }), "{err:?}");
+        } else {
+            assert!(matches!(err, OoxmlError::Xml { .. }), "{err:?}");
+        }
+    }
+}

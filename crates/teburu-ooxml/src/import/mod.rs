@@ -17,6 +17,7 @@ mod sheet;
 mod tables;
 mod workbook;
 
+pub(crate) use metadata::parse_dynamic_array_metadata;
 pub(crate) use workbook::parse_workbook_model;
 
 use std::borrow::Cow;

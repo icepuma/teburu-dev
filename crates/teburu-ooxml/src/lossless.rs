@@ -95,11 +95,39 @@ pub(crate) fn prefix_inner_xml(inner: &str, prefix: Option<&str>) -> String {
     let Some(prefix) = prefix.filter(|prefix| !prefix.is_empty()) else {
         return inner.to_owned();
     };
-    let mut output = inner.to_owned();
-    for tag in ["f", "v", "is", "t"] {
-        output = output.replace(&format!("<{tag}"), &format!("<{prefix}:{tag}"));
-        output = output.replace(&format!("</{tag}>"), &format!("</{prefix}:{tag}>"));
+    let bytes = inner.as_bytes();
+    let mut output = String::with_capacity(inner.len() + prefix.len() * 4);
+    let mut cursor = 0usize;
+    let mut index = 0usize;
+    while index < bytes.len() {
+        if bytes[index] != b'<' {
+            index += 1;
+            continue;
+        }
+        let closing = bytes.get(index + 1) == Some(&b'/');
+        let name_start = index + 1 + usize::from(closing);
+        let rest = &inner[name_start..];
+        let matched = ["is", "f", "v", "t"].into_iter().find(|tag| {
+            rest.strip_prefix(tag).is_some_and(|after| {
+                if closing {
+                    after.starts_with('>')
+                } else {
+                    after.starts_with(['>', ' ', '\t', '\r', '\n', '/'])
+                }
+            })
+        });
+        if let Some(tag) = matched {
+            output.push_str(&inner[cursor..name_start]);
+            output.push_str(prefix);
+            output.push(':');
+            output.push_str(tag);
+            cursor = name_start + tag.len();
+            index = cursor;
+        } else {
+            index += 1;
+        }
     }
+    output.push_str(&inner[cursor..]);
     output
 }
 

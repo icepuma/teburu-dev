@@ -18,7 +18,7 @@ use crate::xml::{attribute_local_value, read_xml_events};
 /// Returns the set of 1-based `cm` indices marked as dynamic array formulas.
 ///
 /// Missing parts or metadata without `XLDAPR` dynamic-array entries return an
-/// empty set without failing workbook import.
+/// empty set. Malformed metadata XML or security/limit violations fail closed.
 pub(crate) fn parse_dynamic_array_metadata(
     package: &OoxmlPackage,
     limits: &Limits,
@@ -27,7 +27,7 @@ pub(crate) fn parse_dynamic_array_metadata(
         return Ok(BTreeSet::new());
     };
     let xml = payload_for(package, &part)?;
-    parse_metadata_xml(part.as_str(), xml, limits).or_else(|_| Ok(BTreeSet::new()))
+    parse_metadata_xml(part.as_str(), xml, limits)
 }
 
 fn find_metadata_part(package: &OoxmlPackage) -> Option<PartName> {
@@ -55,6 +55,8 @@ fn find_metadata_part(package: &OoxmlPackage) -> Option<PartName> {
 }
 
 fn parse_metadata_xml(part: &str, xml: &[u8], limits: &Limits) -> OoxmlResult<BTreeSet<u32>> {
+    let mut in_metadata_root = false;
+    let mut types_depth: Option<u32> = None;
     let mut xldapr_types = BTreeSet::new();
     let mut next_type_index = 1u32;
 
@@ -68,8 +70,7 @@ fn parse_metadata_xml(part: &str, xml: &[u8], limits: &Limits) -> OoxmlResult<BT
     let mut cell_meta_depth: Option<u32> = None;
     let mut next_cm_index = 1u32;
     let mut in_cm_bk = false;
-    let mut cm_bk_is_dynamic = false;
-    let mut dynamic_cm = BTreeSet::new();
+    let mut cell_meta_rcs: Vec<(u32, u32, u32)> = Vec::new();
 
     read_xml_events(part, xml, limits, |event, depth, position| {
         match event {
@@ -77,19 +78,24 @@ fn parse_metadata_xml(part: &str, xml: &[u8], limits: &Limits) -> OoxmlResult<BT
                 let is_empty = matches!(event, Event::Empty(_));
                 let local = element.local_name().into_inner();
                 match local {
-                    "metadataType" => {
+                    "metadata" if depth == 1 && !is_empty => {
+                        in_metadata_root = true;
+                    }
+                    "metadataTypes" if in_metadata_root && depth == 2 && !is_empty => {
+                        types_depth = Some(depth);
+                    }
+                    "metadataType" if types_depth.is_some_and(|d| depth == d + 1) => {
                         let name = attribute_local_value(part, element, "name", position)?;
                         if name.as_deref() == Some("XLDAPR") {
                             xldapr_types.insert(next_type_index);
                         }
                         next_type_index = next_type_index.saturating_add(1);
                     }
-                    "futureMetadata" => {
+                    "futureMetadata" if in_metadata_root && depth == 2 => {
                         let name = attribute_local_value(part, element, "name", position)?;
                         if !is_empty && name.as_deref() == Some("XLDAPR") {
                             in_future_xldapr = true;
                             future_depth = Some(depth);
-                            future_bk_index = 0;
                         }
                     }
                     "bk" if in_future_xldapr && future_depth.is_some_and(|d| depth == d + 1) => {
@@ -108,28 +114,23 @@ fn parse_metadata_xml(part: &str, xml: &[u8], limits: &Limits) -> OoxmlResult<BT
                             future_bk_dynamic = true;
                         }
                     }
-                    "cellMetadata" if !is_empty => {
+                    "cellMetadata" if in_metadata_root && depth == 2 && !is_empty => {
                         cell_meta_depth = Some(depth);
-                        next_cm_index = 1;
                     }
                     "bk" if cell_meta_depth.is_some_and(|d| depth == d + 1) => {
                         if !is_empty {
                             in_cm_bk = true;
-                            cm_bk_is_dynamic = false;
                         } else {
                             next_cm_index = next_cm_index.saturating_add(1);
                         }
                     }
-                    "rc" if in_cm_bk => {
+                    "rc" if in_cm_bk && cell_meta_depth.is_some_and(|d| depth == d + 2) => {
                         let t = attribute_local_value(part, element, "t", position)?
                             .and_then(|v| v.trim().parse::<u32>().ok());
                         let v = attribute_local_value(part, element, "v", position)?
                             .and_then(|v| v.trim().parse::<u32>().ok());
-                        if let (Some(t), Some(v)) = (t, v)
-                            && xldapr_types.contains(&t)
-                            && xldapr_dynamic_entries.contains(&v)
-                        {
-                            cm_bk_is_dynamic = true;
+                        if let (Some(t), Some(v)) = (t, v) {
+                            cell_meta_rcs.push((next_cm_index, t, v));
                         }
                     }
                     _ => {}
@@ -138,6 +139,12 @@ fn parse_metadata_xml(part: &str, xml: &[u8], limits: &Limits) -> OoxmlResult<BT
             Event::End(element) => {
                 let local = element.local_name().into_inner();
                 match local {
+                    "metadata" if depth == 1 => {
+                        in_metadata_root = false;
+                    }
+                    "metadataTypes" if types_depth == Some(depth) => {
+                        types_depth = None;
+                    }
                     "futureMetadata" if future_depth == Some(depth) => {
                         in_future_xldapr = false;
                         future_depth = None;
@@ -155,9 +162,6 @@ fn parse_metadata_xml(part: &str, xml: &[u8], limits: &Limits) -> OoxmlResult<BT
                         in_cm_bk = false;
                     }
                     "bk" if in_cm_bk && cell_meta_depth.is_some_and(|d| depth == d + 1) => {
-                        if cm_bk_is_dynamic {
-                            dynamic_cm.insert(next_cm_index);
-                        }
                         next_cm_index = next_cm_index.saturating_add(1);
                         in_cm_bk = false;
                     }
@@ -169,11 +173,19 @@ fn parse_metadata_xml(part: &str, xml: &[u8], limits: &Limits) -> OoxmlResult<BT
         Ok(())
     })?;
 
+    let mut dynamic_cm = BTreeSet::new();
+    for (cm_index, t, v) in cell_meta_rcs {
+        if xldapr_types.contains(&t) && xldapr_dynamic_entries.contains(&v) {
+            dynamic_cm.insert(cm_index);
+        }
+    }
     Ok(dynamic_cm)
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::error::OoxmlError;
+
     use super::*;
 
     #[test]
@@ -195,5 +207,51 @@ mod tests {
         let result = parse_metadata_xml("xl/metadata.xml", xml.as_bytes(), &Limits::default())
             .expect("metadata parses");
         assert_eq!(result, BTreeSet::from([2u32]));
+    }
+
+    #[test]
+    fn resolves_out_of_order_cell_metadata_and_scopes_metadata_types() {
+        let xml = r#"<metadata>
+            <cellMetadata count="2">
+                <bk><rc t="1" v="0"/></bk>
+                <bk><rc t="1" v="1"/></bk>
+            </cellMetadata>
+            <extLst><ext><metadataType name="FAKE"/></ext></extLst>
+            <metadataTypes count="1">
+                <metadataType name="XLDAPR"/>
+            </metadataTypes>
+            <futureMetadata name="XLDAPR" count="2">
+                <bk><extLst><ext><dynamicArrayProperties fDynamic="1"/></ext></extLst></bk>
+                <bk><extLst><ext><dynamicArrayProperties fDynamic="0"/></ext></extLst></bk>
+            </futureMetadata>
+        </metadata>"#;
+        let result = parse_metadata_xml("xl/metadata.xml", xml.as_bytes(), &Limits::default())
+            .expect("metadata parses");
+        assert_eq!(result, BTreeSet::from([1u32]));
+    }
+
+    #[test]
+    fn rejects_dtd_malformed_and_overdeep_metadata() {
+        let dtd = br#"<!DOCTYPE metadata><metadata/>"#;
+        assert!(matches!(
+            parse_metadata_xml("xl/metadata.xml", dtd, &Limits::default()),
+            Err(OoxmlError::DtdForbidden { .. })
+        ));
+
+        let malformed = br#"<metadata><cellMetadata></metadata>"#;
+        assert!(matches!(
+            parse_metadata_xml("xl/metadata.xml", malformed, &Limits::default()),
+            Err(OoxmlError::Xml { .. })
+        ));
+
+        let deep = br#"<metadata><a><b><c/></b></a></metadata>"#;
+        let shallow = Limits {
+            max_xml_depth: 2,
+            ..Limits::default()
+        };
+        assert!(matches!(
+            parse_metadata_xml("xl/metadata.xml", deep, &shallow),
+            Err(OoxmlError::XmlDepthExceeded { .. })
+        ));
     }
 }

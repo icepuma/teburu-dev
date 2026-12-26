@@ -585,3 +585,113 @@ fn worksheet_patcher_and_find_workbook_part_honor_caller_limits() {
         "{err:?}"
     );
 }
+
+#[test]
+fn patch_prefixed_cells_avoid_double_prefix_for_colliding_prefixes() {
+    for prefix in ["iso", "is", "t", "tb", "v", "vml", "f"] {
+        let xml = format!(
+            concat!(
+                r#"<?xml version="1.0"?>"#,
+                r#"<{p}:worksheet xmlns:{p}="{ns}">"#,
+                r#"<{p}:sheetData>"#,
+                r#"<{p}:row r="1">"#,
+                r#"<{p}:c r="A1"><{p}:v>1</{p}:v></{p}:c>"#,
+                r#"<{p}:c r="B1"><{p}:v>2</{p}:v></{p}:c>"#,
+                r#"<{p}:c r="C1"><{p}:f>1+1</{p}:f><{p}:v>2</{p}:v></{p}:c>"#,
+                r#"</{p}:row>"#,
+                r#"</{p}:sheetData>"#,
+                r#"</{p}:worksheet>"#,
+            ),
+            p = prefix,
+            ns = MAIN_NS,
+        );
+        let patches = [
+            CellPatch::SetValue {
+                addr: a1("A1"),
+                value: CellValue::number(42.0).expect("finite"),
+            },
+            CellPatch::SetValue {
+                addr: a1("B1"),
+                value: CellValue::text("  hello <v> "),
+            },
+            CellPatch::SetFormula {
+                addr: a1("C1"),
+                formula: Formula::normal("A1+1")
+                    .with_cached_value(CellValue::number(43.0).expect("finite")),
+            },
+            CellPatch::SetValue {
+                addr: a1("D2"),
+                value: CellValue::text("new"),
+            },
+        ];
+        let out = patch_worksheet(
+            xml.as_bytes(),
+            &patches,
+            &EmitOptions {
+                cached_values: CachedValueMode::WriteComputed,
+            },
+            &Limits::default(),
+        )
+        .expect("patch succeeds");
+        let text = std::str::from_utf8(&out).expect("utf8");
+        assert!(
+            !text.contains(&format!("<{prefix}:{prefix}:")),
+            "double-prefixed output for prefix {prefix:?}: {text}"
+        );
+        assert!(
+            text.contains(&format!("<{prefix}:v>42</{prefix}:v>")),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                "<{prefix}:is><{prefix}:t xml:space=\"preserve\">  hello &lt;v&gt; </{prefix}:t></{prefix}:is>"
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                "<{prefix}:f>A1+1</{prefix}:f><{prefix}:v>43</{prefix}:v>"
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                "<{prefix}:is><{prefix}:t>new</{prefix}:t></{prefix}:is>"
+            )),
+            "{text}"
+        );
+
+        let bytes = single_sheet_bytes(text);
+        let report = teburu_ooxml::validate::validate_bytes(&bytes, &Limits::default());
+        assert!(report.is_valid(), "prefix {prefix:?} invalid: {report:?}");
+        let doc = import_doc(&bytes);
+        let sid = sheet_id(&doc);
+        assert_eq!(
+            doc.cell(&sid, a1("A1"))
+                .and_then(teburu_core::Cell::value)
+                .and_then(CellValue::as_number),
+            Some(42.0)
+        );
+        assert_eq!(
+            doc.cell(&sid, a1("B1"))
+                .and_then(teburu_core::Cell::value)
+                .and_then(CellValue::as_text),
+            Some("  hello <v> ")
+        );
+        assert_eq!(
+            doc.cell(&sid, a1("C1"))
+                .and_then(teburu_core::Cell::formula)
+                .map(|f| (
+                    f.raw_text(),
+                    f.cached_value().and_then(CellValue::as_number)
+                )),
+            Some(("A1+1", Some(43.0)))
+        );
+        assert_eq!(
+            doc.cell(&sid, a1("D2"))
+                .and_then(teburu_core::Cell::value)
+                .and_then(CellValue::as_text),
+            Some("new")
+        );
+    }
+}

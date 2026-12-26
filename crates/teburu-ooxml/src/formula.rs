@@ -28,7 +28,7 @@ use crate::error::{OoxmlError, OoxmlResult};
 use crate::opc::RelationshipTarget;
 use crate::package::OoxmlPackage;
 use crate::worksheet::{NamespaceScope, is_spreadsheet_namespace, split_qname};
-use crate::xml::{attribute_local_value, visit_xml_events};
+use crate::xml::{append_xml_text, attribute_local_value, visit_xml_events};
 
 /// Converts core resource limits into formula front-end limits.
 #[must_use]
@@ -417,6 +417,7 @@ pub fn inspect_formula_cells(
     limits.validate().map_err(|error| match error {
         teburu_core::LimitError::Zero { field } => OoxmlError::InvalidLimits { field },
     })?;
+    let dynamic_cm = crate::import::parse_dynamic_array_metadata(package, limits)?;
     let mut formulas = Vec::new();
     let mut referenced_cm = BTreeSet::new();
     let mut referenced_vm = BTreeSet::new();
@@ -431,6 +432,7 @@ pub fn inspect_formula_cells(
                 part.name(),
                 part.payload(),
                 limits,
+                &dynamic_cm,
                 &mut formulas,
                 &mut referenced_cm,
                 &mut referenced_vm,
@@ -574,6 +576,10 @@ pub fn validate_formula_metadata(
     package: &OoxmlPackage,
     limits: &Limits,
 ) -> OoxmlResult<FormulaMetadataInfo> {
+    limits.validate().map_err(|error| match error {
+        teburu_core::LimitError::Zero { field } => OoxmlError::InvalidLimits { field },
+    })?;
+    let dynamic_cm = BTreeSet::new();
     let mut formulas = Vec::new();
     let mut referenced_cm = BTreeSet::new();
     let mut referenced_vm = BTreeSet::new();
@@ -587,6 +593,7 @@ pub fn validate_formula_metadata(
                 part.name(),
                 part.payload(),
                 limits,
+                &dynamic_cm,
                 &mut formulas,
                 &mut referenced_cm,
                 &mut referenced_vm,
