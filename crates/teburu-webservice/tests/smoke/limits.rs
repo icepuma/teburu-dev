@@ -347,29 +347,43 @@ fn encoded_slash_route_smuggling_slow_drip_timeout_and_zero_config_rejected() {
     assert_eq!(snap["inputs"]["quantity"]["value"], 7.0);
 
     // Slow-drip client trickling bytes faster than socket read timeout must hit the
-    // total request deadline and receive 408 Request Timeout.
-    let mut stream = TcpStream::connect(server.addr).expect("connect");
+    // total request deadline and receive 408 Request Timeout. Read concurrently so
+    // the client drains the 408 + FIN before later writes can trigger TCP RST on macOS.
+    let stream = TcpStream::connect(server.addr).expect("connect");
     stream
         .set_read_timeout(Some(Duration::from_secs(3)))
         .expect("read timeout");
+    let mut writer = stream.try_clone().expect("clone stream");
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let done_writer = std::sync::Arc::clone(&done);
     let start = std::time::Instant::now();
-    let trickle = b"POST /v1/sessions HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n";
-    let mut chunk_idx = 0usize;
-    while chunk_idx < trickle.len() && start.elapsed() < Duration::from_millis(400) {
-        if stream
-            .write_all(&trickle[chunk_idx..chunk_idx + 1])
-            .is_err()
+    let writer_handle = std::thread::spawn(move || {
+        let trickle =
+            b"POST /v1/sessions HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n";
+        let mut chunk_idx = 0usize;
+        while !done_writer.load(std::sync::atomic::Ordering::Acquire)
+            && chunk_idx < trickle.len()
+            && start.elapsed() < Duration::from_secs(2)
         {
-            break;
+            if writer
+                .write_all(&trickle[chunk_idx..chunk_idx + 1])
+                .is_err()
+            {
+                break;
+            }
+            let _ = writer.flush();
+            chunk_idx += 1;
+            std::thread::sleep(Duration::from_millis(25));
         }
-        let _ = stream.flush();
-        chunk_idx += 1;
-        std::thread::sleep(Duration::from_millis(25));
-    }
+        chunk_idx
+    });
     let response = read_http_response(stream);
+    done.store(true, std::sync::atomic::Ordering::Release);
+    let sent = writer_handle.join().expect("join trickle writer");
     assert_eq!(response.status, 408, "{:?}", response.json());
     assert_eq!(response.json()["error"]["code"], "request_timeout");
     assert!(start.elapsed() < Duration::from_secs(2));
+    assert!(sent >= 2, "expected multiple slow-drip writes, got {sent}");
 
     // Zero limits must be rejected fail-closed by serve().
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");

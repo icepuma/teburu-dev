@@ -714,10 +714,16 @@ fn check_graph_limits(graph: &PackedGraph<'_>, limits: &BundleLimits) -> Result<
 pub(super) fn export_ndjson_fast(
     document: &WorkbookDocument,
 ) -> Result<BTreeMap<String, Vec<u8>>, BundleError> {
-    let limits = BundleLimits::default();
-    let prepared = prepare_package(document, &limits)?;
+    export_ndjson_fast_with_limits(document, &BundleLimits::default())
+}
+
+pub(super) fn export_ndjson_fast_with_limits(
+    document: &WorkbookDocument,
+    limits: &BundleLimits,
+) -> Result<BTreeMap<String, Vec<u8>>, BundleError> {
+    let prepared = prepare_package(document, limits)?;
     let graph = PackedGraph::from_document(document);
-    check_graph_limits(&graph, &limits)?;
+    check_graph_limits(&graph, limits)?;
 
     let mut nodes_bytes = Vec::with_capacity(graph.node_count().saturating_mul(240));
     let mut nodes_hasher = Sha256::new();
@@ -800,10 +806,16 @@ pub(super) fn export_ndjson_fast(
 }
 
 pub(super) fn export_json_bytes_fast(document: &WorkbookDocument) -> Result<Vec<u8>, BundleError> {
-    let limits = BundleLimits::default();
-    let prepared = prepare_package(document, &limits)?;
+    export_json_bytes_fast_with_limits(document, &BundleLimits::default())
+}
+
+pub(super) fn export_json_bytes_fast_with_limits(
+    document: &WorkbookDocument,
+    limits: &BundleLimits,
+) -> Result<Vec<u8>, BundleError> {
+    let prepared = prepare_package(document, limits)?;
     let graph = PackedGraph::from_document(document);
-    check_graph_limits(&graph, &limits)?;
+    check_graph_limits(&graph, limits)?;
 
     let mut edges_json = Vec::with_capacity(graph.edge_count().saturating_mul(220));
     let mut edges_hasher = Sha256::new();
@@ -930,3 +942,6 @@ pub(super) fn export_json_bytes_fast(document: &WorkbookDocument) -> Result<Vec<
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests;

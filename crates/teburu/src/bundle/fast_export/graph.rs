@@ -21,7 +21,7 @@ fn push_digest_id(out: &mut Vec<u8>, prefix: &[u8; 3], digest: &[u8; 32]) {
     out.extend_from_slice(&buf);
 }
 
-fn push_graph_value(out: &mut Vec<u8>, value: &GraphValue) -> Result<(), BundleError> {
+pub(super) fn push_graph_value(out: &mut Vec<u8>, value: &GraphValue) -> Result<(), BundleError> {
     match value {
         GraphValue::Null => out.extend_from_slice(b"null"),
         GraphValue::Bool(flag) => push_bool(out, *flag),
@@ -61,7 +61,7 @@ fn push_graph_value(out: &mut Vec<u8>, value: &GraphValue) -> Result<(), BundleE
     Ok(())
 }
 
-fn push_cell_graph_value_pair(
+pub(super) fn push_cell_graph_value_pair(
     out: &mut Vec<u8>,
     value_key: &[u8],
     kind_key: &[u8],
