@@ -562,3 +562,74 @@ fn http_url_host_extraction_headers_redirects_and_vfs_definition_validation() {
         .expect("allowed redirect");
     assert_eq!(done.state, SessionState::Completed);
 }
+
+#[test]
+fn vfs_rejects_whitespace_only_and_c1_control_paths_and_http_validates_ipv6_brackets() {
+    let limits = teburu_core::limits::Limits::default();
+
+    for bad_vfs in ["   ", "\u{00a0}", "  \t  ", "/sandbox/\u{0085}file.txt"] {
+        let req = CapabilityRequest::new(
+            "vfs_bad",
+            CapabilityKind::Vfs(VfsOperation::Read {
+                path: bad_vfs.to_owned(),
+            }),
+        );
+        assert!(
+            req.validate_definition(&limits).is_err(),
+            "VFS path {bad_vfs:?} must be rejected"
+        );
+    }
+
+    for bad_url in [
+        "https://[]/path",
+        "https://[not-ipv6]/path",
+        "https://[evil.com]/path",
+        "https://a]b/path",
+        "https://a[b/path",
+        "https://example.com]:443/path",
+    ] {
+        let req = CapabilityRequest::new(
+            "http_bad_ipv6",
+            CapabilityKind::Http(HttpRequestSpec::get(bad_url)),
+        );
+        assert!(
+            req.validate_definition(&limits).is_err(),
+            "HTTP URL {bad_url:?} must be rejected"
+        );
+    }
+
+    let valid_ipv6 = CapabilityRequest::new(
+        "http_ipv6",
+        CapabilityKind::Http(HttpRequestSpec::get("https://[::1]:8080/data")),
+    )
+    .with_policy(
+        CapabilityPolicy::new()
+            .with_allowlist(["[::1]"])
+            .with_allow_redirects(true)
+            .with_require_consent(false),
+    );
+    valid_ipv6
+        .validate_definition(&limits)
+        .expect("valid bracketed IPv6 URL must pass");
+    assert_eq!(
+        HttpRequestSpec::get("https://[::1]:8080/data").host(),
+        "[::1]"
+    );
+
+    // Malformed IPv6 redirect final_url is also rejected fail-closed.
+    for bad_final in ["https://[]/x", "https://[not-ipv6]/x", "https://a]b/x"] {
+        let res = CapabilityResult::Http(
+            HttpResponse::new(200, b"ok".to_vec()).with_final_url(bad_final),
+        );
+        assert!(
+            res.validate_for(&valid_ipv6, &limits).is_err(),
+            "redirect final_url {bad_final:?} must be rejected"
+        );
+    }
+    let ok_redirect = CapabilityResult::Http(
+        HttpResponse::new(200, b"ok".to_vec()).with_final_url("https://[::1]:9090/next"),
+    );
+    ok_redirect
+        .validate_for(&valid_ipv6, &limits)
+        .expect("allowed IPv6 redirect must pass");
+}

@@ -386,6 +386,10 @@ pub(crate) fn validate_http_url(url: &str) -> Result<&str, String> {
         let Some(end) = hostport.find(']') else {
             return Err("HTTP capability URL contains an unterminated IPv6 host".to_owned());
         };
+        let ipv6_literal = &hostport[1..end];
+        if ipv6_literal.parse::<core::net::Ipv6Addr>().is_err() {
+            return Err("HTTP capability URL contains an invalid IPv6 host".to_owned());
+        }
         let host = &hostport[..=end];
         let after = &hostport[end + 1..];
         let port = if after.is_empty() {
@@ -397,10 +401,14 @@ pub(crate) fn validate_http_url(url: &str) -> Result<&str, String> {
         };
         (host, port)
     } else {
-        match hostport.split_once(':') {
+        let (host, port) = match hostport.split_once(':') {
             Some((host, port)) => (host, Some(port)),
             None => (hostport, None),
+        };
+        if host.contains(['[', ']']) {
+            return Err("HTTP capability URL contains stray brackets in host".to_owned());
         }
+        (host, port)
     };
     if host.is_empty() {
         return Err("HTTP capability URL must contain a non-empty host".to_owned());
@@ -664,8 +672,8 @@ impl CapabilityRequest {
         }
         if let CapabilityKind::Vfs(operation) = &self.kind {
             let path = operation.path();
-            if path.is_empty()
-                || path.bytes().any(|b| b == 0 || b < 0x20 || b == 0x7f)
+            if path.trim().is_empty()
+                || path.chars().any(char::is_control)
                 || path.split(['/', '\\']).any(|segment| segment == "..")
             {
                 return Err(

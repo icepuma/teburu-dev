@@ -1,6 +1,8 @@
 //! Runtime session integration tests.
 
 mod common;
+#[path = "runtime_session/rollback.rs"]
+mod rollback;
 
 use common::{TestWorkbook, addr, date, quote_manifest, quote_workbook, runtime, runtime_with};
 use teburu_core::date::{CivilDate, DateSystem};

@@ -314,9 +314,7 @@ impl WorkbookRuntime {
         self.overlays = rollback.overlays;
         self.dirty = rollback.dirty;
         self.working_revision = rollback.working_revision;
-        if let Some(session) = self.calc_session.as_mut() {
-            session.set_overlays(self.overlays.clone());
-        }
+        self.release_calc_session();
     }
 
     fn plan_named_inputs(

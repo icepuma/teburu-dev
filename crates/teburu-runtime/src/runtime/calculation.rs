@@ -272,7 +272,7 @@ impl WorkbookRuntime {
             .as_ref()
             .is_some_and(|session| session.epoch() > 0);
         let overlays = self.overlays.clone();
-        let result = {
+        let recalc_result = {
             let session = self
                 .calc_session
                 .as_mut()
@@ -281,8 +281,17 @@ impl WorkbookRuntime {
                 })?;
             session.set_overlays(overlays);
             session.recalculate_with_limits(limits)
-        }
-        .map_err(RuntimeError::Eval)?;
+        };
+        let result = match recalc_result {
+            Ok(result) => result,
+            Err(error) => {
+                // A failed multi-pass incremental recalc can leave Pass-1 spill/
+                // dynamic mutations inside the warm session; drop it so the next
+                // recalc rebuilds cleanly from `self.base` and `self.overlays`.
+                self.release_calc_session();
+                return Err(RuntimeError::Eval(error));
+            }
+        };
         let stats = result.stats();
         let evaluation = result.evaluation;
         let first = self.evaluation.is_none();
