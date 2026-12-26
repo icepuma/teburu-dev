@@ -466,3 +466,75 @@ fn cli_extended_manifest_invalid_target_role_is_schema_error() {
         Some("schema")
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn bundle_directory_import_rejects_symlinks() {
+    use std::os::unix::fs::symlink;
+
+    let temp = TempDir::new("bundle-symlink");
+    let (workbook, _) = setup_quote(&temp);
+    let ndjson_dir = temp.path("bundle-dir");
+    let exported = run_cli(&[
+        "bundle",
+        "export",
+        &workbook,
+        "--output",
+        &ndjson_dir.to_string_lossy(),
+        "--format",
+        "ndjson",
+    ]);
+    assert_eq!(exported.code, 0, "stderr: {}", exported.stderr);
+
+    // Replace manifest.json with a symlink to a moved copy.
+    let external_manifest = temp.path("external-manifest.json");
+    fs::rename(ndjson_dir.join("manifest.json"), &external_manifest).expect("move manifest");
+    symlink(&external_manifest, ndjson_dir.join("manifest.json")).expect("symlink manifest");
+    let import_manifest = run_cli(&[
+        "bundle",
+        "import",
+        &ndjson_dir.to_string_lossy(),
+        "--output",
+        &temp.path("out1.xlsx").to_string_lossy(),
+    ]);
+    assert_eq!(import_manifest.code, 2);
+    assert_eq!(
+        import_manifest
+            .error_json()
+            .as_object()
+            .and_then(|o| o.get("error"))
+            .and_then(|e| e.get("kind"))
+            .and_then(JsonValue::as_str),
+        Some("bundle")
+    );
+
+    // Restore regular manifest.json and replace one blob with a symlink.
+    fs::remove_file(ndjson_dir.join("manifest.json")).expect("unlink manifest");
+    fs::rename(&external_manifest, ndjson_dir.join("manifest.json")).expect("restore manifest");
+    let blob_path = fs::read_dir(ndjson_dir.join("blobs"))
+        .expect("read blobs")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .next()
+        .expect("blob file");
+    let external_blob = temp.path("external-blob");
+    fs::rename(&blob_path, &external_blob).expect("move blob");
+    symlink(&external_blob, &blob_path).expect("symlink blob");
+    let import_blob = run_cli(&[
+        "bundle",
+        "import",
+        &ndjson_dir.to_string_lossy(),
+        "--output",
+        &temp.path("out2.xlsx").to_string_lossy(),
+    ]);
+    assert_eq!(import_blob.code, 2);
+    assert_eq!(
+        import_blob
+            .error_json()
+            .as_object()
+            .and_then(|o| o.get("error"))
+            .and_then(|e| e.get("kind"))
+            .and_then(JsonValue::as_str),
+        Some("bundle")
+    );
+}

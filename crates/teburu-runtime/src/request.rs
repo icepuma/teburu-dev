@@ -28,6 +28,7 @@
 mod capability;
 mod forms;
 
+pub(crate) use capability::validate_http_url;
 pub use capability::{
     CapabilityKind, CapabilityPolicy, CapabilityRequest, CapabilityResult, ClipboardOperation,
     HttpMethod, HttpRequestSpec, HttpResponse, VfsOperation, VfsResult,

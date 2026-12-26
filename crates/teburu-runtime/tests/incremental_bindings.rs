@@ -669,3 +669,163 @@ fn cell_inputs_batch_still_work_with_incremental_engine() {
         OutputValue::Number(100.0)
     );
 }
+
+#[test]
+fn combined_inputs_and_cell_inputs_single_recalc_and_atomic_rollback() {
+    let options = RuntimeOptions::new().with_recalc_mode(RecalcMode::Auto);
+    let mut rt = runtime_with(chain_workbook().build_document(), chain_manifest(), options);
+    let base_rev = rt.revision();
+    rt.set_inputs_and_cell_inputs(
+        [("quantity".to_owned(), InputValue::Integer(3))],
+        [CellInput::new("Sheet1", addr("H1"), InputValue::Integer(9))],
+    )
+    .expect("combined batch");
+    assert_eq!(rt.recalc_generation(), 1);
+    assert_eq!(rt.revision().get(), base_rev.get() + 1);
+    assert_eq!(
+        rt.read_output("total").expect("total"),
+        OutputValue::Number(7.0)
+    );
+    let overlay_before = rt.calculation_overlay().expect("overlay").clone();
+    let inputs_before = rt.current_inputs().clone();
+
+    // Valid named input paired with a protected formula cell must roll back cleanly.
+    let err = rt
+        .set_inputs_and_cell_inputs(
+            [("quantity".to_owned(), InputValue::Integer(10))],
+            [CellInput::new(
+                "Sheet1",
+                addr("B1"),
+                InputValue::Integer(99),
+            )],
+        )
+        .expect_err("formula protected");
+    assert!(matches!(err, RuntimeError::FormulaProtected { .. }));
+    assert_eq!(rt.current_inputs(), &inputs_before);
+    assert_eq!(rt.recalc_generation(), 1);
+    assert_eq!(rt.revision().get(), base_rev.get() + 1);
+    assert_eq!(rt.calculation_overlay(), Some(&overlay_before));
+    assert_eq!(
+        rt.read_output("total").expect("unchanged total"),
+        OutputValue::Number(7.0)
+    );
+
+    // Combined named + cell batch enforces total max_inputs.
+    let mut capped = runtime_with(
+        chain_workbook().build_document(),
+        chain_manifest(),
+        RuntimeOptions::new().with_limits(Limits::default().with_max_inputs(1)),
+    );
+    let err = capped
+        .set_inputs_and_cell_inputs(
+            [("quantity".to_owned(), InputValue::Integer(2))],
+            [CellInput::new("Sheet1", addr("H1"), InputValue::Integer(1))],
+        )
+        .expect_err("combined limit");
+    assert!(matches!(
+        err,
+        RuntimeError::LimitExceeded {
+            limit: "max_inputs",
+            actual: 2,
+            maximum: 1
+        }
+    ));
+    assert!(capped.current_inputs().is_empty());
+    assert_eq!(capped.overlay_cells().count(), 0);
+
+    // Auto-recalc failure rolls back inputs/overlays AND preserves prior calculation_overlay.
+    let mut fuel_rt = runtime_with(
+        chain_workbook().build_document(),
+        chain_manifest(),
+        RuntimeOptions::new()
+            .with_recalc_mode(RecalcMode::Auto)
+            .with_limits(Limits::default().with_max_eval_steps(1)),
+    );
+    fuel_rt
+        .recalculate_with_limits(&Limits::default())
+        .expect("initial recalc");
+    let before_overlay = fuel_rt.calculation_overlay().expect("overlay").clone();
+    let before_rev = fuel_rt.revision();
+    let err = fuel_rt
+        .set_inputs_and_cell_inputs(
+            [("quantity".to_owned(), InputValue::Integer(4))],
+            [CellInput::new("Sheet1", addr("H1"), InputValue::Integer(5))],
+        )
+        .expect_err("fuel exhausted");
+    assert!(matches!(err, RuntimeError::Eval(_)));
+    assert!(fuel_rt.current_inputs().is_empty());
+    assert_eq!(fuel_rt.overlay_cells().count(), 0);
+    assert_eq!(fuel_rt.revision(), before_rev);
+    assert!(!fuel_rt.is_dirty());
+    assert_eq!(fuel_rt.calculation_overlay(), Some(&before_overlay));
+    assert_eq!(
+        fuel_rt.read_output("total").expect("preserved output"),
+        OutputValue::Number(5.0)
+    );
+}
+
+#[test]
+fn restore_computation_state_is_atomic_and_clears_summary_and_active_run() {
+    struct SuspendOnce;
+    impl teburu_runtime::Workflow for SuspendOnce {
+        fn step(
+            &mut self,
+            _ctx: &mut teburu_runtime::WorkflowContext<'_>,
+        ) -> teburu_runtime::WorkflowStep {
+            teburu_runtime::WorkflowStep::request_input(teburu_runtime::InputRequest::new(
+                "ask",
+                teburu_runtime::InputSpec::value("ask", BindingType::Text),
+            ))
+        }
+    }
+
+    let mut rt = runtime(chain_workbook().build_document(), chain_manifest());
+    rt.set_input("quantity", InputValue::Integer(2))
+        .expect("input");
+    rt.recalculate().expect("recalc");
+    let good_overlay = rt.calculation_overlay().expect("overlay").clone();
+    assert!(rt.last_recalc_summary().is_some());
+
+    // Invalid spill status fails without mutating prior overlay or fresh outputs.
+    let mut bad_spill = good_overlay.clone();
+    bad_spill.spills[0].status = "unknown_status".to_owned();
+    assert!(matches!(
+        rt.restore_computation_state(&bad_spill),
+        Err(RuntimeError::InvalidState { .. })
+    ));
+    assert!(!rt.is_dirty());
+    assert_eq!(rt.calculation_overlay(), Some(&good_overlay));
+    assert_eq!(
+        rt.read_output("total").expect("still fresh"),
+        OutputValue::Number(5.0)
+    );
+
+    // Unknown sheet_id in cells fails atomically.
+    let mut bad_sheet = good_overlay.clone();
+    let missing_sheet = teburu_core::ids::SheetId::derive_for_workbook(
+        rt.base_document().workbook().id(),
+        "MissingSheet",
+    );
+    bad_sheet.cells.insert(
+        (missing_sheet, addr("A1")),
+        teburu_graph::CellComputationState::default(),
+    );
+    assert!(matches!(
+        rt.restore_computation_state(&bad_sheet),
+        Err(RuntimeError::InvalidState { .. })
+    ));
+    assert_eq!(rt.calculation_overlay(), Some(&good_overlay));
+
+    // Valid restore clears stale last_recalc_summary and any suspended workflow state.
+    rt.register_workflow_simple("suspend", || Box::new(SuspendOnce))
+        .expect("register");
+    let suspended = rt.run_workflow("suspend").expect("suspend");
+    assert_eq!(suspended.state, SessionState::InputRequired);
+    assert!(!rt.pending_inputs().is_empty());
+
+    rt.restore_computation_state(&good_overlay)
+        .expect("valid restore");
+    assert_eq!(rt.session_state(), SessionState::Ready);
+    assert!(rt.pending_inputs().is_empty());
+    assert!(rt.last_recalc_summary().is_none());
+}

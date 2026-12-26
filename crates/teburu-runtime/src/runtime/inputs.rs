@@ -1,9 +1,11 @@
 use super::{
     BTreeMap, BTreeSet, BindingConstraints, BindingShape, BindingType, CellAddr, CellInput,
-    InputBatchOutcome, InputBinding, InputValue, RecalcMode, ResolvedTarget, Revision,
-    RuntimeError, SavedCalcState, SheetId, SheetKind, WorkbookRuntime, convert_input_to_cells,
+    InputBatchOutcome, InputBinding, InputRollback, InputValue, RecalcMode, ResolvedTarget,
+    Revision, RuntimeError, SheetId, SheetKind, WorkbookRuntime, convert_input_to_cells,
     input_value_size_bytes,
 };
+
+type DirectInputMap = BTreeMap<(SheetId, CellAddr), InputValue>;
 
 impl WorkbookRuntime {
     pub(super) fn validate_named_input(
@@ -270,95 +272,57 @@ impl WorkbookRuntime {
         Ok(overlays)
     }
 
-    pub(super) fn rebuild_overlays(&mut self) -> Result<(), RuntimeError> {
-        let overlays = self.build_overlays(
+    fn commit_input_maps(
+        &mut self,
+        new_inputs: BTreeMap<String, InputValue>,
+        new_direct: BTreeMap<(SheetId, CellAddr), InputValue>,
+    ) -> Result<(), RuntimeError> {
+        let new_overlays = self.build_overlays(
             self.base.workbook(),
             &self.resolved_inputs,
-            &self.inputs,
-            &self.direct_inputs,
+            &new_inputs,
+            &new_direct,
         )?;
-        self.overlays = overlays;
+        let next_revision = self.next_working_revision()?;
+        if self.options.recalc_mode == RecalcMode::Manual {
+            self.inputs = new_inputs;
+            self.direct_inputs = new_direct;
+            self.overlays = new_overlays;
+            self.working_revision = next_revision;
+            self.dirty = true;
+            return Ok(());
+        }
+        let rollback = InputRollback {
+            inputs: std::mem::replace(&mut self.inputs, new_inputs),
+            direct_inputs: std::mem::replace(&mut self.direct_inputs, new_direct),
+            overlays: std::mem::replace(&mut self.overlays, new_overlays),
+            dirty: self.dirty,
+            working_revision: self.working_revision,
+        };
+        self.working_revision = next_revision;
+        self.dirty = true;
+        if let Err(error) = self.recalculate() {
+            self.restore_input_rollback(rollback);
+            return Err(error);
+        }
         Ok(())
     }
 
-    fn capture_calc_state(&self) -> SavedCalcState {
-        SavedCalcState {
-            inputs: self.inputs.clone(),
-            direct_inputs: self.direct_inputs.clone(),
-            overlays: self.overlays.clone(),
-            dirty: self.dirty,
-            working_revision: self.working_revision,
-            evaluation: self.evaluation.clone(),
-            analysis: self.analysis.clone(),
-            last_recalc_summary: self.last_recalc_summary.clone(),
-            recalc_generation: self.recalc_generation,
+    fn restore_input_rollback(&mut self, rollback: InputRollback) {
+        self.inputs = rollback.inputs;
+        self.direct_inputs = rollback.direct_inputs;
+        self.overlays = rollback.overlays;
+        self.dirty = rollback.dirty;
+        self.working_revision = rollback.working_revision;
+        if let Some(session) = self.calc_session.as_mut() {
+            session.set_overlays(self.overlays.clone());
         }
     }
 
-    fn restore_calc_state(&mut self, saved: SavedCalcState) {
-        self.release_calc_session();
-        self.inputs = saved.inputs;
-        self.direct_inputs = saved.direct_inputs;
-        self.overlays = saved.overlays;
-        self.dirty = saved.dirty;
-        self.working_revision = saved.working_revision;
-        self.evaluation = saved.evaluation;
-        self.analysis = saved.analysis;
-        self.last_recalc_summary = saved.last_recalc_summary;
-        self.recalc_generation = saved.recalc_generation;
-    }
-
-    fn next_working_revision(&mut self) -> Result<Revision, RuntimeError> {
-        self.working_revision
-            .checked_next()
-            .ok_or_else(|| RuntimeError::InvalidState {
-                reason: "session working revision overflowed".to_owned(),
-            })
-    }
-
-    /// Sets one named input value through the binding's typed schema.
-    ///
-    /// # Errors
-    ///
-    /// Returns validation, shape/constraint, formula-protection, or limit
-    /// errors. The previous state is left unchanged on error.
-    pub fn set_input(
-        &mut self,
-        name: impl Into<String>,
-        value: InputValue,
-    ) -> Result<InputBatchOutcome, RuntimeError> {
-        self.set_inputs(std::iter::once((name.into(), value)))
-    }
-
-    /// Sets a batch of named inputs atomically.
-    ///
-    /// All names and values are validated before any state changes. Duplicate
-    /// names in one batch are rejected. Setting an unchanged value counts as
-    /// unchanged and does not bump the working revision. In
-    /// [`RecalcMode::Auto`] the batch triggers at most one recalculation and
-    /// rolls back completely if recalculation fails.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`RuntimeError::UnknownInput`], [`RuntimeError::DuplicateInput`],
-    /// conversion/protection errors, or limit errors; state is unchanged on
-    /// error.
-    pub fn set_inputs<I, N>(&mut self, inputs: I) -> Result<InputBatchOutcome, RuntimeError>
-    where
-        I: IntoIterator<Item = (N, InputValue)>,
-        N: Into<String>,
-    {
-        let entries: Vec<(String, InputValue)> = inputs
-            .into_iter()
-            .map(|(name, value)| (name.into(), value))
-            .collect();
-        if entries.is_empty() {
-            return Ok(InputBatchOutcome {
-                applied: 0,
-                unchanged: 0,
-                working_revision: self.working_revision,
-            });
-        }
+    fn plan_named_inputs(
+        &self,
+        entries: Vec<(String, InputValue)>,
+    ) -> Result<(BTreeMap<String, InputValue>, usize, usize), RuntimeError> {
         let batch_len = entries.len() as u64;
         if batch_len > u64::from(self.options.limits.max_inputs) {
             return Err(RuntimeError::LimitExceeded {
@@ -400,101 +364,13 @@ impl WorkbookRuntime {
                 }
             }
         }
-        if applied == 0 {
-            return Ok(InputBatchOutcome {
-                applied,
-                unchanged,
-                working_revision: self.working_revision,
-            });
-        }
-        let saved = self.capture_calc_state();
-        self.inputs = new_inputs;
-        if let Err(error) = self.rebuild_overlays() {
-            self.restore_calc_state(saved);
-            return Err(error);
-        }
-        match self.next_working_revision() {
-            Ok(revision) => self.working_revision = revision,
-            Err(error) => {
-                self.restore_calc_state(saved);
-                return Err(error);
-            }
-        }
-        self.dirty = true;
-        if self.options.recalc_mode == RecalcMode::Auto
-            && let Err(error) = self.recalculate()
-        {
-            self.restore_calc_state(saved);
-            return Err(error);
-        }
-        Ok(InputBatchOutcome {
-            applied,
-            unchanged,
-            working_revision: self.working_revision,
-        })
+        Ok((new_inputs, applied, unchanged))
     }
 
-    /// Reverts one named input to its base workbook value (removes its
-    /// overlay). Returns `Ok(false)` if the input was not set.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`RuntimeError::UnknownInput`] for unknown binding names or an
-    /// error if automatic recalculation fails (state is rolled back).
-    pub fn revert_input(&mut self, name: &str) -> Result<bool, RuntimeError> {
-        if self.manifest.input(name).is_none() {
-            return Err(RuntimeError::UnknownInput {
-                name: name.to_owned(),
-            });
-        }
-        if !self.inputs.contains_key(name) {
-            return Ok(false);
-        }
-        let saved = self.capture_calc_state();
-        self.inputs.remove(name);
-        if let Err(error) = self.rebuild_overlays() {
-            self.restore_calc_state(saved);
-            return Err(error);
-        }
-        match self.next_working_revision() {
-            Ok(revision) => self.working_revision = revision,
-            Err(error) => {
-                self.restore_calc_state(saved);
-                return Err(error);
-            }
-        }
-        self.dirty = true;
-        if self.options.recalc_mode == RecalcMode::Auto
-            && let Err(error) = self.recalculate()
-        {
-            self.restore_calc_state(saved);
-            return Err(error);
-        }
-        Ok(true)
-    }
-
-    /// Applies direct cell overlay inputs atomically (not associated with named
-    /// bindings).
-    ///
-    /// Formula cells are rejected unless
-    /// [`super::RuntimeOptions::allow_direct_formula_overwrite`] is enabled.
-    ///
-    /// # Errors
-    ///
-    /// Returns unknown-sheet, formula-protection, conversion, or limit errors;
-    /// state is unchanged on error.
-    pub fn set_cell_inputs<I>(&mut self, inputs: I) -> Result<InputBatchOutcome, RuntimeError>
-    where
-        I: IntoIterator<Item = CellInput>,
-    {
-        let entries: Vec<CellInput> = inputs.into_iter().collect();
-        if entries.is_empty() {
-            return Ok(InputBatchOutcome {
-                applied: 0,
-                unchanged: 0,
-                working_revision: self.working_revision,
-            });
-        }
+    fn plan_cell_inputs(
+        &self,
+        entries: Vec<CellInput>,
+    ) -> Result<(DirectInputMap, usize, usize), RuntimeError> {
         let batch_len = entries.len() as u64;
         if batch_len > u64::from(self.options.limits.max_inputs) {
             return Err(RuntimeError::LimitExceeded {
@@ -578,6 +454,61 @@ impl WorkbookRuntime {
                 }
             }
         }
+        Ok((new_direct, applied, unchanged))
+    }
+
+    fn next_working_revision(&self) -> Result<Revision, RuntimeError> {
+        self.working_revision
+            .checked_next()
+            .ok_or_else(|| RuntimeError::InvalidState {
+                reason: "session working revision overflowed".to_owned(),
+            })
+    }
+
+    /// Sets one named input value through the binding's typed schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, shape/constraint, formula-protection, or limit
+    /// errors. The previous state is left unchanged on error.
+    pub fn set_input(
+        &mut self,
+        name: impl Into<String>,
+        value: InputValue,
+    ) -> Result<InputBatchOutcome, RuntimeError> {
+        self.set_inputs(std::iter::once((name.into(), value)))
+    }
+
+    /// Sets a batch of named inputs atomically.
+    ///
+    /// All names and values are validated before any state changes. Duplicate
+    /// names in one batch are rejected. Setting an unchanged value counts as
+    /// unchanged and does not bump the working revision. In
+    /// [`RecalcMode::Auto`] the batch triggers at most one recalculation and
+    /// rolls back completely if recalculation fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuntimeError::UnknownInput`], [`RuntimeError::DuplicateInput`],
+    /// conversion/protection errors, or limit errors; state is unchanged on
+    /// error.
+    pub fn set_inputs<I, N>(&mut self, inputs: I) -> Result<InputBatchOutcome, RuntimeError>
+    where
+        I: IntoIterator<Item = (N, InputValue)>,
+        N: Into<String>,
+    {
+        let entries: Vec<(String, InputValue)> = inputs
+            .into_iter()
+            .map(|(name, value)| (name.into(), value))
+            .collect();
+        if entries.is_empty() {
+            return Ok(InputBatchOutcome {
+                applied: 0,
+                unchanged: 0,
+                working_revision: self.working_revision,
+            });
+        }
+        let (new_inputs, applied, unchanged) = self.plan_named_inputs(entries)?;
         if applied == 0 {
             return Ok(InputBatchOutcome {
                 applied,
@@ -585,26 +516,70 @@ impl WorkbookRuntime {
                 working_revision: self.working_revision,
             });
         }
-        let saved = self.capture_calc_state();
-        self.direct_inputs = new_direct;
-        if let Err(error) = self.rebuild_overlays() {
-            self.restore_calc_state(saved);
-            return Err(error);
+        let direct = self.direct_inputs.clone();
+        self.commit_input_maps(new_inputs, direct)?;
+        Ok(InputBatchOutcome {
+            applied,
+            unchanged,
+            working_revision: self.working_revision,
+        })
+    }
+
+    /// Reverts one named input to its base workbook value (removes its
+    /// overlay). Returns `Ok(false)` if the input was not set.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuntimeError::UnknownInput`] for unknown binding names or an
+    /// error if automatic recalculation fails (state is rolled back).
+    pub fn revert_input(&mut self, name: &str) -> Result<bool, RuntimeError> {
+        if self.manifest.input(name).is_none() {
+            return Err(RuntimeError::UnknownInput {
+                name: name.to_owned(),
+            });
         }
-        match self.next_working_revision() {
-            Ok(revision) => self.working_revision = revision,
-            Err(error) => {
-                self.restore_calc_state(saved);
-                return Err(error);
-            }
+        if !self.inputs.contains_key(name) {
+            return Ok(false);
         }
-        self.dirty = true;
-        if self.options.recalc_mode == RecalcMode::Auto
-            && let Err(error) = self.recalculate()
-        {
-            self.restore_calc_state(saved);
-            return Err(error);
+        let mut new_inputs = self.inputs.clone();
+        new_inputs.remove(name);
+        let direct = self.direct_inputs.clone();
+        self.commit_input_maps(new_inputs, direct)?;
+        Ok(true)
+    }
+
+    /// Applies direct cell overlay inputs atomically (not associated with named
+    /// bindings).
+    ///
+    /// Formula cells are rejected unless
+    /// [`super::RuntimeOptions::allow_direct_formula_overwrite`] is enabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns unknown-sheet, formula-protection, conversion, or limit errors;
+    /// state is unchanged on error.
+    pub fn set_cell_inputs<I>(&mut self, inputs: I) -> Result<InputBatchOutcome, RuntimeError>
+    where
+        I: IntoIterator<Item = CellInput>,
+    {
+        let entries: Vec<CellInput> = inputs.into_iter().collect();
+        if entries.is_empty() {
+            return Ok(InputBatchOutcome {
+                applied: 0,
+                unchanged: 0,
+                working_revision: self.working_revision,
+            });
         }
+        let (new_direct, applied, unchanged) = self.plan_cell_inputs(entries)?;
+        if applied == 0 {
+            return Ok(InputBatchOutcome {
+                applied,
+                unchanged,
+                working_revision: self.working_revision,
+            });
+        }
+        let named = self.inputs.clone();
+        self.commit_input_maps(named, new_direct)?;
         Ok(InputBatchOutcome {
             applied,
             unchanged,
@@ -629,6 +604,10 @@ impl WorkbookRuntime {
     /// Applies named and direct cell inputs atomically, rolling back all
     /// calculation state on any error without cancelling an active workflow.
     ///
+    /// Both batches are validated together (including combined `max_inputs`)
+    /// before any mutation. In [`RecalcMode::Auto`] at most one recalculation
+    /// runs for the combined batch and rolls back cleanly on failure.
+    ///
     /// # Errors
     ///
     /// Returns any error produced by [`Self::set_inputs`] or
@@ -647,20 +626,28 @@ impl WorkbookRuntime {
         if named.is_empty() && cells.is_empty() {
             return Ok(());
         }
-        let saved = self.capture_calc_state();
-        if !named.is_empty()
-            && let Err(error) = self.set_inputs(named)
-        {
-            self.restore_calc_state(saved);
-            return Err(error);
+        let combined_len = (named.len() as u64).saturating_add(cells.len() as u64);
+        if combined_len > u64::from(self.options.limits.max_inputs) {
+            return Err(RuntimeError::LimitExceeded {
+                limit: "max_inputs",
+                actual: combined_len,
+                maximum: u64::from(self.options.limits.max_inputs),
+            });
         }
-        if !cells.is_empty()
-            && let Err(error) = self.set_cell_inputs(cells)
-        {
-            self.restore_calc_state(saved);
-            return Err(error);
+        let (new_inputs, named_applied, _) = if named.is_empty() {
+            (self.inputs.clone(), 0, 0)
+        } else {
+            self.plan_named_inputs(named)?
+        };
+        let (new_direct, cells_applied, _) = if cells.is_empty() {
+            (self.direct_inputs.clone(), 0, 0)
+        } else {
+            self.plan_cell_inputs(cells)?
+        };
+        if named_applied == 0 && cells_applied == 0 {
+            return Ok(());
         }
-        Ok(())
+        self.commit_input_maps(new_inputs, new_direct)
     }
 
     /// Applies manifest input defaults for all inputs with a default value.

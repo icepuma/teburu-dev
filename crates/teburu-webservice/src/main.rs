@@ -49,18 +49,29 @@ fn run() -> Result<(), String> {
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
+    let max_body_bytes = env_usize("TEBURU_WS_MAX_BODY_BYTES")?.unwrap_or(DEFAULT_MAX_BODY_BYTES);
+    let max_header_bytes =
+        env_usize("TEBURU_WS_MAX_HEADER_BYTES")?.unwrap_or(DEFAULT_MAX_HEADER_BYTES);
+    let max_sessions = env_usize("TEBURU_WS_MAX_SESSIONS")?.unwrap_or(DEFAULT_MAX_SESSIONS);
+    let request_timeout_seconds =
+        env_u64("TEBURU_WS_REQUEST_TIMEOUT_SECONDS")?.unwrap_or(DEFAULT_REQUEST_TIMEOUT_SECONDS);
+    if max_body_bytes == 0 {
+        return Err("TEBURU_WS_MAX_BODY_BYTES must be greater than zero".to_owned());
+    }
+    if max_header_bytes == 0 {
+        return Err("TEBURU_WS_MAX_HEADER_BYTES must be greater than zero".to_owned());
+    }
+    if max_sessions == 0 {
+        return Err("TEBURU_WS_MAX_SESSIONS must be greater than zero".to_owned());
+    }
+    if request_timeout_seconds == 0 {
+        return Err("TEBURU_WS_REQUEST_TIMEOUT_SECONDS must be greater than zero".to_owned());
+    }
     let config = ServerConfig::default()
-        .with_max_body_bytes(
-            env_usize("TEBURU_WS_MAX_BODY_BYTES")?.unwrap_or(DEFAULT_MAX_BODY_BYTES),
-        )
-        .with_max_header_bytes(
-            env_usize("TEBURU_WS_MAX_HEADER_BYTES")?.unwrap_or(DEFAULT_MAX_HEADER_BYTES),
-        )
-        .with_max_sessions(env_usize("TEBURU_WS_MAX_SESSIONS")?.unwrap_or(DEFAULT_MAX_SESSIONS))
-        .with_request_timeout(Duration::from_secs(
-            env_u64("TEBURU_WS_REQUEST_TIMEOUT_SECONDS")?
-                .unwrap_or(DEFAULT_REQUEST_TIMEOUT_SECONDS),
-        ));
+        .with_max_body_bytes(max_body_bytes)
+        .with_max_header_bytes(max_header_bytes)
+        .with_max_sessions(max_sessions)
+        .with_request_timeout(Duration::from_secs(request_timeout_seconds));
     let listener =
         TcpListener::bind(&bind).map_err(|error| format!("cannot bind {bind}: {error}"))?;
     let address = listener

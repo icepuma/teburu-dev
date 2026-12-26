@@ -260,3 +260,124 @@ fn workspace_range_cells_areas_and_worksheet_function_evaluate_bridge() {
         Some(VbaValue::String("6|8".to_string()))
     );
 }
+
+#[test]
+fn restore_vba_snapshot_rejects_waiting_and_preserves_limits_on_error() {
+    let project_bytes = VbaProjectBuilder::new()
+        .with_module(FixtureModule::standard(
+            "Module1",
+            concat!(
+                "Attribute VB_Name = \"Module1\"\r\n",
+                "Public Function AskOne() As String\r\n",
+                "    AskOne = InputBox(\"Name?\")\r\n",
+                "End Function\r\n",
+            ),
+        ))
+        .build()
+        .expect("project");
+    let workbook_bytes = macro_xlsx(&project_bytes, |_| {});
+    let build_runtime = |max_steps: u64, max_resumes: usize| {
+        let imported = ImportedWorkbook::from_bytes(&workbook_bytes).expect("import");
+        let mut runtime = Runtime::from_document(
+            imported.document().clone(),
+            BindingManifest::new(),
+            RuntimeOptions::default(),
+        )
+        .expect("runtime");
+        let limits = teburu::teburu_vba::ExecutionLimits {
+            max_steps,
+            ..Default::default()
+        };
+        let mut attach_opts = VbaAttachOptions::default()
+            .with_host(DeferAllHost::default())
+            .with_execution_limits(limits);
+        attach_opts.max_resumes = max_resumes;
+        runtime
+            .attach_vba(&project_bytes, attach_opts)
+            .expect("attach");
+        runtime
+    };
+
+    let mut paused = build_runtime(50_000, 7);
+    let outcome = paused.run_macro("AskOne", &[]).expect("pause");
+    assert_eq!(outcome.state, SessionState::InputRequired);
+    let paused_dto = paused.vba_snapshot_dto().expect("paused dto");
+
+    // Restoring a snapshot while the runtime is actively waiting must fail closed
+    // with RunActive without mutating limits or pending inputs.
+    let mut alt_dto = paused_dto.clone();
+    alt_dto.execution_limits.max_steps = 9_999;
+    alt_dto.max_resumes = 2;
+    let err = paused
+        .restore_vba_snapshot_dto(&alt_dto)
+        .expect_err("waiting runtime rejects snapshot restore");
+    assert!(
+        matches!(
+            err,
+            teburu::FacadeError::Runtime(teburu::teburu_runtime::RuntimeError::RunActive { .. })
+        ),
+        "unexpected error: {err:?}"
+    );
+    let after_waiting = paused.vba_snapshot_dto().expect("still intact");
+    assert_eq!(after_waiting.execution_limits.max_steps, 50_000);
+    assert_eq!(after_waiting.max_resumes, 7);
+    assert_eq!(paused.pending_inputs().len(), 1);
+
+    // Failed restore into an idle runtime (host mismatch and workflow rejection)
+    // must preserve prior bridge limits & max_resumes.
+    let mut idle = build_runtime(77_777, 11);
+    let mut wrong_host = paused_dto.clone();
+    wrong_host.execution_limits.max_steps = 1_234;
+    wrong_host.max_resumes = 3;
+    wrong_host.host.locale = "de-DE".to_owned();
+    let err = idle
+        .restore_vba_snapshot_dto(&wrong_host)
+        .expect_err("mismatched host config must fail");
+    assert!(
+        matches!(
+            err,
+            teburu::FacadeError::Runtime(teburu::teburu_runtime::RuntimeError::InvalidState { .. })
+        ),
+        "unexpected error: {err:?}"
+    );
+    let preserved = idle.vba_snapshot_dto().expect("preserved dto");
+    assert_eq!(preserved.execution_limits.max_steps, 77_777);
+    assert_eq!(preserved.max_resumes, 11);
+
+    // Also verify rollback when restore_session_snapshot fails mid-restore
+    // (after configure_from_snapshot) due to runtime workflow limit rejection.
+    let imported = ImportedWorkbook::from_bytes(&workbook_bytes).expect("import");
+    let first_id = paused_dto.pending.as_ref().expect("pending").id.clone();
+    let mut constrained = Runtime::from_document(
+        imported.document().clone(),
+        BindingManifest::new(),
+        RuntimeOptions::default()
+            .with_limits(teburu::teburu_core::Limits::default().with_max_input_bytes(1))
+            .with_prefilled_input(first_id, InputValue::Text("exceeds-limit".to_owned())),
+    )
+    .expect("runtime");
+    let limits = teburu::teburu_vba::ExecutionLimits {
+        max_steps: 88_888,
+        ..Default::default()
+    };
+    let mut attach_opts = VbaAttachOptions::default()
+        .with_host(DeferAllHost::default())
+        .with_execution_limits(limits);
+    attach_opts.max_resumes = 13;
+    constrained
+        .attach_vba(&project_bytes, attach_opts)
+        .expect("attach");
+    let mut mutated = paused_dto;
+    mutated.execution_limits.max_steps = 4_321;
+    mutated.max_resumes = 2;
+    let err = constrained
+        .restore_vba_snapshot_dto(&mutated)
+        .expect_err("oversized prefilled input must fail workflow start");
+    assert!(
+        matches!(err, teburu::FacadeError::Runtime(_)),
+        "unexpected error: {err:?}"
+    );
+    let rolled_back = constrained.vba_snapshot_dto().expect("rolled back dto");
+    assert_eq!(rolled_back.execution_limits.max_steps, 88_888);
+    assert_eq!(rolled_back.max_resumes, 13);
+}

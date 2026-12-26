@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use super::{
     AppError, BTreeMap, Read, Request, Response, SOURCE_OFFER_HTML, SOURCE_OFFER_URL, ServerConfig,
     State, TcpStream, Write, create_session, delete_session, emit_session, export_session,
@@ -6,10 +8,33 @@ use super::{
     session_summary, set_inputs, validate_session,
 };
 
+fn apply_remaining_timeout(stream: &TcpStream, deadline: Instant) -> Result<(), AppError> {
+    let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+        return Err(AppError::request_timeout("request read timed out"));
+    };
+    if remaining.is_zero() {
+        return Err(AppError::request_timeout("request read timed out"));
+    }
+    let _ = stream.set_read_timeout(Some(remaining));
+    Ok(())
+}
+
+fn map_read_error(error: &std::io::Error, context: &str) -> AppError {
+    if matches!(
+        error.kind(),
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+    ) {
+        AppError::request_timeout(format!("{context}: timed out"))
+    } else {
+        AppError::bad_request(format!("{context}: {error}"))
+    }
+}
+
 pub(super) fn read_request(
     stream: &mut TcpStream,
     config: &ServerConfig,
 ) -> Result<Request, AppError> {
+    let deadline = Instant::now() + config.request_timeout;
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 4096];
     let header_end = loop {
@@ -21,13 +46,14 @@ pub(super) fn read_request(
                 "request headers exceed max_header_bytes",
             ));
         }
+        apply_remaining_timeout(stream, deadline)?;
         let max_read = config
             .max_header_bytes
             .saturating_sub(buffer.len())
             .min(chunk.len());
         let read = stream
             .read(&mut chunk[..max_read])
-            .map_err(|error| AppError::bad_request(format!("failed to read request: {error}")))?;
+            .map_err(|error| map_read_error(&error, "failed to read request"))?;
         if read == 0 {
             return Err(AppError::bad_request(
                 "connection closed before request headers completed",
@@ -109,11 +135,12 @@ pub(super) fn read_request(
     }
     let mut body_chunk = [0u8; 8192];
     while body.len() < content_length {
+        apply_remaining_timeout(stream, deadline)?;
         let remaining = content_length - body.len();
         let max_read = remaining.min(body_chunk.len());
         let read = stream
             .read(&mut body_chunk[..max_read])
-            .map_err(|error| AppError::bad_request(format!("failed to read body: {error}")))?;
+            .map_err(|error| map_read_error(&error, "failed to read body"))?;
         if read == 0 {
             return Err(AppError::bad_request(
                 "request body ended before Content-Length bytes",
@@ -124,7 +151,16 @@ pub(super) fn read_request(
     let (raw_path, raw_query) = target
         .split_once('?')
         .map_or((target, ""), |(path, query)| (path, query));
-    let path = percent_decode(raw_path)?;
+    if !raw_path.starts_with('/') {
+        return Err(AppError::bad_request(
+            "HTTP request target must be an origin-form path starting with '/'",
+        ));
+    }
+    let segments = raw_path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .map(percent_decode)
+        .collect::<Result<Vec<_>, _>>()?;
     let mut query = BTreeMap::new();
     if !raw_query.is_empty() {
         for pair in raw_query.split('&') {
@@ -134,7 +170,7 @@ pub(super) fn read_request(
     }
     Ok(Request {
         method,
-        path,
+        segments,
         query,
         body,
     })
@@ -186,6 +222,7 @@ pub(super) fn reason_phrase(status: u16) -> &'static str {
         400 => "Bad Request",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        408 => "Request Timeout",
         413 => "Payload Too Large",
         422 => "Unprocessable Entity",
         500 => "Internal Server Error",
@@ -231,11 +268,7 @@ pub(super) fn route(
     state: &mut State,
     config: &ServerConfig,
 ) -> Result<Response, AppError> {
-    let segments: Vec<&str> = request
-        .path
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect();
+    let segments: Vec<&str> = request.segments.iter().map(String::as_str).collect();
     match (request.method.as_str(), segments.as_slice()) {
         ("GET", [] | ["source-offer"]) => Ok(Response::html(200, SOURCE_OFFER_HTML)),
         ("GET", ["health"]) => Response::json(

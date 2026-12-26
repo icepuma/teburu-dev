@@ -509,17 +509,12 @@ enum ResponseRecord {
     DeclinedCapability,
 }
 
-#[derive(Clone)]
-struct SavedCalcState {
+struct InputRollback {
     inputs: BTreeMap<String, InputValue>,
     direct_inputs: BTreeMap<(SheetId, CellAddr), InputValue>,
     overlays: BTreeMap<(SheetId, CellAddr), teburu_calc::Value>,
     dirty: bool,
     working_revision: Revision,
-    evaluation: Option<WorkbookEvaluation>,
-    analysis: Option<ErrorAnalysis>,
-    last_recalc_summary: Option<RecalcSummary>,
-    recalc_generation: u64,
 }
 
 /// Workbook runtime session.

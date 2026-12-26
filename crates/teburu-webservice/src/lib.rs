@@ -134,12 +134,35 @@ impl ServerConfig {
 ///
 /// Returns the underlying [`std::io::Error`] if accepting a connection fails.
 pub fn serve(listener: &TcpListener, config: ServerConfig) -> std::io::Result<()> {
+    validate_server_config(config)?;
     let mut state = State::new(config);
     for stream in listener.incoming() {
         let stream = stream?;
         if let Err(error) = handle_connection(stream, &mut state, config) {
             eprintln!("teburu-webservice: connection error: {error}");
         }
+    }
+    Ok(())
+}
+
+fn validate_server_config(config: ServerConfig) -> std::io::Result<()> {
+    let invalid = |field: &str| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("ServerConfig.{field} must be greater than zero"),
+        )
+    };
+    if config.max_body_bytes == 0 {
+        return Err(invalid("max_body_bytes"));
+    }
+    if config.max_header_bytes == 0 {
+        return Err(invalid("max_header_bytes"));
+    }
+    if config.max_sessions == 0 {
+        return Err(invalid("max_sessions"));
+    }
+    if config.request_timeout.is_zero() {
+        return Err(invalid("request_timeout"));
     }
     Ok(())
 }
@@ -164,7 +187,7 @@ impl State {
 #[derive(Debug)]
 struct Request {
     method: String,
-    path: String,
+    segments: Vec<String>,
     query: BTreeMap<String, String>,
     body: Vec<u8>,
 }
@@ -249,6 +272,10 @@ impl AppError {
 
     fn method_not_allowed(message: impl Into<String>) -> Self {
         Self::new(405, "method_not_allowed", message)
+    }
+
+    fn request_timeout(message: impl Into<String>) -> Self {
+        Self::new(408, "request_timeout", message)
     }
 
     fn payload_too_large(message: impl Into<String>) -> Self {

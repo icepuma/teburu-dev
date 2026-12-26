@@ -386,3 +386,179 @@ fn mock_host_vfs_operations_confinement_and_quotas() {
         .expect("valid vfs data");
     assert_eq!(write_result.state, SessionState::Completed);
 }
+
+#[test]
+fn http_url_host_extraction_headers_redirects_and_vfs_definition_validation() {
+    // Host extraction must strip userinfo, port, and backslash authority confusion,
+    // and handle IPv6 literals.
+    assert_eq!(
+        HttpRequestSpec::get("https://user:pass@evil.com:8443/path").host(),
+        "evil.com"
+    );
+    assert_eq!(
+        HttpRequestSpec::get("https://example.com@evil.com/path").host(),
+        "evil.com"
+    );
+    assert_eq!(
+        HttpRequestSpec::get("https://evil.com\\.example.com/path").host(),
+        "evil.com"
+    );
+    assert_eq!(
+        HttpRequestSpec::get("https://[::1]:8080/path").host(),
+        "[::1]"
+    );
+
+    // Malformed HTTP URLs, CRLF/colon headers, and traversal VFS paths fail closed
+    // when the workflow issues the request.
+    let invalid_requests = [
+        CapabilityRequest::new(
+            "backslash_url",
+            CapabilityKind::Http(HttpRequestSpec::get("https://evil.com\\.example.com/")),
+        ),
+        CapabilityRequest::new(
+            "crlf_url",
+            CapabilityKind::Http(HttpRequestSpec::get("https://example.com/\r\nX: 1")),
+        ),
+        CapabilityRequest::new(
+            "bad_header_val",
+            CapabilityKind::Http(
+                HttpRequestSpec::get("https://example.com/").with_header("X-Test", "ok\r\nEvil: 1"),
+            ),
+        ),
+        CapabilityRequest::new(
+            "bad_header_name",
+            CapabilityKind::Http(
+                HttpRequestSpec::get("https://example.com/").with_header("Bad:Name", "v"),
+            ),
+        ),
+        CapabilityRequest::new(
+            "vfs_traversal",
+            CapabilityKind::Vfs(VfsOperation::Read {
+                path: "/data/../secret".to_owned(),
+            }),
+        ),
+        CapabilityRequest::new(
+            "vfs_nul",
+            CapabilityKind::Vfs(VfsOperation::Read {
+                path: "/data/file\0.txt".to_owned(),
+            }),
+        ),
+    ];
+    for bad in invalid_requests {
+        let mut rt = runtime(quote_workbook().build_document(), quote_manifest());
+        let id = bad.id.as_str().to_owned();
+        rt.register_workflow(id.clone(), Vec::new(), move || {
+            Box::new(CapabilityWorkflow::new(bad.clone()))
+        })
+        .expect("register");
+        let err = rt
+            .run_workflow(&id)
+            .expect_err(&format!("{id} should be rejected"));
+        assert!(
+            matches!(err, RuntimeError::InvalidWorkflowRequest { .. }),
+            "{id}: got {err:?}"
+        );
+    }
+
+    // VFS write size is governed by max_file_bytes, not max_network_request_bytes.
+    let limits = teburu_core::limits::Limits::default()
+        .with_max_network_request_bytes(4)
+        .with_max_file_bytes(16);
+    let mut vfs_rt = runtime_with(
+        quote_workbook().build_document(),
+        quote_manifest(),
+        RuntimeOptions::new().with_limits(limits),
+    );
+    let ok_write = CapabilityRequest::new(
+        "vfs_ok",
+        CapabilityKind::Vfs(VfsOperation::Write {
+            path: "/data/ok.bin".to_owned(),
+            data: vec![b'x'; 12],
+        }),
+    );
+    vfs_rt
+        .register_workflow("vfs_ok", Vec::new(), move || {
+            Box::new(CapabilityWorkflow::new(ok_write.clone()))
+        })
+        .expect("register");
+    let suspended = vfs_rt
+        .run_workflow("vfs_ok")
+        .expect("within max_file_bytes");
+    assert_eq!(suspended.state, SessionState::CapabilityRequired);
+
+    let too_big_write = CapabilityRequest::new(
+        "vfs_big",
+        CapabilityKind::Vfs(VfsOperation::Write {
+            path: "/data/big.bin".to_owned(),
+            data: vec![b'x'; 17],
+        }),
+    );
+    let mut big_rt = runtime_with(
+        quote_workbook().build_document(),
+        quote_manifest(),
+        RuntimeOptions::new()
+            .with_limits(teburu_core::limits::Limits::default().with_max_file_bytes(16)),
+    );
+    big_rt
+        .register_workflow("vfs_big", Vec::new(), move || {
+            Box::new(CapabilityWorkflow::new(too_big_write.clone()))
+        })
+        .expect("register");
+    assert!(matches!(
+        big_rt.run_workflow("vfs_big"),
+        Err(RuntimeError::InvalidWorkflowRequest { .. })
+    ));
+
+    // Redirect with allow_redirects=true must still enforce allowlist and valid HTTP(S) URL.
+    let redirect_req = CapabilityRequest::new(
+        "http_redir",
+        CapabilityKind::Http(HttpRequestSpec::get("https://example.com/start")),
+    )
+    .with_policy(
+        CapabilityPolicy::new()
+            .with_allowlist(["example.com"])
+            .with_allow_redirects(true)
+            .with_require_consent(false),
+    );
+    let mut redir_rt = runtime(quote_workbook().build_document(), quote_manifest());
+    redir_rt
+        .register_workflow("redir", Vec::new(), move || {
+            Box::new(CapabilityWorkflow::new(redirect_req.clone()))
+        })
+        .expect("register");
+    redir_rt.run_workflow("redir").expect("suspend");
+    let pending = redir_rt.pending_capabilities().to_vec();
+
+    for bad_final in [
+        "https://evil.com/exfil",
+        "https://example.com@evil.com/exfil",
+        "file:///etc/passwd",
+        "https://evil.com\\.example.com/exfil",
+    ] {
+        let err = redir_rt
+            .provide_capability_result(
+                "http_redir",
+                CapabilityResult::Http(
+                    HttpResponse::new(200, b"ok".to_vec()).with_final_url(bad_final),
+                ),
+            )
+            .expect_err(&format!("redirect to {bad_final} must be rejected"));
+        assert!(
+            matches!(err, RuntimeError::InvalidCapabilityResponse { .. }),
+            "{bad_final}: got {err:?}"
+        );
+        assert_eq!(redir_rt.pending_capabilities(), pending.as_slice());
+    }
+
+    // Redirect to an allowed host succeeds.
+    let done = redir_rt
+        .provide_capability_result(
+            "http_redir",
+            CapabilityResult::Http(
+                HttpResponse::new(200, b"ok".to_vec())
+                    .with_final_url("https://example.com:443/final"),
+            ),
+        )
+        .expect("allowed redirect");
+    assert_eq!(done.state, SessionState::Completed);
+}

@@ -611,7 +611,35 @@ impl MockHost {
             };
         }
         match self.http_routes.get(&(request.method, request.url.clone())) {
-            Some(MockHttpOutcome::Response(response)) => CapabilityResult::Http(response.clone()),
+            Some(MockHttpOutcome::Response(response)) => {
+                if let Some(final_url) = &response.final_url
+                    && final_url != &request.url
+                {
+                    let final_host = match crate::request::validate_http_url(final_url) {
+                        Ok(host) => host.to_lowercase(),
+                        Err(reason) => {
+                            return CapabilityResult::Denied {
+                                reason: format!("invalid HTTP redirect final_url: {reason}"),
+                            };
+                        }
+                    };
+                    if self.http_denied_hosts.contains(&final_host) {
+                        return CapabilityResult::Denied {
+                            reason: format!(
+                                "HTTP redirect host {final_host:?} denied by mock host policy"
+                            ),
+                        };
+                    }
+                    if self.enforce_request_allowlist && !policy.permits(&final_host) {
+                        return CapabilityResult::Denied {
+                            reason: format!(
+                                "HTTP redirect host {final_host:?} is not permitted by the capability allowlist"
+                            ),
+                        };
+                    }
+                }
+                CapabilityResult::Http(response.clone())
+            }
             Some(MockHttpOutcome::Error(message)) => CapabilityResult::Failed {
                 message: message.clone(),
             },

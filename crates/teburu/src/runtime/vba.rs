@@ -354,13 +354,31 @@ impl Runtime {
         let bridge = vba.as_mut().ok_or_else(|| RuntimeError::InvalidState {
             reason: "no VBA project is attached to this runtime".to_string(),
         })?;
+        if inner.session_state().is_waiting() {
+            return Err(FacadeError::Runtime(RuntimeError::RunActive {
+                state: inner.session_state().as_str(),
+            }));
+        }
         if bridge.host_config() != host {
             return Err(FacadeError::Runtime(RuntimeError::InvalidState {
                 reason: "snapshot host configuration does not match the attached VBA host"
                     .to_string(),
             }));
         }
+        let previous_limits = bridge.execution_limits().unwrap_or_default();
+        let previous_event_limits = bridge.event_limits();
+        let previous_max_resumes = bridge.max_resumes();
         bridge.configure_from_snapshot(limits, event_limits, max_resumes);
-        Ok(bridge.restore_session_snapshot(inner, state)?)
+        match bridge.restore_session_snapshot(inner, state) {
+            Ok(outcome) => Ok(outcome),
+            Err(error) => {
+                bridge.configure_from_snapshot(
+                    previous_limits,
+                    previous_event_limits,
+                    previous_max_resumes,
+                );
+                Err(error.into())
+            }
+        }
     }
 }

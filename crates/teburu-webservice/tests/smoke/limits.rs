@@ -313,3 +313,80 @@ fn session_limit_precedes_decode_and_batch_routes_are_atomic() {
     let bad_len = raw_request(&server, signed_len);
     assert_eq!(bad_len.status, 400);
 }
+
+#[test]
+fn encoded_slash_route_smuggling_slow_drip_timeout_and_zero_config_rejected() {
+    let server =
+        start_server(ServerConfig::default().with_request_timeout(Duration::from_millis(150)));
+    let (session_id, _, _) = create_quote_session(&server);
+    let session_path = format!("/v1/sessions/{session_id}");
+
+    // Mutate an input so we can verify an encoded-slash request does not trigger /reset.
+    let set_resp = post_json(
+        &server,
+        &format!("{session_path}/inputs"),
+        &json!({
+            "schema": "teburu.runtime.inputs.v1",
+            "schema_version": 1,
+            "inputs": {
+                "quantity": { "kind": "number", "value": 7.0 }
+            }
+        }),
+    );
+    assert_eq!(set_resp.status, 200);
+
+    // Percent-encoded slash in the session id must NOT route to `/v1/sessions/{id}/reset`.
+    let smuggled = request(
+        &server,
+        "POST",
+        &format!("/v1/sessions/{session_id}%2Freset"),
+        b"",
+    );
+    assert_eq!(smuggled.status, 405, "{:?}", smuggled.json());
+    let snap = request(&server, "GET", &format!("{session_path}/snapshot"), b"").json();
+    assert_eq!(snap["inputs"]["quantity"]["value"], 7.0);
+
+    // Slow-drip client trickling bytes faster than socket read timeout must hit the
+    // total request deadline and receive 408 Request Timeout.
+    let mut stream = TcpStream::connect(server.addr).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .expect("read timeout");
+    let start = std::time::Instant::now();
+    let trickle = b"POST /v1/sessions HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n";
+    let mut chunk_idx = 0usize;
+    while chunk_idx < trickle.len() && start.elapsed() < Duration::from_millis(400) {
+        if stream
+            .write_all(&trickle[chunk_idx..chunk_idx + 1])
+            .is_err()
+        {
+            break;
+        }
+        let _ = stream.flush();
+        chunk_idx += 1;
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let response = read_http_response(stream);
+    assert_eq!(response.status, 408, "{:?}", response.json());
+    assert_eq!(response.json()["error"]["code"], "request_timeout");
+    assert!(start.elapsed() < Duration::from_secs(2));
+
+    // Zero limits must be rejected fail-closed by serve().
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    for bad in [
+        ServerConfig::default().with_max_body_bytes(0),
+        ServerConfig::default().with_max_header_bytes(0),
+        ServerConfig::default().with_max_sessions(0),
+        ServerConfig::default().with_request_timeout(Duration::ZERO),
+    ] {
+        let err = serve(&listener, bad).expect_err("zero config rejected");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+    }
+
+    // Binary rejects zero timeout via env var before binding.
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_teburu-webservice"))
+        .env("TEBURU_WS_REQUEST_TIMEOUT_SECONDS", "0")
+        .output()
+        .expect("spawn teburu-webservice");
+    assert_eq!(output.status.code(), Some(2));
+}

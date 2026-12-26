@@ -335,16 +335,88 @@ impl HttpRequestSpec {
         self
     }
 
-    /// Returns the host/domain portion of the URL (text before the first path
-    /// separator or query) for allowlist matching.
+    /// Returns the host/domain portion of the URL (authority without userinfo,
+    /// port, or path/query/fragment) for allowlist matching.
     #[must_use]
     pub fn host(&self) -> &str {
-        let rest = self
-            .url
-            .split_once("://")
-            .map_or(self.url.as_str(), |(_, rest)| rest);
-        rest.split(['/', '?', '#']).next().unwrap_or(rest)
+        extract_http_host(&self.url)
     }
+}
+
+pub(crate) fn extract_http_host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    // Split on WHATWG authority delimiters including `\` so `evil.com\.example.com`
+    // cannot spoof an allowlisted suffix.
+    let authority = rest.split(['/', '\\', '?', '#']).next().unwrap_or(rest);
+    // RFC 3986 / WHATWG: everything before the last `@` in authority is userinfo.
+    let hostport = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, right)| right);
+    if hostport.starts_with('[') {
+        match hostport.find(']') {
+            Some(end) => &hostport[..=end],
+            None => hostport,
+        }
+    } else {
+        hostport.split_once(':').map_or(hostport, |(host, _)| host)
+    }
+}
+
+pub(crate) fn validate_http_url(url: &str) -> Result<&str, String> {
+    let rest = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+        .ok_or_else(|| "HTTP capability URL must use http:// or https://".to_owned())?;
+    if url
+        .chars()
+        .any(|ch| ch.is_control() || ch.is_whitespace() || ch == '\\')
+    {
+        return Err(
+            "HTTP capability URL cannot contain control, whitespace, or '\\' characters".to_owned(),
+        );
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let hostport = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, right)| right);
+    if hostport.is_empty() {
+        return Err("HTTP capability URL must contain a non-empty host".to_owned());
+    }
+    let (host, port_part) = if hostport.starts_with('[') {
+        let Some(end) = hostport.find(']') else {
+            return Err("HTTP capability URL contains an unterminated IPv6 host".to_owned());
+        };
+        let host = &hostport[..=end];
+        let after = &hostport[end + 1..];
+        let port = if after.is_empty() {
+            None
+        } else if let Some(port) = after.strip_prefix(':') {
+            Some(port)
+        } else {
+            return Err("HTTP capability URL has malformed characters after IPv6 host".to_owned());
+        };
+        (host, port)
+    } else {
+        match hostport.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (hostport, None),
+        }
+    };
+    if host.is_empty() {
+        return Err("HTTP capability URL must contain a non-empty host".to_owned());
+    }
+    if let Some(port) = port_part {
+        if port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err("HTTP capability URL contains an invalid port".to_owned());
+        }
+        let parsed = port
+            .parse::<u16>()
+            .map_err(|_| "HTTP capability URL port is out of range".to_owned())?;
+        if parsed == 0 {
+            return Err("HTTP capability URL port must be greater than zero".to_owned());
+        }
+    }
+    Ok(host)
 }
 
 impl VfsOperation {
@@ -563,8 +635,20 @@ impl CapabilityRequest {
         }
         self.policy.validate()?;
         if let CapabilityKind::Http(request) = &self.kind {
-            if !(request.url.starts_with("http://") || request.url.starts_with("https://")) {
-                return Err("HTTP capability URL must use http:// or https://".to_owned());
+            let _ = validate_http_url(&request.url)?;
+            for (name, value) in &request.headers {
+                if name.is_empty()
+                    || name
+                        .chars()
+                        .any(|ch| ch == ':' || ch.is_control() || ch.is_whitespace())
+                {
+                    return Err(format!("HTTP header name {name:?} is invalid"));
+                }
+                if value.chars().any(|ch| matches!(ch, '\r' | '\n' | '\0')) {
+                    return Err(format!(
+                        "HTTP header {name:?} value cannot contain CR, LF, or NUL"
+                    ));
+                }
             }
             if request.url.len() as u64 > limits.max_network_request_bytes {
                 return Err(format!(
@@ -578,10 +662,33 @@ impl CapabilityRequest {
                 return Err("HTTP timeout_ms must be greater than zero".to_owned());
             }
         }
-        if let CapabilityKind::Vfs(operation) = &self.kind
-            && operation.path().trim().is_empty()
-        {
-            return Err("VFS operation path cannot be empty".to_owned());
+        if let CapabilityKind::Vfs(operation) = &self.kind {
+            let path = operation.path();
+            if path.is_empty()
+                || path.bytes().any(|b| b == 0 || b < 0x20 || b == 0x7f)
+                || path.split(['/', '\\']).any(|segment| segment == "..")
+            {
+                return Err(
+                    "VFS path must be non-empty, control-free, and free of '..' traversal"
+                        .to_owned(),
+                );
+            }
+            if path.len() as u64 > limits.max_input_bytes {
+                return Err(format!(
+                    "VFS operation path exceeds max_input_bytes ({})",
+                    limits.max_input_bytes
+                ));
+            }
+            if let VfsOperation::Write { data, .. } = operation
+                && data.len() as u64 > limits.max_file_bytes
+            {
+                return Err(format!(
+                    "VFS write payload {} bytes exceeds max_file_bytes ({})",
+                    data.len(),
+                    limits.max_file_bytes
+                ));
+            }
+            return Ok(());
         }
         if self.kind.request_size_bytes() > limits.max_network_request_bytes {
             return Err(format!(
@@ -723,14 +830,22 @@ impl CapabilityResult {
                         "HTTP response body {size} bytes exceeds request max_bytes ({max_bytes})"
                     ));
                 }
-                if let Some(final_url) = &response.final_url
-                    && final_url != &request_spec.url
-                    && !request.policy.allow_redirects
-                {
-                    return Err(
-                        "HTTP redirect response received but redirects are not allowed by policy"
-                            .to_owned(),
-                    );
+                if let Some(final_url) = &response.final_url {
+                    let final_host = validate_http_url(final_url)
+                        .map_err(|reason| format!("invalid HTTP redirect final_url: {reason}"))?;
+                    if final_url != &request_spec.url {
+                        if !request.policy.allow_redirects {
+                            return Err(
+                                "HTTP redirect response received but redirects are not allowed by policy"
+                                    .to_owned(),
+                            );
+                        }
+                        if !request.policy.permits(final_host) {
+                            return Err(format!(
+                                "HTTP redirect target host {final_host:?} is not permitted by policy allowlist"
+                            ));
+                        }
+                    }
                 }
                 Ok(())
             }

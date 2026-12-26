@@ -319,14 +319,68 @@ fn write_directory_map(root: &Path, entries: &BTreeMap<String, Vec<u8>>) -> Resu
     Ok(())
 }
 
-fn read_directory_map(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, CliError> {
-    if !root.is_dir() {
+fn read_regular_file_limited(
+    path: &Path,
+    max_bytes: usize,
+    limit_name: &'static str,
+) -> Result<Vec<u8>, CliError> {
+    use std::io::Read as _;
+
+    let metadata = fs::symlink_metadata(path).map_err(|error| {
+        CliError::new("io", format!("cannot inspect {}: {error}", path.display()))
+    })?;
+    if !metadata.file_type().is_file() {
         return Err(CliError::new(
             "bundle",
-            format!("bundle directory {} does not exist", root.display()),
+            format!("bundle entry {} is not a regular file", path.display()),
         ));
     }
+    if metadata.len() > max_bytes as u64 {
+        return Err(CliError::new(
+            "bundle",
+            format!(
+                "bundle entry {} ({} bytes) exceeds {limit_name} ({max_bytes} bytes)",
+                path.display(),
+                metadata.len()
+            ),
+        ));
+    }
+    let file = fs::File::open(path)
+        .map_err(|error| CliError::new("io", format!("cannot read {}: {error}", path.display())))?;
+    let mut bytes = Vec::new();
+    file.take((max_bytes as u64).saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|error| CliError::new("io", format!("cannot read {}: {error}", path.display())))?;
+    if bytes.len() > max_bytes {
+        return Err(CliError::new(
+            "bundle",
+            format!(
+                "bundle entry {} exceeds {limit_name} ({max_bytes} bytes)",
+                path.display()
+            ),
+        ));
+    }
+    Ok(bytes)
+}
+
+fn read_directory_map(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, CliError> {
+    let root_meta = fs::symlink_metadata(root).map_err(|_| {
+        CliError::new(
+            "bundle",
+            format!("bundle directory {} does not exist", root.display()),
+        )
+    })?;
+    if root_meta.file_type().is_symlink() || !root_meta.file_type().is_dir() {
+        return Err(CliError::new(
+            "bundle",
+            format!("bundle path {} must be a regular directory", root.display()),
+        ));
+    }
+    let limits = teburu::wire::bundle::BundleLimits::default();
     let mut entries = BTreeMap::new();
+    let mut total_bytes: u64 = 0;
+    let mut total_blob_bytes: u64 = 0;
+    let mut blob_count: usize = 0;
     let read_dir = fs::read_dir(root).map_err(|error| {
         CliError::new(
             "io",
@@ -339,8 +393,17 @@ fn read_directory_map(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, CliError
             .file_name()
             .into_string()
             .map_err(|_| CliError::new("bundle", "non-UTF-8 bundle entry name"))?;
+        let file_type = entry
+            .file_type()
+            .map_err(|error| CliError::new("io", error.to_string()))?;
         let path = entry.path();
-        if name == "blobs" && path.is_dir() {
+        if file_type.is_symlink() {
+            return Err(CliError::new(
+                "bundle",
+                format!("symlink bundle entry is not allowed: {name:?}"),
+            ));
+        }
+        if name == "blobs" && file_type.is_dir() {
             let blob_entries = fs::read_dir(&path).map_err(|error| {
                 CliError::new(
                     "io",
@@ -353,25 +416,78 @@ fn read_directory_map(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, CliError
                     .file_name()
                     .into_string()
                     .map_err(|_| CliError::new("bundle", "non-UTF-8 blob name"))?;
+                let blob_type = blob
+                    .file_type()
+                    .map_err(|error| CliError::new("io", error.to_string()))?;
                 let blob_path = blob.path();
-                if !blob_path.is_file() {
+                if blob_type.is_symlink() || !blob_type.is_file() {
                     return Err(CliError::new(
                         "bundle",
                         format!("unexpected nested entry in blobs directory: {blob_name:?}"),
                     ));
                 }
-                let bytes = fs::read(&blob_path).map_err(|error| {
-                    CliError::new(
-                        "io",
-                        format!("cannot read {}: {error}", blob_path.display()),
-                    )
-                })?;
+                if entries.len() >= limits.max_zip_entries {
+                    return Err(CliError::new(
+                        "bundle",
+                        format!(
+                            "bundle directory exceeds max_zip_entries ({})",
+                            limits.max_zip_entries
+                        ),
+                    ));
+                }
+                blob_count = blob_count.saturating_add(1);
+                if blob_count > limits.max_blobs {
+                    return Err(CliError::new(
+                        "bundle",
+                        format!("bundle directory exceeds max_blobs ({})", limits.max_blobs),
+                    ));
+                }
+                let bytes =
+                    read_regular_file_limited(&blob_path, limits.max_blob_bytes, "max_blob_bytes")?;
+                total_blob_bytes = total_blob_bytes.saturating_add(bytes.len() as u64);
+                if total_blob_bytes > limits.max_total_blob_bytes as u64 {
+                    return Err(CliError::new(
+                        "bundle",
+                        format!(
+                            "bundle blobs exceed max_total_blob_bytes ({})",
+                            limits.max_total_blob_bytes
+                        ),
+                    ));
+                }
+                total_bytes = total_bytes.saturating_add(bytes.len() as u64);
+                if total_bytes > limits.max_zip_uncompressed_bytes {
+                    return Err(CliError::new(
+                        "bundle",
+                        format!(
+                            "bundle directory exceeds max_zip_uncompressed_bytes ({})",
+                            limits.max_zip_uncompressed_bytes
+                        ),
+                    ));
+                }
                 entries.insert(format!("blobs/{blob_name}"), bytes);
             }
-        } else if path.is_file() {
-            let bytes = fs::read(&path).map_err(|error| {
-                CliError::new("io", format!("cannot read {}: {error}", path.display()))
-            })?;
+        } else if file_type.is_file() {
+            if entries.len() >= limits.max_zip_entries {
+                return Err(CliError::new(
+                    "bundle",
+                    format!(
+                        "bundle directory exceeds max_zip_entries ({})",
+                        limits.max_zip_entries
+                    ),
+                ));
+            }
+            let bytes =
+                read_regular_file_limited(&path, limits.max_bundle_bytes, "max_bundle_bytes")?;
+            total_bytes = total_bytes.saturating_add(bytes.len() as u64);
+            if total_bytes > limits.max_zip_uncompressed_bytes {
+                return Err(CliError::new(
+                    "bundle",
+                    format!(
+                        "bundle directory exceeds max_zip_uncompressed_bytes ({})",
+                        limits.max_zip_uncompressed_bytes
+                    ),
+                ));
+            }
             entries.insert(name, bytes);
         } else {
             return Err(CliError::new(

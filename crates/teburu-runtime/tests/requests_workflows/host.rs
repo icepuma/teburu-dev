@@ -326,3 +326,82 @@ fn capability_response_decline_via_protocol() {
         SessionState::Failed
     );
 }
+
+#[test]
+fn mock_host_enforces_parsed_host_and_redirect_destination_policy() {
+    let mut host = MockHost::new()
+        .denying_http_host("evil.com")
+        .with_http_response(
+            HttpMethod::Get,
+            "https://evil.com:443/data",
+            HttpResponse::new(200, b"secret".to_vec()),
+        )
+        .with_http_response(
+            HttpMethod::Get,
+            "https://user@evil.com/data",
+            HttpResponse::new(200, b"secret".to_vec()),
+        )
+        .with_http_response(
+            HttpMethod::Get,
+            "https://example.com:443/ok",
+            HttpResponse::new(200, b"ok".to_vec()),
+        )
+        .with_http_response(
+            HttpMethod::Get,
+            "https://example.com/bounce-disallowed",
+            HttpResponse::new(200, b"oops".to_vec()).with_final_url("https://other.org/exfil"),
+        )
+        .with_http_response(
+            HttpMethod::Get,
+            "https://example.com/bounce-denied",
+            HttpResponse::new(200, b"oops".to_vec()).with_final_url("https://evil.com:443/exfil"),
+        );
+
+    let evil_policy = CapabilityPolicy::new()
+        .with_allowlist(["evil.com"])
+        .with_require_consent(false);
+    for url in ["https://evil.com:443/data", "https://user@evil.com/data"] {
+        let req = CapabilityRequest::new("deny", CapabilityKind::Http(HttpRequestSpec::get(url)))
+            .with_policy(evil_policy.clone());
+        assert!(
+            matches!(
+                host.resolve_capability(&req),
+                Some(CapabilityResult::Denied { .. })
+            ),
+            "expected deny for {url}"
+        );
+    }
+
+    let ok_req = CapabilityRequest::new(
+        "port_ok",
+        CapabilityKind::Http(HttpRequestSpec::get("https://example.com:443/ok")),
+    )
+    .with_policy(
+        CapabilityPolicy::new()
+            .with_allowlist(["example.com"])
+            .with_require_consent(false),
+    );
+    assert!(matches!(
+        host.resolve_capability(&ok_req),
+        Some(CapabilityResult::Http(resp)) if resp.status == 200
+    ));
+
+    let redirect_policy = CapabilityPolicy::new()
+        .with_allowlist(["example.com"])
+        .with_allow_redirects(true)
+        .with_require_consent(false);
+    for url in [
+        "https://example.com/bounce-disallowed",
+        "https://example.com/bounce-denied",
+    ] {
+        let req = CapabilityRequest::new("bounce", CapabilityKind::Http(HttpRequestSpec::get(url)))
+            .with_policy(redirect_policy.clone());
+        assert!(
+            matches!(
+                host.resolve_capability(&req),
+                Some(CapabilityResult::Denied { .. })
+            ),
+            "expected redirect deny for {url}"
+        );
+    }
+}

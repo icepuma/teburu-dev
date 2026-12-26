@@ -80,113 +80,159 @@ impl WorkbookRuntime {
             })?;
         let mut normalized = overlay.clone();
         normalized.normalize();
-        self.release_calc_session();
-        self.computation_overlay = Some(normalized.clone());
-        if !normalized.computed_values_persisted {
-            self.evaluation = None;
-            self.analysis = None;
-            self.dirty = true;
-            self.working_revision = Revision::new(
-                normalized
-                    .calculation_revision
-                    .max(self.base_revision.get()),
-            );
-            self.recalc_generation = normalized.calculation_epoch;
-            return Ok(());
-        }
-        let mut evaluation = WorkbookEvaluation::default();
-        for ((sheet_id, addr), state) in &normalized.cells {
-            if state.computed
-                && let Some(value) = &state.computed_value
-            {
-                evaluation.values.insert(
-                    (sheet_id.clone(), *addr),
-                    calc_value_from_scalar_computation(value),
-                );
+        for (sheet_id, _) in normalized.cells.keys() {
+            if self.base.workbook().sheet(sheet_id).is_none() {
+                return Err(RuntimeError::InvalidState {
+                    reason: format!(
+                        "persisted computation cell references unknown sheet {sheet_id}"
+                    ),
+                });
             }
         }
         for spill in &normalized.spills {
-            let status = match spill.status.as_str() {
-                "spilled" => teburu_calc::SpillStatus::Spilled,
-                "obstructed" => teburu_calc::SpillStatus::Obstructed,
-                "limit_exceeded" => teburu_calc::SpillStatus::LimitExceeded,
-                other => {
-                    return Err(RuntimeError::InvalidState {
-                        reason: format!("unknown spill status {other:?} in computation state"),
-                    });
+            if self.base.workbook().sheet(&spill.sheet_id).is_none() {
+                return Err(RuntimeError::InvalidState {
+                    reason: format!(
+                        "persisted computation spill references unknown sheet {}",
+                        spill.sheet_id
+                    ),
+                });
+            }
+        }
+        for edge in &normalized.dynamic_edges {
+            if self
+                .base
+                .workbook()
+                .sheet(&edge.dependent_sheet_id)
+                .is_none()
+                || self.base.workbook().sheet(&edge.target_sheet_id).is_none()
+            {
+                return Err(RuntimeError::InvalidState {
+                    reason: "persisted computation dynamic edge references unknown sheet"
+                        .to_owned(),
+                });
+            }
+        }
+        let persisted = if normalized.computed_values_persisted {
+            let mut evaluation = WorkbookEvaluation::default();
+            for ((sheet_id, addr), state) in &normalized.cells {
+                if state.computed
+                    && let Some(value) = &state.computed_value
+                {
+                    evaluation.values.insert(
+                        (sheet_id.clone(), *addr),
+                        calc_value_from_scalar_computation(value),
+                    );
                 }
-            };
-            let sheet_name = self.base.workbook().sheet(&spill.sheet_id).map_or_else(
-                || spill.sheet_name.clone(),
-                |sheet| sheet.name().as_str().to_owned(),
-            );
-            let anchor = (spill.sheet_id.clone(), spill.anchor);
-            evaluation.spills.insert(
-                anchor.clone(),
-                teburu_calc::SpillInfo {
-                    sheet_id: spill.sheet_id.clone(),
-                    sheet_name,
-                    anchor: spill.anchor,
-                    bounds: spill.bounds,
-                    rows: spill.rows,
-                    cols: spill.cols,
-                    status,
-                    obstructed_by: spill.obstructed_by,
-                },
-            );
-            for child in &spill.children {
-                let child_key = (spill.sheet_id.clone(), child.address);
-                evaluation
-                    .spill_owners
-                    .insert(child_key.clone(), anchor.clone());
-                if let Some(value) = &child.value {
+            }
+            for spill in &normalized.spills {
+                let status = match spill.status.as_str() {
+                    "spilled" => teburu_calc::SpillStatus::Spilled,
+                    "obstructed" => teburu_calc::SpillStatus::Obstructed,
+                    "limit_exceeded" => teburu_calc::SpillStatus::LimitExceeded,
+                    other => {
+                        return Err(RuntimeError::InvalidState {
+                            reason: format!("unknown spill status {other:?} in computation state"),
+                        });
+                    }
+                };
+                let sheet_name = self.base.workbook().sheet(&spill.sheet_id).map_or_else(
+                    || spill.sheet_name.clone(),
+                    |sheet| sheet.name().as_str().to_owned(),
+                );
+                let anchor = (spill.sheet_id.clone(), spill.anchor);
+                evaluation.spills.insert(
+                    anchor.clone(),
+                    teburu_calc::SpillInfo {
+                        sheet_id: spill.sheet_id.clone(),
+                        sheet_name,
+                        anchor: spill.anchor,
+                        bounds: spill.bounds,
+                        rows: spill.rows,
+                        cols: spill.cols,
+                        status,
+                        obstructed_by: spill.obstructed_by,
+                    },
+                );
+                for child in &spill.children {
+                    let child_key = (spill.sheet_id.clone(), child.address);
                     evaluation
-                        .values
-                        .entry(child_key)
-                        .or_insert_with(|| calc_value_from_scalar_computation(value));
+                        .spill_owners
+                        .insert(child_key.clone(), anchor.clone());
+                    if let Some(value) = &child.value {
+                        evaluation
+                            .values
+                            .entry(child_key)
+                            .or_insert_with(|| calc_value_from_scalar_computation(value));
+                    }
                 }
             }
-        }
-        for ((sheet_id, addr), state) in &normalized.cells {
-            if let Some(owner) = &state.spill_owner {
-                evaluation
-                    .spill_owners
-                    .entry((sheet_id.clone(), *addr))
-                    .or_insert_with(|| owner.clone());
+            for ((sheet_id, addr), state) in &normalized.cells {
+                if let Some(owner) = &state.spill_owner {
+                    evaluation
+                        .spill_owners
+                        .entry((sheet_id.clone(), *addr))
+                        .or_insert_with(|| owner.clone());
+                }
             }
-        }
-        evaluation.dynamic_edges = normalized
-            .dynamic_edges
-            .iter()
-            .map(|edge| teburu_calc::DynamicEdge {
-                dependent: (edge.dependent_sheet_id.clone(), edge.dependent_address),
-                function: edge.function.clone(),
-                sheet_id: edge.target_sheet_id.clone(),
-                sheet_name: edge.target_sheet_name.clone(),
-                bounds: edge.bounds,
-            })
-            .collect();
-        evaluation.dynamic_edges.sort();
-        evaluation.dynamic_edges.dedup();
-        let analysis = analyze_errors(
-            self.base.workbook(),
-            &self.bound,
-            &self.graph,
-            &self.manifest,
-            &self.resolved_outputs,
-            &evaluation,
-            &self.overlays,
-            self.date_system(),
-        );
-        self.evaluation = Some(evaluation);
-        self.analysis = Some(analysis);
-        self.dirty = normalized.dirty;
-        self.working_revision = Revision::new(
+            evaluation.dynamic_edges = normalized
+                .dynamic_edges
+                .iter()
+                .map(|edge| teburu_calc::DynamicEdge {
+                    dependent: (edge.dependent_sheet_id.clone(), edge.dependent_address),
+                    function: edge.function.clone(),
+                    sheet_id: edge.target_sheet_id.clone(),
+                    sheet_name: edge.target_sheet_name.clone(),
+                    bounds: edge.bounds,
+                })
+                .collect();
+            evaluation.dynamic_edges.sort();
+            evaluation.dynamic_edges.dedup();
+            let analysis = analyze_errors(
+                self.base.workbook(),
+                &self.bound,
+                &self.graph,
+                &self.manifest,
+                &self.resolved_outputs,
+                &evaluation,
+                &self.overlays,
+                self.date_system(),
+            );
+            Some((evaluation, analysis))
+        } else {
+            None
+        };
+
+        // All validation succeeded; commit atomically.
+        self.release_calc_session();
+        let next_revision = Revision::new(
             normalized
                 .calculation_revision
                 .max(self.base_revision.get()),
         );
-        self.recalc_generation = normalized.calculation_epoch;
+        let next_generation = normalized.calculation_epoch;
+        let next_dirty = if persisted.is_some() {
+            normalized.dirty
+        } else {
+            true
+        };
+        self.computation_overlay = Some(normalized);
+        self.last_recalc_summary = None;
+        if let Some((evaluation, analysis)) = persisted {
+            self.evaluation = Some(evaluation);
+            self.analysis = Some(analysis);
+        } else {
+            self.evaluation = None;
+            self.analysis = None;
+        }
+        self.dirty = next_dirty;
+        self.working_revision = next_revision;
+        self.recalc_generation = next_generation;
+        self.active_run = None;
+        self.pending_inputs.clear();
+        self.pending_capabilities.clear();
+        self.response_history.clear();
+        self.session_diagnostics.clear();
         self.state = SessionState::Ready;
         Ok(())
     }
