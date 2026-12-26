@@ -1,6 +1,6 @@
 //! Compressed sparse row adjacency. Each node owns one contiguous slice of
 //! edge positions. Empty and single-edge rows require no separate allocation.
-use super::{Edge, Node, Positions};
+use super::{Edge, Node, NodeId, Positions};
 
 #[derive(Debug)]
 pub(crate) struct Adjacency {
@@ -8,14 +8,38 @@ pub(crate) struct Adjacency {
     positions: Vec<usize>,
 }
 
+fn find_with_hint(
+    index: &Positions,
+    nodes: &[Node],
+    id: &NodeId,
+    hint: &mut Option<usize>,
+) -> Option<usize> {
+    if let Some(pos) = *hint {
+        if nodes.get(pos).is_some_and(|node| node.id == *id) {
+            return Some(pos);
+        }
+        if nodes.get(pos + 1).is_some_and(|node| node.id == *id) {
+            *hint = Some(pos + 1);
+            return Some(pos + 1);
+        }
+    }
+    let found = index.find(nodes, id);
+    if found.is_some() {
+        *hint = found;
+    }
+    found
+}
+
 impl Adjacency {
     pub(super) fn build(index: &Positions, nodes: &[Node], edges: &[Edge]) -> (Self, Self) {
+        let mut from_hint = None;
+        let mut to_hint = None;
         let endpoints: Vec<_> = edges
             .iter()
             .map(|edge| {
-                index
-                    .find(nodes, &edge.from)
-                    .zip(index.find(nodes, &edge.to))
+                let from = find_with_hint(index, nodes, &edge.from, &mut from_hint);
+                let to = find_with_hint(index, nodes, &edge.to, &mut to_hint);
+                from.zip(to)
             })
             .collect();
         Self::from_positions(

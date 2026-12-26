@@ -2,9 +2,10 @@
 use super::{
     BTreeMap, CellAddr, DeclaredExternal, DefinedNameScope, Diagnostic, DiagnosticCategory,
     DiagnosticLocation, EdgeKind, GraphAssembler, GraphBuildResult, GraphValue, ModelIndex, Node,
-    NodeKind, RangeBounds, RangeRef, RefWalker, ReferenceKind, ReferenceMarker, ResolutionStatus,
-    Revision, Workbook, WorkbookGraph, assemble_refs, basename_folded, cell_node_properties, ids,
-    parse_formula, put_bool, put_int, put_str, put_text, put_u32_int, single_sheet_range_spec,
+    NodeKind, RangeBounds, RangeForm, RangeKey, RangeRef, RangeSheetScope, RefWalker,
+    ReferenceKind, ReferenceMarker, ResolutionStatus, ResolvedRange, Revision, Workbook,
+    WorkbookGraph, assemble_refs, basename_folded, cell_node_properties, ids, parse_formula,
+    put_bool, put_int, put_str, put_text, put_u32_int, single_sheet_range_spec,
 };
 use super::{Edge, NodeId, SheetMeta};
 use crate::Text;
@@ -70,6 +71,7 @@ pub(crate) fn expand_with_refs(
     let index = ModelIndex::new(workbook);
     let mut assembler = header(workbook, revision, &index);
     let mut batch = Cells::new(usize::try_from(workbook.cell_count()).unwrap_or_default());
+    let mut cells_by_sheet_addr = BTreeMap::new();
     for sheet in workbook.sheets() {
         let Some(meta) = index.sheet_meta(sheet.id()) else {
             continue;
@@ -86,13 +88,13 @@ pub(crate) fn expand_with_refs(
                 &mut cells,
             );
         }
-        assembler
-            .cells_by_sheet_addr
-            .insert(sheet.id().clone(), cells.into_iter().collect());
+        cells_by_sheet_addr.insert(sheet.id().clone(), cells);
     }
     let Cells {
         nodes: mut cell_nodes,
+        point_nodes,
         edges: mut contains,
+        ref_edges,
     } = batch;
 
     let GraphAssembler {
@@ -101,12 +103,13 @@ pub(crate) fn expand_with_refs(
         diagnostics,
         range_keys,
         range_membership,
-        cells_by_sheet_addr,
         ..
     } = assembler;
-    cell_nodes.reserve_exact(nodes.len());
-    contains.reserve_exact(edges.len());
+    cell_nodes.reserve_exact(point_nodes.len() + nodes.len());
+    contains.reserve_exact(ref_edges.len() + edges.len());
+    cell_nodes.extend(point_nodes);
     cell_nodes.extend(nodes.into_values());
+    contains.extend(ref_edges);
     contains.extend(edges.into_values());
     sort_projection(&mut cell_nodes, &mut contains);
     let graph = crate::graph::Records::from_assembled(
@@ -598,57 +601,6 @@ impl GraphAssembler {
         }
     }
 
-    fn add_precomputed_references(
-        &mut self,
-        sheet_meta: &SheetMeta,
-        refs: &[(CellAddr, CellAddr)],
-        node: &mut Node,
-    ) {
-        for (index, &(_, to)) in refs.iter().enumerate() {
-            let ordinal = u32::try_from(index).unwrap_or(u32::MAX);
-            let spec = single_sheet_range_spec(
-                &sheet_meta.name,
-                Some(sheet_meta.id_pair()),
-                RangeBounds::cells(to, to),
-                ResolutionStatus::Resolved,
-            );
-            let (target, _, _) = self.intern_range(spec);
-            let mut properties = BTreeMap::new();
-            put_text(
-                &mut properties,
-                "reference_kind",
-                Text::from_static(ReferenceKind::Cell.as_str()),
-            );
-            put_text(
-                &mut properties,
-                "marker",
-                Text::from_static(ReferenceMarker::Static.as_str()),
-            );
-            put_text(
-                &mut properties,
-                "resolution",
-                Text::from_static(ResolutionStatus::Resolved.as_str()),
-            );
-            self.add_edge(
-                node.id.clone(),
-                target,
-                EdgeKind::References,
-                ordinal,
-                properties,
-            );
-        }
-        let updates = &mut node.properties;
-        put_text(updates, "formula_parse_status", Text::from_static("parsed"));
-        put_bool(updates, "formula_opaque", false);
-        put_bool(updates, "formula_dynamic", false);
-        put_bool(updates, "formula_volatile", false);
-        put_int(
-            updates,
-            "formula_reference_count",
-            i64::try_from(refs.len()).unwrap_or(i64::MAX),
-        );
-    }
-
     fn add_formula_references(
         &mut self,
         index: &ModelIndex,
@@ -729,14 +681,57 @@ impl GraphAssembler {
 
 struct Cells {
     nodes: Vec<Node>,
+    point_nodes: Vec<Node>,
     edges: Vec<Edge>,
+    ref_edges: Vec<Edge>,
+}
+
+fn point_range_properties(meta: &SheetMeta, addr: Text, display: Text) -> crate::Properties {
+    let range_key = Text::from_point_range_key(&meta.name, &addr);
+    BTreeMap::from([
+        (
+            Text::from_static("bottom_right"),
+            GraphValue::String(addr.clone()),
+        ),
+        (
+            Text::from_static("bounds"),
+            GraphValue::String(addr.clone()),
+        ),
+        (Text::from_static("cell_count"), GraphValue::Int(1)),
+        (Text::from_static("col_count"), GraphValue::Int(1)),
+        (Text::from_static("display"), GraphValue::String(display)),
+        (
+            Text::from_static("form"),
+            GraphValue::String(Text::from_static(RangeForm::Cell.as_str())),
+        ),
+        (
+            Text::from_static("range_key"),
+            GraphValue::String(range_key),
+        ),
+        (
+            Text::from_static("resolution"),
+            GraphValue::String(Text::from_static(ResolutionStatus::Resolved.as_str())),
+        ),
+        (Text::from_static("row_count"), GraphValue::Int(1)),
+        (
+            Text::from_static("sheet"),
+            GraphValue::String(meta.name.clone()),
+        ),
+        (
+            Text::from_static("sheet_id"),
+            GraphValue::String(meta.id_text.clone()),
+        ),
+        (Text::from_static("top_left"), GraphValue::String(addr)),
+    ])
 }
 
 impl Cells {
     fn new(capacity: usize) -> Self {
         Self {
             nodes: Vec::with_capacity(capacity),
+            point_nodes: Vec::new(),
             edges: Vec::with_capacity(capacity),
+            ref_edges: Vec::new(),
         }
     }
 
@@ -757,21 +752,83 @@ impl Cells {
         let sheet_id = ids::sheet_node_id(&index.workbook_id, sheet.id());
         // One digest per scope. Every ID below is built from fields.
         let cell_ids = ids::Structural::cells(&index.workbook_id, sheet.id());
-        let contains_ids = ids::Structural::contains(&sheet_id, &cell_ids.at(range.top_left()));
+        let first_cell_digest = cell_ids.at(range.top_left());
+        let contains_ids = ids::Structural::contains(&sheet_id, &first_cell_digest);
+
+        let precomputed = raw_refs.map(|refs| {
+            let scope_text = format!("single:{}", meta.name);
+            let point_ids = ids::Structural::points(&index.workbook_id, &scope_text);
+            let ref_ids = ids::Structural::references(&first_cell_digest);
+            let mut targets: Vec<CellAddr> = refs.iter().map(|&(_, to)| to).collect();
+            targets.sort_unstable();
+            targets.dedup();
+            self.point_nodes.reserve(targets.len());
+            self.ref_edges.reserve(refs.len());
+            let check_existing = !assembler.range_keys.is_empty();
+            for to in targets {
+                let point_id = NodeId::from_digest(point_ids.at(to));
+                if check_existing && assembler.nodes.contains_key(&point_id) {
+                    continue;
+                }
+                let addr_text = Text::from_cell_addr(to);
+                let display = Text::from_sheet_cell(&meta.name, &addr_text);
+                let bounds = RangeBounds::cells(to, to);
+                let properties = point_range_properties(meta, addr_text, display.clone());
+                self.point_nodes.push(Node::new(
+                    point_id.clone(),
+                    NodeKind::Range,
+                    display,
+                    properties,
+                ));
+                assembler.range_keys.insert(
+                    RangeKey::new(
+                        RangeForm::Cell,
+                        RangeSheetScope::Single(meta.name.to_string()),
+                        Some(bounds),
+                        None,
+                    ),
+                    point_id.clone(),
+                );
+                assembler.range_membership.insert(
+                    point_id,
+                    ResolvedRange {
+                        sheet_ids: vec![meta.id.clone()],
+                        bounds,
+                    },
+                );
+            }
+            let edge_props = BTreeMap::from([
+                (
+                    Text::from_static("marker"),
+                    GraphValue::String(Text::from_static(ReferenceMarker::Static.as_str())),
+                ),
+                (
+                    Text::from_static("reference_kind"),
+                    GraphValue::String(Text::from_static(ReferenceKind::Cell.as_str())),
+                ),
+                (
+                    Text::from_static("resolution"),
+                    GraphValue::String(Text::from_static(ResolutionStatus::Resolved.as_str())),
+                ),
+            ]);
+            (refs, point_ids, ref_ids, edge_props)
+        });
+
         let mut ref_cursor = raw_refs.map_or(0, |refs| {
             refs.partition_point(|&(from, _)| from < range.top_left())
         });
         for (addr, cell) in sheet.data().iter_range_compact(range) {
-            let address = Text::from_display(addr);
+            let address = Text::from_cell_addr(addr);
+            let label = Text::from_sheet_cell(&meta.name, &address);
             let id = NodeId::from_digest(cell_ids.at(addr));
             let mut node = Node::new(
                 id.clone(),
                 NodeKind::Cell,
-                Text::from_display(format_args!("{}!{address}", meta.name)),
+                label,
                 cell_node_properties(meta, address, &cell),
             );
             if let Some(formula) = cell.formula() {
-                if let Some(refs) = raw_refs {
+                if let Some((refs, point_ids, ref_ids, edge_props)) = &precomputed {
                     while ref_cursor < refs.len() && refs[ref_cursor].0 < addr {
                         ref_cursor += 1;
                     }
@@ -779,7 +836,32 @@ impl Cells {
                     while ref_cursor < refs.len() && refs[ref_cursor].0 == addr {
                         ref_cursor += 1;
                     }
-                    assembler.add_precomputed_references(meta, &refs[start..ref_cursor], &mut node);
+                    let slice = &refs[start..ref_cursor];
+                    for (idx, &(_, to)) in slice.iter().enumerate() {
+                        let ordinal = u32::try_from(idx).unwrap_or(u32::MAX);
+                        let target = NodeId::from_digest(point_ids.at(to));
+                        let edge_id = teburu_core::ids::EdgeId::from_digest(
+                            ref_ids.edge(id.digest(), ordinal),
+                        );
+                        self.ref_edges.push(Edge::new(
+                            edge_id,
+                            id.clone(),
+                            target,
+                            EdgeKind::References,
+                            ordinal,
+                            edge_props.clone(),
+                        ));
+                    }
+                    let updates = &mut node.properties;
+                    put_text(updates, "formula_parse_status", Text::from_static("parsed"));
+                    put_bool(updates, "formula_opaque", false);
+                    put_bool(updates, "formula_dynamic", false);
+                    put_bool(updates, "formula_volatile", false);
+                    put_int(
+                        updates,
+                        "formula_reference_count",
+                        i64::try_from(slice.len()).unwrap_or(i64::MAX),
+                    );
                 } else {
                     assembler.add_formula_references(index, meta, addr, formula, &mut node);
                 }

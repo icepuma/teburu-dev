@@ -34,20 +34,20 @@ pub(super) fn patch_names(
                 scopes.push_frame(part, element, span.raw_start)?;
                 let (prefix, local) =
                     split_qname(part, element.name().into_inner(), span.raw_start)?;
-                let ns = scopes.resolve(prefix.as_deref().unwrap_or(""));
+                let ns = scopes.resolve(prefix.unwrap_or(""));
                 let empty = matches!(event, Event::Empty(_));
                 if depth == 1 {
-                    if local != "workbook" || !is_spreadsheet_namespace(ns.as_deref()) {
+                    if local != "workbook" || !is_spreadsheet_namespace(ns) {
                         return Err(invalid());
                     }
-                    root = ns;
+                    root = ns.map(str::to_owned);
                 } else if depth == 2 && local == "definedNames" {
-                    if root != ns {
+                    if root.as_deref() != ns {
                         return Err(invalid());
                     }
                     container = !empty;
                 } else if container && depth == 3 && local == "definedName" {
-                    if ns != root || empty {
+                    if ns != root.as_deref() || empty {
                         return Err(invalid());
                     }
                     if changes.contains(&index) {

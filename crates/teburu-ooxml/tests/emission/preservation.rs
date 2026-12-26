@@ -336,3 +336,65 @@ fn emit_minimal_wild_fixture_edits_add_cell_and_preserve_all_other_parts() {
         "{text}"
     );
 }
+
+#[test]
+fn emit_multi_sheet_owned_document_keeps_untouched_worksheet_replay_non_resident() {
+    let workbook = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="{MAIN_NS}" xmlns:r="{REL_PREFIX}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/><sheet name="Sheet2" sheetId="2" r:id="rId2"/></sheets></workbook>"#
+    );
+    let sheet1 = worksheet_xml(r#"<row r="1"><c r="A1"><v>1</v></c></row>"#).into_bytes();
+    let sheet2 = worksheet_xml(r#"<row r="1"><c r="A1"><v>2</v></c></row>"#).into_bytes();
+    let bytes = build_xlsx(
+        &workbook,
+        &[
+            ("rId1", "worksheet", "worksheets/sheet1.xml"),
+            ("rId2", "worksheet", "worksheets/sheet2.xml"),
+        ],
+        &[
+            ("xl/worksheets/sheet1.xml", sheet1),
+            ("xl/worksheets/sheet2.xml", sheet2),
+        ],
+        &[
+            ("/xl/worksheets/sheet1.xml", SHEET_CT),
+            ("/xl/worksheets/sheet2.xml", SHEET_CT),
+        ],
+    );
+    let limits = Limits::default();
+    let (_, mut doc) = teburu_ooxml::read_document_owned(bytes, &limits).expect("owned doc");
+    let sheet1_part = doc
+        .package()
+        .part_by_name("xl/worksheets/sheet1.xml")
+        .expect("sheet1");
+    let sheet2_part = doc
+        .package()
+        .part_by_name("xl/worksheets/sheet2.xml")
+        .expect("sheet2");
+    assert!(!sheet1_part.is_payload_resident());
+    assert!(!sheet2_part.is_payload_resident());
+
+    let sid1 = doc.workbook().sheets()[0].id().clone();
+    doc.apply_edit(DocumentEdit::set_value(
+        sid1,
+        a1("A1"),
+        CellValue::number(42.0).expect("finite"),
+    ))
+    .expect("edit");
+    let emitted = emit_ok(&doc, default_options());
+    assert_eq!(
+        emitted
+            .report
+            .modified_parts
+            .iter()
+            .map(|p| p.part.as_str())
+            .collect::<Vec<_>>(),
+        vec!["xl/worksheets/sheet1.xml"]
+    );
+    // Untouched sheet2 must remain non-resident (never decompressed or cached).
+    assert!(
+        !doc.package()
+            .part_by_name("xl/worksheets/sheet2.xml")
+            .expect("sheet2")
+            .is_payload_resident(),
+        "F1 emit unexpectedly materialized untouched worksheet payload"
+    );
+}

@@ -13,9 +13,9 @@ mod scan;
 
 use patch::patch_worksheet_with_layout;
 pub(crate) use patch::{patch_worksheet_with_changes, worksheet_child_order};
-pub(crate) use scan::scan_worksheet_xml;
+pub(crate) use scan::{scan_worksheet_xml, scan_worksheet_xml_for_rows};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
@@ -112,7 +112,8 @@ fn patch_worksheet_with_owned_cells(
             current: cell.as_ref(),
         })
         .collect();
-    let layout = scan_worksheet_xml(part, xml, limits)?;
+    let target_rows: BTreeSet<u32> = changes.iter().map(|change| change.addr.row()).collect();
+    let layout = scan_worksheet_xml_for_rows(part, xml, limits, Some(&target_rows))?;
     patch_worksheet_with_layout(
         part,
         xml,
@@ -346,9 +347,43 @@ struct CellLayout {
     complex_formula: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CellChildKind {
+    F,
+    V,
+    Is,
+}
+
+impl CellChildKind {
+    fn from_local(local: &str) -> Option<Self> {
+        match local {
+            "f" => Some(Self::F),
+            "v" => Some(Self::V),
+            "is" => Some(Self::Is),
+            _ => None,
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::F => "f",
+            Self::V => "v",
+            Self::Is => "is",
+        }
+    }
+
+    const fn bit(self) -> u8 {
+        match self {
+            Self::F => 1,
+            Self::V => 2,
+            Self::Is => 4,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct CellChildLayout {
-    local: String,
+    kind: CellChildKind,
     start: usize,
     end: usize,
 }
@@ -356,6 +391,7 @@ struct CellChildLayout {
 struct RowBuilder {
     row_number: u32,
     has_r: bool,
+    keep_cells: bool,
     prefix: Option<String>,
     qname: String,
     start: usize,
@@ -400,12 +436,16 @@ pub(crate) fn is_spreadsheet_namespace(namespace: Option<&str>) -> bool {
 }
 
 pub(crate) struct NamespaceScope {
-    frames: Vec<BTreeMap<String, String>>,
+    depth: usize,
+    frames: Vec<(usize, Vec<(String, String)>)>,
 }
 
 impl NamespaceScope {
     pub(crate) fn new() -> Self {
-        Self { frames: Vec::new() }
+        Self {
+            depth: 0,
+            frames: Vec::new(),
+        }
     }
 
     pub(crate) fn push_frame(
@@ -414,12 +454,28 @@ impl NamespaceScope {
         element: &BytesStart<'_>,
         raw_offset: usize,
     ) -> OoxmlResult<()> {
-        let mut frame = BTreeMap::new();
+        self.depth += 1;
+        let mut decls: Vec<(String, String)> = Vec::new();
         for attribute in element.attributes() {
             let attribute = attribute.map_err(|error| {
                 xml_error(part, raw_offset, format!("invalid attribute: {error}"))
             })?;
             let key = attribute.key.as_ref();
+            let is_ns_decl = key == "xmlns" || key.starts_with("xmlns:");
+            if !is_ns_decl {
+                if attribute.value.contains('&') {
+                    let _ = attribute
+                        .normalized_value(XmlVersion::Implicit1_0)
+                        .map_err(|error| {
+                            xml_error(
+                                part,
+                                raw_offset,
+                                format!("invalid attribute value for '{key}': {error}"),
+                            )
+                        })?;
+                }
+                continue;
+            }
             let value = attribute
                 .normalized_value(XmlVersion::Implicit1_0)
                 .map_err(|error| {
@@ -430,9 +486,10 @@ impl NamespaceScope {
                     )
                 })?;
             if key == "xmlns" {
-                if frame.insert(String::new(), value.into_owned()).is_some() {
+                if decls.iter().any(|(prefix, _)| prefix.is_empty()) {
                     return Err(xml_error(part, raw_offset, "duplicate xmlns declaration"));
                 }
+                decls.push((String::new(), value.into_owned()));
             } else if let Some(prefix) = key.strip_prefix("xmlns:") {
                 if prefix.is_empty() {
                     return Err(xml_error(
@@ -441,51 +498,50 @@ impl NamespaceScope {
                         "empty namespace declaration prefix",
                     ));
                 }
-                if frame
-                    .insert(prefix.to_owned(), value.into_owned())
-                    .is_some()
-                {
+                if decls.iter().any(|(existing, _)| existing == prefix) {
                     return Err(xml_error(
                         part,
                         raw_offset,
                         format!("duplicate namespace declaration for prefix '{prefix}'"),
                     ));
                 }
+                decls.push((prefix.to_owned(), value.into_owned()));
             }
         }
-        self.frames.push(frame);
+        if !decls.is_empty() {
+            self.frames.push((self.depth, decls));
+        }
         Ok(())
     }
 
     pub(crate) fn pop_frame(&mut self) {
-        self.frames.pop();
+        if self.frames.last().is_some_and(|(d, _)| *d == self.depth) {
+            self.frames.pop();
+        }
+        self.depth = self.depth.saturating_sub(1);
     }
 
-    pub(crate) fn resolve(&self, prefix: &str) -> Option<String> {
+    pub(crate) fn resolve(&self, prefix: &str) -> Option<&str> {
         if prefix == "xml" {
-            return Some("http://www.w3.org/XML/1998/namespace".to_owned());
+            return Some("http://www.w3.org/XML/1998/namespace");
         }
-        for frame in self.frames.iter().rev() {
-            if let Some(value) = frame.get(prefix) {
-                return if value.is_empty() {
-                    None
-                } else {
-                    Some(value.clone())
-                };
+        for (_, frame) in self.frames.iter().rev() {
+            if let Some((_, value)) = frame.iter().find(|(key, _)| key == prefix) {
+                return (!value.is_empty()).then_some(value.as_str());
             }
         }
         None
     }
 }
 
-pub(crate) fn split_qname(
+pub(crate) fn split_qname<'a>(
     part: &str,
-    raw_name: &str,
+    raw_name: &'a str,
     offset: usize,
-) -> OoxmlResult<(Option<String>, String)> {
+) -> OoxmlResult<(Option<&'a str>, &'a str)> {
     match raw_name.rsplit_once(':') {
         Some((prefix, local)) if !prefix.is_empty() && !local.is_empty() => {
-            Ok((Some(prefix.to_owned()), local.to_owned()))
+            Ok((Some(prefix), local))
         }
         Some(_) => Err(xml_error(
             part,
@@ -493,7 +549,7 @@ pub(crate) fn split_qname(
             format!("invalid qualified name {raw_name:?}"),
         )),
         None if raw_name.is_empty() => Err(xml_error(part, offset, "empty element name")),
-        None => Ok((None, raw_name.to_owned())),
+        None => Ok((None, raw_name)),
     }
 }
 
@@ -527,26 +583,23 @@ pub(crate) fn resolve_worksheet_parts(
                 let raw_name = element.name().into_inner();
                 let (prefix, local) =
                     split_qname(workbook_part.as_str(), raw_name, span.raw_start)?;
-                let namespace = match &prefix {
-                    Some(prefix) => scope.resolve(prefix),
-                    None => scope.resolve(""),
-                };
+                let namespace = scope.resolve(prefix.unwrap_or(""));
                 if depth == 1 {
-                    if local != "workbook" || !is_spreadsheet_namespace(namespace.as_deref()) {
+                    if local != "workbook" || !is_spreadsheet_namespace(namespace) {
                         return Err(OoxmlError::InvalidWorkbook {
                             part: workbook_part.to_string(),
                             detail: format!("expected <workbook>, found <{raw_name}>"),
                         });
                     }
-                    root_ns = namespace;
+                    root_ns = namespace.map(str::to_owned);
                 } else if depth == 2
-                    && root_ns.as_deref() == namespace.as_deref()
+                    && root_ns.as_deref() == namespace
                     && local == "sheets"
                     && !is_empty
                 {
                     in_sheets_depth = Some(depth);
                 } else if in_sheets_depth.is_some_and(|parent| depth == parent + 1)
-                    && root_ns.as_deref() == namespace.as_deref()
+                    && root_ns.as_deref() == namespace
                     && local == "sheet"
                 {
                     let name = crate::xml::attribute_value(

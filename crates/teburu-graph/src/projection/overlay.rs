@@ -73,7 +73,7 @@ impl GraphAssembler {
             .map(|(sheet_id, cells)| {
                 let filtered = cells
                     .iter()
-                    .filter(|(_, node_id)| !removed_nodes.contains(*node_id))
+                    .filter(|(_, node_id)| !removed_nodes.contains(node_id))
                     .map(|(addr, node_id)| (*addr, node_id.clone()))
                     .collect::<BTreeMap<_, _>>();
                 (sheet_id.clone(), filtered)

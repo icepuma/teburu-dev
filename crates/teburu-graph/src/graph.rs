@@ -61,7 +61,7 @@ enum Storage {
 pub(crate) struct Records {
     pub(crate) nodes: Vec<Node>,
     pub(crate) edges: Vec<Edge>,
-    pub(crate) cells_by_sheet_addr: BTreeMap<SheetId, BTreeMap<CellAddr, NodeId>>,
+    pub(crate) cells_by_sheet_addr: BTreeMap<SheetId, Vec<(CellAddr, NodeId)>>,
     pub(crate) range_keys: BTreeMap<RangeKey, NodeId>,
     pub(crate) range_membership: BTreeMap<NodeId, ResolvedRange>,
 }
@@ -103,7 +103,7 @@ impl Records {
         edges: Vec<Edge>,
         range_keys: BTreeMap<RangeKey, NodeId>,
         range_membership: BTreeMap<NodeId, ResolvedRange>,
-        cells_by_sheet_addr: BTreeMap<SheetId, BTreeMap<CellAddr, NodeId>>,
+        cells_by_sheet_addr: BTreeMap<SheetId, Vec<(CellAddr, NodeId)>>,
     ) -> Self {
         Self {
             nodes,
@@ -301,14 +301,16 @@ impl Indexes {
 
     fn cells_in_bounds<'a>(
         &self,
-        sheet_cells: &'a BTreeMap<CellAddr, NodeId>,
+        sheet_cells: &'a [(CellAddr, NodeId)],
         bounds: RangeBounds,
     ) -> impl Iterator<Item = &'a NodeId> {
         let top_left = bounds.top_left();
         let bottom_right = bounds.bottom_right();
-        sheet_cells
-            .range(top_left..=bottom_right)
-            .filter(move |(addr, _)| bounds.contains(**addr))
+        let start = sheet_cells.partition_point(|&(addr, _)| addr < top_left);
+        let end = start + sheet_cells[start..].partition_point(|&(addr, _)| addr <= bottom_right);
+        sheet_cells[start..end]
+            .iter()
+            .filter(move |&&(addr, _)| bounds.contains(addr))
             .map(|(_, node_id)| node_id)
     }
 }
@@ -474,7 +476,12 @@ impl WorkbookGraph {
         self.records()
             .cells_by_sheet_addr
             .get(sheet_id)
-            .and_then(|cells| cells.get(&addr))
+            .and_then(|cells| {
+                cells
+                    .binary_search_by_key(&addr, |&(a, _)| a)
+                    .ok()
+                    .map(|i| &cells[i].1)
+            })
     }
 
     /// Looks up a present cell node by sheet name (case-insensitive) and address.

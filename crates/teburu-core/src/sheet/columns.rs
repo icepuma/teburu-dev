@@ -67,8 +67,14 @@ impl Mask {
         if self.0[word] & bit == 0 {
             return None;
         }
+        Some(self.rank_before(row))
+    }
+
+    fn rank_before(&self, row: u32) -> usize {
+        let word = (row / 64) as usize;
+        let bit = 1u64 << (row % 64);
         let before = self.0[..word].iter().map(|b| b.count_ones()).sum::<u32>();
-        Some((before + (self.0[word] & (bit - 1)).count_ones()) as usize)
+        (before + (self.0[word] & (bit - 1)).count_ones()) as usize
     }
 }
 
@@ -163,9 +169,152 @@ impl Column {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Columns {
-    bands: Option<Arc<BTreeMap<u32, Vec<Column>>>>,
+    bands: Option<Arc<BTreeMap<u32, Arc<Vec<Column>>>>>,
     text: Option<SharedText>,
     len: usize,
+}
+
+enum BandEntries<'a> {
+    Empty,
+    Single {
+        column: &'a Column,
+        text: Option<&'a SharedText>,
+        start: u32,
+        words: [u64; 4],
+        word_idx: usize,
+        num_rank: usize,
+        str_rank: usize,
+    },
+    Multi {
+        columns: &'a [Column],
+        text: Option<&'a SharedText>,
+        start: u32,
+        row: u32,
+        last_row: u32,
+        col_idx: usize,
+    },
+}
+
+impl<'a> BandEntries<'a> {
+    fn new(
+        columns: &'a [Column],
+        text: Option<&'a SharedText>,
+        start: u32,
+        first_row: u32,
+        last_row: u32,
+    ) -> Self {
+        if columns.is_empty() || first_row > last_row {
+            return Self::Empty;
+        }
+        if let [column] = columns {
+            let lo = first_row - start;
+            let hi = last_row - start;
+            let bits = column.bits();
+            let mut words = [0u64; 4];
+            for (w, slot) in words.iter_mut().enumerate() {
+                let w_lo = w as u32 * 64;
+                let w_hi = w_lo + 63;
+                if hi < w_lo || lo > w_hi {
+                    continue;
+                }
+                let start_bit = lo.saturating_sub(w_lo);
+                let end_bit = (hi - w_lo).min(63);
+                let mask = (u64::MAX << start_bit) & (u64::MAX >> (63 - end_bit));
+                *slot = bits[w] & mask;
+            }
+            return Self::Single {
+                column,
+                text,
+                start,
+                words,
+                word_idx: 0,
+                num_rank: column.numeric.rank_before(lo),
+                str_rank: column.strings.rank_before(lo),
+            };
+        }
+        Self::Multi {
+            columns,
+            text,
+            start,
+            row: first_row,
+            last_row,
+            col_idx: 0,
+        }
+    }
+}
+
+impl<'a> Iterator for BandEntries<'a> {
+    type Item = (CellAddr, Entry<'a>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Empty => None,
+            Self::Single {
+                column,
+                text,
+                start,
+                words,
+                word_idx,
+                num_rank,
+                str_rank,
+            } => {
+                while *word_idx < 4 {
+                    let word = words[*word_idx];
+                    if word == 0 {
+                        *word_idx += 1;
+                        continue;
+                    }
+                    let bit_idx = word.trailing_zeros();
+                    let bit = 1u64 << bit_idx;
+                    words[*word_idx] = word & (word - 1);
+                    let offset = *word_idx as u32 * 64 + bit_idx;
+                    let in_num = column.numeric.0[*word_idx] & bit != 0;
+                    let in_str = column.strings.0[*word_idx] & bit != 0;
+                    let entry = if in_num {
+                        let idx = *num_rank;
+                        *num_rank += 1;
+                        if in_str {
+                            *str_rank += 1;
+                        }
+                        Entry::Number(column, idx)
+                    } else if in_str {
+                        let idx = *str_rank;
+                        *str_rank += 1;
+                        let text = (*text)?;
+                        Entry::Stored(&text.0[column.ids[idx] as usize])
+                    } else {
+                        continue;
+                    };
+                    let addr = CellAddr::new(*start + offset, column.col).ok()?;
+                    return Some((addr, entry));
+                }
+                None
+            }
+            Self::Multi {
+                columns,
+                text,
+                start,
+                row,
+                last_row,
+                col_idx,
+            } => {
+                while *row <= *last_row {
+                    while *col_idx < columns.len() {
+                        let column = &columns[*col_idx];
+                        *col_idx += 1;
+                        if let Some(entry) = column.entry(*row - *start, *text)
+                            && let Ok(addr) = CellAddr::new(*row, column.col)
+                        {
+                            return Some((addr, entry));
+                        }
+                    }
+                    *row += 1;
+                    *col_idx = 0;
+                }
+                None
+            }
+        }
+    }
 }
 
 impl Columns {
@@ -190,15 +339,23 @@ impl Columns {
 
     pub(super) fn remove(&mut self, addr: CellAddr) -> Option<Cell> {
         let row = addr.row() - 1;
+        let band_key = row / ROWS;
+        let row_in_band = row % ROWS;
+        // Probe read-only first so misses never trigger copy-on-write cloning.
+        let i = {
+            let band = self.bands.as_ref()?.get(&band_key)?;
+            let i = band.binary_search_by_key(&addr.col(), |c| c.col).ok()?;
+            band[i].entry(row_in_band, self.text.as_ref())?;
+            i
+        };
         let bands = Arc::make_mut(self.bands.as_mut()?);
-        let band = bands.get_mut(&(row / ROWS))?;
-        let i = band.binary_search_by_key(&addr.col(), |c| c.col).ok()?;
-        let cell = band[i].remove(row % ROWS, self.text.as_ref())?;
+        let band = Arc::make_mut(bands.get_mut(&band_key)?);
+        let cell = band[i].remove(row_in_band, self.text.as_ref())?;
         self.len -= 1;
         if band[i].bits() == [0; 4] {
             band.remove(i);
             if band.is_empty() {
-                bands.remove(&(row / ROWS));
+                bands.remove(&band_key);
                 if bands.is_empty() {
                     self.bands = None;
                 }
@@ -231,13 +388,13 @@ impl Columns {
                 let col_end =
                     col_start + columns[col_start..].partition_point(|c| c.col <= last_col);
                 let sliced = &columns[col_start..col_end];
-                (first_row.max(start)..=last_row.min(start + ROWS - 1)).flat_map(move |row| {
-                    sliced.iter().filter_map(move |column| {
-                        let entry = column.entry(row - start, self.text.as_ref())?;
-                        let addr = CellAddr::new(row, column.col).ok()?;
-                        Some((addr, entry))
-                    })
-                })
+                BandEntries::new(
+                    sliced,
+                    self.text.as_ref(),
+                    start,
+                    first_row.max(start),
+                    last_row.min(start + ROWS - 1),
+                )
             })
     }
 
@@ -273,9 +430,13 @@ impl Columns {
         if let Some(map) = self.bands.as_ref() {
             for band in map.values() {
                 bytes = bytes
-                    .saturating_add(BTREE_ENTRY_OVERHEAD + size_of::<(u32, Vec<Column>)>())
+                    .saturating_add(
+                        BTREE_ENTRY_OVERHEAD
+                            + size_of::<(u32, Arc<Vec<Column>>)>()
+                            + size_of::<Vec<Column>>(),
+                    )
                     .saturating_add(band.capacity() * size_of::<Column>());
-                for c in band {
+                for c in band.iter() {
                     bytes = bytes.saturating_add(c.bytes());
                 }
             }
@@ -451,7 +612,7 @@ impl SheetDataBuilder {
         if !columns.is_empty() {
             columns.shrink_to_fit();
             let bands = Arc::make_mut(self.data.columns.bands.get_or_insert_with(Default::default));
-            bands.insert(band, columns);
+            bands.insert(band, Arc::new(columns));
         }
     }
 
@@ -665,5 +826,29 @@ mod tests {
         };
         assert_eq!(data.iter_range_compact(inverted_cols).count(), 0);
         assert_eq!(data.columns.entries(10, 20, 9, 3).count(), 0);
+    }
+
+    #[test]
+    fn cow_miss_remove_preserves_outer_arc_and_edit_shares_untouched_bands() {
+        let mut builder = SheetDataBuilder::new(SharedText::default());
+        for row in 1..=512 {
+            assert!(builder.push_number(addr(row, 1), f64::from(row), None));
+        }
+        let original = builder.finish();
+        let mut cloned = original.clone();
+        // Misses on empty cells must not detach the outer bands Arc.
+        assert_eq!(cloned.remove(addr(1, 5)), None);
+        assert_eq!(cloned.insert(addr(1, 5), number(99.0, None)), None);
+        assert!(Arc::ptr_eq(
+            original.columns.bands.as_ref().expect("orig bands"),
+            cloned.columns.bands.as_ref().expect("cloned bands")
+        ));
+        // Editing a cell in band 0 detaches band 0 only; band 1 stays shared.
+        assert_eq!(cloned.remove(addr(10, 1)), Some(number(10.0, None)));
+        let orig_bands = original.columns.bands.as_ref().expect("orig bands");
+        let edit_bands = cloned.columns.bands.as_ref().expect("edit bands");
+        assert!(!Arc::ptr_eq(orig_bands, edit_bands));
+        assert!(!Arc::ptr_eq(&orig_bands[&0], &edit_bands[&0]));
+        assert!(Arc::ptr_eq(&orig_bands[&1], &edit_bands[&1]));
     }
 }

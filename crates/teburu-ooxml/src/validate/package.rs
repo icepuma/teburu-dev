@@ -188,24 +188,17 @@ pub(super) fn inspect_part_xml(
             Event::Start(element) | Event::Empty(element) => {
                 let is_empty = matches!(event, Event::Empty(_));
                 scope.push_frame(part, element, span.raw_start)?;
-                let raw_name = element.name().into_inner().to_owned();
-                let (prefix, local) = split_qname(part, &raw_name, span.raw_start)?;
-                let namespace = match &prefix {
-                    Some(prefix) => scope.resolve(prefix),
-                    None => scope.resolve(""),
-                };
+                let raw_name = element.name().into_inner();
+                let (prefix, local) = split_qname(part, raw_name, span.raw_start)?;
+                let namespace = scope.resolve(prefix.unwrap_or(""));
                 if depth == 1 {
-                    root = Some((local.clone(), namespace.clone(), Some(raw_name)));
+                    root = Some((
+                        local.to_owned(),
+                        namespace.map(str::to_owned),
+                        Some(raw_name.to_owned()),
+                    ));
                     if let Some(expectation) = expectation {
-                        check_root(
-                            report,
-                            package,
-                            part,
-                            expectation,
-                            &local,
-                            namespace.as_deref(),
-                            flavor,
-                        );
+                        check_root(report, package, part, expectation, local, namespace, flavor);
                     }
                 } else if depth == 2 {
                     if local == "sheetData" {
@@ -216,7 +209,7 @@ pub(super) fn inspect_part_xml(
                             report,
                             part,
                             schema,
-                            &local,
+                            local,
                             &mut last_rank,
                             &mut last_local,
                             &mut seen_known,

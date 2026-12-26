@@ -491,7 +491,7 @@ pub fn emit_document_borrowed<'a>(
             .push(change);
     }
 
-    let baseline_vba = baseline.vba_project_bytes().map(<[u8]>::to_vec);
+    let baseline_vba = baseline.vba_project_part().cloned();
     let mut working = baseline.clone();
 
     for sheet in document.workbook().sheets() {
@@ -601,8 +601,8 @@ pub fn emit_document_borrowed<'a>(
         flags.recalc_marked = true;
     }
     if let Some(before) = &baseline_vba {
-        match working.vba_project_bytes() {
-            Some(after) if after == before.as_slice() => {}
+        match working.vba_project_part() {
+            Some(after) if before.has_same_content(after) => {}
             Some(_) => {
                 return Err(OoxmlError::VbaProjectReadOnly {
                     detail: "internal emission attempted to modify vbaProject.bin bytes".to_owned(),
@@ -721,12 +721,11 @@ pub(crate) fn find_workbook_part(package: &Package, limits: &Limits) -> OoxmlRes
 }
 
 fn workbook_has_formulas(document: &WorkbookDocument) -> bool {
-    document.workbook().sheets().iter().any(|sheet| {
-        sheet
-            .data()
-            .iter_compact()
-            .any(|(_, cell)| cell.formula().is_some())
-    })
+    document
+        .workbook()
+        .sheets()
+        .iter()
+        .any(|sheet| sheet.data().iter_formulas().next().is_some())
 }
 
 fn changes_affect_calculation(
@@ -760,11 +759,7 @@ fn diff_packages(baseline: &Package, working: &Package) -> Vec<ModifiedPart> {
                 after_sha256: None,
             }),
             Some(after) => {
-                let payload_differs = before.payload() != after.payload();
-                let metadata_differs = before.metadata() != after.metadata();
-                let role_differs = before.role() != after.role();
-                let content_type_differs = before.content_type() != after.content_type();
-                if payload_differs || metadata_differs || role_differs || content_type_differs {
+                if !before.has_same_content(after) {
                     result.push(ModifiedPart {
                         part: before.name().to_string(),
                         kind: PartModificationKind::Modified,

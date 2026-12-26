@@ -55,3 +55,61 @@ fn narrow_ranges_skip_wide_rows_and_keep_row_major_order() {
     assert!(found > 250);
     assert!(visited.get() < 300 * 10, "{} entries", visited.get());
 }
+
+#[test]
+fn single_column_mixed_types_and_iter_formulas_match_full_scan() {
+    let addr = |row, col| CellAddr::new(row, col).unwrap();
+    let shared = SharedText::new(vec!["alpha".into(), "beta".into()]);
+    let mut builder = SheetDataBuilder::new(shared.clone());
+    let mut sparse = SheetData::new();
+    for row in 1..=600 {
+        for col in [1u32, 10, 40] {
+            let a = addr(row, col);
+            if col == 1 && row % 13 == 0 {
+                let formula = Cell::from_formula(Formula::normal(format!("=J{row}+1")));
+                assert!(builder.push(a, formula.clone(), None));
+                sparse.insert(a, formula);
+            } else if row % 5 == 0 {
+                let id = (row / 5) % 2;
+                assert!(builder.push_shared(a, id, None));
+                sparse.set_value(a, CellValue::text(shared.get(id as usize).unwrap()));
+            } else if row % 7 != 0 {
+                let v = f64::from(row * 10 + col);
+                assert!(builder.push_number(a, v, None));
+                sparse.set_value(a, CellValue::Number(v));
+            }
+        }
+    }
+    let mut data = builder.finish();
+    let mem_before = data.memory_estimate_bytes();
+    // Failed set_phonetic on a packed numeric cell must not populate the numeric cache.
+    assert!(!data.set_phonetic(addr(1, 1), Arc::from("guide")));
+    assert_eq!(data.memory_estimate_bytes(), mem_before);
+
+    let want_formulas: Vec<_> = sparse
+        .iter()
+        .filter(|(_, c)| c.formula().is_some())
+        .collect();
+    let got_formulas: Vec<_> = data.iter_formulas().collect();
+    assert_eq!(got_formulas, want_formulas);
+
+    for (first, last) in [
+        ((1, 1), (600, 1)),
+        ((64, 1), (65, 1)),
+        ((250, 10), (320, 10)),
+        ((1, 20), (600, 30)),
+        ((1, 40), (600, 40)),
+        ((10, 1), (590, 40)),
+    ] {
+        let range = RangeRef::from_addrs(addr(first.0, first.1), addr(last.0, last.1)).unwrap();
+        let want: Vec<_> = sparse
+            .iter_range(range)
+            .map(|(a, c)| (a, c.clone()))
+            .collect();
+        let got: Vec<_> = data
+            .iter_range_compact(range)
+            .map(|(a, c)| (a, c.into_owned()))
+            .collect();
+        assert_eq!(got, want, "{range:?}");
+    }
+}

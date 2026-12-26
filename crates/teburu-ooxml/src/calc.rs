@@ -86,10 +86,7 @@ pub(crate) fn patch_workbook_calc_pr(
                 scope.push_frame(part, element, span.raw_start)?;
                 let raw_name = element.name().into_inner();
                 let (prefix, local) = split_qname(part, raw_name, span.raw_start)?;
-                let namespace = match &prefix {
-                    Some(prefix) => scope.resolve(prefix),
-                    None => scope.resolve(""),
-                };
+                let namespace = scope.resolve(prefix.unwrap_or(""));
                 if depth == 1 {
                     if root.is_some() {
                         return Err(OoxmlError::InvalidWorkbook {
@@ -97,7 +94,7 @@ pub(crate) fn patch_workbook_calc_pr(
                             detail: "multiple <workbook> roots".to_owned(),
                         });
                     }
-                    if local != "workbook" || !is_spreadsheet_namespace(namespace.as_deref()) {
+                    if local != "workbook" || !is_spreadsheet_namespace(namespace) {
                         return Err(OoxmlError::InvalidWorkbook {
                             part: part.to_owned(),
                             detail: format!(
@@ -105,10 +102,10 @@ pub(crate) fn patch_workbook_calc_pr(
                             ),
                         });
                     }
-                    let ns = namespace.unwrap_or_default();
+                    let ns = namespace.unwrap_or_default().to_owned();
                     root_namespace = Some(ns.clone());
                     root = Some(WorkbookRoot {
-                        prefix,
+                        prefix: prefix.map(str::to_owned),
                         qname: raw_name.to_owned(),
                         namespace: ns,
                         start: span.raw_start,
@@ -123,14 +120,14 @@ pub(crate) fn patch_workbook_calc_pr(
                 {
                     let index = root_layout.children.len();
                     root_layout.children.push(WorkbookChild {
-                        local: local.clone(),
-                        namespace: namespace.clone(),
+                        local: local.to_owned(),
+                        namespace: namespace.map(str::to_owned),
                         start: span.raw_start,
                     });
                     if !is_empty {
                         open_child = Some(index);
                     }
-                    if root_namespace.as_deref() == namespace.as_deref() && local == "calcPr" {
+                    if root_namespace.as_deref() == namespace && local == "calcPr" {
                         if calc_pr.is_some() {
                             return Err(OoxmlError::InvalidWorkbook {
                                 part: part.to_owned(),
@@ -505,16 +502,13 @@ where
                 scope.push_frame(part, element, span.raw_start)?;
                 let raw_name = element.name().into_inner();
                 let (prefix, local) = split_qname(part, raw_name, span.raw_start)?;
-                let namespace = match &prefix {
-                    Some(prefix) => scope.resolve(prefix),
-                    None => scope.resolve(""),
-                };
+                let namespace = scope.resolve(prefix.unwrap_or(""));
                 if depth == 1 {
                     if saw_root {
                         return Err(container_error(part, root_local, "multiple root elements"));
                     }
                     saw_root = true;
-                    if local != root_local || namespace.as_deref() != Some(root_namespace) {
+                    if local != root_local || namespace != Some(root_namespace) {
                         return Err(container_error(
                             part,
                             root_local,
@@ -523,9 +517,9 @@ where
                             ),
                         ));
                     }
-                    root_ns = namespace;
+                    root_ns = namespace.map(str::to_owned);
                 } else if depth == 2
-                    && root_ns.as_deref() == namespace.as_deref()
+                    && root_ns.as_deref() == namespace
                     && local == child_local
                     && predicate(element, span.raw_start)?
                 {

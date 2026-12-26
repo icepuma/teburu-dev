@@ -196,10 +196,12 @@ impl fmt::Debug for Payload {
 
 impl PartialEq for Payload {
     fn eq(&self, other: &Self) -> bool {
-        if let (Self::Replay { load: a, .. }, Self::Replay { load: b, .. }) = (self, other)
-            && Arc::ptr_eq(a, b)
-        {
-            return true;
+        match (self, other) {
+            (Self::Bytes(a), Self::Bytes(b)) if Arc::ptr_eq(a, b) => return true,
+            (Self::Replay { load: a, .. }, Self::Replay { load: b, .. }) if Arc::ptr_eq(a, b) => {
+                return true;
+            }
+            _ => {}
         }
         self.len() == other.len() && self.bytes() == other.bytes()
     }

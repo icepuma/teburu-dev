@@ -527,7 +527,7 @@ impl SheetData {
     #[must_use]
     pub fn set_phonetic(&mut self, addr: CellAddr, guide: Arc<str>) -> bool {
         if !matches!(
-            self.get(addr).and_then(Cell::value),
+            self.get_compact(addr).as_deref().and_then(Cell::value),
             Some(CellValue::Text(_))
         ) {
             return false;
@@ -681,6 +681,13 @@ impl SheetData {
         })
     }
 
+    /// Iterates stored formula cells in deterministic row-major order.
+    pub fn iter_formulas(&self) -> impl Iterator<Item = (CellAddr, &Cell)> + '_ {
+        self.cells
+            .iter()
+            .filter(|(_, cell)| cell.formula().is_some())
+    }
+
     pub(crate) fn formula_candidates(&self) -> impl Iterator<Item = (CellAddr, &Cell)> {
         self.cells.iter()
     }
@@ -728,50 +735,13 @@ impl SheetData {
         let sparse = in_columns(range, bottom_right, move |start| {
             self.cells.range(start, bottom_right)
         });
-        // Look up each address if it saves decoding at least 15 other columns.
-        let wide = self.bounds.is_some_and(|used| {
-            used.col_count() / 16 > bottom_right.col().saturating_sub(top_left.col())
-        });
         let (first, last) = (top_left.row(), bottom_right.row());
         let (left, right) = (top_left.col(), bottom_right.col());
-        let seek = wide.then(|| self.packed_cells(range, first, last));
-        let scan = (!wide).then(|| {
-            self.columns
-                .entries(first, last, left, right)
-                .filter(move |(addr, _)| range.contains(*addr))
-        });
-        let packed = seek.into_iter().flatten().chain(scan.into_iter().flatten());
+        let packed = self
+            .columns
+            .entries(first, last, left, right)
+            .filter(move |(addr, _)| range.contains(*addr));
         Self::merge(sparse, packed)
-    }
-
-    /// Reads the packed cells of a narrow range by address, in occupied rows only.
-    fn packed_cells(
-        &self,
-        range: RangeRef,
-        first: u32,
-        last: u32,
-    ) -> impl Iterator<Item = (CellAddr, Entry<'_>)> {
-        let (left, right) = (range.top_left().col(), range.bottom_right().col());
-        let mut from = first;
-        std::iter::from_fn(move || {
-            if from > last {
-                return None;
-            }
-            let row = self
-                .columns
-                .entries(from, last, left, right)
-                .next()?
-                .0
-                .row();
-            from = row + 1;
-            Some(row)
-        })
-        .flat_map(move |row| {
-            (left..=right).filter_map(move |col| {
-                let addr = CellAddr::new(row, col).ok()?;
-                Some((addr, self.columns.get(addr)?))
-            })
-        })
     }
 
     /// Returns an estimate of heap memory used by the stashed cells.

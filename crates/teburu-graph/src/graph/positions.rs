@@ -1,36 +1,39 @@
-//! Prefix directory for ID-sorted nodes. Equal prefixes stay in one slice.
-//! Always compare the complete ID, including when a slice has only one item.
+//! Scope-prefix directory for ID-sorted nodes. Equal 16-byte prefixes stay in
+//! one contiguous slice. Always compare the complete ID, including when a slice
+//! has only one item.
 use super::{Node, NodeId};
 
 #[derive(Debug)]
 pub(super) struct Positions {
-    offsets: Vec<usize>,
-    digits: usize,
+    scopes: Vec<([u8; 16], usize, usize)>,
 }
 
 impl Positions {
     pub(super) fn build(nodes: &[Node]) -> Self {
-        let mut digits = 0;
-        let mut buckets = 1;
-        while buckets * 4 < nodes.len() && digits < 5 {
-            buckets *= 16;
-            digits += 1;
-        }
-        let mut offsets = Vec::with_capacity(buckets + 1);
-        for (i, node) in nodes.iter().enumerate() {
-            let b = prefix(&node.id, digits);
-            if b >= offsets.len() {
-                offsets.resize(b + 1, i);
+        let mut scopes = Vec::new();
+        let mut start = 0usize;
+        while start < nodes.len() {
+            let prefix = scope_prefix(&nodes[start].id);
+            let mut end = start + 1;
+            while end < nodes.len() && scope_prefix(&nodes[end].id) == prefix {
+                end += 1;
             }
+            scopes.push((prefix, start, end));
+            start = end;
         }
-        offsets.resize(buckets + 1, nodes.len());
-        Self { offsets, digits }
+        Self { scopes }
     }
 
     pub(super) fn find(&self, nodes: &[Node], id: &NodeId) -> Option<usize> {
-        let b = prefix(id, self.digits);
-        let start = self.offsets[b];
-        let end = self.offsets[b + 1];
+        let prefix = scope_prefix(id);
+        let idx = self
+            .scopes
+            .binary_search_by_key(&prefix, |&(key, _, _)| key)
+            .ok()?;
+        let (_, start, end) = self.scopes[idx];
+        if end - start == 1 {
+            return (nodes[start].id == *id).then_some(start);
+        }
         nodes[start..end]
             .binary_search_by(|node| node.id.cmp(id))
             .ok()
@@ -38,19 +41,12 @@ impl Positions {
     }
 
     pub(super) fn bytes(&self) -> usize {
-        self.offsets.len() * size_of::<usize>()
+        self.scopes.capacity() * size_of::<([u8; 16], usize, usize)>()
     }
 }
 
-// The first `digits` hexadecimal digits of the digest, as a number.
-fn prefix(id: &NodeId, digits: usize) -> usize {
-    (0..digits).fold(0, |value, digit| {
-        let byte = id.digest()[digit / 2];
-        let nibble = if digit % 2 == 0 {
-            byte >> 4
-        } else {
-            byte & 0x0f
-        };
-        value * 16 + usize::from(nibble)
-    })
+fn scope_prefix(id: &NodeId) -> [u8; 16] {
+    let mut prefix = [0u8; 16];
+    prefix.copy_from_slice(&id.digest()[..16]);
+    prefix
 }

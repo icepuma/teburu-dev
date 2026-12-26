@@ -11,7 +11,7 @@ const BLOCK_LEN: usize = 128;
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct CellBlocks {
-    blocks: Option<Arc<BTreeMap<CellAddr, Vec<Entry>>>>,
+    blocks: Option<Arc<BTreeMap<CellAddr, Arc<Vec<Entry>>>>>,
     len: usize,
 }
 
@@ -35,15 +35,21 @@ impl CellBlocks {
 
     pub(super) fn insert(&mut self, addr: CellAddr, cell: Cell) -> Option<Cell> {
         let map = Arc::make_mut(self.blocks.get_or_insert_with(Default::default));
-        let Some((_, block)) = map.range_mut(..=addr).next_back() else {
+        let Some((_, block_arc)) = map.range_mut(..=addr).next_back() else {
             // Cover the whole gap preceding the first block, including reverse inserts.
             let start = CellAddr::new(1, 1).unwrap_or(addr);
-            map.insert(start, vec![(addr, cell)]);
+            map.insert(start, Arc::new(vec![(addr, cell)]));
             self.len += 1;
             return None;
         };
 
         // Row-major imports fill each block before starting the next one.
+        if block_arc.len() == BLOCK_LEN && block_arc.last().is_some_and(|entry| entry.0 < addr) {
+            map.insert(addr, Arc::new(vec![(addr, cell)]));
+            self.len += 1;
+            return None;
+        }
+        let block = Arc::make_mut(block_arc);
         let pos = if block.last().is_some_and(|entry| entry.0 < addr) {
             block.len()
         } else {
@@ -54,8 +60,6 @@ impl CellBlocks {
         };
         if block.len() < BLOCK_LEN {
             block.insert(pos, (addr, cell));
-        } else if pos == BLOCK_LEN {
-            map.insert(addr, vec![(addr, cell)]);
         } else {
             // Limit the cost of an edit to one block, even on a large sheet.
             let mid = BLOCK_LEN / 2;
@@ -65,16 +69,21 @@ impl CellBlocks {
             } else {
                 right.insert(pos - mid, (addr, cell));
             }
-            map.insert(right[0].0, right);
+            map.insert(right[0].0, Arc::new(right));
         }
         self.len += 1;
         None
     }
 
     pub(super) fn remove(&mut self, addr: CellAddr) -> Option<Cell> {
+        // Probe read-only first so misses never trigger copy-on-write cloning.
+        let (start, i) = {
+            let (&start, block) = self.blocks.as_ref()?.range(..=addr).next_back()?;
+            let i = block.binary_search_by_key(&addr, |entry| entry.0).ok()?;
+            (start, i)
+        };
         let map = Arc::make_mut(self.blocks.as_mut()?);
-        let (&start, block) = map.range_mut(..=addr).next_back()?;
-        let i = block.binary_search_by_key(&addr, |entry| entry.0).ok()?;
+        let block = Arc::make_mut(map.get_mut(&start)?);
         let (_, cell) = block.remove(i);
         if block.is_empty() {
             map.remove(&start);
@@ -92,7 +101,7 @@ impl CellBlocks {
         self.blocks
             .iter()
             .flat_map(|map| map.values())
-            .flatten()
+            .flat_map(|block| block.iter())
             .map(|(addr, cell)| (*addr, cell))
     }
 
@@ -120,7 +129,10 @@ impl CellBlocks {
         let Some(map) = self.blocks.as_ref() else {
             return 0;
         };
-        let overhead = size_of::<CellAddr>() + size_of::<Vec<Entry>>() + BTREE_ENTRY_OVERHEAD;
+        let overhead = size_of::<CellAddr>()
+            + size_of::<Arc<Vec<Entry>>>()
+            + size_of::<Vec<Entry>>()
+            + BTREE_ENTRY_OVERHEAD;
         map.values().fold(0usize, |total, block| {
             total
                 .saturating_add(overhead)
@@ -196,5 +208,34 @@ mod tests {
             }
         }
         assert!(cells.iter().eq(reference.iter().map(|(&a, c)| (a, c))));
+    }
+
+    #[test]
+    fn cow_miss_remove_preserves_outer_arc_and_edit_shares_untouched_blocks() {
+        let mut original = CellBlocks::new();
+        for n in 0..512 {
+            original.insert(addr(n), value(n));
+        }
+        let mut cloned = original.clone();
+        // Removing a missing cell must not detach the outer blocks Arc.
+        assert_eq!(cloned.remove(addr(999)), None);
+        assert!(Arc::ptr_eq(
+            original.blocks.as_ref().expect("orig"),
+            cloned.blocks.as_ref().expect("cloned")
+        ));
+        // Editing the first block leaves later blocks shared.
+        assert_eq!(cloned.insert(addr(0), value(999)), Some(value(0)));
+        let orig_map = original.blocks.as_ref().expect("orig");
+        let edit_map = cloned.blocks.as_ref().expect("edit");
+        assert!(!Arc::ptr_eq(orig_map, edit_map));
+        let mut orig_iter = orig_map.values();
+        let mut edit_iter = edit_map.values();
+        assert!(!Arc::ptr_eq(
+            orig_iter.next().expect("b0"),
+            edit_iter.next().expect("b0")
+        ));
+        for (a, b) in orig_iter.zip(edit_iter) {
+            assert!(Arc::ptr_eq(a, b));
+        }
     }
 }

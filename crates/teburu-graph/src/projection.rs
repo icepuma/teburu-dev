@@ -163,6 +163,10 @@ impl WorkbookGraph {
             cells_by_sheet_addr,
             ..
         } = assembler;
+        let cells_by_sheet_addr = cells_by_sheet_addr
+            .into_iter()
+            .map(|(sheet_id, cells)| (sheet_id, cells.into_iter().collect()))
+            .collect();
         WorkbookGraph::expanded(crate::graph::Records::from_assembled(
             nodes.into_values().collect(),
             edges.into_values().collect(),
@@ -537,16 +541,26 @@ fn put_u32_int(properties: &mut crate::Properties, key: &'static str, value: u32
 }
 
 fn put_bounds_properties(properties: &mut crate::Properties, bounds: RangeBounds) {
+    if bounds.is_single_cell() {
+        let addr = Text::from_cell_addr(bounds.top_left());
+        put_text(properties, "bounds", addr.clone());
+        put_text(properties, "top_left", addr.clone());
+        put_text(properties, "bottom_right", addr);
+        put_u32_int(properties, "row_count", 1);
+        put_u32_int(properties, "col_count", 1);
+        put_int(properties, "cell_count", 1);
+        return;
+    }
     put_text(properties, "bounds", Text::from_display(bounds));
     put_text(
         properties,
         "top_left",
-        Text::from_display(bounds.top_left()),
+        Text::from_cell_addr(bounds.top_left()),
     );
     put_text(
         properties,
         "bottom_right",
-        Text::from_display(bounds.bottom_right()),
+        Text::from_cell_addr(bounds.bottom_right()),
     );
     put_u32_int(properties, "row_count", bounds.row_count());
     put_u32_int(properties, "col_count", bounds.col_count());
@@ -589,6 +603,33 @@ fn insert_cell_value_properties(
 }
 
 fn cell_node_properties(sheet: &SheetMeta, address: Text, cell: &Cell) -> crate::Properties {
+    if cell.style_index().is_none()
+        && cell.metadata_cm().is_none()
+        && cell.metadata_vm().is_none()
+        && let CellContent::Value(value) = cell.content()
+    {
+        let (kind, graph_value) = value_kind_and_value(value);
+        return BTreeMap::from([
+            (Text::from_static("address"), GraphValue::String(address)),
+            (
+                Text::from_static("content_kind"),
+                GraphValue::String(Text::from_static("value")),
+            ),
+            (
+                Text::from_static("sheet_id"),
+                GraphValue::String(sheet.id_text.clone()),
+            ),
+            (
+                Text::from_static("sheet_name"),
+                GraphValue::String(sheet.name.clone()),
+            ),
+            (Text::from_static("value"), graph_value),
+            (
+                Text::from_static("value_kind"),
+                GraphValue::String(Text::from_static(kind)),
+            ),
+        ]);
+    }
     let mut properties = BTreeMap::new();
     put_text(&mut properties, "sheet_id", sheet.id_text.clone());
     put_text(&mut properties, "sheet_name", sheet.name.clone());
@@ -682,6 +723,8 @@ struct GraphAssembler {
     synthetic_externals: BTreeMap<String, NodeId>,
     // The ID scope of the sheet whose single-cell ranges were interned last.
     points: Option<(RangeSheetScope, ids::Structural)>,
+    // Cached structural edge scope for `references` edges sharing a 16-byte source prefix.
+    references: Option<([u8; 16], ids::Structural)>,
 }
 
 fn basename_folded(text: &str) -> String {
@@ -706,6 +749,7 @@ impl GraphAssembler {
             declared_externals: Vec::new(),
             synthetic_externals: BTreeMap::new(),
             points: None,
+            references: None,
         }
     }
 
@@ -721,7 +765,21 @@ impl GraphAssembler {
         ordinal: u32,
         properties: crate::Properties,
     ) {
-        let id = ids::edge_id(&from, &to, kind, ordinal);
+        let id = if kind == EdgeKind::References {
+            let mut prefix = [0u8; 16];
+            prefix.copy_from_slice(&from.digest()[..16]);
+            let scope = match self.references {
+                Some((cached, scope)) if cached == prefix => scope,
+                _ => {
+                    let scope = ids::Structural::references(from.digest());
+                    self.references = Some((prefix, scope));
+                    scope
+                }
+            };
+            teburu_core::ids::EdgeId::from_digest(scope.edge(from.digest(), ordinal))
+        } else {
+            ids::edge_id(&from, &to, kind, ordinal)
+        };
         match self.edges.entry(id.clone()) {
             Entry::Vacant(slot) => {
                 slot.insert(Edge::new(id, from, to, kind, ordinal, properties));

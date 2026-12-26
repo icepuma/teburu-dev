@@ -65,6 +65,93 @@ impl Text {
         }
     }
 
+    fn as_bytes(&self) -> &[u8] {
+        match &self.0 {
+            Repr::Static(text) => text.as_bytes(),
+            Repr::Shared(text) => text.as_bytes(),
+            Repr::Inline(len, bytes) => &bytes[..usize::from(*len)],
+        }
+    }
+
+    /// Formats a cell address into inline storage without `core::fmt`.
+    pub(crate) fn from_cell_addr(addr: teburu_core::address::CellAddr) -> Self {
+        let mut bytes = [0u8; INLINE];
+        let mut len = 0usize;
+        let mut col = addr.col();
+        let mut letters = [0u8; 3];
+        let mut letter_len = 0usize;
+        while col > 0 {
+            let rem = (col - 1) % 26;
+            letters[letter_len] = b'A' + rem as u8;
+            letter_len += 1;
+            col = (col - 1) / 26;
+        }
+        while letter_len > 0 {
+            letter_len -= 1;
+            bytes[len] = letters[letter_len];
+            len += 1;
+        }
+        let mut row = addr.row();
+        let mut digits = [0u8; 10];
+        let mut digit_len = 0usize;
+        while row > 0 {
+            digits[digit_len] = b'0' + (row % 10) as u8;
+            digit_len += 1;
+            row /= 10;
+        }
+        while digit_len > 0 {
+            digit_len -= 1;
+            bytes[len] = digits[digit_len];
+            len += 1;
+        }
+        Self(Repr::Inline(len as u8, bytes))
+    }
+
+    /// Formats `{sheet}!{addr}` inline when it fits, or with a single allocation.
+    pub(crate) fn from_sheet_cell(sheet: &str, addr: &str) -> Self {
+        let total = sheet.len() + 1 + addr.len();
+        if total <= INLINE {
+            let mut bytes = [0u8; INLINE];
+            bytes[..sheet.len()].copy_from_slice(sheet.as_bytes());
+            bytes[sheet.len()] = b'!';
+            bytes[sheet.len() + 1..total].copy_from_slice(addr.as_bytes());
+            return Self(Repr::Inline(total as u8, bytes));
+        }
+        let mut out = String::with_capacity(total);
+        out.push_str(sheet);
+        out.push('!');
+        out.push_str(addr);
+        Self(Repr::Shared(out.into()))
+    }
+
+    /// Formats `cell|single:{sheet}|{addr}|-` inline or with a single allocation.
+    pub(crate) fn from_point_range_key(sheet: &str, addr: &str) -> Self {
+        const PREFIX: &str = "cell|single:";
+        let total = PREFIX.len() + sheet.len() + 1 + addr.len() + 2;
+        if total <= INLINE {
+            let mut bytes = [0u8; INLINE];
+            let mut pos = 0;
+            bytes[pos..pos + PREFIX.len()].copy_from_slice(PREFIX.as_bytes());
+            pos += PREFIX.len();
+            bytes[pos..pos + sheet.len()].copy_from_slice(sheet.as_bytes());
+            pos += sheet.len();
+            bytes[pos] = b'|';
+            pos += 1;
+            bytes[pos..pos + addr.len()].copy_from_slice(addr.as_bytes());
+            pos += addr.len();
+            bytes[pos] = b'|';
+            bytes[pos + 1] = b'-';
+            return Self(Repr::Inline(total as u8, bytes));
+        }
+        let mut out = String::with_capacity(total);
+        out.push_str(PREFIX);
+        out.push_str(sheet);
+        out.push('|');
+        out.push_str(addr);
+        out.push_str("|-");
+        Self(Repr::Shared(out.into()))
+    }
+
     // Bytes on the heap. Text that records share is counted for each record.
     pub(crate) fn heap_len(&self) -> usize {
         match &self.0 {
@@ -160,7 +247,7 @@ impl From<Text> for String {
 
 impl PartialEq for Text {
     fn eq(&self, other: &Self) -> bool {
-        self.as_str() == other.as_str()
+        self.as_bytes() == other.as_bytes()
     }
 }
 
@@ -168,13 +255,13 @@ impl Eq for Text {}
 
 impl PartialEq<str> for Text {
     fn eq(&self, other: &str) -> bool {
-        self.as_str() == other
+        self.as_bytes() == other.as_bytes()
     }
 }
 
 impl PartialEq<&str> for Text {
     fn eq(&self, other: &&str) -> bool {
-        self.as_str() == *other
+        self.as_bytes() == other.as_bytes()
     }
 }
 
@@ -186,7 +273,7 @@ impl PartialOrd for Text {
 
 impl Ord for Text {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.as_str().cmp(other.as_str())
+        self.as_bytes().cmp(other.as_bytes())
     }
 }
 
@@ -248,5 +335,26 @@ mod tests {
             Text::from_display(format_args!("{}!{}", "Data", "B12")),
             "Data!B12"
         );
+        for spec in ["A1", "Z9", "AA10", "AZ99", "XFD1048576"] {
+            let addr = teburu_core::address::CellAddr::parse_a1(spec).expect("addr");
+            let text = Text::from_cell_addr(addr);
+            assert_eq!(text.as_str(), spec);
+            assert_eq!(
+                Text::from_sheet_cell("Data", &text).as_str(),
+                format!("Data!{spec}")
+            );
+            assert_eq!(
+                Text::from_sheet_cell("VeryLongWorksheetNameForHeap", &text).as_str(),
+                format!("VeryLongWorksheetNameForHeap!{spec}")
+            );
+            assert_eq!(
+                Text::from_point_range_key("Data", &text).as_str(),
+                format!("cell|single:Data|{spec}|-")
+            );
+            assert_eq!(
+                Text::from_point_range_key("Sheet1", &text).as_str(),
+                format!("cell|single:Sheet1|{spec}|-")
+            );
+        }
     }
 }

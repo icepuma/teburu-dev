@@ -18,7 +18,11 @@ pub(super) fn single_sheet_range_spec(
         Some(bounds),
         None,
     );
-    let display = Text::from_display(format_args!("{sheet_key_name}!{bounds}"));
+    let display = if bounds.is_single_cell() {
+        Text::from_sheet_cell(sheet_key_name, &Text::from_cell_addr(bounds.top_left()))
+    } else {
+        Text::from_display(format_args!("{sheet_key_name}!{bounds}"))
+    };
     let mut properties = BTreeMap::new();
     put_str(&mut properties, "sheet", sheet_key_name);
     let sheet_id = sheet.map(|(id, text)| {

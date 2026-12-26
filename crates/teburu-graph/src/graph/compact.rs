@@ -17,17 +17,22 @@ pub(super) enum CompactCellLookup<'a> {
 }
 
 #[derive(Debug)]
+struct CompactLinks {
+    by_id: Vec<(NodeId, CellAddr)>,
+    forward: Vec<(CellAddr, CellAddr)>,
+    reverse: Vec<(CellAddr, CellAddr)>,
+}
+
+#[derive(Debug)]
 pub(super) struct Compact {
     sheet_id: SheetId,
     workbook: Mutex<Option<Workbook>>,
     raw_refs: Mutex<Option<Vec<(CellAddr, CellAddr)>>>,
+    links: Mutex<Option<CompactLinks>>,
     revision: Revision,
     pub(super) nodes: usize,
     pub(super) edges: usize,
-    ids: BTreeMap<CellAddr, NodeId>,
-    by_id: Vec<(NodeId, CellAddr)>,
-    forward: Vec<(CellAddr, CellAddr)>,
-    reverse: Vec<(CellAddr, CellAddr)>,
+    ids: Vec<(CellAddr, NodeId)>,
 }
 
 impl Compact {
@@ -42,7 +47,7 @@ impl Compact {
             return None;
         }
         let mut raw_refs = Vec::new();
-        for (addr, cell) in sheet.data().iter_compact() {
+        for (addr, cell) in sheet.data().iter_formulas() {
             let Some(formula) = cell.formula() else {
                 continue;
             };
@@ -66,31 +71,38 @@ impl Compact {
         endpoints.sort_unstable();
         endpoints.dedup();
         let cell_ids = Structural::cells(workbook.id(), sheet.id());
-        let ids: BTreeMap<_, _> = endpoints
+        let ids: Vec<_> = endpoints
             .into_iter()
             .map(|a| (a, NodeId::from_digest(cell_ids.at(a))))
             .collect();
-        let mut by_id: Vec<_> = ids.iter().map(|(&a, id)| (id.clone(), a)).collect();
+        let mut by_id: Vec<_> = ids.iter().map(|(a, id)| (id.clone(), *a)).collect();
         by_id.sort_unstable();
         Some(Self {
             sheet_id: sheet.id().clone(),
             workbook: Mutex::new(Some(workbook.clone())),
             raw_refs: Mutex::new(Some(raw_refs)),
+            links: Mutex::new(Some(CompactLinks {
+                by_id,
+                forward,
+                reverse,
+            })),
             revision,
             nodes: names + 2 + sheet.cell_count() + ranges,
             edges,
             ids,
-            by_id,
-            forward,
-            reverse,
         })
+    }
+
+    fn find_id(&self, addr: CellAddr) -> Option<&NodeId> {
+        let i = self.ids.binary_search_by_key(&addr, |&(a, _)| a).ok()?;
+        Some(&self.ids[i].1)
     }
 
     pub(super) fn cell_id(&self, sheet: &SheetId, addr: CellAddr) -> CompactCellLookup<'_> {
         if sheet != &self.sheet_id {
             return CompactCellLookup::Absent;
         }
-        if let Some(id) = self.ids.get(&addr) {
+        if let Some(id) = self.find_id(addr) {
             return CompactCellLookup::Found(id);
         }
         let guard = self.workbook.lock().unwrap_or_else(PoisonError::into_inner);
@@ -111,18 +123,23 @@ impl Compact {
     }
 
     pub(super) fn links(&self, id: &NodeId, reverse: bool) -> Option<Vec<NodeId>> {
-        let i = self.by_id.binary_search_by(|(key, _)| key.cmp(id)).ok()?;
-        let addr = self.by_id.get(i)?.1;
+        let guard = self.links.lock().unwrap_or_else(PoisonError::into_inner);
+        let links_data = guard.as_ref()?;
+        let i = links_data
+            .by_id
+            .binary_search_by(|(key, _)| key.cmp(id))
+            .ok()?;
+        let addr = links_data.by_id.get(i)?.1;
         let links = if reverse {
-            &self.reverse
+            &links_data.reverse
         } else {
-            &self.forward
+            &links_data.forward
         };
         let start = links.partition_point(|&(from, _)| from < addr);
         let mut result: Vec<_> = links[start..]
             .iter()
             .take_while(|(from, _)| *from == addr)
-            .map(|(_, to)| self.ids.get(to).cloned())
+            .map(|(_, to)| self.find_id(*to).cloned())
             .collect::<Option<_>>()?;
         result.sort_unstable();
         Some(result)
@@ -149,27 +166,46 @@ impl Compact {
             .map_or(0, |refs| {
                 refs.capacity() * size_of::<(CellAddr, CellAddr)>()
             });
+        let link_bytes = self
+            .links
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map_or(0, |links| {
+                (links.forward.capacity() + links.reverse.capacity())
+                    * size_of::<(CellAddr, CellAddr)>()
+                    + links.by_id.capacity() * size_of::<(NodeId, CellAddr)>()
+            });
         size_of::<Self>()
             + workbook_bytes
             + raw_ref_bytes
-            + (self.forward.capacity() + self.reverse.capacity())
-                * size_of::<(CellAddr, CellAddr)>()
-            + (self.ids.len() + self.by_id.capacity()) * size_of::<(NodeId, CellAddr)>()
+            + link_bytes
+            + self.ids.capacity() * size_of::<(CellAddr, NodeId)>()
             + self
                 .ids
-                .values()
-                .map(|id| id.to_text().len())
+                .iter()
+                .map(|(_, id)| id.to_text().len())
                 .sum::<usize>()
     }
 
     // The compact graph has already resolved missing targets and duplicate
-    // references. Convert addresses to sorted record positions once.
+    // references. Convert addresses to sorted record positions once and free
+    // the compact link vectors once transferred to the expanded indexes.
     pub(super) fn index_links(&self, graph: &mut super::Indexes) {
+        let Some(links) = self
+            .links
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        else {
+            graph.build_cell_dependencies();
+            return;
+        };
         let n = graph.nodes.len();
         let mut precedents = vec![Vec::new(); n];
         let mut dependents = vec![Vec::new(); n];
-        let position = |addr| self.ids.get(addr).and_then(|id| graph.position(id));
-        for (from, to) in &self.forward {
+        let position = |addr| self.find_id(addr).and_then(|id| graph.position(id));
+        for &(from, to) in &links.forward {
             let (Some(source), Some(target)) = (position(from), position(to)) else {
                 graph.build_cell_dependencies();
                 return;
@@ -299,5 +335,20 @@ mod tests {
         assert_eq!(expanded.edges, serial.edges);
         assert_eq!(expanded.range_membership, serial.range_membership);
         assert_eq!(expanded.cells_by_sheet_addr, serial.cells_by_sheet_addr);
+
+        let graph = super::super::WorkbookGraph::try_compact(&wb, Revision::ZERO).expect("compact");
+        let b1 = graph
+            .cell_node_id(&sid, CellAddr::new(1, 2).expect("b1"))
+            .expect("b1")
+            .clone();
+        let a1 = graph
+            .cell_node_id(&sid, CellAddr::new(1, 1).expect("a1"))
+            .expect("a1")
+            .clone();
+        let mem_before_indexes = graph.memory_estimate_bytes();
+        // Building full indexes consumes and drops compact forward/reverse/by_id tables.
+        let _ = graph.outgoing_edges(&b1).count();
+        assert_eq!(graph.direct_precedents(&b1), vec![a1]);
+        assert!(mem_before_indexes > 0);
     }
 }

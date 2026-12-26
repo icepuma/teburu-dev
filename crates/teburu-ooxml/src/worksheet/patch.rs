@@ -1,10 +1,10 @@
 use super::{
-    BTreeMap, Cell, CellAddr, CellChildLayout, CellContent, CellLayout, CellValue, CellWritePlan,
-    DimensionLayout, EmitOptions, EncodedCellContent, Formula, Limits, MAX_ROWS, OoxmlError,
-    OoxmlResult, RangeRef, RawEditSet, RootLayout, RowLayout, WorksheetChange, WorksheetLayout,
-    XmlEncoding, apply_local_edits, attr_local_edits, decode_start_tag_for_edit,
+    BTreeMap, BTreeSet, Cell, CellAddr, CellChildLayout, CellContent, CellLayout, CellValue,
+    CellWritePlan, DimensionLayout, EmitOptions, EncodedCellContent, Formula, Limits, MAX_ROWS,
+    OoxmlError, OoxmlResult, RangeRef, RawEditSet, RootLayout, RowLayout, WorksheetChange,
+    WorksheetLayout, XmlEncoding, apply_local_edits, attr_local_edits, decode_start_tag_for_edit,
     expand_self_closing_tag, invalid_worksheet, parse_start_tag, plan_cell_write, prefix_inner_xml,
-    raw_delta, scan_worksheet_xml,
+    raw_delta, scan_worksheet_xml_for_rows,
 };
 
 pub(crate) fn patch_worksheet_with_changes(
@@ -14,7 +14,8 @@ pub(crate) fn patch_worksheet_with_changes(
     options: &EmitOptions,
     limits: &Limits,
 ) -> OoxmlResult<Vec<u8>> {
-    let layout = scan_worksheet_xml(part, xml, limits)?;
+    let target_rows: BTreeSet<u32> = changes.iter().map(|change| change.addr.row()).collect();
+    let layout = scan_worksheet_xml_for_rows(part, xml, limits, Some(&target_rows))?;
     patch_worksheet_with_layout(
         part,
         xml,

@@ -66,26 +66,23 @@ pub(super) fn scan_worksheet_formulas(
             scope.push_frame(part_str, element, span.raw_start)?;
             let raw_name = element.name().into_inner();
             let (prefix, local) = split_qname(part_str, raw_name, span.raw_start)?;
-            let namespace = match &prefix {
-                Some(prefix) => scope.resolve(prefix),
-                None => scope.resolve(""),
-            };
+            let namespace = scope.resolve(prefix.unwrap_or(""));
             if depth == 1 {
-                if local != "worksheet" || !is_spreadsheet_namespace(namespace.as_deref()) {
+                if local != "worksheet" || !is_spreadsheet_namespace(namespace) {
                     return Err(OoxmlError::InvalidWorksheet {
                         part: part_str.to_owned(),
                         detail: format!("expected <worksheet>, found <{raw_name}>"),
                     });
                 }
-                root_ns = namespace;
+                root_ns = namespace.map(str::to_owned);
             } else if depth == 2
-                && root_ns.as_deref() == namespace.as_deref()
+                && root_ns.as_deref() == namespace
                 && local == "sheetData"
                 && !is_empty
             {
                 in_sheet_data_depth = Some(depth);
             } else if in_sheet_data_depth.is_some_and(|parent| depth == parent + 1)
-                && root_ns.as_deref() == namespace.as_deref()
+                && root_ns.as_deref() == namespace
                 && local == "row"
             {
                 let row = if let Some(text) =
@@ -118,7 +115,7 @@ pub(super) fn scan_worksheet_formulas(
                 current_row = Some(row);
                 previous_col = 0;
             } else if in_sheet_data_depth.is_some()
-                && root_ns.as_deref() == namespace.as_deref()
+                && root_ns.as_deref() == namespace
                 && local == "c"
             {
                 let raw = attribute_local_value(part_str, element, "r", span.raw_start as u64)?;
@@ -175,7 +172,7 @@ pub(super) fn scan_worksheet_formulas(
                     current_cell = Some((addr, cm, vm));
                 }
             } else if depth >= 4
-                && root_ns.as_deref() == namespace.as_deref()
+                && root_ns.as_deref() == namespace
                 && local == "f"
                 && let Some((addr, cm, vm)) = current_cell
             {
