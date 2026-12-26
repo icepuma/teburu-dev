@@ -21,7 +21,7 @@ impl WorkbookRuntime {
             .is_some_and(|binding| binding.target.is_workbook_target());
         Ok(OutputMetadata {
             fresh: if is_workbook {
-                !self.dirty && self.evaluation.is_some()
+                !self.dirty && self.current_evaluation().is_some()
             } else {
                 self.workflow_outputs.contains_key(name)
                     || matches!(self.state, SessionState::Completed)
@@ -93,12 +93,12 @@ impl WorkbookRuntime {
             }
             return Ok(OutputValue::Empty);
         }
-        if self.dirty || self.evaluation.is_none() {
+        if self.dirty {
             return Err(RuntimeError::OutputStale {
                 output: name.to_owned(),
             });
         }
-        let Some(evaluation) = self.evaluation.as_ref() else {
+        let Some(evaluation) = self.current_evaluation() else {
             return Err(RuntimeError::OutputStale {
                 output: name.to_owned(),
             });

@@ -535,10 +535,12 @@ pub struct WorkbookRuntime {
     tab_indices: BTreeMap<SheetId, usize>,
     base_cycle_cells: OnceLock<Vec<CellLocation>>,
     eval_has_errors: bool,
+    eval_has_non_scalar: bool,
     bound: BoundWorkbook,
     registry: FunctionRegistry,
     environment: Option<Box<dyn CalcEnvironment>>,
     calc_session: Option<teburu_calc::WorkbookSession<'static>>,
+    session_overlays: BTreeMap<(SheetId, CellAddr), teburu_calc::Value>,
     host_provider: Option<Box<dyn HostProvider>>,
     inputs: BTreeMap<String, InputValue>,
     direct_inputs: BTreeMap<(SheetId, CellAddr), InputValue>,
@@ -661,10 +663,12 @@ impl WorkbookRuntime {
             tab_indices,
             base_cycle_cells: OnceLock::new(),
             eval_has_errors: false,
+            eval_has_non_scalar: false,
             bound,
             registry,
             environment: Some(environment),
             calc_session: None,
+            session_overlays: BTreeMap::new(),
             host_provider: None,
             inputs: BTreeMap::new(),
             direct_inputs: BTreeMap::new(),
@@ -798,6 +802,7 @@ impl WorkbookRuntime {
         self.tab_indices = tab_indices;
         self.base_cycle_cells = OnceLock::new();
         self.eval_has_errors = false;
+        self.eval_has_non_scalar = false;
         self.bound = bound;
         self.base_revision = base_revision;
         if self.working_revision.get() < base_revision.get() {

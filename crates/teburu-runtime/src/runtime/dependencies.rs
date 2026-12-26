@@ -160,7 +160,7 @@ impl WorkbookRuntime {
         );
         let mut analysis = None;
         if options.mode == ValidationMode::Full {
-            if self.dirty || self.evaluation.is_none() || self.analysis.is_none() {
+            if self.dirty || self.current_evaluation().is_none() || self.analysis.is_none() {
                 self.recalculate()?;
             }
             if let Some(current) = &self.analysis {

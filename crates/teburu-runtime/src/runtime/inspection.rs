@@ -118,8 +118,8 @@ impl WorkbookRuntime {
     pub fn evaluated_cells(
         &self,
     ) -> impl Iterator<Item = (&(SheetId, CellAddr), &teburu_calc::Value)> {
-        self.evaluation
-            .iter()
+        self.current_evaluation()
+            .into_iter()
             .flat_map(|evaluation| evaluation.values.iter())
     }
 

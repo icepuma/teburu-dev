@@ -314,6 +314,12 @@ impl WorkbookRuntime {
         self.overlays = rollback.overlays;
         self.dirty = rollback.dirty;
         self.working_revision = rollback.working_revision;
+        if self.evaluation.is_none()
+            && let Some(session) = self.calc_session.as_ref()
+            && session.epoch() > 0
+        {
+            self.evaluation = Some(session.evaluation().clone());
+        }
         self.release_calc_session();
     }
 

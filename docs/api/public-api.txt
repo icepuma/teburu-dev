@@ -2541,6 +2541,7 @@ pub fn teburu_core::sheet::SheetData::is_empty(&self) -> bool
 pub fn teburu_core::sheet::SheetData::is_row_hidden(&self, u32) -> bool
 pub fn teburu_core::sheet::SheetData::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
 pub fn teburu_core::sheet::SheetData::iter_compact(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, alloc::borrow::Cow<'_, teburu_core::sheet::Cell>)>
+pub fn teburu_core::sheet::SheetData::iter_formulas(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
 pub fn teburu_core::sheet::SheetData::iter_range(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
 pub fn teburu_core::sheet::SheetData::iter_range_compact(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, alloc::borrow::Cow<'_, teburu_core::sheet::Cell>)>
 pub fn teburu_core::sheet::SheetData::keys(&self) -> impl core::iter::traits::iterator::Iterator<Item = teburu_core::address::CellAddr> + '_
@@ -5664,6 +5665,7 @@ pub fn teburu_core::sheet::SheetData::is_empty(&self) -> bool
 pub fn teburu_core::sheet::SheetData::is_row_hidden(&self, u32) -> bool
 pub fn teburu_core::sheet::SheetData::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
 pub fn teburu_core::sheet::SheetData::iter_compact(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, alloc::borrow::Cow<'_, teburu_core::sheet::Cell>)>
+pub fn teburu_core::sheet::SheetData::iter_formulas(&self) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
 pub fn teburu_core::sheet::SheetData::iter_range(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, &teburu_core::sheet::Cell)> + '_
 pub fn teburu_core::sheet::SheetData::iter_range_compact(&self, teburu_core::address::RangeRef) -> impl core::iter::traits::iterator::Iterator<Item = (teburu_core::address::CellAddr, alloc::borrow::Cow<'_, teburu_core::sheet::Cell>)>
 pub fn teburu_core::sheet::SheetData::keys(&self) -> impl core::iter::traits::iterator::Iterator<Item = teburu_core::address::CellAddr> + '_
@@ -10504,6 +10506,7 @@ impl teburu_calc::criteria::Criteria
 pub fn teburu_calc::criteria::Criteria::exact_value(&self) -> core::option::Option<teburu_calc::value::Value>
 pub fn teburu_calc::criteria::Criteria::from_value(&teburu_calc::value::Value, &teburu_calc::coerce::Locale) -> core::result::Result<Self, teburu_core::value::ExcelError>
 pub fn teburu_calc::criteria::Criteria::matches(&self, &teburu_calc::value::Value, &teburu_calc::coerce::Locale) -> bool
+pub fn teburu_calc::criteria::Criteria::matches_cell_value(&self, &teburu_core::value::CellValue, &teburu_calc::coerce::Locale) -> bool
 impl core::clone::Clone for teburu_calc::criteria::Criteria
 pub fn teburu_calc::criteria::Criteria::clone(&self) -> Self
 impl core::fmt::Debug for teburu_calc::criteria::Criteria
@@ -10920,6 +10923,9 @@ pub fn teburu_calc::engine::WorkbookSession<'_>::set_overlay(&mut self, teburu_c
 pub fn teburu_calc::engine::WorkbookSession<'_>::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<teburu_calc::eval::CellKey, teburu_calc::value::Value>)
 impl teburu_calc::engine::WorkbookSession<'_>
 pub fn teburu_calc::engine::WorkbookSession<'_>::detach(self) -> teburu_calc::DetachedSession
+impl teburu_calc::engine::WorkbookSession<'_>
+pub fn teburu_calc::engine::WorkbookSession<'_>::recalculate_in_place(&mut self) -> core::result::Result<teburu_calc::engine::RecalcStats, teburu_calc::error::EvalError>
+pub fn teburu_calc::engine::WorkbookSession<'_>::recalculate_in_place_with_limits(&mut self, &teburu_core::limits::Limits) -> core::result::Result<teburu_calc::engine::RecalcStats, teburu_calc::error::EvalError>
 impl<'a> teburu_calc::engine::WorkbookSession<'a>
 pub fn teburu_calc::engine::WorkbookSession<'a>::bound_workbook(&self) -> &teburu_calc::binder::BoundWorkbook
 pub fn teburu_calc::engine::WorkbookSession<'a>::computation_overlay(&self, bool) -> teburu_graph::overlay::GraphComputationOverlay
@@ -11231,6 +11237,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::current_sheet_name(&self) -> &str
 pub fn teburu_calc::eval::Evaluator<'_>::date_system(&self) -> teburu_core::date::DateSystem
 pub fn teburu_calc::eval::Evaluator<'_>::environment(&self) -> &dyn teburu_calc::env::CalcEnvironment
 pub fn teburu_calc::eval::Evaluator<'_>::environment_mut(&mut self) -> &mut dyn teburu_calc::env::CalcEnvironment
+pub fn teburu_calc::eval::Evaluator<'_>::eval_criteria_aggregate(&mut self, teburu_calc::registry::CriteriaAggregateOp, core::option::Option<&teburu_calc::value::Area>, &[(&teburu_calc::value::Area, &teburu_calc::criteria::Criteria)], u64) -> core::result::Result<core::option::Option<teburu_calc::value::Value>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
@@ -11499,6 +11506,7 @@ pub fn teburu_calc::helpers::arg_text(&mut dyn teburu_calc::registry::FunctionCo
 pub fn teburu_calc::helpers::arg_value(&mut dyn teburu_calc::registry::FunctionContext, &[teburu_calc::registry::CallArg<'_>], usize) -> teburu_calc::error::FunctionResult<teburu_calc::value::Value>
 pub fn teburu_calc::helpers::is_missing_slot(&[teburu_calc::registry::CallArg<'_>], usize) -> bool
 pub fn teburu_calc::helpers::lift_unary<F>(&dyn teburu_calc::registry::FunctionContext, teburu_calc::value::Value, F) -> teburu_calc::error::FunctionResult<teburu_calc::value::Value> where F: core::ops::function::Fn(&teburu_calc::value::Value) -> teburu_calc::value::Value
+pub fn teburu_calc::helpers::lift_unary_with_fuel<F>(&mut dyn teburu_calc::registry::FunctionContext, teburu_calc::value::Value, F) -> teburu_calc::error::FunctionResult<teburu_calc::value::Value> where F: core::ops::function::Fn(&teburu_calc::value::Value) -> teburu_calc::value::Value
 pub fn teburu_calc::helpers::number_value(f64) -> teburu_calc::value::Value
 pub fn teburu_calc::helpers::reference_populated_values(&mut dyn teburu_calc::registry::FunctionContext, &teburu_calc::value::Reference) -> core::result::Result<alloc::vec::Vec<teburu_calc::value::Value>, teburu_calc::error::EvalError>
 pub fn teburu_calc::helpers::trunc_i64(f64) -> core::option::Option<i64>
@@ -12339,6 +12347,30 @@ impl<'a> core::marker::Unpin for teburu_calc::registry::CallArg<'a>
 impl<'a> core::marker::UnsafeUnpin for teburu_calc::registry::CallArg<'a>
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for teburu_calc::registry::CallArg<'a>
 impl<'a> core::panic::unwind_safe::UnwindSafe for teburu_calc::registry::CallArg<'a>
+pub enum teburu_calc::registry::CriteriaAggregateOp
+pub teburu_calc::registry::CriteriaAggregateOp::Average
+pub teburu_calc::registry::CriteriaAggregateOp::Count
+pub teburu_calc::registry::CriteriaAggregateOp::Max
+pub teburu_calc::registry::CriteriaAggregateOp::Min
+pub teburu_calc::registry::CriteriaAggregateOp::Sum
+impl core::clone::Clone for teburu_calc::registry::CriteriaAggregateOp
+pub fn teburu_calc::registry::CriteriaAggregateOp::clone(&self) -> Self
+impl core::cmp::Eq for teburu_calc::registry::CriteriaAggregateOp
+impl core::cmp::PartialEq for teburu_calc::registry::CriteriaAggregateOp
+pub fn teburu_calc::registry::CriteriaAggregateOp::eq(&self, &Self) -> bool
+impl core::fmt::Debug for teburu_calc::registry::CriteriaAggregateOp
+pub fn teburu_calc::registry::CriteriaAggregateOp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::StructuralPartialEq for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Forget for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Freeze for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Move for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Send for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Sync for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Unpin for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::UnsafeUnpin for teburu_calc::registry::CriteriaAggregateOp
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::registry::CriteriaAggregateOp
+impl core::panic::unwind_safe::UnwindSafe for teburu_calc::registry::CriteriaAggregateOp
 pub enum teburu_calc::registry::FunctionCategory
 pub teburu_calc::registry::FunctionCategory::Array
 pub teburu_calc::registry::FunctionCategory::Cube
@@ -12575,6 +12607,7 @@ pub fn teburu_calc::registry::FunctionContext::current_sheet_name(&self) -> &str
 pub fn teburu_calc::registry::FunctionContext::date_system(&self) -> teburu_core::date::DateSystem
 pub fn teburu_calc::registry::FunctionContext::environment(&self) -> &dyn teburu_calc::env::CalcEnvironment
 pub fn teburu_calc::registry::FunctionContext::environment_mut(&mut self) -> &mut dyn teburu_calc::env::CalcEnvironment
+pub fn teburu_calc::registry::FunctionContext::eval_criteria_aggregate(&mut self, teburu_calc::registry::CriteriaAggregateOp, core::option::Option<&teburu_calc::value::Area>, &[(&teburu_calc::value::Area, &teburu_calc::criteria::Criteria)], u64) -> core::result::Result<core::option::Option<teburu_calc::value::Value>, teburu_calc::error::EvalError>
 pub fn teburu_calc::registry::FunctionContext::evaluate(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::registry::FunctionContext::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::registry::FunctionContext::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
@@ -12607,6 +12640,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::current_sheet_name(&self) -> &str
 pub fn teburu_calc::eval::Evaluator<'_>::date_system(&self) -> teburu_core::date::DateSystem
 pub fn teburu_calc::eval::Evaluator<'_>::environment(&self) -> &dyn teburu_calc::env::CalcEnvironment
 pub fn teburu_calc::eval::Evaluator<'_>::environment_mut(&mut self) -> &mut dyn teburu_calc::env::CalcEnvironment
+pub fn teburu_calc::eval::Evaluator<'_>::eval_criteria_aggregate(&mut self, teburu_calc::registry::CriteriaAggregateOp, core::option::Option<&teburu_calc::value::Area>, &[(&teburu_calc::value::Area, &teburu_calc::criteria::Criteria)], u64) -> core::result::Result<core::option::Option<teburu_calc::value::Value>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
@@ -13556,6 +13590,30 @@ impl core::marker::Unpin for teburu_calc::engine::CellEdit
 impl core::marker::UnsafeUnpin for teburu_calc::engine::CellEdit
 impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::engine::CellEdit
 impl core::panic::unwind_safe::UnwindSafe for teburu_calc::engine::CellEdit
+pub enum teburu_calc::CriteriaAggregateOp
+pub teburu_calc::CriteriaAggregateOp::Average
+pub teburu_calc::CriteriaAggregateOp::Count
+pub teburu_calc::CriteriaAggregateOp::Max
+pub teburu_calc::CriteriaAggregateOp::Min
+pub teburu_calc::CriteriaAggregateOp::Sum
+impl core::clone::Clone for teburu_calc::registry::CriteriaAggregateOp
+pub fn teburu_calc::registry::CriteriaAggregateOp::clone(&self) -> Self
+impl core::cmp::Eq for teburu_calc::registry::CriteriaAggregateOp
+impl core::cmp::PartialEq for teburu_calc::registry::CriteriaAggregateOp
+pub fn teburu_calc::registry::CriteriaAggregateOp::eq(&self, &Self) -> bool
+impl core::fmt::Debug for teburu_calc::registry::CriteriaAggregateOp
+pub fn teburu_calc::registry::CriteriaAggregateOp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::StructuralPartialEq for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Forget for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Freeze for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Move for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Send for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Sync for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::Unpin for teburu_calc::registry::CriteriaAggregateOp
+impl core::marker::UnsafeUnpin for teburu_calc::registry::CriteriaAggregateOp
+impl core::panic::unwind_safe::RefUnwindSafe for teburu_calc::registry::CriteriaAggregateOp
+impl core::panic::unwind_safe::UnwindSafe for teburu_calc::registry::CriteriaAggregateOp
 pub enum teburu_calc::DateOrder
 pub teburu_calc::DateOrder::DayMonthYear
 pub teburu_calc::DateOrder::MonthDayYear
@@ -14902,6 +14960,7 @@ impl teburu_calc::criteria::Criteria
 pub fn teburu_calc::criteria::Criteria::exact_value(&self) -> core::option::Option<teburu_calc::value::Value>
 pub fn teburu_calc::criteria::Criteria::from_value(&teburu_calc::value::Value, &teburu_calc::coerce::Locale) -> core::result::Result<Self, teburu_core::value::ExcelError>
 pub fn teburu_calc::criteria::Criteria::matches(&self, &teburu_calc::value::Value, &teburu_calc::coerce::Locale) -> bool
+pub fn teburu_calc::criteria::Criteria::matches_cell_value(&self, &teburu_core::value::CellValue, &teburu_calc::coerce::Locale) -> bool
 impl core::clone::Clone for teburu_calc::criteria::Criteria
 pub fn teburu_calc::criteria::Criteria::clone(&self) -> Self
 impl core::fmt::Debug for teburu_calc::criteria::Criteria
@@ -15170,6 +15229,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::current_sheet_name(&self) -> &str
 pub fn teburu_calc::eval::Evaluator<'_>::date_system(&self) -> teburu_core::date::DateSystem
 pub fn teburu_calc::eval::Evaluator<'_>::environment(&self) -> &dyn teburu_calc::env::CalcEnvironment
 pub fn teburu_calc::eval::Evaluator<'_>::environment_mut(&mut self) -> &mut dyn teburu_calc::env::CalcEnvironment
+pub fn teburu_calc::eval::Evaluator<'_>::eval_criteria_aggregate(&mut self, teburu_calc::registry::CriteriaAggregateOp, core::option::Option<&teburu_calc::value::Area>, &[(&teburu_calc::value::Area, &teburu_calc::criteria::Criteria)], u64) -> core::result::Result<core::option::Option<teburu_calc::value::Value>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
@@ -15937,6 +15997,9 @@ pub fn teburu_calc::engine::WorkbookSession<'_>::set_overlay(&mut self, teburu_c
 pub fn teburu_calc::engine::WorkbookSession<'_>::set_overlays(&mut self, alloc::collections::btree::map::BTreeMap<teburu_calc::eval::CellKey, teburu_calc::value::Value>)
 impl teburu_calc::engine::WorkbookSession<'_>
 pub fn teburu_calc::engine::WorkbookSession<'_>::detach(self) -> teburu_calc::DetachedSession
+impl teburu_calc::engine::WorkbookSession<'_>
+pub fn teburu_calc::engine::WorkbookSession<'_>::recalculate_in_place(&mut self) -> core::result::Result<teburu_calc::engine::RecalcStats, teburu_calc::error::EvalError>
+pub fn teburu_calc::engine::WorkbookSession<'_>::recalculate_in_place_with_limits(&mut self, &teburu_core::limits::Limits) -> core::result::Result<teburu_calc::engine::RecalcStats, teburu_calc::error::EvalError>
 impl<'a> teburu_calc::engine::WorkbookSession<'a>
 pub fn teburu_calc::engine::WorkbookSession<'a>::bound_workbook(&self) -> &teburu_calc::binder::BoundWorkbook
 pub fn teburu_calc::engine::WorkbookSession<'a>::computation_overlay(&self, bool) -> teburu_graph::overlay::GraphComputationOverlay
@@ -16067,6 +16130,7 @@ pub fn teburu_calc::FunctionContext::current_sheet_name(&self) -> &str
 pub fn teburu_calc::FunctionContext::date_system(&self) -> teburu_core::date::DateSystem
 pub fn teburu_calc::FunctionContext::environment(&self) -> &dyn teburu_calc::env::CalcEnvironment
 pub fn teburu_calc::FunctionContext::environment_mut(&mut self) -> &mut dyn teburu_calc::env::CalcEnvironment
+pub fn teburu_calc::FunctionContext::eval_criteria_aggregate(&mut self, teburu_calc::registry::CriteriaAggregateOp, core::option::Option<&teburu_calc::value::Area>, &[(&teburu_calc::value::Area, &teburu_calc::criteria::Criteria)], u64) -> core::result::Result<core::option::Option<teburu_calc::value::Value>, teburu_calc::error::EvalError>
 pub fn teburu_calc::FunctionContext::evaluate(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::FunctionContext::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::FunctionContext::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>
@@ -16099,6 +16163,7 @@ pub fn teburu_calc::eval::Evaluator<'_>::current_sheet_name(&self) -> &str
 pub fn teburu_calc::eval::Evaluator<'_>::date_system(&self) -> teburu_core::date::DateSystem
 pub fn teburu_calc::eval::Evaluator<'_>::environment(&self) -> &dyn teburu_calc::env::CalcEnvironment
 pub fn teburu_calc::eval::Evaluator<'_>::environment_mut(&mut self) -> &mut dyn teburu_calc::env::CalcEnvironment
+pub fn teburu_calc::eval::Evaluator<'_>::eval_criteria_aggregate(&mut self, teburu_calc::registry::CriteriaAggregateOp, core::option::Option<&teburu_calc::value::Area>, &[(&teburu_calc::value::Area, &teburu_calc::criteria::Criteria)], u64) -> core::result::Result<core::option::Option<teburu_calc::value::Value>, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::evaluate_value(&mut self, &teburu_calc::registry::CallArg<'_>) -> core::result::Result<teburu_calc::value::Value, teburu_calc::error::EvalError>
 pub fn teburu_calc::eval::Evaluator<'_>::formula_text(&self, &teburu_core::ids::SheetId, teburu_core::address::CellAddr) -> core::option::Option<alloc::string::String>

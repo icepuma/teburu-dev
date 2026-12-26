@@ -1,3 +1,4 @@
+use super::calculation::evaluation_has_non_scalar;
 use super::{RuntimeError, RuntimeSnapshot, SessionExport, SessionState, WorkbookRuntime};
 
 impl WorkbookRuntime {
@@ -14,6 +15,7 @@ impl WorkbookRuntime {
         self.evaluation = None;
         self.analysis = None;
         self.eval_has_errors = false;
+        self.eval_has_non_scalar = false;
         self.computation_overlay = None;
         self.last_recalc_summary = None;
         self.dirty = true;
@@ -40,7 +42,7 @@ impl WorkbookRuntime {
             working_revision: self.working_revision,
             recalc_generation: self.recalc_generation,
             dirty: self.dirty,
-            evaluation: self.evaluation.clone(),
+            evaluation: self.current_evaluation().cloned(),
             analysis: self.analysis.clone(),
             messages: self.messages.clone(),
             workflow_outputs: self.workflow_outputs.clone(),
@@ -107,6 +109,10 @@ impl WorkbookRuntime {
                 .values()
                 .any(|value| matches!(value, teburu_calc::Value::Error(_)))
         });
+        self.eval_has_non_scalar = self
+            .evaluation
+            .as_ref()
+            .is_some_and(evaluation_has_non_scalar);
         self.messages = snapshot.messages;
         self.workflow_outputs = snapshot.workflow_outputs;
         self.active_run = None;
@@ -127,7 +133,7 @@ impl WorkbookRuntime {
     /// Returns [`RuntimeError::EvaluationStale`] when dirty, or output
     /// conversion/unknown-output errors.
     pub fn export_session(&self) -> Result<SessionExport, RuntimeError> {
-        if self.dirty || self.evaluation.is_none() {
+        if self.dirty || self.current_evaluation().is_none() {
             return Err(RuntimeError::EvaluationStale);
         }
         let outputs = self.read_outputs()?;
